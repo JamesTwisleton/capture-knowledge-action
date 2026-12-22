@@ -147,7 +147,7 @@ final class Report {
                 .toList());
         var passages = (double) set.passages().size() / meetings.size();
         var text = new StringBuilder(
-                "Of %d comments posted automatically, %d were wrong.\n\n".formatted(posted.size(), wrong.size()));
+                "Comments posted automatically: %d. Wrong: %d.\n\n".formatted(posted.size(), wrong.size()));
         text.append(
                 "Every ticket is another chance to be wrong in every passage. Wrong comments per 100 meetings:\n\n");
         text.append("| Tickets | Meetings like these, %.0f passages | An hour, %d passages |\n|---|---|---|\n"

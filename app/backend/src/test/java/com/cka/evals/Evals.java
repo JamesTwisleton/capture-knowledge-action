@@ -36,10 +36,10 @@ public final class Evals {
             throw new IllegalArgumentException("No contender \"" + name + "\": there is " + CONTENDERS.keySet());
         }
         var contender = CONTENDERS.get(name).get();
-        var changed = git("status", "--porcelain", "--", ".", ":!" + RESULTS);
-        var file = resultsFile(RESULTS, name, contender.version(), set.half(), !changed.isEmpty());
+        var uncommitted = hasUncommitted(Path.of("."), ".", ":!" + RESULTS);
+        var file = resultsFile(RESULTS, name, contender.version(), set.half(), uncommitted);
         Files.createDirectories(RESULTS);
-        Run.of(contender, set, git("rev-parse", "--short=12", "HEAD") + (changed.isEmpty() ? "" : "-dirty"))
+        Run.of(contender, set, git("rev-parse", "--short=12", "HEAD") + (uncommitted ? "-dirty" : ""))
                 .write(file);
         report(file);
     }
@@ -83,7 +83,7 @@ public final class Evals {
         var sheet = Files.readString(SHEET);
         var check = new BlindCheck(EvalSet.load(EvalSet.HELD_OUT), Key.load(), BlindCheck.sizeOf(sheet));
         var theirs = check.read(sheet);
-        if (!git("status", "--porcelain", "--", SHEET.toString()).isEmpty()) {
+        if (hasUncommitted(Path.of("."), SHEET.toString())) {
             throw new IllegalStateException(
                     "Commit " + SHEET + " first, so Git shows it was finished before comparing");
         }
@@ -103,7 +103,14 @@ public final class Evals {
         System.out.println("Wrote " + file);
     }
 
-    private static String git(String... arguments) throws IOException, InterruptedException {
+    /** New files count too, not only changed ones. */
+    static boolean hasUncommitted(Path folder, String... paths) throws IOException, InterruptedException {
+        var command = new ArrayList<>(List.of("-C", folder.toString(), "status", "--porcelain", "--"));
+        command.addAll(List.of(paths));
+        return !git(command.toArray(String[]::new)).isEmpty();
+    }
+
+    static String git(String... arguments) throws IOException, InterruptedException {
         var command = new ArrayList<>(List.of(arguments));
         command.addFirst("git");
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();

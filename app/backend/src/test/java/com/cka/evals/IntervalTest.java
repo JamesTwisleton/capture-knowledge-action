@@ -37,8 +37,10 @@ class IntervalTest {
     @Test
     @DisplayName("A perfect score is not reported as certain")
     void aPerfectScoreStillHasALowerEnd() {
+        // 60 answers in threes that are at least 10% alike are worth 60 / 1.2 = 50, and Student's t for
+        // 20 meetings is 2.093. With no misses the lower end is n / (n + t²) = 50 / 54.38.
         assertThat(Interval.ofShare(Collections.nCopies(20, new Tally(3, 3))).low())
-                .isBetween(0.85, 0.97);
+                .isCloseTo(0.9195, within(0.0005));
     }
 
     @Test

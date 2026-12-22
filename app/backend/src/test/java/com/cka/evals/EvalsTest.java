@@ -46,4 +46,19 @@ class EvalsTest {
         assertThatThrownBy(() -> Evals.requireNew(sheet)).hasMessageContaining("may have your answers");
         Evals.requireNew(folder.resolve("other.md"));
     }
+
+    @Test
+    @DisplayName("Knows a new, changed or committed file apart, in Git itself")
+    void uncommittedFiles() throws IOException, InterruptedException {
+        var repository = folder.toString();
+        Evals.git("-C", repository, "init");
+        var sheet = Files.writeString(folder.resolve("sheet.md"), "Answer: ");
+        assertThat(Evals.hasUncommitted(folder, "sheet.md")).isTrue();
+        assertThat(Evals.hasUncommitted(folder, ".", ":!sheet.md")).isFalse();
+        Evals.git("-C", repository, "add", ".");
+        Evals.git("-C", repository, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-m", "Sheet");
+        assertThat(Evals.hasUncommitted(folder, "sheet.md")).isFalse();
+        Files.writeString(sheet, "Answer: 1");
+        assertThat(Evals.hasUncommitted(folder, "sheet.md")).isTrue();
+    }
 }

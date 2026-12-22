@@ -67,7 +67,7 @@ class ReportTest {
 
         assertThat(line(report, "| Precision")).contains("| 100% ", "2 of 2");
         assertThat(line(report, "| Recall")).contains("| 100% ", "2 of 2");
-        assertThat(report).contains("Of 2 comments posted automatically, 0 were wrong.");
+        assertThat(report).contains("Comments posted automatically: 2. Wrong: 0.");
     }
 
     @Test
@@ -80,7 +80,7 @@ class ReportTest {
         assertThat(line(report, "| Precision")).contains("| 25% ", "2 of 8");
         assertThat(line(report, "| 95%–100%")).startsWith("| 95%–100% | 99% | 25%");
         // Four comments: a.1 and b.1 are the first passages of their meetings, so they are the ones quoted.
-        assertThat(report).contains("Of 4 comments posted automatically, 2 were wrong.");
+        assertThat(report).contains("Comments posted automatically: 4. Wrong: 2.");
     }
 
     @Test
@@ -103,7 +103,7 @@ class ReportTest {
     @DisplayName("Judges a comment by the passage it would quote, one comment per ticket per meeting")
     void harmIsCountedAsProductionPosts() {
         // Meeting a discusses ticket 1, but the comment would quote a.2, which does not.
-        assertThat(report(MIXED::get)).contains("Of 1 comments posted automatically, 1 were wrong.");
+        assertThat(report(MIXED::get)).contains("Comments posted automatically: 1. Wrong: 1.");
     }
 
     @Test
