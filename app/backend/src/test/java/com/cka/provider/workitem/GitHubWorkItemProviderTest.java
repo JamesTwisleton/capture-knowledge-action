@@ -10,7 +10,7 @@ import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -117,10 +117,11 @@ class GitHubWorkItemProviderTest {
         github.addIssue(1, "Discussed once");
         var text = commentFor(UUID.randomUUID());
 
-        CompletableFuture.allOf(IntStream.range(0, 8)
-                        .mapToObj(i -> CompletableFuture.runAsync(() -> provider.comment("1", text)))
-                        .toArray(CompletableFuture[]::new))
-                .join();
+        // Threads of its own, as a broker has. The JDK's client finishes requests on the common pool,
+        // so filling that with threads waiting for the lock would stop the one that holds it.
+        try (var deliveries = Executors.newFixedThreadPool(8)) {
+            IntStream.range(0, 8).forEach(i -> deliveries.execute(() -> provider.comment("1", text)));
+        }
 
         assertThat(github.comments.get("1")).containsExactly(text);
     }
@@ -146,6 +147,16 @@ class GitHubWorkItemProviderTest {
         provider.close("1");
 
         assertThat(github.requests).containsExactly("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"#1", "", "1/../2", "PROJ-1"})
+    @DisplayName("An identifier that is not an issue number never becomes a request")
+    void onlyAnIssueNumberBecomesARequest(String identifier) {
+        assertThatThrownBy(() -> provider.close(identifier)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.comment(identifier, "text")).isInstanceOf(GitHubException.class);
+
+        assertThat(github.requests).isEmpty();
     }
 
     /** 301 is a renamed repository. RestClient does not treat it as an error unless told to. */

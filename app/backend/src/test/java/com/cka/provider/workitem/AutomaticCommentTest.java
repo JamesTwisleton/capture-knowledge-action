@@ -61,7 +61,7 @@ class AutomaticCommentTest {
         assertThat(AutomaticComment.markerOf(MARKER + " is what CKA writes")).isEmpty();
     }
 
-    private static Knowledge knowledge(String title) {
+    static Knowledge knowledge(String title) {
         return Knowledge.builder()
                 .page(PageReference.builder()
                         .id("Sprint Refinement.md")

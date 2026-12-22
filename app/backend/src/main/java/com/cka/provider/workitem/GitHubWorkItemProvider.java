@@ -142,7 +142,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         }
     }
 
+    /** The identifier may come from a model or a person, and is about to be part of an address. */
     private String issueUrl(String workItemId) {
+        if (!workItemId.matches("[0-9]+")) {
+            throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
+        }
         return issuesUrl + "/" + workItemId;
     }
 
