@@ -66,14 +66,12 @@ bindings=$(docker compose ps -q | xargs docker inspect -f \
   '{{if eq .HostConfig.NetworkMode "host"}}{{.Name}} host network{{println}}{{end}}{{range $port, $binds := .NetworkSettings.Ports}}{{range $binds}}{{$.Name}} {{.HostIp}}:{{.HostPort}}->{{$port}}{{println}}{{end}}{{end}}' \
   | sed '/^$/d')
 exposed=$(grep -v ' 127\.0\.0\.1:' <<<"$bindings" || true)
-# The first test is there because an empty list would otherwise pass.
 [ -n "$bindings" ] && [ -z "$exposed" ] \
   && pass "every published port is bound to 127.0.0.1:"$'\n'"$bindings" \
   || fail "ports not bound to 127.0.0.1 (none listed means none found):"$'\n'"$exposed"
 
 # Names only: the template drops everything after "=" before Docker prints it. An allowlist, not
-# a search for secret-looking names, so a credential passed under a new name fails too. The
-# first five come from the image, the last two from docker-compose.yml.
+# a search for secret-looking names, so a credential passed under a new name fails too.
 names=$(docker inspect -f '{{range .Config.Env}}{{index (split . "=") 0}}{{println}}{{end}}' \
   "$(docker compose ps -q frontend)" | sed '/^$/d')
 unexpected=$(grep -vxE 'PATH|NODE_VERSION|YARN_VERSION|PORT|HOSTNAME|NEXT_PUBLIC_API_URL|WATCHPACK_POLLING' <<<"$names" || true)

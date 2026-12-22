@@ -24,11 +24,10 @@ backend is still booting — Maven resolves dependencies on first run.
 | event bus | 15672 | `EVENT_BUS_MGMT_PORT` | RabbitMQ management UI |
 
 **Every port is reachable from this computer only.** Compose publishes them on `127.0.0.1`, because
-CKA has no sign-in and a debugger lets whoever attaches run code. Another device cannot open CKA by
-this machine's address. Give any port you add the same `127.0.0.1:` prefix; the acceptance suite
-fails without it. On Linux, use Docker 28 or later: with
-[older releases](https://docs.docker.com/engine/network/port-publishing/), another machine on the same network
-segment can reach ports published this way.
+CKA has no sign-in and a debugger lets whoever attaches run code. Give any port you add the same
+`127.0.0.1:` prefix; the acceptance suite fails without it. On Linux, use Docker 28 or later: with
+[older releases](https://docs.docker.com/engine/network/port-publishing/), another machine on the
+same network segment can reach ports published this way.
 
 ## Changing code
 
