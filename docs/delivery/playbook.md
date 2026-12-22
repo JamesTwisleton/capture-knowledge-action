@@ -28,6 +28,8 @@ the process on purpose.
   coordinator checks them against the code. A wrong answer means simplify the code or explain it
   again; it does not mean merge and move on.
 - **The queue has a limit.** With two PRs waiting for review, builders stop.
+  *Lifted until 25 December 2026 (James):* agents build ahead as far as they can without colliding,
+  and PRs wait as drafts. The merge rule is not lifted, so the queue is worked through in order.
 - **Decisions have an author.** A brief records who chose what and why, so "why is it like this?"
   never ends at "the agent did it".
 
@@ -38,7 +40,7 @@ the process on purpose.
 - **Parallel work: split by files, not by size.** Two agents can work at once when neither edits
   what the other does. T08 (`provider/decision`, `pipeline`) and T13 (`provider/workitem`) qualify.
   T15 does not until both land, because it exposes what they produce. Two builders at a time is the
-  limit here: the bottleneck is review, not typing.
+  normal limit here: the bottleneck is review, not typing.
 - **Independent review: the author is the worst reviewer.** An agent that wrote the code shares its
   blind spots, so reviewers start with the diff and no history. The person reviews what is left:
   the rejected findings and the judgement calls. To build the skill, write down your own top three
