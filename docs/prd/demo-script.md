@@ -65,7 +65,7 @@ For example, someone in the meeting says, "I completed ticket one-two-three toda
 
 When a mention or a potential action is picked up, it goes through a series of **action checks**.
 
-If a ticket mention is determined to have happened with a high degree of certainty, CKA automatically comments on that ticket: "this ticket was mentioned during this meeting," with the meeting's name, its date and a link back to the note. What people actually said stays in CKA, unless you turn on a setting that adds the excerpt. That happens without asking permission, since the confidence is high enough and a comment changes nothing.
+If a ticket mention is determined to have happened with a high degree of certainty, CKA automatically comments on that ticket: "this ticket was mentioned during this meeting," with the meeting's name, its date and a link back to the note. What people actually said isn't put on the ticket, unless you turn on a setting that adds the excerpt. That happens without asking permission, since the confidence is high enough and a comment changes nothing.
 
 If Jev thinks a ticket was probably mentioned but isn't confident enough, somewhere between fifty and ninety percent, that doesn't get dropped — it goes to the triage list as a proposed comment for a human to confirm. Below fifty percent it isn't treated as a mention at all. The audit trail records how many were ignored, and the highest score among them.
 
@@ -145,6 +145,7 @@ Recorded so the edits are reviewable rather than silently absorbed.
 - *"wake word"* → **trigger phrase**, the term used throughout the PRD, introduced once as "which you can think of as a wake word" so the plain-language version still lands.
 - *"ticket pool"* → **candidate pool**, likewise the PRD's term.
 - *"approved"* → **accepted**, matching the Triage Inbox's own wording (accept / reject).
+- **The 50% floor and what a comment says** (22 December 2026), from the [T08](../delivery/briefs/T08.md) and [T13](../delivery/briefs/T13.md) briefs. The script said every low score goes to triage, that a requested action goes there "regardless of confidence", and that a comment carries "any other relevant details".
 
 **Additions**, to cover T21 beats the narration didn't reach:
 
@@ -156,7 +157,6 @@ Recorded so the edits are reviewable rather than silently absorbed.
 - **Calibration** (beat 9), added in PRD v0.9.9 and so not in the narrated version at all: linking an unmatched mention to the right ticket, dismissing another, and the threshold suggestion that comes out of those decisions. It needs real decision history behind it to be worth filming, which makes it the one beat the seed data (T19) has to manufacture rather than the demo run producing it live — flagged here rather than solved.
 - A short line making the event-bus handoff between the LLM and knowledge providers explicit, since that decoupling is the architectural point this session established.
 - A clause on **unmatched mentions** in the decision-service recap. Without it that recap listed two mention outcomes as though they were all of them; there are three.
-- **The 50% floor and what a comment says** (22 December 2026), from the [T08](../delivery/briefs/T08.md) and [T13](../delivery/briefs/T13.md) briefs. The script said every low score goes to triage, that a requested action goes there "regardless of confidence", and that a comment carries "any other relevant details".
 - An **MCP section** before Reset, added when T18 landed. The script pitches composability throughout and MCP is the strongest version of that claim — you aren't locked into CKA's own interface either — so its absence was a hole. Decided: mentioned, not demonstrated live, which settles the open question in T18's notes about whether the recording features an external MCP client.
 
 ---

@@ -20,7 +20,8 @@ a small team building the app for a tool-lending library.
    line with the reader's own account name. Everyone must be happy for that name to appear in the demo.
 3. **Title the event "Sprint Refinement"**, which is how CKA picks the prompt. Turn on recording and
    transcription, in English. Everyone wears a headset.
-4. **Do a 30-second test call first.** Read the two "rubber duck" lines that have a number, then open
+4. **Check the scores first**, once the scoring code runs: see [below](#if-a-line-lands-somewhere-else).
+5. **Do a 30-second test call.** Read the two "rubber duck" lines that have a number, then open
    the transcript. The number has to be there in digits and in the same sentence as the phrase. If Meet
    wrote "thirty-seven", CKA will not see the request.
 
@@ -73,8 +74,8 @@ instead. I put a barcode in somebody's surname.
 
 **ANA:** Three. And then 26, deposit refunds. Remind me?
 
-**BEN:** Deposit refunds, yeah. Card runs out while they've still got the tool, so when we go to give them the deposit back it
-just, it fails.
+**BEN:** Yeah, the refunds. Card runs out while they've still got the tool, so when we go to give them the
+deposit back it just, it fails.
 
 **ANA:** Does that actually happen much?
 
@@ -207,7 +208,7 @@ waits for a person.
 | "26, deposit refunds" | **26** Deposit refunds fail if the member's card has expired | Automatic comment | The same |
 | "31, the waiting list, with 32, closed days" | **31** Waiting list for tools that are out on loan<br>**32** Closed days are ignored when setting a return date | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
 | "What about 61, who's got that?" | none | **Unmatched mention.** Link it to **16** Self-service kiosk freezes when the wifi drops | There is no 61. Ana swapped the digits |
-| "the photo thing again" | **21** Let volunteers attach a photo when a tool comes back damaged<br>**20** Show more than one photo of each tool | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept 21, since the desk was asking; reject 20. "In the pile somewhere" may also become a third unmatched mention; dismiss it |
+| "the photo thing again" | **21** Let volunteers attach a photo when a tool comes back damaged<br>**20** Show more than one photo of each tool | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept 21, since the desk was asking; reject 20. "In the pile somewhere" may also become a third unmatched mention. Dismiss it, unless it shares an entry with 61: then link that to 16 |
 | "If you spell the tool wrong you get nothing back" | **29** Catalogue search finds nothing when a tool is misspelt | Automatic comment | No number: described closely enough to stand alone |
 | "28, the safety notes" | **28** Show safety notes before a power tool is lent | Automatic comment | Number, name and a real discussion |
 | "For the rubber duck, please close that one" | none | Nothing is proposed | The phrase without a number is ignored on purpose. 37 still gets its automatic comment |
@@ -224,10 +225,10 @@ however high the score.
 
 ## If a line lands somewhere else
 
-Test before booking the call: put the dialogue in as a transcript, with the readers' real account names and
-a timestamp line every minute, as Meet writes it. CKA scores about 1,000 characters at a time, so
+Test before booking the call: put the dialogue in the watched folder as a Google Doc, with the readers'
+real account names and a timestamp line every minute, as Meet writes it. CKA scores about 1,000 characters at a time, so
 different names move the cuts. Change the words, never the
-thresholds, and run it again.
+thresholds, and run it again. Change the same words in the table above too, or the test fails.
 
 | What happened | Change |
 |---|---|
@@ -236,7 +237,7 @@ thresholds, and run it again.
 | A plain mention went to triage | Say more of the issue's title in that line |
 | The missing number was not recorded, or was matched to a real ticket | Say "ticket" before the number. If it matched, cut "with it" and the branch from Cat's answer |
 | The car park was not recorded | "The council have got their own ticket for it, it's been open since October" |
-| A close was not proposed | Look at the transcript first: digits, and one sentence. Then check the ticket itself scored at least 50%, because below that the request is ignored too |
+| A close was not proposed | Look at the transcript first: digits, and one sentence. Then check the ticket itself scored at least 50%, because below that the request is ignored too. If it did not, say more of its title just before the request |
 
 ---
 
