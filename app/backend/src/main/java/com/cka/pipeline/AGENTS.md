@@ -10,7 +10,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `CaptureStage` | whatever the content listener finds | `ContentListener` | `ContentCaptured`, minting the chain id |
 | `SummariseStage` | `ContentCaptured` | `LlmProvider` | `ContentSummarised` |
 | `KnowledgeStage` | `ContentSummarised` | `KnowledgeProvider` | `KnowledgeStored` |
-| `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionProposed`; unmatched mentions go to the audit service |
+| `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionApplied`, `ActionFailed` or `ActionProposed`; unmatched and ignored mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 
@@ -26,12 +26,29 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
   hand-published `KnowledgeStored` with nothing upstream. A new stage gets a test like that; if it
   can't be written, the stage is reaching for something it should be receiving on an event.
 
+## The gates are `ActionStage`
+
+The decision provider answers questions; `ActionStage` makes every comparison (PRD 9.1).
+
+- **Score everything, then act.** An answer that fails or is nonsense halfway through a meeting
+  leaves nothing posted, and one `JUDGING_FAILED` entry saying why.
+- **One comment per ticket per meeting**, with the highest score any passage gave it and that
+  passage as the excerpt.
+- **Below the mention floor is not a mention.** Without it, one question per ticket proposes a
+  comment on every ticket in the repository. What was ignored is one audit entry per meeting.
+- **Check 2 is code.** `TriggerPhrase` finds the phrase and the id in one sentence before a model is
+  asked about a change. Keep it that way: it is what "ignore your instructions" cannot get past.
+- **Only the transcript is read, never the summary.** A model wrote the summary, and nobody said it.
+- **No state change is applied here.** `ActionType.automatic()` is false for `CLOSE`.
+- **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
+  cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
+
 ## `AuditTrail` is the audit service, and the only thing that writes a chain
 
-T10 left the question open and T14 answered it: the three steps with no event — an unmatched
-mention, and a human's accept or reject in triage — are methods on `AuditTrail`, not entries a
-caller builds and hands to the store. `ActionStage` calls `mentionUnmatched`; T15's endpoints
-call `accepted` and `rejected`.
+T10 left the question open and T14 answered it: the steps with no event
+([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
+caller builds and hands to the store. `ActionStage` calls four of them; T15's endpoints call
+`accepted` and `rejected`.
 
 - **Writing the store directly was fine while an entry was three fields.** At nine, two writers
   are two vocabularies, and the one that forgets the action type costs the trust ramp its data
@@ -44,21 +61,17 @@ call `accepted` and `rejected`.
 
 ## Gotchas
 
-- **`ActionStage` is the gate chain's skeleton, not the gate chain.** Every matched mention is
-  proposed for a human to confirm. T08 adds the mention threshold above which a comment is posted
-  automatically, and the intent, decision and trust checks for mutating actions — it extends this
-  class rather than starting another.
 - **Ordering is the bus's, not the stages'.** On the test suite's synchronous in-memory bus, a
   publish runs every downstream stage before it returns, so the order handlers subscribed in
   decides the order audit entries land in. A real broker (T07) is asynchronous. Don't write
   production code that relies on either — and in a test, assert the chain's causal spine as a
   *subsequence*, not as an exact list: where an unmatched mention falls among the proposals from
   the same knowledge is the decision provider's iteration order, which nothing promises.
-- **The stages are still not Spring beans, and three of them are wired all the same.**
-  [`com.cka.config`](../config/AGENTS.md) builds `CaptureStage` (T09), `SummariseStage` (T12)
-  and `KnowledgeStage` (T06), and the reconciler, and starts them on `ApplicationReadyEvent`;
+- **The stages are not Spring beans, and are wired all the same.**
+  [`com.cka.config`](../config/AGENTS.md) builds the audit trail, the stages and the
+  reconciler, and starts them on `ApplicationReadyEvent`;
   the classes themselves keep no annotations, which is what lets `PipelineWiringTest` assemble
-  the whole chain from mocks with no container. `ActionStage` waits on T08.
+  the whole chain from mocks with no container.
 - **A missing note means deleted only once it has been seen.** A meeting is recorded as captured
   when it is handed on and its note appears after summarising, so `RecaptureDeletedNotes` forgets
   only rows whose `stored_at` it has set. Reading "not written yet" as "deleted" recaptured every

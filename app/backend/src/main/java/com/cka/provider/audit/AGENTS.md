@@ -8,7 +8,7 @@ and the record to everything PRD 9.3 requires and added the decision history.
 
 | | |
 |---|---|
-| Table | `audit_entry`, created by `V1__audit_entry.sql`, widened by `V2__audit_entry_decision_chain.sql` |
+| Table | `audit_entry`, created by `V1__audit_entry.sql`, widened by `V2__audit_entry_decision_chain.sql`; `V5__action_threshold.sql` adds `threshold` |
 | Ordering column | `id`, `INTEGER PRIMARY KEY AUTOINCREMENT` |
 | Selected by | `cka.provider.audit=sql` (`CKA_PROVIDER_AUDIT`) |
 | Written by | `AuditTrail` only — see [`pipeline/AGENTS.md`](../../pipeline/AGENTS.md) |

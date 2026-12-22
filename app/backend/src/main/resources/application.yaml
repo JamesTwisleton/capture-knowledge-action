@@ -181,3 +181,8 @@ cka:
   # what was said, to everyone who can read the ticket.
   comment:
     include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
+
+  # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
+  # Blank leaves state changes off: tickets are still commented on.
+  decision:
+    trigger-phrase: ${CKA_TRIGGER_PHRASE:}

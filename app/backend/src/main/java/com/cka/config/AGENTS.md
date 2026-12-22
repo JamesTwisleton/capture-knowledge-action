@@ -7,7 +7,7 @@ detail of one implementation, while this package is the composition of the whole
 
 | | |
 |---|---|
-| `PipelineConfiguration` | Builds the pipeline stages and the reconciler and starts them (T09, T12, T06) |
+| `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 
 ## Conventions specific to this package
@@ -33,6 +33,9 @@ detail of one implementation, while this package is the composition of the whole
   nothing orders them: a vault with no LLM configured still stores whatever reaches the bus. That
   is what lets half a pipeline be run and demonstrated, and it is why the absent-provider message
   names one stage rather than refusing to start any.
+- **The audit trail starts first**, so that what the stages publish is recorded. With
+  `cka.provider.audit=none` the other stages still run, unrecorded. The Action stage
+  needs an audit store as well as its two providers, and the log names whichever is missing.
 - **The bus is the one shared requirement**, so it is reported once rather than per stage. With
   no bus there is nothing for any stage to subscribe to, and saying that three times tells a
   reader nothing the first line did not.

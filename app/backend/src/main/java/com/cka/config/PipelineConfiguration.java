@@ -1,15 +1,25 @@
 package com.cka.config;
 
+import com.cka.pipeline.ActionStage;
+import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
 import com.cka.pipeline.KnowledgeStage;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
+import com.cka.pipeline.TriggerPhrase;
+import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.CommentPolicy;
+import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,9 +36,7 @@ import org.springframework.context.event.ContextClosedEvent;
  * Spring annotations — deliberately, and it is what lets {@code PipelineWiringTest} build the
  * whole chain out of mocks with no container at all.
  *
- * <p>Three stages, each wired by the ticket that shipped the provider it calls: T09 for
- * {@code CaptureStage}, T12 for {@code SummariseStage}, T06 for {@code KnowledgeStage}.
- * {@code ActionStage} arrives with T08.
+ * <p>Four stages and the audit trail, which records what they publish.
  */
 @Slf4j
 @Configuration
@@ -41,6 +49,10 @@ class PipelineConfiguration {
     /** How often the store is compared against what was captured. */
     @Value("${cka.capture.poll-interval}")
     private Duration reconcileInterval;
+
+    /** What makes a spoken instruction deliberate (PRD 7.4). */
+    @Value("${cka.decision.trigger-phrase}")
+    private String triggerPhrase;
 
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
@@ -75,6 +87,12 @@ class PipelineConfiguration {
             CapturedItems capturedItems,
             ObjectProvider<LlmProvider> llmProvider,
             ObjectProvider<KnowledgeProvider> knowledgeProvider,
+            ObjectProvider<DecisionProvider> decisionProvider,
+            ObjectProvider<WorkItemProvider> workItemProvider,
+            ObjectProvider<AuditStore> auditStore,
+            SqlThresholds thresholds,
+            CommentPolicy comments,
+            Clock clock,
             ObjectProvider<EventBus> eventBus) {
         return ready -> {
             var bus = eventBus.getIfAvailable();
@@ -83,6 +101,15 @@ class PipelineConfiguration {
                 // that for each stage adds nothing a reader does not already have.
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
+            }
+            // Before every stage, so that it is listening when they publish.
+            var store = auditStore.getIfAvailable();
+            var audit = store == null ? null : new AuditTrail(store, bus, clock);
+            if (audit == null) {
+                log.info("Audit trail not started: no provider (cka.provider.audit)");
+            } else {
+                audit.start();
+                log.info("Audit trail listening");
             }
             // Capture first, so the log reads in the order content travels. Each stage is still
             // independent of the others: a vault with no capture configured stores whatever
@@ -97,17 +124,24 @@ class PipelineConfiguration {
                     "Knowledge",
                     knowledgeProvider,
                     "cka.provider.knowledge",
-                    vault -> new KnowledgeStage(vault, bus).start());
+                    knowledge -> new KnowledgeStage(knowledge, bus).start());
+            startActions(
+                    decisionProvider.getIfAvailable(),
+                    workItemProvider.getIfAvailable(),
+                    audit,
+                    comments,
+                    thresholds,
+                    bus);
 
             // Needs both halves, and is off if either is absent: there is nothing to reconcile
             // without something that captures and something that stores.
             var capturing = contentListener.getIfAvailable() != null;
-            var store = knowledgeProvider.getIfAvailable();
+            var vault = knowledgeProvider.getIfAvailable();
             if (!recaptureDeletedNotes) {
                 log.info("Deleting a note will not capture its meeting again "
                         + "(cka.capture.recapture-deleted-notes is false)");
-            } else if (capturing && store != null) {
-                var reconciler = new RecaptureDeletedNotes(capturedItems, store, reconcileInterval);
+            } else if (capturing && vault != null) {
+                var reconciler = new RecaptureDeletedNotes(capturedItems, vault, reconcileInterval);
                 reconciler.start();
                 // Tied to this context's close, because the reconciler is not a bean and so has
                 // no lifecycle of its own. Without it, DevTools closing a context on a class
@@ -140,5 +174,35 @@ class PipelineConfiguration {
         }
         wire.accept(found);
         log.info("{} stage listening", stage);
+    }
+
+    /** The Action stage needs three providers, so it names every one that is missing. */
+    private void startActions(
+            DecisionProvider decision,
+            WorkItemProvider workItems,
+            AuditTrail audit,
+            CommentPolicy comments,
+            SqlThresholds thresholds,
+            EventBus bus) {
+        var missing = new ArrayList<String>();
+        if (decision == null) {
+            missing.add("cka.provider.decision");
+        }
+        if (workItems == null) {
+            missing.add("cka.provider.workitem");
+        }
+        if (audit == null) {
+            missing.add("cka.provider.audit");
+        }
+        if (!missing.isEmpty()) {
+            log.info("Action stage not started: no provider ({})", String.join(", ", missing));
+            return;
+        }
+        var phrase = new TriggerPhrase(triggerPhrase);
+        new ActionStage(decision, workItems, comments, thresholds::current, phrase, bus, audit).start();
+        log.info("Action stage listening");
+        if (!phrase.isSet()) {
+            log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");
+        }
     }
 }
