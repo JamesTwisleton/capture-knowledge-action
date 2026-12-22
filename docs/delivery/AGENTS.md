@@ -8,6 +8,7 @@ needs no version bump.
 - [`roadmap.md`](roadmap.md) — what CKA is for against what already exists, the order of work, and
   the tickets that come after the MVP.
 - [`evals.md`](evals.md) — how the decision layer's accuracy and safety are measured.
+- [`decisions.md`](decisions.md) — what is waiting for the owner to decide, on one page.
 - [`threat-model.md`](threat-model.md) — what CKA holds and sends, how it could be attacked, and
   which ticket closes each gap.
 - [`build-order.md`](build-order.md) — how the later tickets split into PRs, and what can run together.
