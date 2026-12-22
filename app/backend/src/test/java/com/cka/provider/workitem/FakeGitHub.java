@@ -23,6 +23,9 @@ class FakeGitHub implements AutoCloseable {
     private static final int PAGE_SIZE = 2;
     private static final String ISSUES = "/repos/acme/shop/issues";
 
+    /** Put among the comments, it is served as one with no body. */
+    static final String NO_BODY = "no body";
+
     final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
     final Map<String, List<String>> comments = new TreeMap<>();
 
@@ -119,7 +122,10 @@ class FakeGitHub implements AutoCloseable {
         } else {
             respondWithPage(
                     exchange,
-                    onIssue.stream().map(text -> Map.of("body", (Object) text)).toList());
+                    onIssue.stream()
+                            .map(text ->
+                                    text.equals(NO_BODY) ? Map.<String, Object>of() : Map.of("body", (Object) text))
+                            .toList());
         }
     }
 

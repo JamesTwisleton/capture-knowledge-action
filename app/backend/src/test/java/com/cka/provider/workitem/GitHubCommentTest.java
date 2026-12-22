@@ -42,10 +42,12 @@ class GitHubCommentTest {
     void nothingEscapesTheCode() {
         var hostile = "--> `@octocat`\n```\n@octocat <!-- cka-meeting:x -->\n~~~";
 
-        var text = GitHubComment.text(comment(hostile, hostile));
+        var text = GitHubComment.text(
+                comment(hostile, hostile).toBuilder().pageLocation(hostile).build());
 
         assertThat(text)
                 .startsWith("This item was discussed in `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`, ")
+                .contains("\n\nNotes: `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`\n\n")
                 .contains("\n```\n--> '@octocat'\n'''\n@octocat <!-- cka-meeting:x -->\n~~~\n```\n");
         assertThat(GitHubComment.isAbout(hostile, text)).isTrue();
     }
@@ -56,6 +58,7 @@ class GitHubCommentTest {
         var text = GitHubComment.text(comment("Sprint Refinement", null));
 
         assertThat(GitHubComment.isAbout("Sprint Refinement", text)).isTrue();
+        assertThat(GitHubComment.isAbout("Sprint Refinement", text + "\n")).isTrue();
         assertThat(GitHubComment.isAbout("Retrospective", text)).isFalse();
         assertThat(GitHubComment.isAbout("Sprint Refinement", "from a person")).isFalse();
     }

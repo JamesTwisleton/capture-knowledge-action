@@ -23,6 +23,8 @@ class WorkItemWiringTest {
     private static final UUID CHAIN = new UUID((1_797_931_800_000L << 16) | 0x7000, 0x8000000000000000L);
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
+            // The container gets app/.env as its environment, and these tests are about the defaults.
+            .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(GitHubWorkItemProvider.class, CommentPolicy.class);
 
