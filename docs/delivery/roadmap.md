@@ -44,7 +44,7 @@ If a ticket does not serve one of those, or quick setup, question it.
 | 4 | T17, T19 | Failure handling, then seed and reset (the recording waits for T22) | Brief |
 | 5 | T18, T22, T20 | MCP over the finished API, meeting script, setup | Read the script aloud on a Meet call |
 | 6 | T21 | The recording | Record it |
-| 7 | T24 to T29, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
+| 7 | T24 to T31, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
 
 ## After the MVP
 
@@ -66,6 +66,14 @@ trusted laptop. These close that gap. Not filed as issues yet.
 - **T27. Safe to operate.** Durable queues, so an event in flight survives a restart (today it does
   not); a production image; backup and restore; metrics; spend limits; dependency and
   image scanning; one tested cloud deployment.
+- **T30. Several pipelines.** One CKA serves several routes, each with its own providers, trigger
+  phrase, lines and history. With one route, the word "pipeline" appears nowhere. The IDs are added
+  before T15; choosing providers per pipeline comes with T25. *Done when* two routes run at once
+  without seeing each other's tickets, and a test proves a single route shows no trace of the idea.
+- **T31. Automatic closing.** A switch, off by default, that lets CKA close a ticket without asking.
+  Only an administrator can turn it on, on CKA's own page and never through an assistant. The trigger
+  phrase, the ticket ID and the 90% line still all apply. *Done when* the safety cases run with it on
+  as well as off, and turning it on or off is in the audit trail. *Depends on* T15, T26, T08's evals.
 - **T28. Shadow trial.** Adds a mode in which CKA proposes everything and posts nothing, then runs it
   on an organisation's real meetings. For a random sample, someone who attended lists the tickets
   discussed *before* seeing CKA's proposals, because accepting and rejecting cannot show what was
