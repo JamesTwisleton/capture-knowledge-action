@@ -73,7 +73,7 @@ exposed=$(grep -v ' 127\.0\.0\.1:' <<<"$bindings" || true)
 # Names only: the template drops everything after "=" before Docker prints it. An allowlist, not
 # a search for secret-looking names, so a credential passed under a new name fails too.
 names=$(docker inspect -f '{{range .Config.Env}}{{index (split . "=") 0}}{{println}}{{end}}' \
-  "$(docker compose ps -q frontend)" | sed '/^$/d')
+  "$(docker compose ps -q frontend)")
 unexpected=$(grep -vxE 'PATH|NODE_VERSION|YARN_VERSION|PORT|HOSTNAME|NEXT_PUBLIC_API_URL|WATCHPACK_POLLING' <<<"$names" || true)
 [ -z "$unexpected" ] \
   && pass "the front end container has no variables beyond the ones it needs" \
