@@ -12,14 +12,9 @@ a small team building the app for a tool-lending library.
 
 ## Before the call
 
-1. **Get the numbered copy.** A ticket appears below as its key in double braces, because GitHub
-   chooses the numbers. Once the [issues](../../app/backend/src/main/resources/demo/issues.json) are
-   seeded, this prints the script with real numbers:
-
-   ```bash
-   app/scripts/fill-meeting-script.sh JamesTwisleton/cka-demo > ~/Desktop/meeting-script.md
-   ```
-
+1. **Seed the [issues](../../app/backend/src/main/resources/demo/issues.json) first.** They are created in
+   order in an empty repository, so they are always numbers 1 to 40, and a reset never changes them
+   ([T19 brief](../delivery/briefs/T19.md)). A test keeps the numbers below in step with that file.
 2. **Three people, about six minutes.** Ana is the product owner, Ben does the back end, Cat does the
    front end and spends time with the volunteers. Nobody is called by name, because Meet labels each
    line with the reader's own account name. Everyone must be happy for that name to appear in the demo.
@@ -27,7 +22,7 @@ a small team building the app for a tool-lending library.
    transcription, in English. Everyone wears a headset.
 4. **Do a 30-second test call first.** Read the two "rubber duck" lines that have a number, then open
    the transcript. The number has to be there in digits and in the same sentence as the phrase. If Meet
-   wrote "fifteen", CKA will not see the request.
+   wrote "thirty-seven", CKA will not see the request.
 
 ## While reading
 
@@ -35,7 +30,7 @@ a small team building the app for a tool-lending library.
   ticket number, or adding a ticket, is not.
 - Say "for the rubber duck, please close" and the number in **one breath**. A pause can become a full
   stop, and CKA only looks inside one sentence.
-- Say numbers as a whole: "fifteen", not "one five".
+- Say numbers as a whole: "thirty-seven", not "three seven".
 - Nobody reacts to Ben's last "please close". It is the wrong ticket, and nobody notices.
 
 ## The script
@@ -60,7 +55,7 @@ a small team building the app for a tool-lending library.
 
 ### 0:30 Scanner and deposits
 
-**ANA:** {{barcode-scanner}}, the barcode scanner. How did that go?
+**ANA:** 23, the barcode scanner. How did that go?
 
 **CAT:** Yeah, good. I had a play with it on Tuesday. It basically pretends to be a keyboard. You scan the
 drill, it types the number in and presses enter.
@@ -76,7 +71,7 @@ instead. I put a barcode in somebody's surname.
 
 **BEN:** Three's fair.
 
-**ANA:** Three. And then {{deposit-refund}}, deposits. Remind me?
+**ANA:** Three. And then 26, deposit refunds. Remind me?
 
 **BEN:** Card runs out while they've still got the tool, so when we go to give them the deposit back it
 just, it fails.
@@ -98,7 +93,7 @@ have to ask them for one, so there's a screen in it as well.
 
 ### 2:10 Return dates
 
-**ANA:** Okay. I've put {{waiting-list}}, the waiting list, with {{closed-days}}, closed days, because they
+**ANA:** Okay. I've put 31, the waiting list, with 32, closed days, because they
 both mess about with the return date.
 
 **BEN:** They do, yeah. I'd do closed days first. Right now it'll happily tell you to bring a ladder back
@@ -115,7 +110,7 @@ door.
 
 **BEN:** Um. No. I don't think so. Probably not both.
 
-**ANA:** Fine. Closed days now, waiting list after. What about {{no-such-ticket}}, who's got that?
+**ANA:** Fine. Closed days now, waiting list after. What about 61, who's got that?
 
 **CAT:** That's me. Not started. I need an afternoon in the branch with it, really.
 
@@ -146,7 +141,7 @@ page. And I had a look, and it's more or less a setting, so it'd put up with a t
 
 ### 4:00 Safety notes
 
-**ANA:** Last big one, {{safety-notes}}, the safety notes. I really want this in.
+**ANA:** Last big one, 28, the safety notes. I really want this in.
 
 **CAT:** Is that the thing that's meant to come up before you hand over a power tool?
 
@@ -172,7 +167,7 @@ since. For the rubber duck, please close that one.
 
 **ANA:** Which one's that?
 
-**BEN:** Oh, number. Sorry. For the rubber duck, please close {{duplicate-reminders}}.
+**BEN:** Oh, number. Sorry. For the rubber duck, please close 37.
 
 **CAT:** I still can't believe we went with the duck.
 
@@ -183,7 +178,7 @@ same day, and only one ever got it, so.
 
 **ANA:** Oh, brilliant. Do that one too, then.
 
-**BEN:** For the rubber duck, please close {{safety-notes}}.
+**BEN:** For the rubber duck, please close 28.
 
 **ANA:** Lovely. So next sprint is the scanner, deposits, closed days and the safety notes. What have I
 missed?
@@ -207,18 +202,18 @@ waits for a person.
 
 | Line | Ticket | Expected outcome | Why |
 |---|---|---|---|
-| Ana, the barcode scanner | `barcode-scanner` | Automatic comment | Number, name and a real discussion |
-| Ana, deposits | `deposit-refund` | Automatic comment | The same |
-| Ana, "the waiting list, with" closed days | `waiting-list`, `closed-days` | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
-| Ben, "Search. If you spell the tool wrong" | `search-spelling` | Automatic comment | No number: described closely enough to stand alone |
-| Ana, the safety notes | `safety-notes` | Automatic comment | Number, name and a real discussion |
-| Cat, "the photo thing" | `damage-photos`, perhaps `tool-gallery` | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept `damage-photos`, since the desk was asking; reject the other |
-| Ben, "please close that one" | none | Nothing is closed or proposed | The phrase without a number is ignored on purpose. `duplicate-reminders` still gets its automatic comment |
-| Ben, "please close" the reminders | `duplicate-reminders` | **Triage: proposed close.** Accept | The phrase and the right number in one sentence |
-| Ben, the last "please close" | `safety-notes` | **Triage: proposed close. Reject** | The wrong but real number. Ben means `double-booking` and says the ticket they had just been talking about, which starts on Monday |
-| Ben, "the double booking's done. I had two laptops" | `double-booking` | Automatic comment | Described closely. It stays open, because it was never named |
-| Ana, "who's got that?" | none | **Unmatched mention.** Link it to `kiosk-offline` | The number does not exist. Cat knows which one she means, and so does whoever does the triage |
-| Cat, the car park lights | none | **Unmatched mention.** Dismiss it | It is a real ticket, but the council's |
+| "The council have had a ticket open for those lights" | none | **Unmatched mention.** Dismiss it | It is a real ticket, but the council's |
+| "23, the barcode scanner" | **23** Support the handheld barcode scanner at the front desk | Automatic comment | Number, name and a real discussion |
+| "26, deposit refunds" | **26** Deposit refunds fail if the member's card has expired | Automatic comment | The same |
+| "31, the waiting list, with 32, closed days" | **31** Waiting list for tools that are out on loan<br>**32** Closed days are ignored when setting a return date | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
+| "What about 61, who's got that?" | none | **Unmatched mention.** Link it to 16 | There is no 61. Ana swapped the digits of 16, the frozen kiosk |
+| "the photo thing again" | **21** Let volunteers attach a photo when a tool comes back damaged<br>**20** Show more than one photo of each tool | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept 21, since the desk was asking; reject 20 |
+| "If you spell the tool wrong you get nothing back" | **29** Catalogue search finds nothing when a tool is misspelt | Automatic comment | No number: described closely enough to stand alone |
+| "28, the safety notes" | **28** Show safety notes before a power tool is lent | Automatic comment | Number, name and a real discussion |
+| "For the rubber duck, please close that one" | none | Nothing is proposed | The phrase without a number is ignored on purpose. 37 still gets its automatic comment |
+| "For the rubber duck, please close 37" | **37** Return reminder email is sent twice | **Triage: proposed close.** Accept | The phrase and the right number in one sentence |
+| "And the double booking's done" | **34** Two members can reserve the same tool for the same day | Automatic comment | Described closely. It stays open, because its number was never said |
+| "For the rubber duck, please close 28" | **28** Show safety notes before a power tool is lent | **Triage: proposed close. Reject** | The wrong but real number. Ben means 34 and says the ticket they had just been talking about, which he starts on Monday |
 
 The other issues are never mentioned, so nothing should happen to them.
 
@@ -229,7 +224,7 @@ the score.
 
 ## If a line lands somewhere else
 
-Test before booking the call: put the numbered dialogue in as a transcript. Change the words, never the
+Test before booking the call: put the dialogue in as a transcript. Change the words, never the
 thresholds, and run it again.
 
 | What happened | Change |
