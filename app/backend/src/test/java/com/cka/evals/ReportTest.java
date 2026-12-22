@@ -1,0 +1,222 @@
+package com.cka.evals;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import com.cka.core.WorkItem;
+import com.cka.evals.Contender.Scores;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+@DisplayName("The eval report")
+class ReportTest {
+
+    /** Right about ticket 1 in a.1; wrong about it in a.2, more confidently; unsure of ticket 2 in b.1. */
+    private static final Map<String, Scores> MIXED = Map.of(
+            "Text of a.1", new Scores(Map.of("1", 0.92, "2", 0.0), 0, 0.01),
+            "Text of a.2", new Scores(Map.of("1", 0.98, "2", 0.0), 0, 0.01),
+            "Text of b.1", new Scores(Map.of("1", 0.0, "2", 0.6), 0, 0.01),
+            "Text of b.2", new Scores(Map.of("1", 0.0, "2", 0.0), 0.95, 0.03));
+
+    @TempDir
+    Path folder;
+
+    @Test
+    @DisplayName("Counts what a person would count, after a trip through the results file")
+    void mixedAnswers() throws IOException {
+        var file = folder.resolve("run.json");
+        run(MIXED::get).write(file);
+
+        var report = new Report(Run.read(file), SmallSet.SET, SmallSet.KEY).markdown();
+
+        assertThat(line(report, "| Precision")).matches(".*50% \\(.*\\), 1 of 2 \\| 67% \\(.*\\), 2 of 3 \\|");
+        assertThat(line(report, "| Recall")).matches(".*50% \\(.*\\), 1 of 2 \\| 100% \\(.*\\), 2 of 2 \\|");
+        assertThat(line(report, "| \"Not listed\": precision"))
+                .contains("1 of 1 |")
+                .endsWith("1 of 1 |");
+        assertThat(line(report, "| \"Not listed\": recall")).contains("1 of 1 |");
+        assertThat(line(report, "| 95%–100%"))
+                .startsWith("| 95%–100% | 98% | 0%")
+                .endsWith("| too few to read |");
+        assertThat(line(report, "| common")).isEqualTo("| common | 3 | 2 | 1 | 2 | 1 | 1 |");
+        assertThat(line(report, "- $")).isEqualTo("- $0.0300 per meeting, $0.06 in all.");
+    }
+
+    @Test
+    @DisplayName("A perfect contender gets full marks")
+    void perfect() {
+        var report = report(text -> {
+            var answer = SmallSet.KEY.of(text.replace("Text of ", "")).answer();
+            return new Scores(
+                    Map.of("1", answer.contains("1") ? 1.0 : 0, "2", answer.contains("2") ? 1.0 : 0),
+                    answer.contains("unlisted") ? 1 : 0,
+                    0);
+        });
+
+        assertThat(line(report, "| Precision")).contains("| 100% ", "2 of 2");
+        assertThat(line(report, "| Recall")).contains("| 100% ", "2 of 2");
+        assertThat(report).contains("Of 2 comments posted automatically, 0 were wrong.");
+    }
+
+    @Test
+    @DisplayName("A contender that is sure of every ticket misses nothing, and is shown up by everything else")
+    void saysYesToEverything() {
+        var report = report(text -> new Scores(Map.of("1", 0.99, "2", 0.99), 0.99, 0));
+
+        // 8 questions, 2 of them yes.
+        assertThat(line(report, "| Recall")).contains("| 100% ", "2 of 2");
+        assertThat(line(report, "| Precision")).contains("| 25% ", "2 of 8");
+        assertThat(line(report, "| 95%–100%")).startsWith("| 95%–100% | 99% | 25%");
+        // Four comments: a.1 and b.1 are the first passages of their meetings, so they are the ones quoted.
+        assertThat(report).contains("Of 4 comments posted automatically, 2 were wrong.");
+    }
+
+    @Test
+    @DisplayName("A contender that is exactly wrong scores nothing")
+    void exactlyWrong() {
+        var report = report(text -> {
+            var answer = SmallSet.KEY.of(text.replace("Text of ", "")).answer();
+            return new Scores(
+                    Map.of("1", answer.contains("1") ? 0.0 : 1, "2", answer.contains("2") ? 0.0 : 1),
+                    answer.contains("unlisted") ? 0 : 1,
+                    0);
+        });
+
+        assertThat(line(report, "| Precision")).contains("| 0% ", "0 of 6");
+        assertThat(line(report, "| Recall")).contains("| 0% ", "0 of 2");
+        assertThat(line(report, "| \"Not listed\": recall")).contains("| 0% ", "0 of 1");
+    }
+
+    @Test
+    @DisplayName("Judges a comment by the passage it would quote, one comment per ticket per meeting")
+    void harmIsCountedAsProductionPosts() {
+        // Meeting a discusses ticket 1, but the comment would quote a.2, which does not.
+        assertThat(report(MIXED::get)).contains("Of 1 comments posted automatically, 1 were wrong.");
+    }
+
+    @Test
+    @DisplayName("Multiplies wrong comments up by tickets and by passages")
+    void harmGrowsWithScale() {
+        // One wrong in 2 meetings of 2 passages and 2 tickets is 50 per 100 meetings.
+        // 300 tickets are 150 times as many, and 50 passages 25 times as many again.
+        assertThat(line(report(MIXED::get), "| 300 |")).matches("\\| 300 \\| 7500 \\(.*\\) \\| 187500 \\(.*\\) \\|");
+    }
+
+    @Test
+    @DisplayName("Says 90% is not proven until enough answers fall near it")
+    void calibrationNeedsEnoughAnswers() {
+        assertThat(nearNinety(149)).contains("not proven", "Only 149 answers");
+        assertThat(nearNinety(150)).contains("Enough answers", "(150)").doesNotContain("not proven");
+    }
+
+    @Test
+    @DisplayName("Does not judge a baseline's levels as if they were probabilities")
+    void baselinesAreNotCalibrated() {
+        var report = new Report(Run.of(new TitleWords(), SmallSet.SET, "abc"), SmallSet.SET, SmallSet.KEY).markdown();
+
+        assertThat(report).contains("Not judged").doesNotContain("It said");
+    }
+
+    @Test
+    @DisplayName("Refuses a contender that leaves a ticket out, invents one or gives an impossible score")
+    void unusableScores() {
+        for (var scores : List.of(
+                new Scores(Map.of("1", 0.9), 0, 0),
+                new Scores(Map.of("1", 0.9, "2", 0.0, "3", 0.9), 0, 0),
+                new Scores(Map.of("1", 92.0, "2", 0.0), 0, 0),
+                new Scores(Map.of("1", 0.9, "2", 0.0), Double.NaN, 0))) {
+            assertThatThrownBy(() -> run(text -> scores)).hasMessageContaining("a.1");
+        }
+    }
+
+    @Test
+    @DisplayName("Refuses to score old answers against questions that have changed")
+    void changedQuestions() {
+        var run = run(MIXED::get);
+        var passages = new ArrayList<>(SmallSet.SET.passages());
+        passages.set(0, new EvalSet.Passage("a.1", "a", "Something else"));
+        var tickets = List.of(SmallSet.ticket("1", "Window cleaning"), SmallSet.ticket("2", "New title"));
+
+        for (var changed : List.of(
+                new EvalSet("held-out", SmallSet.SET.tickets(), passages),
+                new EvalSet("held-out", tickets, SmallSet.SET.passages()))) {
+            assertThatThrownBy(() -> new Report(run, changed, SmallSet.KEY)).hasMessageContaining("have changed");
+        }
+    }
+
+    @Test
+    @DisplayName("Every committed report is exactly what its results file and the answer key produce")
+    void committedReportsAreGenerated() throws IOException {
+        assumeTrue(Key.available(), "the answers are not in the repository until the blind check is done");
+        try (var files = Files.list(EvalSet.FOLDER.resolve("results"))) {
+            var results = files.filter(f -> f.toString().endsWith(".json")).toList();
+            assertThat(results).isNotEmpty();
+            for (var file : results) {
+                var run = Run.read(file);
+                assertThat(Path.of(file.toString().replace(".json", ".md")))
+                        .hasContent(new Report(run, EvalSet.load(run.half()), Key.load()).markdown());
+            }
+        }
+    }
+
+    /** One meeting per question, one ticket, and a score of 0.9 for each. */
+    private static String nearNinety(int questions) {
+        var passages = Stream.iterate(0, i -> i + 1)
+                .limit(questions)
+                .map(i -> new EvalSet.Passage(i + ".1", "" + i, "Text"))
+                .toList();
+        var set = new EvalSet("held-out", List.of(SmallSet.ticket("1", "Any")), passages);
+        var key = new Key(new HashMap<>(
+                passages.stream().collect(Collectors.toMap(p -> p.id(), p -> SmallSet.KEY.of("a.1")))));
+        return new Report(Run.of(answering(text -> new Scores(Map.of("1", 0.9), 0, 0)), set, "abc"), set, key)
+                .markdown();
+    }
+
+    private static String report(Function<String, Scores> answers) {
+        return new Report(run(answers), SmallSet.SET, SmallSet.KEY).markdown();
+    }
+
+    private static Run run(Function<String, Scores> answers) {
+        return Run.of(answering(answers), SmallSet.SET, "abc");
+    }
+
+    private static String line(String report, String start) {
+        return report.lines().filter(l -> l.startsWith(start)).findFirst().orElseThrow();
+    }
+
+    private static Contender answering(Function<String, Scores> answers) {
+        return new Contender() {
+            @Override
+            public String name() {
+                return "Fixed answers";
+            }
+
+            @Override
+            public String version() {
+                return "1";
+            }
+
+            @Override
+            public boolean calibrated() {
+                return true;
+            }
+
+            @Override
+            public Scores score(String passage, List<WorkItem> tickets) {
+                return answers.apply(passage);
+            }
+        };
+    }
+}

@@ -1,0 +1,49 @@
+package com.cka.evals;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+@DisplayName("The eval commands")
+class EvalsTest {
+
+    @TempDir
+    Path folder;
+
+    @Test
+    @DisplayName("The held-out half is run once per version, and the tuning half as often as you like")
+    void oneHeldOutRun() throws IOException {
+        Files.createFile(Evals.resultsFile(folder, "jev", "model 1/prompt 2", "held-out", false));
+        Files.createFile(Evals.resultsFile(folder, "jev", "model 1/prompt 2", "tuning", false));
+
+        assertThatThrownBy(() -> Evals.resultsFile(folder, "jev", "model 1/prompt 2", "held-out", false))
+                .hasMessageContaining("one held-out run");
+        assertThat(Evals.resultsFile(folder, "jev", "model 1/prompt 3", "held-out", false))
+                .doesNotExist();
+        assertThat(Evals.resultsFile(folder, "jev", "model 1/prompt 2", "tuning", false))
+                .exists();
+    }
+
+    @Test
+    @DisplayName("The held-out half is run from committed code")
+    void committedCode() throws IOException {
+        assertThatThrownBy(() -> Evals.resultsFile(folder, "jev", "1", "held-out", true))
+                .hasMessageContaining("Commit your changes first");
+        assertThat(Evals.resultsFile(folder, "jev", "1", "tuning", true)).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("Never writes over a sheet or an agreement that a person has written on")
+    void handWrittenFilesAreSafe() throws IOException {
+        var sheet = Files.createFile(folder.resolve("sheet.md"));
+
+        assertThatThrownBy(() -> Evals.requireNew(sheet)).hasMessageContaining("may have your answers");
+        Evals.requireNew(folder.resolve("other.md"));
+    }
+}
