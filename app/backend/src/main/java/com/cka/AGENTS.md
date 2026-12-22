@@ -14,6 +14,7 @@ working inside one.
 | [`pipeline`](pipeline/AGENTS.md) | The stages that connect providers to the bus, and the audit trail. |
 | [`config`](config/AGENTS.md) | Spring `@Configuration` that wires the pipeline stages from whichever provider beans are configured — see [`provider/AGENTS.md`](provider/AGENTS.md#selecting-an-implementation). |
 | [`api`](api/AGENTS.md) | The REST surface the front end calls (T15). |
+| [`demo`](demo/AGENTS.md) | The demo's synthetic issues and the tool that numbers its meeting script (T22, T19). |
 
 ## Conventions
 

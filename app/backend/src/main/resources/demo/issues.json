@@ -1,0 +1,107 @@
+[
+  {
+    "key": "member-import",
+    "title": "Import existing members from a spreadsheet",
+    "body": "New branches arrive with a spreadsheet of members. Upload it, show which rows have problems, and add the rest.",
+    "labels": ["enhancement"],
+    "state": "closed"
+  },
+  {
+    "key": "late-fee-rounding",
+    "title": "Late fees charge a full day for a few minutes",
+    "body": "A drill returned ten minutes after closing was charged as a whole extra day. Allow an hour's grace.",
+    "labels": ["bug"],
+    "state": "closed"
+  },
+  {
+    "key": "kiosk-offline",
+    "title": "Self-service kiosk freezes when the wifi drops",
+    "body": "The screen hangs until somebody restarts it. It should say it is offline and recover by itself.\n\nOnly seen at the branch, never on a laptop.",
+    "labels": ["bug"],
+    "state": "open"
+  },
+  {
+    "key": "large-text",
+    "title": "Larger text option on the kiosk",
+    "body": "Several members have asked staff to read the screen to them. Add a button that makes everything bigger until the next person starts.",
+    "labels": ["enhancement", "accessibility"],
+    "state": "open"
+  },
+  {
+    "key": "data-download",
+    "title": "Let members download the data we hold about them",
+    "body": "Requests are answered by hand today and take most of a morning. One button on the account page, one file.",
+    "labels": ["enhancement"],
+    "state": "open"
+  },
+  {
+    "key": "tool-gallery",
+    "title": "Show more than one photo of each tool",
+    "body": "Members want to see the size and the attachments before they reserve. The catalogue only has room for one picture.",
+    "labels": ["enhancement"],
+    "state": "open"
+  },
+  {
+    "key": "damage-photos",
+    "title": "Let volunteers attach a photo when a tool comes back damaged",
+    "body": "The desk writes a note, and the repair team cannot tell a scratch from a broken casing. Attach a photo to the return.",
+    "labels": ["enhancement"],
+    "state": "open"
+  },
+  {
+    "key": "search-spelling",
+    "title": "Catalogue search finds nothing when a tool is misspelt",
+    "body": "\"Seceteurs\" gives an empty page. Close matches should still appear.",
+    "labels": ["bug"],
+    "state": "open"
+  },
+  {
+    "key": "double-booking",
+    "title": "Two members can reserve the same tool for the same day",
+    "body": "If both press Reserve within a second or so, both get a confirmation, and one of them has a wasted trip.",
+    "labels": ["bug"],
+    "state": "open"
+  },
+  {
+    "key": "barcode-scanner",
+    "title": "Support the handheld barcode scanner at the front desk",
+    "body": "Volunteers type the tool number by hand. Scan it instead, for both lending and returns.",
+    "labels": ["enhancement"],
+    "state": "open"
+  },
+  {
+    "key": "deposit-refund",
+    "title": "Deposit refund fails if the member's card has expired",
+    "body": "The refund goes to the original card. If that expired during the loan, it fails and staff sort it out by hand.",
+    "labels": ["bug"],
+    "state": "open"
+  },
+  {
+    "key": "waiting-list",
+    "title": "Waiting list for tools that are out on loan",
+    "body": "Let members queue for a tool, and tell the next person when it comes back.",
+    "labels": ["enhancement"],
+    "state": "open"
+  },
+  {
+    "key": "closed-days",
+    "title": "Return dates can fall on days the library is closed",
+    "body": "A week's loan taken just before a bank holiday is due on the bank holiday. Move it to the next open day.",
+    "labels": ["bug"],
+    "state": "open"
+  },
+  {
+    "key": "safety-notes",
+    "title": "Show safety notes before a power tool is lent",
+    "body": "The volunteer goes through the notes with the member and ticks to confirm. The loan cannot continue without it.\n\nRecord who confirmed and when. Our insurer has asked for this.",
+    "labels": ["enhancement", "priority"],
+    "state": "open"
+  },
+  {
+    "key": "duplicate-reminders",
+    "title": "Return reminder email is sent twice",
+    "body": "Every member due back tomorrow gets the same reminder twice, a few seconds apart.",
+    "labels": ["bug"],
+    "state": "open"
+  }
+]
