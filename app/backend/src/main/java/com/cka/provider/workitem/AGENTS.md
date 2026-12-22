@@ -12,8 +12,7 @@ converts the provider's native items to and from the core `WorkItem`.
 | `CommentPolicy` | Builds one, and is the only place that decides whether it holds the excerpt |
 | `GitHubComment` | Writes one as Markdown, ending in the hidden marker |
 
-`CKA_PROVIDER_WORKITEM=github` selects it. The pipeline does not call it yet: T08 starts
-`ActionStage`.
+`CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) is what calls this package.
 
 - **Every work item provider ships a mapper** (PRD 7.9, a named extension point). Native types
   stay inside the provider; only `WorkItem` crosses into the core.
