@@ -11,7 +11,7 @@ spends the person's time on the two things that stay expensive: deciding, and un
 | 1. Brief | Coordinator agent | [`briefs/TNN.md`](briefs/): the choices, options, a recommendation |
 | 2. **Decide** | **Person** | Answers, recorded in the brief |
 | 3. Build | Builder agent, own worktree and branch | Tests first, then code, small commits |
-| 4. Attack | The builder, three rounds ([`AGENTS.md`](../../AGENTS.md)) | Findings in the PR, including those not acted on |
+| 4. Attack | Fresh reviewer agents that did not write the code, three rounds ([`AGENTS.md`](../../AGENTS.md)) | Findings in the PR, including those rejected and why |
 | 5. Prove | Builder, then CI | Host suite, Linux suite, acceptance suite, and a real-service check where there is one |
 | 6. Explain | Builder | [`walkthroughs/TNN.md`](walkthroughs/) |
 | 7. **Merge** | **Person** | Reads the walkthrough, answers its questions, merges |
@@ -39,6 +39,10 @@ the process on purpose.
   what the other does. T08 (`provider/decision`, `pipeline`) and T13 (`provider/workitem`) qualify.
   T15 does not until both land, because it exposes what they produce. Two builders at a time is the
   limit here: the bottleneck is review, not typing.
+- **Independent review: the author is the worst reviewer.** An agent that wrote the code shares its
+  blind spots, so reviewers start with the diff and no history. The person reviews what is left:
+  the rejected findings and the judgement calls. To build the skill, write down your own top three
+  concerns before reading theirs, then compare.
 - **Evidence: never accept "it works".** Ask what ran, where, and whether the test fails when the
   code is broken. A test that has never been seen failing has proved nothing yet.
 - **Context: the repository is the memory.** Sessions end and forget. Whatever the next agent needs
