@@ -105,13 +105,21 @@ class DemoResetTest {
     static Stream<Arguments> repositoriesThatFailOneCheck() {
         return Stream.of(
                 broken("is public", "is not private", github -> github.repository.put("private", false)),
-                broken("does not say if it is private", "", github -> github.repository.remove("private")),
+                broken(
+                        "does not say if it is private",
+                        "Could not read the repository",
+                        github -> github.repository.remove("private")),
                 broken("lacks the topic", "the topic", github -> github.repository.put("topics", List.of("demo"))),
                 broken("has no topics", "the topic", github -> github.repository.remove("topics")),
                 broken(
                         "has somebody's issue",
-                        "issue or pull request 41",
+                        "issue or pull request 41 was not made by CKA's seeding. If CKA seeded",
                         github -> github.addIssue(Map.of("title", "Real work", "body", "Not CKA's"))),
+                broken(
+                        "has somebody's closed issue",
+                        "issue or pull request 41",
+                        github ->
+                                github.addIssue(Map.of("title", "Real work", "body", "Not CKA's", "state", "closed"))),
                 broken(
                         "has an issue with no description",
                         "issue or pull request 41",
@@ -132,6 +140,10 @@ class DemoResetTest {
                         "issue or pull request 41",
                         github -> github.addIssue(
                                 Map.of("title", "Real work", "body", "Why <!-- cka-demo-seed:41 --> is hidden"))),
+                broken(
+                        "has a seeded issue whose marker was edited away",
+                        "put back the last line, <!-- cka-demo-seed:7 -->",
+                        github -> github.issues.get(7).put("body", "Rewritten")),
                 broken("has lost an issue", "issue 12 is missing", github -> github.issues.remove(12)));
     }
 
@@ -160,7 +172,8 @@ class DemoResetTest {
         "jdbc:sqlite:../data/demo/../cka.db,  ../data/demo/vault",
         "jdbc:sqlite:../data/demo/cka.db,     /elsewhere/data/demo/vault",
         "jdbc:sqlite:/demo/app/data/db/a.db,  /demo/app/data/vault",
-        "jdbc:postgresql:data/demo/cka,       ../data/demo/vault"
+        "jdbc:sqlite:../data/demo/cka.db,     ../data/demo/..",
+        "jdbc:oracle:../data/demo/cka.db,     ../data/demo/vault"
     })
     @DisplayName("With a database or vault that is not the demo's, no request is sent at all")
     void refusesWithoutTheDemosOwnData(String database, String vault) {
@@ -196,6 +209,21 @@ class DemoResetTest {
         assertThat(github.writes).containsExactly(patch(37));
     }
 
+    /** What {@code cka-demo} looked like on 22 December 2026, before it was recreated. */
+    @Test
+    @DisplayName(
+            "A repository that was never seeded and already has issues is refused, and the message says what to do")
+    void refusesToSeedOverExistingIssues() {
+        IntStream.rangeClosed(1, 3).forEach(i -> github.addIssue(Map.of("title", "Trial", "body", "By hand")));
+
+        assertThatThrownBy(this::reset)
+                .hasMessageContaining("issue or pull request 1 was not made by CKA's seeding")
+                .hasMessageContaining("seed a new, empty repository");
+
+        assertThat(github.writes).isEmpty();
+        assertThat(github.issues).hasSize(3);
+    }
+
     @Test
     @DisplayName("Seeding stops at the first unexpected number, asks for a new repository, and will not go on")
     void stopsAtAnUnexpectedNumber() {
@@ -227,7 +255,9 @@ class DemoResetTest {
             if (!finished) {
                 assertThat(failure).isInstanceOf(GitHubException.class);
                 assertThat(github.writes).hasSize(github.failingWrite);
-                failures++;
+                assertThat(++failures)
+                        .as("presses, so that no progress is a failure")
+                        .isLessThan(100);
             }
         }
 
@@ -263,15 +293,23 @@ class DemoResetTest {
     }
 
     @Test
-    @DisplayName("Waits after every write, as GitHub asks")
+    @DisplayName("Says so if GitHub accepts a change without making it, as it does with labels")
+    void noticesWhenGitHubDropsLabels() {
+        github.dropsLabels = true;
+
+        assertThatThrownBy(this::reset).hasMessageContaining("did not make them all");
+    }
+
+    @Test
+    @DisplayName("Waits a second after every write, as GitHub asks")
     void waitsAfterEveryWrite() {
         needsRepair();
         github.issues.get(38).put("state", "closed");
         var started = System.nanoTime();
 
-        new DemoReset(provider(), DATABASE, VAULT, 200).reset(REPOSITORY);
+        new DemoReset(provider(), DATABASE, VAULT).reset(REPOSITORY);
 
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofMillis(400));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(2));
     }
 
     /** Seeded, then one issue closed, so that a reset has something to write. */
@@ -287,7 +325,9 @@ class DemoResetTest {
     }
 
     private DemoReset demoReset(String database, String vault) {
-        return new DemoReset(provider(), database, vault, 0);
+        var reset = new DemoReset(provider(), database, vault);
+        reset.pauseAfterWriteMillis = 0;
+        return reset;
     }
 
     private GitHubWorkItemProvider provider() {

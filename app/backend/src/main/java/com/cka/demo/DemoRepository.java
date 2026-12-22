@@ -10,10 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpMethod;
 
 /**
  * The demo repository, and the only thing in this package that writes to GitHub.
@@ -48,20 +48,24 @@ final class DemoRepository {
                 github.repository().equals(requestedRepository),
                 "the request does not name " + github.repository() + ", the repository CKA is set up for");
 
-        var repository = github.send("read the repository", HttpMethod.GET, "", null, Repository.class);
+        var repository = github.details(Repository.class);
         require(repository.isPrivate(), github.repository() + " is not private");
         require(
                 repository.topics() != null && repository.topics().contains(TOPIC),
                 github.repository() + " does not have the topic " + TOPIC);
 
-        var issues =
-                github.list("list the issues", "/issues?state=all&direction=asc&per_page=100", Issue[].class).stream()
-                        .sorted(Comparator.comparingInt(Issue::number))
-                        .toList();
+        var issues = github.list("list the issues", "/issues?state=all&per_page=100", Issue[].class).stream()
+                .sorted(Comparator.comparingInt(Issue::number))
+                .toList();
         for (int i = 0; i < issues.size(); i++) {
             var issue = issues.get(i);
-            require(issue.isSeeded(), "issue or pull request " + issue.number() + " was not made by CKA's seeding");
-            require(issue.number() == i + 1, "issue " + (i + 1) + " is missing, and its number cannot be used again");
+            require(
+                    issue.isSeeded(),
+                    "issue or pull request " + issue.number() + " was not made by CKA's seeding. " + advice(issue));
+            require(
+                    issue.number() == i + 1,
+                    "issue " + (i + 1)
+                            + " is missing, and its number cannot be used again. Seed a new, empty repository instead");
         }
         return new DemoRepository(github, pauseAfterWriteMillis, issues);
     }
@@ -85,30 +89,32 @@ final class DemoRepository {
         }
     }
 
+    /** Never suggests deleting one of the seeded numbers, because that would lose the number. */
+    private static String advice(Issue issue) {
+        return issue.number() > SeedIssue.all().size()
+                ? "If CKA seeded this repository and somebody added this later, delete it on GitHub and reset again"
+                : "If CKA did seed it, somebody has edited its description: put back the last line, "
+                        + SeedIssue.marker(issue.number()) + ". If not, seed a new, empty repository instead";
+    }
+
     /** Creates the issue if it is not there yet, then corrects whatever differs from the seed file. */
     void restore(SeedIssue seed) {
         var issue = seed.number() <= issues.size() ? issues.get(seed.number() - 1) : create(seed);
-        if (!issue.matches(seed)) {
-            write(
-                    "restore issue " + seed.number(),
-                    HttpMethod.PATCH,
-                    "/issues/" + seed.number(),
-                    Map.of(
-                            "title", seed.title(),
-                            "body", seed.markedBody(),
-                            "labels", seed.labels(),
-                            "state", seed.state()),
-                    Void.class);
+        if (issue.matches(seed)) {
+            return;
+        }
+        var fields = Map.of(
+                "title", seed.title(), "body", seed.markedBody(), "labels", seed.labels(), "state", seed.state());
+        // GitHub drops labels without an error if the token may not set them.
+        if (!write(() -> github.updateIssue(seed.number(), fields, Issue.class)).matches(seed)) {
+            throw new IllegalStateException("Reset stopped: GitHub accepted the changes to issue " + seed.number()
+                    + " but did not make them all. Check that the token may write to issues.");
         }
     }
 
     private Issue create(SeedIssue seed) {
-        var created = write(
-                "create issue " + seed.number(),
-                HttpMethod.POST,
-                "/issues",
-                Map.of("title", seed.title(), "body", seed.markedBody(), "labels", seed.labels()),
-                Issue.class);
+        var fields = Map.of("title", seed.title(), "body", seed.markedBody(), "labels", seed.labels());
+        var created = write(() -> github.createIssue(fields, Issue.class));
         if (created.number() != seed.number()) {
             throw new IllegalStateException("Seeding stopped: GitHub numbered an issue " + created.number()
                     + " that has to be " + seed.number() + ". Numbers are never used again, so " + github.repository()
@@ -120,18 +126,16 @@ final class DemoRepository {
     void deleteCkasComments() {
         github.list("list the comments", "/issues/comments?per_page=100", Comment[].class).stream()
                 .filter(comment -> GitHubComment.isCkas(comment.body()))
-                .forEach(comment -> write(
-                        "delete comment " + comment.id(),
-                        HttpMethod.DELETE,
-                        "/issues/comments/" + comment.id(),
-                        null,
-                        Void.class));
+                .forEach(comment -> write(() -> {
+                    github.deleteComment(comment.id());
+                    return null;
+                }));
     }
 
-    private <T> T write(String doing, HttpMethod method, String path, Object body, Class<T> answer) {
-        var answered = github.send(doing, method, path, body, answer);
+    private <T> T write(Supplier<T> request) {
+        var answer = request.get();
         LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(pauseAfterWriteMillis));
-        return answered;
+        return answer;
     }
 
     private record Repository(@JsonProperty("private") boolean isPrivate, List<String> topics) {}

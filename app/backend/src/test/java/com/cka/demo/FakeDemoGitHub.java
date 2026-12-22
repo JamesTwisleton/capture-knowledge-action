@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +42,9 @@ class FakeDemoGitHub implements AutoCloseable {
     int failingWrite;
 
     boolean failingWriteArrives;
+
+    /** GitHub does this, without an error, to a token that may not set labels. */
+    boolean dropsLabels;
 
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
@@ -105,7 +107,17 @@ class FakeDemoGitHub implements AutoCloseable {
     private void read(HttpExchange exchange, String path) throws IOException {
         switch (path) {
             case ROOT -> respond(exchange, 200, repository);
-            case ROOT + "/issues" -> respondWithPage(exchange, new ArrayList<>(issues.values()));
+            case ROOT + "/issues" -> {
+                // As GitHub does: newest first, and closed issues left out unless asked for.
+                var all = exchange.getRequestURI().getQuery().contains("state=all");
+                respondWithPage(
+                        exchange,
+                        new TreeMap<>(issues)
+                                .descendingMap().values().stream()
+                                        .filter(issue ->
+                                                all || issue.get("state").equals("open"))
+                                        .toList());
+            }
             case ROOT + "/issues/comments" ->
                 respondWithPage(
                         exchange,
@@ -135,13 +147,16 @@ class FakeDemoGitHub implements AutoCloseable {
 
     /** Labels are sent as names and come back as objects. */
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> asGitHubHolds(Map<String, Object> sent) {
+    private Map<String, Object> asGitHubHolds(Map<String, Object> sent) {
         sent.computeIfPresent(
                 "labels",
                 (key, names) -> ((List<String>) names)
                         .stream()
                                 .map(name -> Map.of("name", name, "color", "ededed"))
                                 .collect(Collectors.toList()));
+        if (dropsLabels) {
+            sent.remove("labels");
+        }
         return sent;
     }
 
@@ -151,7 +166,7 @@ class FakeDemoGitHub implements AutoCloseable {
         var from = (page - 1) * PAGE_SIZE;
         var to = Math.min(from + PAGE_SIZE, all.size());
         if (to < all.size()) {
-            var next = url() + exchange.getRequestURI().getPath() + "?per_page=" + PAGE_SIZE + "&page=" + (page + 1);
+            var next = url() + exchange.getRequestURI().toString().replaceAll("&page=.*", "") + "&page=" + (page + 1);
             exchange.getResponseHeaders().add("Link", "<" + next + ">; rel=\"next\"");
         }
         respond(exchange, 200, all.subList(from, to));

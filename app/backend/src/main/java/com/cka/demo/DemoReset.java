@@ -21,18 +21,17 @@ public class DemoReset {
     private final GitHubWorkItemProvider github;
     private final String databaseUrl;
     private final String vault;
-    private final long pauseAfterWriteMillis;
 
-    /** @param pauseAfterWriteMillis GitHub asks for a second between writes, and refuses 80 in a minute */
+    /** GitHub asks for a second between writes, and refuses more than 80 in a minute. */
+    long pauseAfterWriteMillis = 1000;
+
     DemoReset(
             GitHubWorkItemProvider github,
             @Value("${spring.datasource.url}") String databaseUrl,
-            @Value("${cka.vault.path}") String vault,
-            @Value("1000") long pauseAfterWriteMillis) {
+            @Value("${cka.vault.path}") String vault) {
         this.github = github;
         this.databaseUrl = databaseUrl;
         this.vault = vault;
-        this.pauseAfterWriteMillis = pauseAfterWriteMillis;
     }
 
     /**

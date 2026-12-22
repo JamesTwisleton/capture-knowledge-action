@@ -147,13 +147,30 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         return repository;
     }
 
-    /**
-     * One request within the repository, for what only the demo's reset does (T19).
-     *
-     * @param path what follows the repository's own address
-     * @param body {@code null} to send none
-     */
-    public <T> T send(String doing, HttpMethod method, String path, Object body, Class<T> answer) {
+    /** What GitHub says about the repository itself, for the demo's reset (T19). */
+    public <T> T details(Class<T> type) {
+        return send("read the repository", HttpMethod.GET, "", null, type);
+    }
+
+    /** Every page of a list, for the demo's reset (T19). */
+    public <T> List<T> list(String doing, String path, Class<T[]> type) {
+        return everyPage(doing, repositoryUrl + path, type);
+    }
+
+    /** Only {@code com.cka.demo} may call this and the two below, because it checks the repository first. */
+    public <T> T createIssue(Object fields, Class<T> answer) {
+        return send("create an issue", HttpMethod.POST, "/issues", fields, answer);
+    }
+
+    public <T> T updateIssue(int number, Object fields, Class<T> answer) {
+        return send("update issue " + number, HttpMethod.PATCH, "/issues/" + number, fields, answer);
+    }
+
+    public void deleteComment(long id) {
+        send("delete comment " + id, HttpMethod.DELETE, "/issues/comments/" + id, null, Void.class);
+    }
+
+    private <T> T send(String doing, HttpMethod method, String path, Object body, Class<T> answer) {
         return attempt(doing, () -> {
             var request = github.method(method).uri(URI.create(repositoryUrl + path));
             if (body != null) {
@@ -161,11 +178,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
             }
             return request.retrieve().body(answer);
         });
-    }
-
-    /** Every page of a list within the repository, for the demo's reset (T19). */
-    public <T> List<T> list(String doing, String path, Class<T[]> type) {
-        return everyPage(doing, repositoryUrl + path, type);
     }
 
     /** The identifier may come from a model or a person, and is about to be part of an address. */

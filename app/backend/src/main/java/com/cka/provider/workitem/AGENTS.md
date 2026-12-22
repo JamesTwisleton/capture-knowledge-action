@@ -34,8 +34,8 @@ converts the provider's native items to and from the core `WorkItem`.
   chain ID beside it is for finding what CKA wrote, never for matching.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
-- **`send` and `list` are for [`com.cka.demo`](../../demo/AGENTS.md) only.** `send` can change anything the
-  token allows. The pipeline uses `WorkItemProvider`, which has neither.
+- **`createIssue`, `updateIssue` and `deleteComment` are for [`com.cka.demo`](../../demo/AGENTS.md) only**,
+  which checks the repository first. The pipeline uses `WorkItemProvider`, which has none of them.
 - **Take a `MeetingComment` from `CommentPolicy`, not from its builder**, or the excerpt setting is
   bypassed.
 

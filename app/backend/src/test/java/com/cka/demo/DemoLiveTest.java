@@ -14,11 +14,11 @@ import org.springframework.web.client.RestClient;
 /**
  * Seeds or resets a real repository, which uses up its issue numbers for good. Until T19's button
  * exists this is also how the demo repository gets its issues. Skipped unless both variables are
- * set; the steps are in {@code docs/delivery/walkthroughs/T19.md}.
+ * set, and only a repository whose name starts with {@code cka-demo} is accepted. The steps are in {@code docs/delivery/walkthroughs/T19.md}.
  */
 @DisplayName("Against a real repository (opt-in)")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_TOKEN", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_REPOSITORY", matches = ".+/.+")
+@EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_REPOSITORY", matches = ".+/cka-demo.*")
 class DemoLiveTest {
 
     private static final String API = "https://api.github.com";
@@ -28,12 +28,12 @@ class DemoLiveTest {
     void putsTheIssuesInTheirStartingState() {
         var token = System.getenv("CKA_LIVE_DEMO_TOKEN");
         var repository = System.getenv("CKA_LIVE_DEMO_REPOSITORY");
-        // The two paths only satisfy the check. Nothing here opens a database or a vault.
+        // The first three checks are met by construction here, so GitHub's two are the ones that count.
+        // Nothing opens the database or the vault.
         new DemoReset(
                         new GitHubWorkItemProvider(API, repository, token),
                         "jdbc:sqlite:../data/demo/cka.db",
-                        "../data/demo/vault",
-                        1000)
+                        "../data/demo/vault")
                 .reset(repository);
 
         // Read without the code under test, so it is not marking its own work.
