@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,11 +49,11 @@ class LlmQuestionProviderTest {
     @Test
     @DisplayName("Each probability comes back under the id that asked for it, with what it cost")
     void answersEveryQuestion() {
-        claudeSays("{\"q2\": 0.08, \"q1\": 0.97}");
+        claudeSays("{\"q2\": 0, \"q1\": 0.97}");
 
         var answers = provider.answer("Login is broken.", TWO_QUESTIONS);
 
-        assertThat(answers.probabilities()).containsExactlyInAnyOrderEntriesOf(Map.of("#142", 0.97, "#7", 0.08));
+        assertThat(answers.probabilities()).containsExactlyInAnyOrderEntriesOf(Map.of("#142", 0.97, "#7", 0.0));
         assertThat(answers.answeredBy()).isEqualTo(new Provenance("anthropic", "claude-sonnet-5-answered"));
         assertThat(answers.inputTokens()).isEqualTo(100);
         assertThat(answers.outputTokens()).isEqualTo(10);
@@ -118,6 +119,9 @@ class LlmQuestionProviderTest {
                 .hasMessageContaining("no answer to q2")
                 .hasMessageNotContaining("secret plan");
         assertThat(server.requests).hasSize(3);
+        assertThat(sent(2).at("/messages"))
+                .as("the question, then both bad answers with what was wrong")
+                .hasSize(5);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -175,6 +179,21 @@ class LlmQuestionProviderTest {
     }
 
     @Test
+    @DisplayName("One bad batch fails the whole call, after its own two corrections")
+    void failsWhenALaterBatchDoes() {
+        var questions = IntStream.rangeClosed(1, 60).boxed().collect(Collectors.toMap(i -> "#" + i, i -> "Question"));
+        claudeSays("{}");
+        claudeSays(json(1, 50, 0.25));
+        IntStream.range(0, 5).forEach(i -> claudeSays("{}"));
+
+        assertThatThrownBy(() -> provider.answer("Login is broken.", questions))
+                .isInstanceOf(UnansweredQuestionsException.class);
+        assertThat(server.requests)
+                .as("two for the first batch, three for the second")
+                .hasSize(5);
+    }
+
+    @Test
     @DisplayName("A refusal is reported without quoting the vendor, and health says so instead of throwing")
     void reportsAnUnreachableModel() {
         server.willReturn(401, "{\"error\": {\"message\": \"echoed\"}}");
@@ -199,12 +218,11 @@ class LlmQuestionProviderTest {
         assertThat(provider.answer("Login is broken.", TWO_QUESTIONS).retries()).isEqualTo(1);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\n"})
     @DisplayName("An empty reply is corrected without sending an empty message back")
-    void correctsAnEmptyReply() {
-        server.willReturn(200, """
-                {"model": "m", "stop_reason": "end_turn", "content": []}
-                """);
+    void correctsAnEmptyReply(String nothing) {
+        claudeSays(nothing);
         claudeSays("{\"q1\": 0.9, \"q2\": 0.1}");
 
         assertThat(provider.answer("Login is broken.", TWO_QUESTIONS).retries()).isEqualTo(1);
@@ -222,9 +240,9 @@ class LlmQuestionProviderTest {
     }
 
     @Test
-    @DisplayName(
-            "If one attempt does not report its tokens, the total is unknown, not too low; nor is a missing model name made up")
+    @DisplayName("If one attempt does not report its tokens, the total is unknown, not too low")
     void unknownTokens() {
+        claudeSays("{}");
         saysNothingButItsAnswer("{}");
         claudeSays("{\"q1\": 1}");
 

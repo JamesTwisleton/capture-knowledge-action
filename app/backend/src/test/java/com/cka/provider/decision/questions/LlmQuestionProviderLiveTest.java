@@ -2,7 +2,7 @@ package com.cka.provider.decision.questions;
 
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 
-/** Built like {@code AnthropicChatModelConfiguration} builds it, on the model CKA ships with. */
+/** The model and token limit CKA ships with, on the real API. */
 class LlmQuestionProviderLiveTest extends LiveQuestions {
 
     @Override

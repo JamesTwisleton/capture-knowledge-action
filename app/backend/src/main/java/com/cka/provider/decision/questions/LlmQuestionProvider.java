@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -97,7 +98,8 @@ class LlmQuestionProvider implements QuestionProvider {
 
         private final long startedAt = System.nanoTime();
         private final Map<String, Double> probabilities = new HashMap<>();
-        private TokenUsage tokens = new TokenUsage(0, 0);
+        private Integer inputTokens = 0;
+        private Integer outputTokens = 0;
         private String model;
         private int retries;
 
@@ -127,7 +129,8 @@ class LlmQuestionProvider implements QuestionProvider {
                 }
                 retries++;
                 // Claude rejects a conversation that contains an empty message.
-                if (response.aiMessage().text() != null) {
+                var said = response.aiMessage().text();
+                if (said != null && !said.isBlank()) {
                     messages.add(response.aiMessage());
                 }
                 messages.add(UserMessage.from("That answer cannot be used: " + problems
@@ -149,7 +152,11 @@ class LlmQuestionProvider implements QuestionProvider {
                         e);
             }
             model = response.modelName();
-            tokens = sum(tokens, response.tokenUsage());
+            var used = Optional.ofNullable(response.tokenUsage());
+            inputTokens =
+                    plus(inputTokens, used.map(TokenUsage::inputTokenCount).orElse(null));
+            outputTokens =
+                    plus(outputTokens, used.map(TokenUsage::outputTokenCount).orElse(null));
             if (response.finishReason() == FinishReason.LENGTH) {
                 throw new UnansweredQuestionsException(vendor() + " ran out of tokens: raise LLM_MAX_TOKENS");
             }
@@ -164,8 +171,8 @@ class LlmQuestionProvider implements QuestionProvider {
             return Answers.builder()
                     .probabilities(probabilities)
                     .answeredBy(new Provenance(vendor(), model == null ? "unreported" : model))
-                    .inputTokens(tokens.inputTokenCount())
-                    .outputTokens(tokens.outputTokenCount())
+                    .inputTokens(inputTokens)
+                    .outputTokens(outputTokens)
                     .latency(Duration.ofNanos(System.nanoTime() - startedAt))
                     .retries(retries)
                     .build();
@@ -224,14 +231,6 @@ class LlmQuestionProvider implements QuestionProvider {
     }
 
     /** Unlike {@code TokenUsage.sum}, a count nobody reported stays unknown instead of becoming 0. */
-    private static TokenUsage sum(TokenUsage soFar, TokenUsage next) {
-        return next == null
-                ? new TokenUsage(null, null)
-                : new TokenUsage(
-                        plus(soFar.inputTokenCount(), next.inputTokenCount()),
-                        plus(soFar.outputTokenCount(), next.outputTokenCount()));
-    }
-
     private static Integer plus(Integer a, Integer b) {
         return a == null || b == null ? null : a + b;
     }

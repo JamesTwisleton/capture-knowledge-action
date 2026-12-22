@@ -16,12 +16,13 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
   caller's ids.
 - **That is separation, not immunity.** A model can still be persuaded by what it reads.
 - **`UnansweredQuestionsException`'s message is safe to log; its cause may not be.** The cause can
-  hold the vendor's error body.
-- **`retries` counts corrections only for the LLM.** LangChain4j repeats transient failures itself
-  (twice by default) and does not say so. `latency` includes them.
-- **`checkHealth()` is a paid call.** Mind that before polling it.
-- **An LLM's probabilities are not calibrated.** Live, it answers 0.0 and 1.0 far more often than
-  anything between. Do not tune a threshold on one provider and use it on the other.
+  hold the vendor's error body. LangChain4j also logs that body itself, at WARN, before each repeat.
+- **`retries` counts corrections only for the LLM.** LangChain4j repeats timeouts, 429 and
+  5xx itself (twice by default) and does not say so. `latency` includes them.
+- **`checkHealth()` is a paid call**, and a slow one if the model hangs: three attempts of
+  `LLM_TIMEOUT_SECONDS` (180) each. Mind both before polling it.
+- **A failed call reports no cost.** The exception carries no tokens, though attempts were paid for.
+- **An LLM's probabilities are not calibrated.** Live, nearly every score is close to 0 or 1. Do not tune a threshold on one provider and use it on the other.
 
 ## What was ported, and what was not
 
