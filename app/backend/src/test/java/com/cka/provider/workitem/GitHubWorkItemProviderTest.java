@@ -52,7 +52,9 @@ class GitHubWorkItemProviderTest {
         IntStream.rangeClosed(1, 5).forEach(number -> github.addIssue(number, "Issue " + number));
 
         assertThat(provider.candidatePool()).extracting(WorkItem::id).containsExactly("1", "2", "3", "4", "5");
-        assertThat(github.requests.getFirst()).contains("state=all");
+        assertThat(github.requests.getFirst())
+                .isEqualTo("GET /repos/acme/shop/issues?state=all&direction=asc&per_page=100");
+        assertThat(github.apiVersions).containsOnly("2026-03-10");
         assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
     }
 
@@ -176,7 +178,45 @@ class GitHubWorkItemProviderTest {
 
         provider.close("1");
 
-        assertThat(github.requests).containsExactly("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+        assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+    }
+
+    /** GitHub serves both from the same addresses, so a pull request's number would otherwise work. */
+    @Test
+    @DisplayName("Neither comments on nor closes a pull request")
+    void neverActsOnAPullRequest() {
+        github.issues.add(Map.of("number", 2, "title", "A pull request", "pull_request", Map.of("url", "x")));
+
+        assertThatThrownBy(() -> provider.comment("2", commentAbout("Sprint Refinement")))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("pull request");
+        assertThatThrownBy(() -> provider.close("2"))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("pull request");
+
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName("A token that can read but not write fails visibly on both changes")
+    void aReadOnlyTokenFailsVisibly() {
+        github.addIssue(1, "One");
+        github.failWritesWith(403, "{\"message\":\"Resource not accessible by personal access token\"}");
+
+        assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
+        assertThatThrownBy(() -> provider.close("1"))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("A long error page is cut short")
+    void aLongErrorPageIsCutShort() {
+        github.failWith(502, "x".repeat(100_000));
+
+        assertThat(catchThrowable(provider::candidatePool).getMessage()).hasSizeLessThan(500);
     }
 
     @ParameterizedTest(name = "\"{0}\"")

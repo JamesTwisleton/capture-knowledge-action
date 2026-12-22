@@ -36,8 +36,8 @@ final class GitHubComment {
     }
 
     /**
-     * Whether CKA wrote this text about this meeting. The chain is ignored, because capturing a
-     * meeting again starts a new one.
+     * Whether this text ends in this meeting's marker. The chain is ignored, because capturing a
+     * meeting again starts a new one. It does not prove CKA wrote it: a marker can be copied.
      */
     static boolean isAbout(String meeting, String text) {
         var marker = MARKER.matcher(text);

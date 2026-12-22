@@ -24,7 +24,8 @@ import org.springframework.web.client.RestClientException;
 /**
  * One GitHub repository's issues (T13): list them, comment on one, close one.
  *
- * <p>Every failure is a {@link GitHubException}. Nothing is retried here; T17 decides that.
+ * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here;
+ * T17 decides that.
  */
 @Slf4j
 @Component
@@ -57,7 +58,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         this.github = RestClient.builder()
                 .requestFactory(http)
                 .defaultHeaders(headers -> headers.setBearerAuth(token))
-                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader("X-GitHub-Api-Version", "2026-03-10")
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
                 // one would otherwise be lost and look posted.
@@ -97,7 +97,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
-        var url = issueUrl(workItemId) + "/comments";
+        var url = issueUrl(workItemId, doing) + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
                 .anyMatch(existing -> GitHubComment.isAbout(comment.meeting(), existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
@@ -114,16 +114,21 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
 
     @Override
     public void close(String workItemId) {
+        var doing = "close issue " + workItemId;
+        var url = issueUrl(workItemId, doing);
         attempt(
-                "close issue " + workItemId,
+                doing,
                 () -> github.patch()
-                        .uri(URI.create(issueUrl(workItemId)))
+                        .uri(URI.create(url))
                         .body(Map.of("state", "closed"))
                         .retrieve()
                         .toBodilessEntity());
     }
 
-    /** Reads one issue rather than the repository, so a token without access to issues fails. */
+    /**
+     * Reads one issue rather than the repository, so in a private repository a token without
+     * access to issues fails.
+     */
     @Override
     public ProviderHealth checkHealth() {
         try {
@@ -139,12 +144,22 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    /** The identifier may come from a model or a person, and is about to be part of an address. */
-    private String issueUrl(String workItemId) {
+    /**
+     * The address of an issue that is about to be changed. The identifier may come from a model or
+     * a person, so it must be a number, and must not be a pull request's: GitHub numbers the two
+     * together and would accept either.
+     */
+    private String issueUrl(String workItemId, String doing) {
         if (!workItemId.matches("[0-9]+")) {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
-        return issuesUrl + "/" + workItemId;
+        var url = issuesUrl + "/" + workItemId;
+        var issue = attempt(
+                doing, () -> github.get().uri(URI.create(url)).retrieve().body(GitHubIssue.class));
+        if (issue.pullRequest() != null) {
+            throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
+        }
+        return url;
     }
 
     /** Follows GitHub's own link to each next page, as its documentation asks. */
