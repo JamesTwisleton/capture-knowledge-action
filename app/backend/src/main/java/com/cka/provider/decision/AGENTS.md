@@ -8,7 +8,7 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 |---|---|
 | `scoreMentions` | one passage in; a yes/no probability per ticket, and one for "a ticket that is not listed" |
 | `requestedChange` | one sentence and one ticket in; the change asked for and how sure, or nothing |
-| Table | `action_threshold`, one row, created and seeded by `V5__action_threshold.sql` |
+| Table | `action_threshold`, one row per pipeline, created by `V5__action_threshold.sql`, which seeds `default` |
 
 - **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
   tickets in one passage can both be near 1. Do not normalise them.
@@ -16,7 +16,7 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
   the whole meeting. A provider should retry before it gives up.
 - **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
   so the same gates apply whichever provider scored.
-- **`SqlThresholds.current()` is read on every run.** T23 lets a person change the row while CKA
+- **`SqlThresholds.current` is read on every run.** T23 lets a person change the row while CKA
   runs. The database refuses a floor above the threshold.
 - **Ticket titles and descriptions are untrusted text.** Anyone who can open an issue wrote them.
 - **An exception must not quote the passage or the model's answer.** Its message is written to the

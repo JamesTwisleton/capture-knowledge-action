@@ -42,6 +42,9 @@ import org.springframework.context.event.ContextClosedEvent;
 @Configuration
 class PipelineConfiguration {
 
+    /** The only pipeline there is, and the only place that names it. T30 replaces this. */
+    private static final String PIPELINE_ID = "default";
+
     /** Whether deleting a page asks for its meeting again — see application.yaml for why. */
     @Value("${cka.capture.recapture-deleted-notes}")
     private boolean recaptureDeletedNotes;
@@ -199,7 +202,8 @@ class PipelineConfiguration {
             return;
         }
         var phrase = new TriggerPhrase(triggerPhrase);
-        new ActionStage(decision, workItems, comments, thresholds::current, phrase, bus, audit).start();
+        new ActionStage(decision, workItems, comments, () -> thresholds.current(PIPELINE_ID), phrase, bus, audit)
+                .start();
         log.info("Action stage listening");
         if (!phrase.isSet()) {
             log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");

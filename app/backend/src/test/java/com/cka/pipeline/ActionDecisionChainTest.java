@@ -132,7 +132,7 @@ class ActionDecisionChainTest {
                         decision,
                         workItems,
                         new CommentPolicy(false),
-                        thresholds::current,
+                        () -> thresholds.current("default"),
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         auditTrail)
