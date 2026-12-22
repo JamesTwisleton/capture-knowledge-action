@@ -24,9 +24,6 @@ final class Report {
     /** Below this many answers, a band is shown but should not be read. */
     private static final int ENOUGH_TO_READ = 30;
 
-    /** About how many it takes to pin a share near 90% down to 5 points either way. */
-    static final int ENOUGH_TO_JUDGE = 150;
-
     private static final int[] TICKET_COUNTS = {30, 100, 300, 1000};
     private static final int PASSAGES_IN_AN_HOUR = 50;
 
@@ -117,12 +114,18 @@ final class Report {
                             share(band, Pair::discussed),
                             band.size() < ENOUGH_TO_READ ? "too few to read" : ""));
         }
-        var near90 = band(0.85, 0.95).size();
-        return text
-                + (near90 >= ENOUGH_TO_JUDGE
-                                ? "\nEnough answers fell between 85%% and 95%% (%d) to judge whether \"90%%\" means 90%%.\n"
-                                : "\n**\"90%%\" means 90%%: not proven.** Only %d answers fell between 85%% and 95%%, and it takes %d.\n")
-                        .formatted(near90, ENOUGH_TO_JUDGE);
+        return text + "\n" + verdict(band(0.85, 0.95));
+    }
+
+    /** Only the interval can answer: a hundred answers may settle it, and a thousand may not. */
+    private static String verdict(List<Pair> near90) {
+        var said = near90.stream().mapToDouble(Pair::score).average().orElse(0);
+        var really = near90.isEmpty() ? new Interval(0, 1) : interval(near90, Pair::discussed);
+        var verdict = really.low() > said || really.high() < said
+                ? "contradicted"
+                : really.low() >= said - 0.05 && really.high() <= said + 0.05 ? "supported" : "not proven";
+        return "**\"90%\" means 90%, to within 5 points: " + verdict
+                + "**, by what was discussed in the 85%–95% band.\n";
     }
 
     private List<Pair> band(double low, double high) {
@@ -147,24 +150,36 @@ final class Report {
                 .toList());
         var passages = (double) set.passages().size() / meetings.size();
         var text = new StringBuilder(
-                "Comments posted automatically: %d. Wrong: %d.\n\n".formatted(posted.size(), wrong.size()));
-        text.append(
-                "Every ticket is another chance to be wrong in every passage. Wrong comments per 100 meetings:\n\n");
+                "Comments posted automatically: %d. Wrong: %d, which is %.0f (%.0f–%.0f) per 100 meetings.\n"
+                        .formatted(
+                                posted.size(),
+                                wrong.size(),
+                                100.0 * wrong.size() / meetings.size(),
+                                100 * rate.low(),
+                                100 * rate.high()));
+        text.append("""
+                If one bad meeting can bring many mistakes at once, the true rate may be higher than that.
+
+                Every ticket is another chance to be wrong in every passage. Roughly, by multiplication and not
+                measured, wrong comments per 100 meetings would be:
+
+                """);
         text.append("| Tickets | Meetings like these, %.0f passages | An hour, %d passages |\n|---|---|---|\n"
                 .formatted(passages, PASSAGES_IN_AN_HOUR));
         for (var tickets : TICKET_COUNTS) {
-            text.append("| %d |".formatted(tickets));
-            for (var length : new double[] {passages, PASSAGES_IN_AN_HOUR}) {
-                var scale = 100.0 * tickets / set.tickets().size() * length / passages;
-                text.append(" %.0f (%.0f–%.0f) |"
-                        .formatted(scale * wrong.size() / meetings.size(), scale * rate.low(), scale * rate.high()));
-            }
-            text.append("\n");
+            var here = 100.0
+                    * wrong.size()
+                    / meetings.size()
+                    * tickets
+                    / set.tickets().size();
+            // A ticket gets one comment per meeting at the most.
+            text.append("| %d | %.0f | %.0f |\n"
+                    .formatted(
+                            tickets,
+                            Math.min(here, 100 * tickets),
+                            Math.min(here * PASSAGES_IN_AN_HOUR / passages, 100 * tickets)));
         }
-        return text
-                + "\nOnly the row nearest %d tickets was measured, on short meetings. The rest is multiplication, and\n"
-                        .formatted(set.tickets().size())
-                + "assumes that more tickets and more talk are as easy to confuse as these.\n";
+        return text.toString();
     }
 
     private String byKind() {
@@ -185,14 +200,10 @@ final class Report {
     }
 
     private String costAndTime() {
-        var seconds = run.answers().stream().map(Run.Answer::seconds).sorted().toList();
         return "- $%.4f per meeting, $%.2f in all.\n"
                         .formatted(total(Run.Answer::costInUsd) / meetings.size(), total(Run.Answer::costInUsd))
-                + "- %.2f s per meeting, one passage after another. Half the passages took under %.3f s, and 95%% under %.3f s.\n"
-                        .formatted(
-                                total(Run.Answer::seconds) / meetings.size(),
-                                seconds.get(seconds.size() / 2),
-                                seconds.get((int) Math.ceil(seconds.size() * 0.95) - 1));
+                + "- %.2f s per meeting, one passage after another.\n"
+                        .formatted(total(Run.Answer::seconds) / meetings.size());
     }
 
     /** For example "80% (62–91%), 24 of 30". */
@@ -200,10 +211,7 @@ final class Report {
         if (of.isEmpty()) {
             return "none to judge";
         }
-        var interval = Interval.ofShare(
-                of.stream().collect(Collectors.groupingBy(p -> p.passage().meeting())).values().stream()
-                        .map(mine -> new Tally(count(mine, hit), mine.size()))
-                        .toList());
+        var interval = interval(of, hit);
         var hits = count(of, hit);
         return "%s (%.0f–%s), %d of %d"
                 .formatted(
@@ -214,6 +222,13 @@ final class Report {
                         of.size());
     }
 
+    private static Interval interval(List<Pair> of, Predicate<Pair> hit) {
+        return Interval.ofShare(
+                of.stream().collect(Collectors.groupingBy(p -> p.passage().meeting())).values().stream()
+                        .map(mine -> new Tally(count(mine, hit), mine.size()))
+                        .toList());
+    }
+
     private double total(ToDoubleFunction<Run.Answer> of) {
         return run.answers().stream().mapToDouble(of).sum();
     }
@@ -222,7 +237,8 @@ final class Report {
         return (int) of.stream().filter(hit).count();
     }
 
+    /** With a decimal below 1%, where one mistake in 1,000 questions is the difference that matters. */
     private static String percent(double share) {
-        return "%.0f%%".formatted(share * 100);
+        return (share > 0 && share < 0.01 ? "%.1f%%" : "%.0f%%").formatted(share * 100);
     }
 }

@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import com.cka.core.WorkItem;
 import com.cka.evals.BlindCheck.Item;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,6 +82,22 @@ class BlindCheckTest {
                     .isSorted()
                     .containsAll(answer.stream().map(Integer::valueOf).toList());
         });
+    }
+
+    @Test
+    @DisplayName("Offers the tempting tickets and the titles nearest to the talk, or the answer would stand out")
+    void choicesAreHard() {
+        var tickets = new ArrayList<WorkItem>();
+        for (var id = 1; id <= 10; id++) {
+            tickets.add(SmallSet.ticket("" + id, "Window"));
+        }
+        tickets.add(SmallSet.ticket("11", "Lamp"));
+        tickets.add(SmallSet.ticket("12", "Text"));
+        var key = new Key(Map.of("a.1", new Key.Entry(Set.of(), "any", Set.of("11"), "")));
+        var set = new EvalSet("held-out", tickets, SmallSet.SET.passages().subList(0, 1));
+        assertThat(new BlindCheck(set, key, 60).draw().getFirst().choices())
+                .extracting(WorkItem::id)
+                .contains("11", "12");
     }
 
     @Test

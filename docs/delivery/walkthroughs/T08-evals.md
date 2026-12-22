@@ -20,8 +20,9 @@ give a model something to beat. **No model has been measured.** Nothing here shi
 | Ticket numbers | 3 | 2 of 3 | 6% (3–10%) |
 | Title words | 81 | 54% (41–67%) | 44% (36–51%) |
 
-Title words looked perfect while tuning, 9 right out of 9 with 30 tickets, and is wrong nearly half the
-time with 301. That is why the held-out half is large and is not looked at while tuning.
+Title words made no mistake while tuning, 9 right out of 9 (63–100%), and is wrong nearly half the time on
+the held-out half. The halves differ in subject, wording and list size, so this does not say why. It does
+show why the figure to quote comes from a half nobody tuned on.
 
 **Risks.**
 
@@ -29,15 +30,19 @@ time with 301. That is why the held-out half is large and is not looked at while
 |---|---|
 | The drafted answers are wrong, so every figure is | Your blind check. Until then a second agent has checked them, and it shares the author's blind spots |
 | The set is too easy for LLMs, because one wrote it | The author is named, and the plan says how to read high scores. **Not solved** |
-| Somebody trusts a figure the data cannot support | Every share has a count and an interval; bands say "too few to read"; 90% stays "not proven" below 150 answers |
+| Somebody trusts a figure the data cannot support | Every share has a count and an interval; bands say "too few to read"; "90% means 90%" is decided by an interval |
 | Somebody tunes on the held-out half | One run per version, from committed code. It cannot stop a person reading the files |
 | You see the answers before labelling | Only their fingerprint is in Git |
 
-**What proves it.** Every scoring rule was broken on purpose, and a named test failed each time; the table
-is in the PR. The scoring is tested with contenders whose results can be worked out by hand: a perfect
+**What proves it.** The code was broken on purpose in 56 ways, one at a time, and a named test failed each
+time; the table is in the PR. The scoring is tested with contenders whose results can be worked out by hand: a perfect
 one, one that says yes to everything, one that is exactly wrong, and a mixture.
 
-**What reviewers found.** Listed in the PR, with what was rejected and why.
+**What reviewers found.** The first version's sheet could misplace answers, and its halves shared
+storylines. The statistician found that the confidence verdict counted answers without looking at them, and
+four rules no test covered. All are fixed; every finding is in the PR, with what was rejected and why.
+
+**Say it in your own words to merge:** what this PR is for, and which risk above worries you most.
 
 ## The idea that matters
 
@@ -72,11 +77,12 @@ can look like nothing by luck, so a modest amount (a correlation of 0.1) is alwa
 number is a judgement, not a measurement.
 
 **Zero is not never.** No wrong comments in 20 meetings is still consistent with a true rate of 18 in
-100. The report says so instead of printing a bare zero.
+100, if mistakes come one at a time. If one bad meeting brings several at once, and you have not met such
+a meeting yet, it could be higher still. No formula can see a burst that has not happened.
 
 **Why the number of tickets matters.** Each passage is compared with every ticket. A method that is
 wrong once in 1,000 questions sounds excellent, and makes 15 mistakes in an hour's meeting of 50
-passages against 300 tickets. So the report states wrong comments, and for several list sizes.
+passages against 300 tickets. So the report states wrong comments, and roughly what they would be for other list sizes.
 
 **Cohen's kappa.** Most tickets are not discussed in most passages, so two people answering "no" to
 everything would nearly always agree. Kappa removes the agreement that chance would produce: 1 is
@@ -103,7 +109,8 @@ price is precision: 60 passages drawn this way are worth about 48 drawn plainly.
 | Check | Result |
 |---|---|
 | Second agent labelling every passage blind | Tuning: the same on 198 of 199. Held-out: 276 of 277. Both differences were settled its way. Four tuning passages were added later and have had no second labeller |
-| Intervals, on 2,000 simulated sets with a known truth | Contain it 94–99% of the time, at true rates of 70% and 90% |
+| Trial of the sheet by an agent that saw only it and the rules | Read back correctly; the same as the draft on 60 of 60 |
+| Intervals, on 2,000 simulated sets with a known truth | Contain it 97% of the time, at true rates of 70% and 90%, when a correlation of 0.2 ties each meeting together |
 | Host suite, with a real RabbitMQ | @HOST@ |
 | Linux container suite, without the broker tests | @LINUX@ |
 | Any model | **Not run.** The code is being built separately |
@@ -114,12 +121,15 @@ say a number, which was the author's choice.
 
 ## Still weak
 
-- **It may be too easy.** A second agent agreed with nearly every answer. If every model scores near
+- **It may be too easy.** Two agents that never saw the answers agreed with nearly all of them. If every model scores near
   100%, the set cannot rank them.
 - **One author**, Claude Opus 5.6, wrote the meetings, the tickets and the answers. The blind check tests
   the answers; nothing tests whether real meetings sound like this.
 - **Each held-out ticket is discussed about once**, in short meetings. Production keeps the best score
   of many passages, so wrong comments in long meetings are extrapolated, not measured.
+- **Intervals are too narrow when mistakes come in bursts.** In the statistician's simulations, if 2% of
+  meetings bring five wrong comments each and the rest none, the "95%" interval holds the truth 62% of the
+  time. The report warns of it. The baselines' mistakes are spread out.
 - **One organisation per half.** Intervals cover "other meetings like these", not "other companies".
 - **Three tests are skipped in CI** until the answers are committed: that the key is complete, that both
   halves have every kind of passage, and that committed reports match their results. They pass locally.

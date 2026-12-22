@@ -166,7 +166,8 @@ record BlindCheck(EvalSet set, Key key, int size) {
                 Rare, hard kinds are over-represented on the sheet, so the second column is the one to quote.
                 "Same answer" means exactly the same tickets. Kappa is 1 for perfect agreement and 0 for what
                 chance alone would give, over every passage and ticket offered with it. A disagreement is not
-                yet a mistake in the draft: settle each one below.
+                yet a mistake in the draft: settle each one below. The drafted answer was always among the eight
+                tickets offered, so missing one was less likely than with the whole list: read it as generous.
                 """);
         for (var item : different) {
             var passage = item.passage();

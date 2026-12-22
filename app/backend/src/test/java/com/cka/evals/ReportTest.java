@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.cka.core.WorkItem;
 import com.cka.evals.Contender.Scores;
+import com.cka.evals.Interval.Tally;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,8 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,9 +25,9 @@ class ReportTest {
 
     /** Right about ticket 1 in a.1; wrong about it in a.2, more confidently; unsure of ticket 2 in b.1. */
     private static final Map<String, Scores> MIXED = Map.of(
-            "Text of a.1", new Scores(Map.of("1", 0.92, "2", 0.0), 0, 0.01),
+            "Text of a.1", new Scores(Map.of("1", 0.9, "2", 0.0), 0, 0.01),
             "Text of a.2", new Scores(Map.of("1", 0.98, "2", 0.0), 0, 0.01),
-            "Text of b.1", new Scores(Map.of("1", 0.0, "2", 0.6), 0, 0.01),
+            "Text of b.1", new Scores(Map.of("1", 0.0, "2", 0.5), 0, 0.01),
             "Text of b.2", new Scores(Map.of("1", 0.0, "2", 0.0), 0.95, 0.03));
 
     @TempDir
@@ -67,7 +67,7 @@ class ReportTest {
 
         assertThat(line(report, "| Precision")).contains("| 100% ", "2 of 2");
         assertThat(line(report, "| Recall")).contains("| 100% ", "2 of 2");
-        assertThat(report).contains("Comments posted automatically: 2. Wrong: 0.");
+        assertThat(report).contains("Comments posted automatically: 2. Wrong: 0,");
     }
 
     @Test
@@ -77,10 +77,11 @@ class ReportTest {
 
         // 8 questions, 2 of them yes.
         assertThat(line(report, "| Recall")).contains("| 100% ", "2 of 2");
-        assertThat(line(report, "| Precision")).contains("| 25% ", "2 of 8");
+        assertThat(line(report, "| Precision"))
+                .contains(withInterval("25%% (%.0f–%.0f%%), 2 of 8", List.of(new Tally(1, 4), new Tally(1, 4))));
         assertThat(line(report, "| 95%–100%")).startsWith("| 95%–100% | 99% | 25%");
         // Four comments: a.1 and b.1 are the first passages of their meetings, so they are the ones quoted.
-        assertThat(report).contains("Comments posted automatically: 4. Wrong: 2.");
+        assertThat(report).contains("Comments posted automatically: 4. Wrong: 2,");
     }
 
     @Test
@@ -103,22 +104,30 @@ class ReportTest {
     @DisplayName("Judges a comment by the passage it would quote, one comment per ticket per meeting")
     void harmIsCountedAsProductionPosts() {
         // Meeting a discusses ticket 1, but the comment would quote a.2, which does not.
-        assertThat(report(MIXED::get)).contains("Comments posted automatically: 1. Wrong: 1.");
+        assertThat(report(MIXED::get)).contains("Comments posted automatically: 1. Wrong: 1,");
     }
 
     @Test
     @DisplayName("Multiplies wrong comments up by tickets and by passages")
     void harmGrowsWithScale() {
         // One wrong in 2 meetings of 2 passages and 2 tickets is 50 per 100 meetings.
-        // 300 tickets are 150 times as many, and 50 passages 25 times as many again.
-        assertThat(line(report(MIXED::get), "| 300 |")).matches("\\| 300 \\| 7500 \\(.*\\) \\| 187500 \\(.*\\) \\|");
+        var report = report(MIXED::get);
+        assertThat(report).contains("Wrong: 1, which is 50 (");
+        // 30 tickets are 15 times as many, and 50 passages 25 times as many again: 18,750. But thirty
+        // tickets can get at most thirty comments a meeting.
+        assertThat(line(report, "| 30 |")).isEqualTo("| 30 | 750 | 3000 |");
     }
 
     @Test
-    @DisplayName("Says 90% is not proven until enough answers fall near it")
-    void calibrationNeedsEnoughAnswers() {
-        assertThat(nearNinety(149)).contains("not proven", "Only 149 answers");
-        assertThat(nearNinety(150)).contains("Enough answers", "(150)").doesNotContain("not proven");
+    @DisplayName("Says whether 90% means 90% by the interval, not by how many answers there are")
+    void calibrationVerdict() {
+        assertThat(nearNinety(270, 300)).contains("within 5 points: supported");
+        assertThat(nearNinety(135, 150)).contains("within 5 points: not proven");
+        assertThat(nearNinety(3, 3)).contains("within 5 points: not proven");
+        assertThat(nearNinety(0, 20)).contains("within 5 points: contradicted");
+        assertThat(nearNinety(300, 300)).contains("within 5 points: contradicted");
+        assertThat(report(text -> new Scores(Map.of("1", 0.0, "2", 0.0), 0, 0)))
+                .contains("within 5 points: not proven");
     }
 
     @Test
@@ -171,17 +180,24 @@ class ReportTest {
         }
     }
 
-    /** One meeting per question, one ticket, and a score of 0.9 for each. */
-    private static String nearNinety(int questions) {
-        var passages = Stream.iterate(0, i -> i + 1)
-                .limit(questions)
-                .map(i -> new EvalSet.Passage(i + ".1", "" + i, "Text"))
+    /** One question per meeting, scored 0.9, and 200 scored 0.8 and 0.96 that must not count. */
+    private static String nearNinety(int discussed, int questions) {
+        var passages = IntStream.range(0, questions + 200)
+                .mapToObj(
+                        i -> new EvalSet.Passage(i + ".1", "" + i, i < questions ? "0.9" : i % 2 == 0 ? "0.8" : "0.96"))
                 .toList();
         var set = new EvalSet("held-out", List.of(SmallSet.ticket("1", "Any")), passages);
-        var key = new Key(new HashMap<>(
-                passages.stream().collect(Collectors.toMap(p -> p.id(), p -> SmallSet.KEY.of("a.1")))));
-        return new Report(Run.of(answering(text -> new Scores(Map.of("1", 0.9), 0, 0)), set, "abc"), set, key)
-                .markdown();
+        var key = new HashMap<String, Key.Entry>();
+        for (var i = 0; i < passages.size(); i++) {
+            key.put(i + ".1", SmallSet.KEY.of(i < discussed ? "a.1" : "a.2"));
+        }
+        var contender = answering(text -> new Scores(Map.of("1", Double.valueOf(text)), 0, 0));
+        return new Report(Run.of(contender, set, "abc"), set, new Key(key)).markdown();
+    }
+
+    private static String withInterval(String format, List<Tally> meetings) {
+        var interval = Interval.ofShare(meetings);
+        return format.formatted(interval.low() * 100, interval.high() * 100);
     }
 
     private static String report(Function<String, Scores> answers) {

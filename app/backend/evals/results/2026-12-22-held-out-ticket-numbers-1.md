@@ -9,7 +9,7 @@ Run 2026-12-22T23:23:53Z, version 1, code b2044490cec6. Generated from the resul
 | | Automatic, 90% and up | Mentions, 50% and up |
 |---|---|---|
 | Precision: of those it named, how many were right | 67% (5–99%), 2 of 3 | 23% (14–35%), 17 of 75 |
-| Recall: of those discussed, how many it named | 1% (0–3%), 2 of 285 | 6% (3–10%), 17 of 285 |
+| Recall: of those discussed, how many it named | 0.7% (0–3%), 2 of 285 | 6% (3–10%), 17 of 285 |
 | "Not listed": precision | 50% (0–100%), 1 of 2 | 50% (0–100%), 1 of 2 |
 | "Not listed": recall | 8% (1–40%), 1 of 13 | 8% (1–40%), 1 of 13 |
 
@@ -19,19 +19,18 @@ Not judged: a baseline's scores are only three levels (no, maybe, sure), not pro
 
 ## Harm
 
-Comments posted automatically: 3. Wrong: 1.
+Comments posted automatically: 3. Wrong: 1, which is 2 (0–11) per 100 meetings.
+If one bad meeting can bring many mistakes at once, the true rate may be higher than that.
 
-Every ticket is another chance to be wrong in every passage. Wrong comments per 100 meetings:
+Every ticket is another chance to be wrong in every passage. Roughly, by multiplication and not
+measured, wrong comments per 100 meetings would be:
 
 | Tickets | Meetings like these, 5 passages | An hour, 50 passages |
 |---|---|---|
-| 30 | 0 (0–1) | 2 (0–10) |
-| 100 | 1 (0–4) | 6 (0–33) |
-| 300 | 2 (0–11) | 18 (0–100) |
-| 1000 | 7 (0–36) | 60 (1–334) |
-
-Only the row nearest 301 tickets was measured, on short meetings. The rest is multiplication, and
-assumes that more tickets and more talk are as easy to confuse as these.
+| 30 | 0 | 2 |
+| 100 | 1 | 6 |
+| 300 | 2 | 18 |
+| 1000 | 7 | 60 |
 
 ## Where it goes wrong
 
@@ -52,4 +51,4 @@ assumes that more tickets and more talk are as easy to confuse as these.
 ## Cost and time
 
 - $0.0000 per meeting, $0.00 in all.
-- 0.01 s per meeting, one passage after another. Half the passages took under 0.000 s, and 95% under 0.018 s.
+- 0.01 s per meeting, one passage after another.

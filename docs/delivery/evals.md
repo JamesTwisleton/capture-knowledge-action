@@ -43,8 +43,8 @@ tickets in one breath, near misses, instructions planted in talk and in tickets,
 - **The held-out half is run once for each version**, from committed code, and the results file is
   committed. The command refuses a second run. Trying until the number is good would make it a tuning half.
 - **301 tickets, because mistakes grow with tickets times passages.** At one mistake in 1,000 questions,
-  300 tickets and 50 passages give 15 per meeting. The report shows wrong comments for 30, 100, 300 and
-  1,000 tickets. Only 301 is measured; the rest is multiplication.
+  300 tickets and 50 passages give 15 per meeting. The report measures wrong comments at 301 tickets, and
+  multiplies to give a rough figure for 30, 100, 300 and 1,000.
 - **Drafted by Claude Opus 5.6 (`claude-opus-5-6`)**, tickets and answers included. A language model may
   find another's phrasing easier than real speech, and one from the same family easier still. So a high
   score here is weaker evidence for an LLM than for a method that is not one.
@@ -84,17 +84,24 @@ It answers "who says these answers are right?" before anyone has to ask.
 | 60 (default) | 78–96% | About 50 minutes |
 | 150 | 84–94% | About two hours |
 
+As a statement about this half alone, both are a little better, because the sheet is a good part of its 277
+passages: about 80–95% and 86–93%.
+
 **When to relabel everything.** *Proposed, for James to confirm before starting:* if weighted agreement
-is below 90% **or** weighted kappa is below 0.8. With 60 passages this is a rule for deciding, not proof:
-a draft that is really 90% right would fail it about half the time, and one that is 97% right rarely.
+is below 90%. With 60 passages this is a rule for deciding, not proof. In simulations, a draft that is
+really 97% right fails it about 1 time in 70, 95% right 1 in 14, 93% right 1 in 5, and 90% right about half
+the time. A second bar, kappa below 0.8, was tried and never decided anything, so kappa is only reported.
 
 **Its limits.** One labeller, invented meetings, a sample. Offering eight tickets, always including the
 drafted answer, makes missing one less likely than it would be with all 301, so agreement is on the
 generous side.
 
+A trial run of the sheet, filled in by an agent that saw only the sheet and the labelling rules, could be
+answered from the titles alone and read back correctly. It agreed with the draft on all 60.
+
 A second agent has labelled every passage without seeing the draft, and agreed on all but one in each
 half; both were settled its way. That shows the rules are clear. It does **not** show the answers are
-right, because it is the same model as the author. It is also a warning: if every contender scores near
+right, because it is the same model as the author. With the trial above, it is also a warning: if every contender scores near
 100%, the set needs harder passages, not a celebration.
 
 ## What is measured
@@ -108,11 +115,15 @@ right, because it is the same model as the author. It is also a warning: if ever
 
 - **"Must be 0" is reported with what zero can prove.** None in 300 tries still allows a true rate of
   about 1%. The structural safety tests below are what make it zero.
-- **To say that 90% means 90%, to within 5 points, takes about 150 answers between 85% and 95%** in the
-  held-out half. With fewer, the report says "not proven". A band with under 30 is shown, marked too few
-  to read. If a model puts too few there, we do not go looking for more held-out answers: we report "not
-  proven", and the shadow trial is where they come from.
-- **Passages of one meeting are alike**, so intervals count meetings, not only passages.
+- **Whether 90% means 90% is decided by an interval, not by a count.** The report takes the answers between
+  85% and 95% and says "supported" if the interval is within 5 points of what was claimed, "contradicted"
+  if it leaves the claim out, and otherwise "not proven". Support takes about 140 independent answers, and
+  200 or more in practice, because passages of one meeting are alike. A band with under 30 is marked too
+  few to read. If a model puts too few there, we report "not proven" and do not go looking for more
+  held-out answers. The shadow trial is where they come from.
+- **Passages of one meeting are alike**, so intervals count meetings, not only passages. (Not the blind
+  check's, which is about this half and nothing wider.) They assume mistakes are fairly spread. If whole
+  meetings go wrong together, and few such meetings were seen, the truth can be worse than they say.
 - **Two contenders are compared passage by passage**, not by whether their intervals overlap. That
   comparison, and the one between repeat runs, is built when there is a second contender with a model.
 

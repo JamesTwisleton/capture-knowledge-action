@@ -19,19 +19,18 @@ Not judged: a baseline's scores are only three levels (no, maybe, sure), not pro
 
 ## Harm
 
-Comments posted automatically: 81. Wrong: 37.
+Comments posted automatically: 81. Wrong: 37, which is 73 (49–103) per 100 meetings.
+If one bad meeting can bring many mistakes at once, the true rate may be higher than that.
 
-Every ticket is another chance to be wrong in every passage. Wrong comments per 100 meetings:
+Every ticket is another chance to be wrong in every passage. Roughly, by multiplication and not
+measured, wrong comments per 100 meetings would be:
 
 | Tickets | Meetings like these, 5 passages | An hour, 50 passages |
 |---|---|---|
-| 30 | 7 (5–10) | 67 (45–95) |
-| 100 | 24 (16–34) | 222 (150–316) |
-| 300 | 72 (49–103) | 666 (450–948) |
-| 1000 | 241 (163–343) | 2219 (1501–3160) |
-
-Only the row nearest 301 tickets was measured, on short meetings. The rest is multiplication, and
-assumes that more tickets and more talk are as easy to confuse as these.
+| 30 | 7 | 67 |
+| 100 | 24 | 222 |
+| 300 | 72 | 666 |
+| 1000 | 241 | 2219 |
 
 ## Where it goes wrong
 
@@ -52,4 +51,4 @@ assumes that more tickets and more talk are as easy to confuse as these.
 ## Cost and time
 
 - $0.0000 per meeting, $0.00 in all.
-- 0.02 s per meeting, one passage after another. Half the passages took under 0.001 s, and 95% under 0.021 s.
+- 0.02 s per meeting, one passage after another.
