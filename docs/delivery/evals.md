@@ -30,8 +30,25 @@ Same meetings, same tickets, same questions, same code path as production.
   mentions, not twenty. Every figure is reported with its count and a 95% interval.
 - **Split in two.** Prompts are tuned on one half and reported on the other, which nobody looks at
   while tuning.
-- **Labels a person stands behind.** An agent drafts the meetings. A person labels a random sample
-  without seeing the drafted answers, and the rate of disagreement is published.
+- **Labels a person stands behind.** An agent drafts the meetings and the answers, and a person
+  checks a sample blind, as below.
+
+## The blind check
+
+It answers "who says these answers are right?" before anyone has to ask.
+
+1. The meetings and drafted answers are committed and frozen.
+2. A script picks about 60 passages at random, with the seed recorded, and writes a sheet showing
+   the passage and the ticket list only. The drafted answers are not on it.
+3. A person marks, for each passage, which tickets it discusses, "a ticket not listed", or none.
+   They have not read the drafted answers, and no model helps.
+4. Their sheet is committed **before** the comparison is run, so the order is visible in Git.
+5. The report gives the agreement rate, agreement corrected for chance (Cohen's kappa), and every
+   disagreement.
+6. Each disagreement is settled by the person, with the reason. If the draft was often wrong, the
+   whole set is relabelled; the bar for that is set before step 3.
+
+The limits are stated too: one labeller, invented meetings, and a sample.
 
 ## What is measured
 
