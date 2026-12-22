@@ -19,13 +19,14 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
   hold the vendor's error body.
 - **`retries` counts corrections only for the LLM.** LangChain4j repeats transient failures itself
   (twice by default) and does not say so. `latency` includes them.
+- **`checkHealth()` is a paid call.** Mind that before polling it.
 - **An LLM's probabilities are not calibrated.** Live, it answers 0.0 and 1.0 far more often than
   anything between. Do not tune a threshold on one provider and use it on the other.
 
 ## What was ported, and what was not
 
 The contract is TypeSafe's [`system-one-adapter-python`](https://github.com/typesafe-ai/system-one-adapter-python)
-v0.2.1 (MIT). Kept: strict validation, corrective retries that send the error back, no retry for a
+v0.2.1, commit `e1d4cc9` (MIT). Kept: strict validation, corrective retries that send the error back, no retry for a
 refusal or a cut-off answer, unknown tokens staying unknown. Changed:
 
 | Upstream | Here | Why |

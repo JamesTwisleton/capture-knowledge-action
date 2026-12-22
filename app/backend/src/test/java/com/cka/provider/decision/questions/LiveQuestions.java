@@ -1,13 +1,13 @@
 package com.cka.provider.decision.questions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * The questions a real model is asked, whoever answers them. All of the text is invented.
@@ -15,7 +15,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * <p>Needs {@code CKA_LIVE_TESTS=true} as well as a key, because Compose puts {@code app/.env} in
  * the backend container: with the key alone, running the suite in there would spend money.
  */
-@EnabledIfEnvironmentVariable(named = "CKA_LIVE_TESTS", matches = "true")
 abstract class LiveQuestions {
 
     private static final String PASSAGE = """
@@ -66,6 +65,14 @@ abstract class LiveQuestions {
         assertThat(answers.probabilities()).hasSize(50);
         assertThat(answers.probabilities().get("#50")).isGreaterThan(0.5);
         assertThat(answers.probabilities().get("#1")).isLessThan(0.5);
+    }
+
+    /** The only way to a key, so the only gate. JUnit does not inherit its own annotations for this. */
+    static String key(String variable) {
+        assumeTrue("true".equals(System.getenv("CKA_LIVE_TESTS")), "CKA_LIVE_TESTS is not true");
+        var key = System.getenv(variable);
+        assumeTrue(key != null && !key.isBlank(), variable + " is not set");
+        return key;
     }
 
     private Answers ask(String state, Map<String, String> questions) {

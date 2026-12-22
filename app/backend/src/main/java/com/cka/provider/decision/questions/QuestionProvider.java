@@ -27,7 +27,10 @@ public interface QuestionProvider extends Provider {
      */
     Answers answer(String state, Map<String, String> questions);
 
-    /** Asks a real question, since a revoked key looks healthy until something uses it. */
+    /**
+     * Asks a real question, since a revoked key looks healthy until something uses it. So each
+     * check is a paid call, and can take as long as one.
+     */
     @Override
     default ProviderHealth checkHealth() {
         try {

@@ -41,6 +41,6 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
   provider. `SummariseStage` publishes its result; the knowledge provider picks it up from the bus.
 - **Always fill `Summary.producedBy`** with the provider and the exact model. The audit trail and
   cost tracking attribute by it.
-- **Don't widen this interface for the decision fallback.** T08's LLM-backed decision provider is
-  its own `DecisionProvider` implementation, built on LangChain4j directly; it does not call
-  through `LlmProvider`.
+- **Don't widen this interface for the decision fallback.** T08's fallback is
+  `LlmQuestionProvider`, in [`../decision/questions`](../decision/questions/AGENTS.md). It shares this
+  package's `ChatModel` bean and does not call through `LlmProvider`.

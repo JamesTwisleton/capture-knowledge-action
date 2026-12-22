@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cka.core.Provenance;
+import com.cka.provider.ProviderHealth;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -22,7 +24,6 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("Yes/no questions put to a general LLM")
 class LlmQuestionProviderTest {
 
-    private static final String KEY = "a-key-for-the-fake-server";
     private static final Map<String, String> TWO_QUESTIONS = inOrder("#142", "It is about login.", "#7", "It is late.");
 
     private FakeModelServer server;
@@ -33,7 +34,7 @@ class LlmQuestionProviderTest {
         server = new FakeModelServer();
         provider = new LlmQuestionProvider(AnthropicChatModel.builder()
                 .baseUrl(server.url())
-                .apiKey(KEY)
+                .apiKey("a-key-for-the-fake-server")
                 .modelName("claude-sonnet-5")
                 .maxRetries(0)
                 .build());
@@ -56,7 +57,6 @@ class LlmQuestionProviderTest {
         assertThat(answers.inputTokens()).isEqualTo(100);
         assertThat(answers.outputTokens()).isEqualTo(10);
         assertThat(answers.retries()).isZero();
-        assertThat(answers.latency()).isPositive();
     }
 
     @Test
@@ -91,6 +91,7 @@ class LlmQuestionProviderTest {
             })
     @DisplayName("An answer that breaks the schema is sent back with what was wrong")
     void correctsTheModel(String badAnswer, String complaint) {
+        server.delay = Duration.ofMillis(30);
         claudeSays(badAnswer);
         claudeSays("{\"q1\": 0.9, \"q2\": 0.1}");
 
@@ -99,6 +100,7 @@ class LlmQuestionProviderTest {
         assertThat(answers.probabilities()).containsEntry("#7", 0.1);
         assertThat(answers.retries()).isEqualTo(1);
         assertThat(answers.inputTokens()).as("both attempts are paid for").isEqualTo(200);
+        assertThat(answers.latency()).as("both are waited for").isGreaterThanOrEqualTo(Duration.ofMillis(60));
         var messages = sent(1).at("/messages");
         assertThat(messages).hasSize(3);
         assertThat(messages.at("/1/content/0/text").asString()).isEqualTo(badAnswer);
@@ -173,25 +175,57 @@ class LlmQuestionProviderTest {
     }
 
     @Test
-    @DisplayName("A rejected key is reported without repeating it, and health says so instead of throwing")
+    @DisplayName("A refusal is reported without quoting the vendor, and health says so instead of throwing")
     void reportsAnUnreachableModel() {
-        server.willReturn(401, "{\"error\": {\"message\": \"invalid x-api-key\"}}");
-        server.willReturn(401, "{\"error\": {\"message\": \"invalid x-api-key\"}}");
+        server.willReturn(401, "{\"error\": {\"message\": \"echoed\"}}");
+        server.willReturn(401, "{\"error\": {\"message\": \"echoed\"}}");
 
         assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
                 .isInstanceOf(UnansweredQuestionsException.class)
                 .hasMessageContaining("anthropic")
-                .hasStackTraceContaining("invalid x-api-key")
-                .satisfies(e -> assertThat(e).hasMessageNotContaining(KEY));
-        assertThat(provider.checkHealth().up()).isFalse();
+                .hasMessageNotContaining("echoed")
+                .hasStackTraceContaining("echoed");
+        var health = provider.checkHealth();
+        assertThat(health.up()).isFalse();
+        assertThat(health.detail()).contains("anthropic").doesNotContain("echoed");
     }
 
     @Test
-    @DisplayName("If one attempt does not report its tokens, the total is unknown, not too low")
-    void unknownTokens() {
+    @DisplayName("A number too big to be a double is corrected like any other")
+    void correctsAnAbsurdNumber() {
+        claudeSays("{\"q1\": %s, \"q2\": 0.1}".formatted("9".repeat(400)));
+        claudeSays("{\"q1\": 0.9, \"q2\": 0.1}");
+
+        assertThat(provider.answer("Login is broken.", TWO_QUESTIONS).retries()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("An empty reply is corrected without sending an empty message back")
+    void correctsAnEmptyReply() {
         server.willReturn(200, """
-                {"model": "m", "stop_reason": "end_turn", "content": [{"type": "text", "text": "{}"}]}
+                {"model": "m", "stop_reason": "end_turn", "content": []}
                 """);
+        claudeSays("{\"q1\": 0.9, \"q2\": 0.1}");
+
+        assertThat(provider.answer("Login is broken.", TWO_QUESTIONS).retries()).isEqualTo(1);
+        assertThat(sent(1).at("/messages"))
+                .allSatisfy(message -> assertThat(message.at("/content")).isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("A working model is reported healthy, by name")
+    void healthy() {
+        claudeSays("{\"q1\": 1}");
+
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.up("anthropic answered with claude-sonnet-5-answered"));
+    }
+
+    @Test
+    @DisplayName(
+            "If one attempt does not report its tokens, the total is unknown, not too low; nor is a missing model name made up")
+    void unknownTokens() {
+        saysNothingButItsAnswer("{}");
         claudeSays("{\"q1\": 1}");
 
         var answers = provider.answer("Login is broken.", Map.of("a", "It is late."));
@@ -201,11 +235,29 @@ class LlmQuestionProviderTest {
     }
 
     @Test
+    @DisplayName("A model that does not give its name is recorded as unreported")
+    void unknownModel() {
+        saysNothingButItsAnswer("{\"q1\": 1}");
+
+        assertThat(provider.answer("Login is broken.", Map.of("a", "It is late."))
+                        .answeredBy()
+                        .model())
+                .isEqualTo("unreported");
+    }
+
+    @Test
     @DisplayName("No questions is a mistake in the caller, not an empty answer")
     void refusesNoQuestions() {
         assertThatThrownBy(() -> provider.answer("Login is broken.", Map.of()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(server.requests).isEmpty();
+    }
+
+    /** No model and no token counts. */
+    private void saysNothingButItsAnswer(String text) {
+        server.willReturn(200, """
+                {"stop_reason": "end_turn", "content": [{"type": "text", "text": %s}]}
+                """.formatted(new JsonMapper().writeValueAsString(text)));
     }
 
     private void claudeSays(String text) {

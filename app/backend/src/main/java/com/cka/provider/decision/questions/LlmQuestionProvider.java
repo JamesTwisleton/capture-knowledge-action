@@ -126,7 +126,10 @@ class LlmQuestionProvider implements QuestionProvider {
                             .formatted(vendor(), correction + 1, problems));
                 }
                 retries++;
-                messages.add(response.aiMessage());
+                // Claude rejects a conversation that contains an empty message.
+                if (response.aiMessage().text() != null) {
+                    messages.add(response.aiMessage());
+                }
                 messages.add(UserMessage.from("That answer cannot be used: " + problems
                         + ". Return one JSON object that matches the schema exactly, and no other text."));
             }
@@ -150,8 +153,7 @@ class LlmQuestionProvider implements QuestionProvider {
             if (response.finishReason() == FinishReason.LENGTH) {
                 throw new UnansweredQuestionsException(vendor() + " ran out of tokens: raise LLM_MAX_TOKENS");
             }
-            // Some bindings report no reason at all, and the answer is still checked in full.
-            if (response.finishReason() != FinishReason.STOP && response.finishReason() != null) {
+            if (response.finishReason() != FinishReason.STOP) {
                 throw new UnansweredQuestionsException(
                         "%s did not finish its answer: %s".formatted(vendor(), response.finishReason()));
             }
@@ -172,7 +174,7 @@ class LlmQuestionProvider implements QuestionProvider {
 
     /** Escaped so that the text cannot close the tag it is in. */
     private static String asData(Object value) {
-        return JSON.writeValueAsString(value).replace("<", "\\u003c").replace(">", "\\u003e");
+        return JSON.writeValueAsString(value).replace("<", "\\u003c");
     }
 
     private static ResponseFormat aNumberFor(List<String> keys) {
@@ -205,7 +207,7 @@ class LlmQuestionProvider implements QuestionProvider {
             var value = answer.get(key);
             if (value == null) {
                 problems.add("no answer to " + key);
-            } else if (!value.isNumber() || value.asDouble() < 0 || value.asDouble() > 1) {
+            } else if (!isProbability(value)) {
                 problems.add(key + " is not a number from 0 to 1");
             }
         }
@@ -214,6 +216,11 @@ class LlmQuestionProvider implements QuestionProvider {
             problems.add("answers to questions that were not asked");
         }
         return problems;
+    }
+
+    /** The default is for a number too big for a double, which {@code asDouble()} would throw on. */
+    private static boolean isProbability(JsonNode value) {
+        return value.isNumber() && value.asDouble(-1) >= 0 && value.asDouble(-1) <= 1;
     }
 
     /** Unlike {@code TokenUsage.sum}, a count nobody reported stays unknown instead of becoming 0. */

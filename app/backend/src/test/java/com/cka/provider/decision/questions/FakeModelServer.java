@@ -5,10 +5,12 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.LockSupport;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +26,7 @@ class FakeModelServer implements AutoCloseable {
 
     private final HttpServer server;
     private final Queue<Response> responses = new ArrayDeque<>();
+    volatile Duration delay = Duration.ZERO;
     final List<Request> requests = new CopyOnWriteArrayList<>();
 
     FakeModelServer() throws IOException {
@@ -31,6 +34,7 @@ class FakeModelServer implements AutoCloseable {
         server.createContext("/", exchange -> {
             var body = new JsonMapper().readTree(exchange.getRequestBody().readAllBytes());
             requests.add(new Request(exchange.getRequestURI().getPath(), exchange.getRequestHeaders(), body));
+            LockSupport.parkNanos(delay.toNanos());
             var response = responses.isEmpty() ? new Response(500, "nothing queued") : responses.remove();
             var bytes = response.body().getBytes();
             exchange.getResponseHeaders().add("Content-Type", "application/json");
