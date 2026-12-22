@@ -30,7 +30,11 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.access.local-password=made-up-for-this-test"})
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
+        })
 @DisplayName("Everything is refused unless it is listed")
 class EveryEndpointTest {
 

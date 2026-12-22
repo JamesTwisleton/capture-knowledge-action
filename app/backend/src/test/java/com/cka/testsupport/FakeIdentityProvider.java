@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
@@ -37,6 +38,7 @@ public class FakeIdentityProvider {
     private Map<String, Object> idTokenClaims = Map.of();
     private Map<String, Object> userInfo = Map.of();
     private String nonce;
+    private String refusal;
 
     public FakeIdentityProvider() {
         try {
@@ -61,6 +63,12 @@ public class FakeIdentityProvider {
     public void nextPersonIs(Map<String, Object> idTokenClaims, Map<String, Object> userInfo) {
         this.idTokenClaims = idTokenClaims;
         this.userInfo = userInfo;
+        this.refusal = null;
+    }
+
+    /** The next sign-in is refused by the provider, in these words. */
+    public void nextSignInIsRefused(String description) {
+        refusal = description;
     }
 
     private Map<String, Object> metadata() {
@@ -79,8 +87,11 @@ public class FakeIdentityProvider {
                 .getQueryParams()
                 .toSingleValueMap();
         nonce = query.get("nonce");
+        var answer = refusal == null
+                ? "?code=a-code"
+                : "?error=access_denied&error_description=" + URLEncoder.encode(refusal, StandardCharsets.UTF_8);
         exchange.getResponseHeaders()
-                .add("Location", query.get("redirect_uri") + "?code=a-code&state=" + query.get("state"));
+                .add("Location", query.get("redirect_uri") + answer + "&state=" + query.get("state"));
         exchange.sendResponseHeaders(302, -1);
         exchange.close();
     }

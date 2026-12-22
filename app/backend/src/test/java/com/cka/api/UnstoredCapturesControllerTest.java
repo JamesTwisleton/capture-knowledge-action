@@ -24,7 +24,11 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.access.local-password=made-up-for-this-test"})
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
+        })
 @DisplayName("Meetings captured and never stored can be listed and retried over HTTP")
 class UnstoredCapturesControllerTest {
 

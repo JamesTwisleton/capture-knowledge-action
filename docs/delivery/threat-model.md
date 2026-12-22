@@ -10,7 +10,7 @@ As of 22 December 2026, commit `20c9b86`, updated for T26's sign-in. Paths are u
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java:318`) |
 | Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
-| Whole transcripts, in transit | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml:102-103`) |
+| Whole transcripts, in transit | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml:101-102`) |
 | Google, LLM and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
@@ -19,7 +19,7 @@ As of 22 December 2026, commit `20c9b86`, updated for T26's sign-in. Paths are u
 |---|---|---|
 | Anthropic | Title, Google's own summary, full transcript, prompt | `provider/llm/LangChain4jLlmProvider.java:57,99-107` |
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java:66-116` |
-| Anyone who can reach port 8080 | "Up" or "down" | `security/SecurityConfiguration.java` |
+| Anyone who can reach port 8080 | "Up" or "down", and the sign-in page, which names the identity provider | `security/SecurityConfiguration.java` |
 | A signed-in viewer | Titles of meetings not yet stored | The same |
 | The identity provider | That a person is signing in to CKA, and when | The same |
 | GitHub (T13, unmerged) | Meeting title, date and note location. What was said, only if a setting is on | `provider/workitem/AutomaticComment.java:42-49` on that branch |
@@ -36,17 +36,17 @@ As of 22 December 2026, commit `20c9b86`, updated for T26's sign-in. Paths are u
 ## Attacks
 
 **1. Someone on the same network takes the credentials.**
-- *How:* attach to the Java debugger (`docker-compose.yml:15`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml:70`, `frontend/package.json:6`). A debugger can run code and read environment variables. The front end is handed all of `.env` (`docker-compose.yml:71-72`).
+- *How:* attach to the Java debugger (`docker-compose.yml:15`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml:69`, `frontend/package.json:6`). A debugger can run code and read environment variables. The front end is handed all of `.env` (`docker-compose.yml:70-71`).
 - *Stops it today:* nothing in CKA. Compose publishes these ports on every interface.
 - *Gap:* **T26** (PR 1). T27's production image has no debugger.
 
 **2. Someone on the same network reads or forges events.**
-- *How:* sign in to RabbitMQ with the default password (`docker-compose.yml:98-103`), read transcripts, or publish a false event. A false "captured" event costs a paid LLM call; a false "summarised" one writes a note. Once T08 lands, a false "stored" event could lead to a ticket comment.
+- *How:* sign in to RabbitMQ with the default password (`docker-compose.yml:97-102`), read transcripts, or publish a false event. A false "captured" event costs a paid LLM call; a false "summarised" one writes a note. Once T08 lands, a false "stored" event could lead to a ticket comment.
 - *Stops it today:* only known event types are mapped, and they are read as JSON (`provider/eventbus/RabbitEventBusConfiguration.java:65-88`). That limits the damage but does not prevent it.
 - *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java:30-44`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java:28-42`).
 - *Stops it today:* every endpoint is refused unless it is listed for the caller's role (`security/SecurityConfiguration.java`), and a test calls each one anonymously. Another website cannot act through a signed-in browser.
 - *Gaps, no ticket:* nothing slows down password guessing against the laptop account, and a person removed at the identity provider keeps a session they are using until CKA restarts.
 

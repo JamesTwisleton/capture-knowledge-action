@@ -62,10 +62,7 @@ class SecurityConfiguration {
     /** Every endpoint is listed here with the role it needs. One that is not listed is refused. */
     @Bean
     SecurityFilterChain everythingIsRefusedUnlessListed(
-            HttpSecurity http,
-            AccessLists access,
-            @Value("${cka.access.local-password}") String localPassword,
-            @Value("${cka.api.allowed-origin}") String frontEnd) {
+            HttpSecurity http, AccessLists access, @Value("${cka.api.allowed-origin}") String frontEnd) {
         http.authorizeHttpRequests(requests -> requests
                 // Not a way in: this is how a 400 or 500 from a permitted request reaches the caller.
                 .dispatcherTypeMatchers(DispatcherType.ERROR)
@@ -95,7 +92,6 @@ class SecurityConfiguration {
                 logout.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
 
         if (localAccount) {
-            http.userDetailsService(localAccount(localPassword));
             http.formLogin(form -> form.defaultSuccessUrl(frontEnd, true));
         }
         if (identityProvider) {
@@ -134,12 +130,18 @@ class SecurityConfiguration {
         }
     }
 
-    private static UserDetailsService localAccount(String password) {
-        return new InMemoryUserDetailsManager(User.withUsername("local")
-                .password(PasswordEncoderFactories.createDelegatingPasswordEncoder()
-                        .encode(password))
-                .authorities(Role.ADMINISTRATOR.authorities())
-                .build());
+    /** Declared even when empty, so that {@code spring.security.user.*} cannot add an account of its own. */
+    @Bean
+    UserDetailsService localAccount(@Value("${cka.access.local-password}") String password) {
+        var accounts = new InMemoryUserDetailsManager();
+        if (localAccount) {
+            accounts.createUser(User.withUsername("local")
+                    .password(PasswordEncoderFactories.createDelegatingPasswordEncoder()
+                            .encode(password))
+                    .authorities(Role.ADMINISTRATOR.authorities())
+                    .build());
+        }
+        return accounts;
     }
 
     /** The front end is on another port, so the browser needs telling that it may call and send its cookie. */

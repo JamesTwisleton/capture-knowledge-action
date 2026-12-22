@@ -37,8 +37,13 @@ class StartTest {
         var all = new ArrayList<>(List.of(
                 "--server.port=" + port,
                 "--cka.provider.eventbus=none",
+                // Named because the container running these tests may have its own.
+                "--cka.api.allowed-origin=" + Browser.FRONT_END,
                 "--spring.datasource.url=jdbc:sqlite:" + directory.resolve("cka.db")));
         all.addAll(List.of(arguments));
+        if (!all.contains(LOCAL_ACCOUNT)) {
+            all.add("--cka.access.local-password=");
+        }
         return new SpringApplicationBuilder(CaptureKnowledgeActionApplication.class)
                 // What DevTools does to every development start.
                 .properties("server.servlet.session.persistent=true")
@@ -91,16 +96,23 @@ class StartTest {
     @Test
     @DisplayName("A fresh clone starts, and nobody can sign in until a password is set")
     void nothingConfiguredMeansNobody() {
-        try (var application = start("--cka.access.local-password=")) {
+        try (var application = start()) {
             assertThat(new Browser(port(application)).get("/login").statusCode())
                     .isEqualTo(401);
         }
     }
 
     @Test
-    @DisplayName("The local account signs in with its password and no other")
+    @DisplayName("The local account signs in with its password, and there is no other account")
     void localAccount() {
-        try (var application = start(LOCAL_ACCOUNT)) {
+        // Boot's own way of adding an account, which would otherwise be a second one.
+        try (var application = start(
+                LOCAL_ACCOUNT,
+                "--spring.security.user.password=another",
+                "--spring.security.user.roles=ADMINISTRATOR")) {
+            var second = new Browser(port(application)).signIn("user", "another");
+            assertThat(second.get("/api/me").statusCode()).isEqualTo(401);
+
             var guesser = new Browser(port(application)).signInAsLocal("a guess");
             assertThat(guesser.get("/api/me").statusCode()).isEqualTo(401);
 

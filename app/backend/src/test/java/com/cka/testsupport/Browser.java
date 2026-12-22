@@ -65,8 +65,12 @@ public class Browser {
     }
 
     public Browser signInAsLocal(String password) {
+        return signIn("local", password);
+    }
+
+    public Browser signIn(String username, String password) {
         openSignInPage();
-        var form = "username=local&password=" + encoded(password) + "&_csrf=" + encoded(csrfToken);
+        var form = "username=" + encoded(username) + "&password=" + encoded(password) + "&_csrf=" + encoded(csrfToken);
         follow(send(HttpRequest.newBuilder(backend.resolve("/login"))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(form))));

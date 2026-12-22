@@ -17,7 +17,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 /**
  * Turns what the identity provider says into a person CKA knows: named by their verified email
  * address, holding the role that address is listed for. Without a verified address nobody is
- * signed in at all, so a signed-in person's name can always be trusted.
+ * signed in at all, so the name is as trustworthy as the provider's word for it.
  */
 @RequiredArgsConstructor
 class VerifiedEmailUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
@@ -41,6 +41,7 @@ class VerifiedEmailUserService implements OAuth2UserService<OidcUserRequest, Oid
     /**
      * Providers put the address in the ID token, the user info, or both. The address and its
      * "verified" flag have to come from the same one, or the flag may be about another address.
+     * When both have a verified one, the signed ID token wins.
      */
     private static String verifiedEmail(OidcUser user) {
         return Stream.<StandardClaimAccessor>of(user.getIdToken(), user.getUserInfo())

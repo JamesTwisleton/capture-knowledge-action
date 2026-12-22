@@ -142,6 +142,27 @@ class IdentityProviderSignInTest {
     }
 
     @Test
+    @DisplayName("When both sources give a verified address, the signed ID token's is used")
+    void idTokenWins() {
+        PROVIDER.nextPersonIs(
+                Map.of("email", "viewer@example.com", "email_verified", true),
+                Map.of("email", "administrator@example.com", "email_verified", true));
+        var browser = new Browser(port);
+        browser.signInThrough("company");
+
+        assertThat(browser.get("/api/me").body()).contains("\"name\":\"viewer@example.com\"", "\"role\":\"VIEWER\"");
+    }
+
+    @Test
+    @DisplayName("The log gives the provider's reason for a refusal, and nobody can add a line of their own to it")
+    void refusalIsLoggedOnOneLine(CapturedOutput log) {
+        PROVIDER.nextSignInIsRefused("not today\nan invented log line");
+
+        assertThat(new Browser(port).signInThrough("company")).contains("Invalid credentials");
+        assertThat(log).contains("not today an invented log line");
+    }
+
+    @Test
     @DisplayName("An address only the user info endpoint gives is accepted when it is verified there")
     void userInfoAddressIsAccepted() {
         PROVIDER.nextPersonIs(Map.of(), Map.of("email", "viewer@example.com", "email_verified", true));

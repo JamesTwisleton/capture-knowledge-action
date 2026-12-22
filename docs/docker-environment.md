@@ -29,8 +29,8 @@ backend is still booting — Maven resolves dependencies on first run.
 
 ## Signing in
 
-Every request is refused unless its endpoint is listed for the caller's role. Only
-`/actuator/health` is open, and it says only up or down.
+Every request is refused unless its endpoint is listed for the caller's role. A stranger can reach
+`/actuator/health`, which says only up or down, and the sign-in page.
 
 | | Laptop trial | Organisation |
 |---|---|---|
@@ -39,9 +39,9 @@ Every request is refused unless its endpoint is listed for the caller's role. On
 | Who may do what | `local` may do everything | `CKA_VIEWERS`, `CKA_APPROVERS`, `CKA_ADMINISTRATORS` |
 
 `SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
-provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to `localhost`, so
-the organisation column works only from this machine until T27 adds a deployment. Changing any of these needs `docker compose up -d`,
-which signs everyone out.
+provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to
+`localhost`, so the organisation column works only from this machine until T27 adds a deployment.
+Changing any of these needs `docker compose up -d`, which signs everyone out.
 
 If a provider sign-in fails with "Invalid credentials", the backend's log gives the reason. The common one is
 a provider that does not say the address is verified, as Microsoft Entra ID does not.
