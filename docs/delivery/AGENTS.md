@@ -8,6 +8,7 @@ needs no version bump.
 - [`roadmap.md`](roadmap.md) — what CKA is for against what already exists, the order of work, and
   the tickets that come after the MVP.
 - [`evals.md`](evals.md) — how the decision layer's accuracy and safety are measured.
+- [`build-order.md`](build-order.md) — how the later tickets split into PRs, and what can run together.
 - `briefs/TNN.md` — written **before** a ticket is built. The choices a person has to make.
 - `walkthroughs/TNN.md` — written **after**. How the code works, the evidence, and questions to
   check the reader can explain it.
