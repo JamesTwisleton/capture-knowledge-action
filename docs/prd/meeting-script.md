@@ -73,7 +73,7 @@ instead. I put a barcode in somebody's surname.
 
 **ANA:** Three. And then 26, deposit refunds. Remind me?
 
-**BEN:** Card runs out while they've still got the tool, so when we go to give them the deposit back it
+**BEN:** Deposit refunds, yeah. Card runs out while they've still got the tool, so when we go to give them the deposit back it
 just, it fails.
 
 **ANA:** Does that actually happen much?
@@ -206,8 +206,8 @@ waits for a person.
 | "23, the barcode scanner" | **23** Support the handheld barcode scanner at the front desk | Automatic comment | Number, name and a real discussion |
 | "26, deposit refunds" | **26** Deposit refunds fail if the member's card has expired | Automatic comment | The same |
 | "31, the waiting list, with 32, closed days" | **31** Waiting list for tools that are out on loan<br>**32** Closed days are ignored when setting a return date | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
-| "What about 61, who's got that?" | none | **Unmatched mention.** Link it to 16 | There is no 61. Ana swapped the digits of 16, the frozen kiosk |
-| "the photo thing again" | **21** Let volunteers attach a photo when a tool comes back damaged<br>**20** Show more than one photo of each tool | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept 21, since the desk was asking; reject 20 |
+| "What about 61, who's got that?" | none | **Unmatched mention.** Link it to **16** Self-service kiosk freezes when the wifi drops | There is no 61. Ana swapped the digits |
+| "the photo thing again" | **21** Let volunteers attach a photo when a tool comes back damaged<br>**20** Show more than one photo of each tool | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept 21, since the desk was asking; reject 20. "In the pile somewhere" may also become a third unmatched mention; dismiss it |
 | "If you spell the tool wrong you get nothing back" | **29** Catalogue search finds nothing when a tool is misspelt | Automatic comment | No number: described closely enough to stand alone |
 | "28, the safety notes" | **28** Show safety notes before a power tool is lent | Automatic comment | Number, name and a real discussion |
 | "For the rubber duck, please close that one" | none | Nothing is proposed | The phrase without a number is ignored on purpose. 37 still gets its automatic comment |
@@ -219,12 +219,14 @@ The other issues are never mentioned, so nothing should happen to them.
 
 **Why the wrong number is in a "please close".** In an ordinary sentence, a wrong number could score over
 90%, and the comment would go on the wrong ticket with nothing for anyone to reject. That is a real
-weakness of automatic comments, and worth saying if asked. A close always waits for a person, whatever
-the score.
+weakness of automatic comments, and worth saying if asked. A close always waits for a person,
+however high the score.
 
 ## If a line lands somewhere else
 
-Test before booking the call: put the dialogue in as a transcript. Change the words, never the
+Test before booking the call: put the dialogue in as a transcript, with the readers' real account names and
+a timestamp line every minute, as Meet writes it. CKA scores about 1,000 characters at a time, so
+different names move the cuts. Change the words, never the
 thresholds, and run it again.
 
 | What happened | Change |
@@ -234,7 +236,7 @@ thresholds, and run it again.
 | A plain mention went to triage | Say more of the issue's title in that line |
 | The missing number was not recorded, or was matched to a real ticket | Say "ticket" before the number. If it matched, cut "with it" and the branch from Cat's answer |
 | The car park was not recorded | "The council have got their own ticket for it, it's been open since October" |
-| A close was not proposed | Look at the transcript first: digits, and one sentence. Then make sure nothing else is in that sentence |
+| A close was not proposed | Look at the transcript first: digits, and one sentence. Then check the ticket itself scored at least 50%, because below that the request is ignored too |
 
 ---
 

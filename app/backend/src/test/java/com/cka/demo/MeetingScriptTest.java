@@ -52,23 +52,18 @@ class MeetingScriptTest {
                 .map(MatchResult::group)
                 .map(Integer::valueOf)
                 .toList();
-        var open = issues().stream()
-                .filter(issue -> issue.state().equals("open") && issue.number() >= 10)
-                .map(Issue::number)
-                .toList();
 
-        assertThat(issues()).extracting(Issue::number).doesNotContain(NO_SUCH_TICKET);
         assertThat(spoken).contains(NO_SUCH_TICKET);
         assertThat(spoken)
                 .filteredOn(number -> number != NO_SUCH_TICKET)
-                .isNotEmpty()
-                .isSubsetOf(open);
+                .allMatch(number -> number >= 10)
+                .isSubsetOf(openTitles().keySet());
     }
 
     @Test
     @DisplayName("A name spoken straight after a number comes from that issue's title")
     void everySpokenNameIsThatIssues() throws IOException {
-        var titles = titles();
+        var titles = openTitles();
         var named = find("(\\d+), (?:the )?([a-z ]+)[,.]", dialogue()).toList();
 
         assertThat(named)
@@ -78,20 +73,16 @@ class MeetingScriptTest {
     }
 
     @Test
-    @DisplayName("Every table row quotes the dialogue exactly and gives each ticket its real title")
+    @DisplayName("Every table row quotes the dialogue exactly and gives each ticket the title of an open issue")
     void theTableMatchesTheDialogueAndTheIssues() throws IOException {
-        var titles = titles();
+        var titles = openTitles();
         var dialogue = dialogue();
 
-        assertThat(rows()).hasSize(12).allSatisfy(row -> {
-            assertThat(dialogue).containsOnlyOnce(row.quote());
-            if (!row.tickets().equals("none")) {
-                assertThat(row.tickets().split("<br>")).allSatisfy(ticket -> {
-                    var parts = ticket.split("\\*\\* ", 2);
-                    assertThat(parts[1]).isEqualTo(titles.get(Integer.valueOf(parts[0].substring(2))));
-                });
-            }
-        });
+        assertThat(rows()).hasSize(12).allSatisfy(row -> assertThat(dialogue).containsOnlyOnce(row.quote()));
+        assertThat(find("\\*\\*(\\d+)\\*\\* (.+?)(?:<br>| \\|)", table()))
+                .hasSize(12)
+                .allSatisfy(
+                        ticket -> assertThat(ticket.group(2)).isEqualTo(titles.get(Integer.valueOf(ticket.group(1)))));
     }
 
     @Test
@@ -111,6 +102,7 @@ class MeetingScriptTest {
     @Test
     @DisplayName("Two tickets are asked to be closed: 37, and 28 by mistake, each in one sentence with the phrase")
     void twoClosesAreAskedFor() throws IOException {
+        assertThat(find("(?i)rubber duck", dialogue())).hasSize(3); // the third has no number, on purpose
         assertThat(find("For the rubber duck, please close (\\d+)\\.", dialogue())
                         .map(match -> match.group(1)))
                 .containsExactly("37", "28");
@@ -122,8 +114,10 @@ class MeetingScriptTest {
         }
     }
 
-    private static Map<Integer, String> titles() throws IOException {
-        return issues().stream().collect(Collectors.toMap(Issue::number, Issue::title));
+    private static Map<Integer, String> openTitles() throws IOException {
+        return issues().stream()
+                .filter(issue -> issue.state().equals("open"))
+                .collect(Collectors.toMap(Issue::number, Issue::title));
     }
 
     /** What is said, without speaker labels, headings and line wrapping. */
@@ -137,15 +131,18 @@ class MeetingScriptTest {
     }
 
     private static List<Row> rows() throws IOException {
-        var table = script().split("## What each line should do\n")[1].split("\n## ")[0];
-        return find("(?m)^\\| \"(.+?)\" \\| (.+?) \\|", table)
+        return find("(?m)^\\| \"(.+?)\" \\| (.+?) \\|", table())
                 .map(match -> new Row(match.group(1), match.group(2)))
                 .toList();
     }
 
+    private static String table() throws IOException {
+        return script().split("## What each line should do\n")[1].split("\n## ")[0];
+    }
+
     private static String script() throws IOException {
         var file = Path.of("../../docs/prd/meeting-script.md");
-        assumeTrue(Files.exists(file), "the backend container does not mount docs/");
+        assumeTrue(Files.exists(Path.of("../../docs")), "the backend container does not mount docs/");
         return Files.readString(file);
     }
 

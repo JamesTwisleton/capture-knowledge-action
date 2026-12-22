@@ -69,7 +69,7 @@ If a ticket mention is determined to have happened with a high degree of certain
 
 If Jev thinks a ticket was probably mentioned but isn't confident enough, somewhere between fifty and ninety percent, that doesn't get dropped — it goes to the triage list as a proposed comment for a human to confirm. Below fifty percent it isn't treated as a mention at all. The audit trail records how many were ignored, and the highest score among them.
 
-And if the trigger phrase plus an action is detected, that always goes to the triage list for a human to check, regardless of confidence — until you've explicitly granted that action type auto-approve, which I'll come back to.
+And if the trigger phrase plus an action is detected, that always goes to the triage list for a human to check, however confident CKA is, as long as the ticket itself scores at least fifty percent — until you've explicitly granted that action type auto-approve, which I'll come back to.
 
 So: comments happen automatically at ninety percent and above, comments between fifty and ninety get proposed, and anything that changes a ticket goes through a human first. And if something sounds like a ticket reference but doesn't match any real ticket in your pool, it's logged as an unmatched mention rather than guessed at or quietly dropped.
 
@@ -155,8 +155,8 @@ Recorded so the edits are reviewable rather than silently absorbed.
 - A **Reset** section (beat 11, beat 10 as narrated), which the narration did not mention at all.
 - **Calibration** (beat 9), added in PRD v0.9.9 and so not in the narrated version at all: linking an unmatched mention to the right ticket, dismissing another, and the threshold suggestion that comes out of those decisions. It needs real decision history behind it to be worth filming, which makes it the one beat the seed data (T19) has to manufacture rather than the demo run producing it live — flagged here rather than solved.
 - A short line making the event-bus handoff between the LLM and knowledge providers explicit, since that decoupling is the architectural point this session established.
-- A clause on **unmatched mentions** in the decision-service recap. Without it that recap listed two mention outcomes as though they were all of them; there are three. *(A fourth since: see the next entry.)*
-- **The 50% floor and what a comment says** (22 December 2026), from the [T08](../delivery/briefs/T08.md) and [T13](../delivery/briefs/T13.md) briefs. The script said every low score goes to triage, and that a comment carries "any other relevant details".
+- A clause on **unmatched mentions** in the decision-service recap. Without it that recap listed two mention outcomes as though they were all of them; there are three.
+- **The 50% floor and what a comment says** (22 December 2026), from the [T08](../delivery/briefs/T08.md) and [T13](../delivery/briefs/T13.md) briefs. The script said every low score goes to triage, that a requested action goes there "regardless of confidence", and that a comment carries "any other relevant details".
 - An **MCP section** before Reset, added when T18 landed. The script pitches composability throughout and MCP is the strongest version of that claim — you aren't locked into CKA's own interface either — so its absence was a hole. Decided: mentioned, not demonstrated live, which settles the open question in T18's notes about whether the recording features an external MCP client.
 
 ---
