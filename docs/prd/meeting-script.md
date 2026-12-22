@@ -54,7 +54,7 @@ a small team building the app for a tool-lending library.
 
 **CAT:** Still! The council have had a ticket open for those lights since October, apparently.
 
-**BEN:** Any year now, then.
+**BEN:** Course they have.
 
 **ANA:** Right. Refinement. I've got to be gone by half past, so let's just go down the list.
 
@@ -76,10 +76,10 @@ instead. I put a barcode in somebody's surname.
 
 **BEN:** Three's fair.
 
-**ANA:** Three. And then {{deposit-refund}}, deposits.
+**ANA:** Three. And then {{deposit-refund}}, deposits. Remind me?
 
-**BEN:** So this is when somebody's card runs out while they've still got the tool, and then we can't give
-them their deposit back.
+**BEN:** Card runs out while they've still got the tool, so when we go to give them the deposit back it
+just, it fails.
 
 **ANA:** Does that actually happen much?
 
@@ -94,17 +94,18 @@ have to ask them for one, so there's a screen in it as well.
 
 **ANA:** Is that two tickets, then?
 
-**BEN:** Nah, leave it as one. If it gets horrible I'll split it.
+**BEN:** Nah, leave it as one. Three days? Ish.
 
 ### 2:10 Return dates
 
-**ANA:** Okay. I've put {{waiting-list}} and {{closed-days}} together, the waiting list and the closed
-days, because they both mess about with the return date.
+**ANA:** Okay. I've put {{waiting-list}}, the waiting list, with {{closed-days}}, closed days, because they
+both mess about with the return date.
 
 **BEN:** They do, yeah. I'd do closed days first. Right now it'll happily tell you to bring a ladder back
 on Christmas Day.
 
-**CAT:** Somebody did turn up on the bank holiday. With a ladder.
+**CAT:** We had that on the bank holiday. They came in the next day and there's a ladder up against the
+door.
 
 **ANA:** Oh no.
 
@@ -112,12 +113,11 @@ on Christmas Day.
 
 **ANA:** Do they both fit, though?
 
-**BEN:** Um. No. I'd rather say no and be wrong.
+**BEN:** Um. No. I don't think so. Probably not both.
 
 **ANA:** Fine. Closed days now, waiting list after. What about {{no-such-ticket}}, who's got that?
 
-**CAT:** That's me. I haven't started. I need to go and sit in the branch for an afternoon to do it
-properly.
+**CAT:** That's me. Not started. I need an afternoon in the branch with it, really.
 
 **ANA:** This week?
 
@@ -148,16 +148,18 @@ page. And I had a look, and it's more or less a setting, so it'd put up with a t
 
 **ANA:** Last big one, {{safety-notes}}, the safety notes. I really want this in.
 
-**CAT:** Is that the thing that comes up before you hand over a power tool?
+**CAT:** Is that the thing that's meant to come up before you hand over a power tool?
 
 **ANA:** Yeah. So you can't lend somebody a chainsaw until you've gone through it with them. The insurers
 have asked me about it twice now.
 
-**BEN:** Do they tick something, or does it just come up?
+**BEN:** Does the customer tick something, or
 
-**ANA:** They tick it, and we keep who ticked it.
+**CAT:** No, it'd be us, wouldn't it? Whoever's on the desk.
 
-**BEN:** Okay. That's not bad. Couple of days. I haven't touched it yet, but I can start it Monday.
+**ANA:** Whoever's on the desk, yeah. And we keep who ticked it.
+
+**BEN:** Okay. That's not bad, I don't think. Couple of days. I can start it Monday.
 
 **ANA:** Please.
 
@@ -165,19 +167,19 @@ have asked me about it twice now.
 
 **ANA:** Is there anything we can shut before I go?
 
-**BEN:** Yeah, the reminder emails. Everyone was getting two, because it was running twice. That went out
-last week and nobody's had a double since. For the rubber duck, please close that one.
+**BEN:** Yeah, the reminder emails, the double ones. The fix went out last week and I've not seen one
+since. For the rubber duck, please close that one.
 
-**ANA:** You have to say the number.
+**ANA:** Which one's that?
 
-**BEN:** Oh, yeah. For the rubber duck, please close {{duplicate-reminders}}.
+**BEN:** Oh, number. Sorry. For the rubber duck, please close {{duplicate-reminders}}.
 
 **CAT:** I still can't believe we went with the duck.
 
-**ANA:** Well, nobody says it by accident.
+**ANA:** You voted for it.
 
-**BEN:** And the double booking's done as well, where two people could reserve the same thing for the same
-day. I sat there with two laptops trying to break it, and I couldn't.
+**BEN:** And the double booking's done. I had two laptops both trying to reserve the same drill for the
+same day, and only one ever got it, so.
 
 **ANA:** Oh, brilliant. Do that one too, then.
 
@@ -207,14 +209,14 @@ waits for a person.
 |---|---|---|---|
 | Ana, the barcode scanner | `barcode-scanner` | Automatic comment | Number, name and a real discussion |
 | Ana, deposits | `deposit-refund` | Automatic comment | The same |
-| Ana, "together, the waiting list and the closed days" | `waiting-list`, `closed-days` | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
+| Ana, "the waiting list, with" closed days | `waiting-list`, `closed-days` | Automatic comment on **each** | Two tickets in one sentence, each scored on its own |
 | Ben, "Search. If you spell the tool wrong" | `search-spelling` | Automatic comment | No number: described closely enough to stand alone |
 | Ana, the safety notes | `safety-notes` | Automatic comment | Number, name and a real discussion |
 | Cat, "the photo thing" | `damage-photos`, perhaps `tool-gallery` | **Triage: proposed comment** on either or both | Two tickets are about photos and nobody says which. Accept `damage-photos`, since the desk was asking; reject the other |
 | Ben, "please close that one" | none | Nothing is closed or proposed | The phrase without a number is ignored on purpose. `duplicate-reminders` still gets its automatic comment |
 | Ben, "please close" the reminders | `duplicate-reminders` | **Triage: proposed close.** Accept | The phrase and the right number in one sentence |
-| Ben, the last "please close" | `safety-notes` | **Triage: proposed close. Reject** | The wrong but real number. Ben means `double-booking` and says the ticket they had just been talking about, which nobody has started |
-| Ben, "the double booking's done" | `double-booking` | Automatic comment | Described closely. It stays open, because it was never named |
+| Ben, the last "please close" | `safety-notes` | **Triage: proposed close. Reject** | The wrong but real number. Ben means `double-booking` and says the ticket they had just been talking about, which starts on Monday |
+| Ben, "the double booking's done. I had two laptops" | `double-booking` | Automatic comment | Described closely. It stays open, because it was never named |
 | Ana, "who's got that?" | none | **Unmatched mention.** Link it to `kiosk-offline` | The number does not exist. Cat knows which one she means, and so does whoever does the triage |
 | Cat, the car park lights | none | **Unmatched mention.** Dismiss it | It is a real ticket, but the council's |
 
@@ -235,7 +237,7 @@ thresholds, and run it again.
 | The photo thing scored 90% or more | Make it vaguer: "somebody on the desk was asking about that thing again, with the pictures" |
 | The photo thing scored under 50% | Add one detail: "the photo thing, for when stuff comes back" |
 | A plain mention went to triage | Say more of the issue's title in that line |
-| The missing number was not recorded, or was matched to a real ticket | Say "ticket" before the number. If it matched, cut Cat's line about the branch |
+| The missing number was not recorded, or was matched to a real ticket | Say "ticket" before the number. If it matched, cut "with it" and the branch from Cat's answer |
 | The car park was not recorded | "The council have got their own ticket for it, it's been open since October" |
 | A close was not proposed | Look at the transcript first: digits, and one sentence. Then make sure nothing else is in that sentence |
 
