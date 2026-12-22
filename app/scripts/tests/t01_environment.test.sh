@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# T01 AC1 — the environment comes up and answers, including to a real browser.
+# T01 AC1 — the environment comes up and answers, including to a real browser — and, for T26,
+# answers this machine only, and gives the front end no credentials.
 # New to bash? lib.sh's header comment explains the recurring idioms used here
 # (set -euo pipefail, $(...), the "condition && pass || fail" pattern, and so on).
 set -euo pipefail
@@ -56,5 +57,26 @@ cors_header_present() {
 wait_for 30 cors_header_present \
   && pass "backend answers the frontend's origin with Access-Control-Allow-Origin" \
   || fail "no CORS header for the frontend's origin — a real browser will report this as unreachable"
+
+# What Docker bound, read from every container in the project, so a port or a service added
+# later is covered without an edit here. One line per binding: "/name 127.0.0.1:8080->8080/tcp".
+bindings=$(docker compose ps -q | xargs docker inspect -f \
+  '{{range $port, $binds := .NetworkSettings.Ports}}{{range $binds}}{{$.Name}} {{.HostIp}}:{{.HostPort}}->{{$port}}{{println}}{{end}}{{end}}' \
+  | sed '/^$/d')
+exposed=$(grep -v ' 127\.0\.0\.1:' <<<"$bindings" || true)
+# The first test is there because an empty list would otherwise pass.
+[ -n "$bindings" ] && [ -z "$exposed" ] \
+  && pass "every published port is bound to 127.0.0.1:"$'\n'"$bindings" \
+  || fail "ports not bound to 127.0.0.1 (none listed means none found):"$'\n'"$exposed"
+
+# Names only: the template drops everything after "=" before Docker prints it. An allowlist, not
+# a search for secret-looking names, so a credential passed under a new name fails too. The
+# first five come from the image, the last two from docker-compose.yml.
+names=$(docker inspect -f '{{range .Config.Env}}{{index (split . "=") 0}}{{println}}{{end}}' \
+  "$(docker compose ps -q frontend)" | sed '/^$/d')
+unexpected=$(grep -vxE 'PATH|NODE_VERSION|YARN_VERSION|PORT|HOSTNAME|NEXT_PUBLIC_API_URL|WATCHPACK_POLLING' <<<"$names" || true)
+[ -n "$names" ] && [ -z "$unexpected" ] \
+  && pass "the front end container has no variables beyond the ones it needs" \
+  || fail "unexpected variables in the front end container:"$'\n'"$unexpected"
 
 exit $(( FAILURES > 0 ))
