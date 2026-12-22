@@ -112,6 +112,9 @@ cka:
     # So `docker compose up` works immediately, and `CKA_PROVIDER_LLM=langchain4j` in app/.env
     # turns summarising on once LLM_API_KEY is set — which is what T20's ./setup.sh will write.
     llm: none
+    # T08. Who answers the yes/no questions behind each decision: `langchain4j` asks the model
+    # above, so it needs that provider on too. Off by default for the same reason.
+    decision: none
 
   # The origin the front end is served from, which is what the browser sends when it calls
   # /api/ from another port. Compose derives it from FRONTEND_PORT.
