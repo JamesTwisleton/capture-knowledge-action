@@ -46,6 +46,13 @@ class QuestionProviderWiringTest {
     }
 
     @Test
+    @DisplayName("Jev as shipped is one version, not a name that moves")
+    void jevIsPinned() {
+        context.run(it ->
+                assertThat(it.getEnvironment().getProperty("cka.jev.model")).matches("jev-\\d+\\.\\d+\\.\\d+"));
+    }
+
+    @Test
     @DisplayName("Without a key, startup fails and names the variable to set")
     void jevNeedsAKey() {
         context.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=")

@@ -1,12 +1,14 @@
 package com.cka.provider.decision.questions;
 
 import com.cka.core.Provenance;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
@@ -55,8 +57,7 @@ class JevQuestionProvider implements QuestionProvider {
             throw new IllegalStateException("CKA_PROVIDER_DECISION=jev needs TYPESAFE_API_KEY in app/.env, "
                     + "and it is missing or has a character in it that no key has.");
         }
-        var requests = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(timeout).build());
+        var requests = new JdkClientHttpRequestFactory();
         requests.setReadTimeout(timeout);
         this.http = RestClient.builder()
                 .baseUrl(url)
@@ -73,24 +74,19 @@ class JevQuestionProvider implements QuestionProvider {
             throw new IllegalArgumentException("at least one question is needed");
         }
         var startedAt = System.nanoTime();
-        var request = new JsonMapper()
-                .writeValueAsString(Map.of(
-                        "model",
-                        model,
-                        "state",
-                        state,
-                        "questions",
-                        questions.entrySet().stream()
-                                .collect(Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        it -> Map.of("type", "noul", "instructions", it.getValue())))));
+        var ids = List.copyOf(questions.keySet());
+        var keyed = new LinkedHashMap<String, Map<String, String>>();
+        ids.forEach(
+                id -> keyed.put("q" + (keyed.size() + 1), Map.of("type", "noul", "instructions", questions.get(id))));
+        // Bytes and not a String, because at DEBUG Spring logs a String, and this one holds the meeting.
+        var request = new JsonMapper().writeValueAsBytes(Map.of("model", model, "state", state, "questions", keyed));
 
         for (var retries = 0; ; retries++) {
             var reply = send(request);
             if (reply.status() == 200) {
                 var body = StrictAnswers.parse(reply.body());
                 return Answers.builder()
-                        .probabilities(probabilities(body.path("answers"), questions))
+                        .probabilities(probabilities(body.path("answers"), ids, keyed.keySet()))
                         .answeredBy(new Provenance("jev", body.path("model").asString("unreported")))
                         .inputTokens(count(body.at("/usage/input_tokens")))
                         .outputTokens(count(body.at("/usage/output_tokens")))
@@ -107,7 +103,7 @@ class JevQuestionProvider implements QuestionProvider {
         }
     }
 
-    private Reply send(String request) {
+    private Reply send(byte[] request) {
         try {
             return http.post()
                     .uri("/v1/systemone")
@@ -122,15 +118,17 @@ class JevQuestionProvider implements QuestionProvider {
         }
     }
 
-    private static Map<String, Double> probabilities(JsonNode answers, Map<String, String> questions) {
+    private static Map<String, Double> probabilities(JsonNode answers, List<String> ids, Set<String> keys) {
         var numbers = new JsonMapper().createObjectNode();
-        answers.forEachEntry((id, answer) -> numbers.set(id, answer.path("noul")));
-        var problems = StrictAnswers.problemsWith(answers.isObject() ? numbers : answers, questions.keySet());
+        answers.forEachEntry((key, answer) -> numbers.set(key, answer.path("noul")));
+        var problems = StrictAnswers.problemsWith(answers.isObject() ? numbers : answers, keys);
         if (!problems.isEmpty()) {
             throw new UnansweredQuestionsException("jev gave no usable answer: " + problems);
         }
-        var probabilities = new LinkedHashMap<String, Double>();
-        questions.keySet().forEach(id -> probabilities.put(id, numbers.get(id).asDouble()));
+        var probabilities = new HashMap<String, Double>();
+        for (var id : ids) {
+            probabilities.put(id, numbers.get("q" + (probabilities.size() + 1)).asDouble());
+        }
         return probabilities;
     }
 
@@ -156,9 +154,11 @@ class JevQuestionProvider implements QuestionProvider {
 
         Duration retryAfter(Duration otherwise) {
             var seconds = headers.getFirst("Retry-After");
-            return seconds != null && seconds.matches("\\d{1,9}")
-                    ? Duration.ofSeconds(Long.parseLong(seconds))
-                    : otherwise;
+            if (seconds == null) {
+                return otherwise;
+            }
+            // A date, or anything else unreadable, counts as too long: guessing would mean asking too soon.
+            return seconds.matches("\\d{1,9}") ? Duration.ofSeconds(Long.parseLong(seconds)) : Duration.ofDays(1);
         }
 
         /** Not the body, which can quote the request: only what looks like a code or an id. */
@@ -167,7 +167,7 @@ class JevQuestionProvider implements QuestionProvider {
                 return "no response, " + body;
             }
             var kind = StrictAnswers.parse(body).at("/detail/error_type").asString("");
-            var id = String.valueOf(headers.getFirst("x-typesafe-request-id"));
+            var id = Objects.requireNonNullElse(headers.getFirst("x-typesafe-request-id"), "");
             return "status %d %s (request %s)"
                     .formatted(status, kind.matches("[a-z_]+") ? kind : "", id.matches("[\\w-]+") ? id : "unknown");
         }

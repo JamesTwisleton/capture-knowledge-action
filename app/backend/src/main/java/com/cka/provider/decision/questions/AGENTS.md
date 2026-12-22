@@ -30,8 +30,8 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 
 - **A wrong answer is an exception at once.** Jev holds no conversation, so there is nobody to
   correct. Only a lost connection, a timeout, 408, 429 and 5xx are tried again, twice at most.
-- **Errors never include Jev's response body**, which can repeat the question's id. They hold the
-  status, the kind of error and the request id, which is what TypeSafe's support needs.
+- **Errors never include Jev's response body.** They hold the status, the request id, and
+  `error_type` if it looks like a code (`[a-z_]+`).
 - **There is no instruction channel.** The text goes in `state` and each question in its own
   `instructions`. A hostile ticket title is therefore *in* an instruction, but only for its own question.
 - **The version is pinned.** `jev-latest` moves, and a threshold belongs to the version it was

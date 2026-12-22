@@ -323,7 +323,7 @@ class LlmQuestionProviderTest {
                 .collect(Collectors.joining(", ", "{", "}"));
     }
 
-    private static Map<String, String> inOrder(String id1, String question1, String id2, String question2) {
+    static Map<String, String> inOrder(String id1, String question1, String id2, String question2) {
         var questions = new LinkedHashMap<String, String>();
         questions.put(id1, question1);
         questions.put(id2, question2);

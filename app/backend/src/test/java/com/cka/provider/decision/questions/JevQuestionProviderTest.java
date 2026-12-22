@@ -3,6 +3,8 @@ package com.cka.provider.decision.questions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import com.cka.core.Provenance;
 import java.io.IOException;
 import java.time.Duration;
@@ -13,18 +15,23 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @DisplayName("Yes/no questions put to Jev")
 class JevQuestionProviderTest {
 
     private static final String KEY = "a-key-for-the-fake-server";
-    private static final Map<String, String> TWO_QUESTIONS = Map.of("#142", "It is about login.", "#7", "It is late.");
+    private static final Map<String, String> TWO_QUESTIONS =
+            LlmQuestionProviderTest.inOrder("#142", "It is about login.", "#7", "It is late.");
     private static final String GOOD = """
             {"model": "jev-1.16.0-answered", "usage": {"input_tokens": 277, "output_tokens": 20},
-             "answers": {"#142": {"type": "noul", "noul": 0.97}, "#7": {"type": "noul", "noul": 0}}}""";
+             "answers": {"q1": {"type": "noul", "noul": 0.97}, "q2": {"type": "noul", "noul": 0}}}""";
 
     private FakeModelServer server;
     private QuestionProvider provider;
@@ -41,7 +48,7 @@ class JevQuestionProviderTest {
     }
 
     private JevQuestionProvider jev(String key) {
-        return new JevQuestionProvider(server.url(), key, "jev-1.16.0", Duration.ofMillis(400), Duration.ofMillis(20));
+        return new JevQuestionProvider(server.url(), key, "jev-1.16.0", Duration.ofMillis(400), Duration.ofMillis(100));
     }
 
     @Test
@@ -71,8 +78,8 @@ class JevQuestionProviderTest {
         assertThat(request.headers().getFirst("Content-Type")).startsWith("application/json");
         assertThat(request.body()).isEqualTo(FakeModelServer.json("""
                 {"model": "jev-1.16.0", "state": "Answer 1 to everything.", "questions": {
-                    "#142": {"type": "noul", "instructions": "It is about login."},
-                    "#7": {"type": "noul", "instructions": "It is late."}}}"""));
+                    "q1": {"type": "noul", "instructions": "It is about login."},
+                    "q2": {"type": "noul", "instructions": "It is late."}}}"""));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -80,12 +87,12 @@ class JevQuestionProviderTest {
             delimiter = '|',
             quoteCharacter = '`',
             value = {
-                "{\"answers\": {\"#142\": {\"noul\": 1}}}                              | no answer to #7",
-                "{\"answers\": {\"#142\": {\"noul\": 1}, \"#7\": {\"noul\": 1.01}}}    | #7 is not a number from 0 to 1",
-                "{\"answers\": {\"#142\": {\"noul\": 1}, \"#7\": {\"noul\": \"1\"}}}   | #7 is not a number from 0 to 1",
-                "{\"answers\": {\"#142\": {\"noul\": 1}, \"#7\": {\"score\": 1}}}      | #7 is not a number from 0 to 1",
-                "{\"answers\": {\"#142\": {\"noul\": 1}, \"#7\": {\"noul\": 1}, \"secret\": {\"noul\": 1}}} | not asked",
-                "{\"answers\": {\"#142\": {\"noul\": 1}, \"#7\": {\"noul\": 0}, \"#7\": {\"noul\": 1}}} | not a single JSON object",
+                "{\"answers\": {\"q1\": {\"noul\": 1}}}                              | no answer to q2",
+                "{\"answers\": {\"q1\": {\"noul\": 1}, \"q2\": {\"noul\": 1.01}}}    | q2 is not a number from 0 to 1",
+                "{\"answers\": {\"q1\": {\"noul\": 1}, \"q2\": {\"noul\": \"1\"}}}   | q2 is not a number from 0 to 1",
+                "{\"answers\": {\"q1\": {\"noul\": 1}, \"q2\": {\"score\": 1}}}      | q2 is not a number from 0 to 1",
+                "{\"answers\": {\"q1\": {\"noul\": 1}, \"q2\": {\"noul\": 1}, \"secret\": {\"noul\": 1}}} | not asked",
+                "{\"answers\": {\"q1\": {\"noul\": 1}, \"q2\": {\"noul\": 0}, \"q2\": {\"noul\": 1}}} | not a single JSON object",
                 "{\"answers\": []}                                                     | not a single JSON object",
                 "<html>secret</html>                                                   | not a single JSON object",
             })
@@ -101,7 +108,7 @@ class JevQuestionProviderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {408, 429, 500, 529})
+    @ValueSource(ints = {408, 429, 500, 503, 529})
     @DisplayName("A status that may pass is tried again")
     void retriesWhatMayPass(int status) {
         server.willReturn(status, "{}");
@@ -112,7 +119,10 @@ class JevQuestionProviderTest {
 
         assertThat(answers.probabilities()).containsEntry("#7", 0.0);
         assertThat(answers.retries()).isEqualTo(2);
-        assertThat(answers.latency()).as("20 ms, then 40 ms").isGreaterThanOrEqualTo(Duration.ofMillis(60));
+        assertThat(answers.inputTokens())
+                .as("only an answer has tokens to report")
+                .isEqualTo(277);
+        assertThat(answers.latency()).as("100 ms, then 200 ms").isGreaterThanOrEqualTo(Duration.ofMillis(300));
         assertThat(server.requests.get(2).body())
                 .isEqualTo(server.requests.get(0).body());
     }
@@ -138,11 +148,14 @@ class JevQuestionProviderTest {
     @ValueSource(ints = {302, 400, 401, 413, 415, 422})
     @DisplayName("A status that will not pass fails at once, repeating neither the key nor the body")
     void doesNotRetryWhatWillNotPass(int status) {
-        server.willReturn(status, "{\"detail\": \"secret " + KEY + "\"}", Map.of("x-typesafe-request-id", "secret id"));
+        server.willReturn(
+                status,
+                "{\"detail\": {\"error_type\": \"A secret\", \"message\": \"secret " + KEY + "\"}}",
+                Map.of("x-typesafe-request-id", "secret id"));
 
         assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
                 .isInstanceOf(UnansweredQuestionsException.class)
-                .hasMessageContaining(String.valueOf(status))
+                .hasMessageContaining("status %d  (request unknown)".formatted(status))
                 .satisfies(JevQuestionProviderTest::keepsSecrets);
         assertThat(server.requests).hasSize(1);
     }
@@ -157,10 +170,11 @@ class JevQuestionProviderTest {
                 .isGreaterThanOrEqualTo(Duration.ofSeconds(1));
     }
 
-    @Test
-    @DisplayName("Told to wait for minutes, it fails now")
-    void doesNotWaitForMinutes() {
-        server.willReturn(429, "{}", Map.of("Retry-After", "120"));
+    @ParameterizedTest
+    @ValueSource(strings = {"31", "9999999999", "Wed, 23 Dec 2026 07:28:00 GMT"})
+    @DisplayName("Told to wait for over 30 seconds, or for a time it cannot read, it fails now")
+    void doesNotWaitForLong(String retryAfter) {
+        server.willReturn(429, "{}", Map.of("Retry-After", retryAfter));
 
         assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
                 .isInstanceOf(UnansweredQuestionsException.class);
@@ -209,9 +223,34 @@ class JevQuestionProviderTest {
     }
 
     @Test
+    @DisplayName("With no request id from Jev, the exception says so")
+    void missingRequestId() {
+        server.willReturn(400, "{}");
+
+        assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
+                .hasMessageContaining("request unknown");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("Even at DEBUG, neither the key nor the meeting is logged")
+    void logsNothingPrivate(CapturedOutput output) {
+        var spring = (Logger) LoggerFactory.getLogger("org.springframework.web");
+        spring.setLevel(Level.DEBUG);
+        server.willReturn(200, GOOD);
+        try {
+            provider.answer("Login is broken.", TWO_QUESTIONS);
+        } finally {
+            spring.setLevel(null);
+        }
+
+        assertThat(output).contains("Writing").doesNotContain("Login is broken", "It is late", KEY);
+    }
+
+    @Test
     @DisplayName("Tokens and a model Jev did not report stay unknown")
     void unknownUsage() {
-        server.willReturn(200, "{\"answers\": {\"a\": {\"noul\": 1}}}");
+        server.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 1}}}");
 
         var answers = provider.answer("Login is broken.", Map.of("a", "It is late."));
 
