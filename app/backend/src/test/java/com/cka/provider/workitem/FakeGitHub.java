@@ -1,0 +1,127 @@
+package com.cka.provider.workitem;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * GitHub's issues API over real HTTP, holding issues and comments in memory. It serves two items
+ * a page however many are asked for, so any test with three proves paging.
+ */
+class FakeGitHub implements AutoCloseable {
+
+    private static final int PAGE_SIZE = 2;
+    private static final String ISSUES = "/repos/acme/shop/issues";
+
+    final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
+    final Map<String, List<String>> comments = new TreeMap<>();
+
+    /** Each request as "METHOD path body", in order. */
+    final List<String> requests = new CopyOnWriteArrayList<>();
+
+    final List<String> authorizations = new CopyOnWriteArrayList<>();
+
+    private final JsonMapper json = new JsonMapper();
+    private final HttpServer server;
+    private Integer failWith;
+    private String failBody;
+
+    FakeGitHub() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", this::handle);
+        server.start();
+    }
+
+    String url() {
+        return "http://localhost:" + server.getAddress().getPort();
+    }
+
+    String issueUrl(int number) {
+        return url() + ISSUES + "/" + number;
+    }
+
+    /** Every request from now on gets this answer. */
+    void failWith(int status, String body) {
+        failWith = status;
+        failBody = body;
+    }
+
+    void addIssue(int number, String title) {
+        issues.add(Map.of("number", number, "title", title));
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            var path = exchange.getRequestURI().getPath();
+            var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            requests.add((exchange.getRequestMethod() + " " + exchange.getRequestURI() + " " + body).strip());
+            authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            if (failWith != null) {
+                respond(exchange, failWith, failBody);
+                return;
+            }
+            var number = path.replaceAll("\\D", "");
+            if (path.equals(ISSUES)) {
+                respondWithPage(exchange, issues);
+            } else if (issues.stream().noneMatch(issue -> number.equals(String.valueOf(issue.get("number"))))) {
+                respond(exchange, 404, "{\"message\":\"Not Found\"}");
+            } else if (exchange.getRequestMethod().equals("PATCH")) {
+                respond(exchange, 200, "{}");
+            } else {
+                respondToComments(exchange, number, body);
+            }
+        }
+    }
+
+    private void respondToComments(HttpExchange exchange, String number, String body) throws IOException {
+        List<String> onIssue;
+        synchronized (comments) {
+            onIssue = comments.computeIfAbsent(number, key -> new CopyOnWriteArrayList<>());
+        }
+        if (exchange.getRequestMethod().equals("POST")) {
+            onIssue.add((String) json.readValue(body, Map.class).get("body"));
+            respond(exchange, 201, "{}");
+        } else {
+            respondWithPage(
+                    exchange,
+                    onIssue.stream().map(text -> Map.of("body", (Object) text)).toList());
+        }
+    }
+
+    private void respondWithPage(HttpExchange exchange, List<Map<String, Object>> all) throws IOException {
+        var query = exchange.getRequestURI().getQuery();
+        var page = query.contains("&page=") ? Integer.parseInt(query.replaceAll(".*&page=", "")) : 1;
+        var from = Math.min((page - 1) * PAGE_SIZE, all.size());
+        var to = Math.min(from + PAGE_SIZE, all.size());
+        if (to < all.size()) {
+            var base = url() + exchange.getRequestURI().getPath() + "?per_page=" + PAGE_SIZE + "&page=";
+            // GitHub's own shape: several links in one header, "next" not first.
+            exchange.getResponseHeaders()
+                    .add("Link", "<" + base + 1 + ">; rel=\"first\", <" + base + (page + 1) + ">; rel=\"next\"");
+        }
+        respond(exchange, 200, json.writeValueAsString(new ArrayList<>(all.subList(from, to))));
+    }
+
+    private void respond(HttpExchange exchange, int status, String body) throws IOException {
+        var bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+    }
+}

@@ -12,7 +12,8 @@ import lombok.NonNull;
  *
  * @param type       what the action does
  * @param workItemId the item it acts on
- * @param excerpt    the passage it came from, shown in triage and posted with comments
+ * @param excerpt    the passage it came from, shown in triage; posted on the item only when
+ *                   {@code CKA_COMMENT_INCLUDE_EXCERPT} is on
  * @param confidence the decision provider's confidence, from 0 to 1
  * @param decidedBy  the decision provider and model that produced it
  */

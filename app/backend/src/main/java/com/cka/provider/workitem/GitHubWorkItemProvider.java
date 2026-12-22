@@ -1,0 +1,177 @@
+package com.cka.provider.workitem;
+
+import com.cka.core.WorkItem;
+import com.cka.provider.ProviderHealth;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * One GitHub repository's issues (T13): list them, comment on one, close one.
+ *
+ * <p>Every failure is a {@link GitHubException}. Nothing is retried here; T17 decides that.
+ */
+@Slf4j
+@Component
+@ConditionalOnProperty(prefix = "cka.provider", name = "workitem", havingValue = "github")
+public class GitHubWorkItemProvider implements WorkItemProvider {
+
+    private static final Pattern NEXT_PAGE = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
+
+    /** Enough of GitHub's answer to act on, and not a proxy's whole error page. */
+    private static final int MAX_REASON = 300;
+
+    private final String repository;
+    private final String issuesUrl;
+    private final GitHubIssueMapper mapper;
+    private final RestClient github;
+
+    GitHubWorkItemProvider(
+            @Value("${cka.workitem.github.api-url}") String apiUrl,
+            @Value("${cka.workitem.github.repository}") String repository,
+            @Value("${cka.workitem.github.token}") String token) {
+        require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
+        // Checked here because the JDK's client quotes an invalid header value in its exception.
+        require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
+        this.repository = repository;
+        this.issuesUrl = apiUrl + "/repos/" + repository + "/issues";
+        this.mapper = new GitHubIssueMapper(issuesUrl + "/");
+        var http = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+        http.setReadTimeout(Duration.ofSeconds(30));
+        this.github = RestClient.builder()
+                .requestFactory(http)
+                .defaultHeaders(headers -> headers.setBearerAuth(token))
+                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
+                .defaultHeader("X-GitHub-Api-Version", "2026-03-10")
+                // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
+                // one would otherwise be lost and look posted.
+                .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
+                    var reason = new String(response.getBody().readNBytes(MAX_REASON), StandardCharsets.UTF_8);
+                    var status = response.getStatusCode().value();
+                    throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
+                })
+                .build();
+    }
+
+    private static void require(boolean valid, String variable, String expected) {
+        if (!valid) {
+            throw new IllegalStateException("Set " + variable + " in app/.env to " + expected
+                    + ", or set CKA_PROVIDER_WORKITEM=none to start the stack without work items.");
+        }
+    }
+
+    /** Open and closed, because a closed issue still gets discussed. */
+    @Override
+    public List<WorkItem> candidatePool() {
+        // Oldest first, so an issue opened while the pages are read lands at the end.
+        return everyPage("list the issues", issuesUrl + "?state=all&direction=asc&per_page=100", GitHubIssue[].class)
+                .stream()
+                .filter(issue -> issue.pullRequest() == null)
+                .map(mapper::toWorkItem)
+                .toList();
+    }
+
+    /**
+     * Posts a comment, unless the issue already has one from the same chain. That makes a
+     * repeated delivery harmless, and a retry after a timeout safe: the first attempt may have
+     * arrived.
+     *
+     * <p>Synchronized because looking and posting are two requests. Two CKA processes on one
+     * repository could still both post.
+     */
+    @Override
+    public synchronized void comment(String workItemId, String text) {
+        var doing = "comment on issue " + workItemId;
+        var url = issueUrl(workItemId) + "/comments";
+        var marker = AutomaticComment.markerOf(text);
+        if (marker.isPresent()
+                && everyPage(doing, url + "?per_page=100", Comment[].class).stream()
+                        .anyMatch(comment -> marker.equals(AutomaticComment.markerOf(comment.body())))) {
+            log.info("Issue {} already has this meeting's comment", workItemId);
+            return;
+        }
+        attempt(
+                doing,
+                () -> github.post()
+                        .uri(URI.create(url))
+                        .body(new Comment(text))
+                        .retrieve()
+                        .toBodilessEntity());
+    }
+
+    @Override
+    public void close(String workItemId) {
+        attempt(
+                "close issue " + workItemId,
+                () -> github.patch()
+                        .uri(URI.create(issueUrl(workItemId)))
+                        .body(Map.of("state", "closed"))
+                        .retrieve()
+                        .toBodilessEntity());
+    }
+
+    /** Reads one issue rather than the repository, so a token without access to issues fails. */
+    @Override
+    public ProviderHealth checkHealth() {
+        try {
+            attempt(
+                    "read issues",
+                    () -> github.get()
+                            .uri(URI.create(issuesUrl + "?per_page=1"))
+                            .retrieve()
+                            .toBodilessEntity());
+            return ProviderHealth.up("can read issues in " + repository + "; permission to write is not checked");
+        } catch (Exception e) {
+            return ProviderHealth.down(e.getMessage());
+        }
+    }
+
+    private String issueUrl(String workItemId) {
+        return issuesUrl + "/" + workItemId;
+    }
+
+    /** Follows GitHub's own link to each next page, as its documentation asks. */
+    private <T> List<T> everyPage(String doing, String firstPage, Class<T[]> type) {
+        var found = new ArrayList<T>();
+        var next = firstPage;
+        while (next != null) {
+            var page = URI.create(next);
+            var response =
+                    attempt(doing, () -> github.get().uri(page).retrieve().toEntity(type));
+            found.addAll(Arrays.asList(response.getBody()));
+            var links = NEXT_PAGE.matcher(String.join(",", response.getHeaders().getOrEmpty(HttpHeaders.LINK)));
+            next = links.find() ? links.group(1) : null;
+        }
+        return found;
+    }
+
+    /** Runs one request, and says what was being attempted if it fails. */
+    private <T> T attempt(String doing, Supplier<T> request) {
+        var could = "Could not " + doing + " in " + repository + ". ";
+        try {
+            return request.get();
+        } catch (GitHubException e) {
+            throw new GitHubException(could + e.getMessage(), e.status(), e);
+        } catch (RestClientException e) {
+            throw new GitHubException(could + e.getMessage(), null, e);
+        }
+    }
+
+    private record Comment(String body) {}
+}

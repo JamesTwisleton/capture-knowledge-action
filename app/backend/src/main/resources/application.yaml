@@ -112,6 +112,8 @@ cka:
     # So `docker compose up` works immediately, and `CKA_PROVIDER_LLM=langchain4j` in app/.env
     # turns summarising on once LLM_API_KEY is set — which is what T20's ./setup.sh will write.
     llm: none
+    # T13. Off by default for the same reason: it needs a token and a repository.
+    workitem: none
 
   # The origin the front end is served from, which is what the browser sends when it calls
   # /api/ from another port. Compose derives it from FRONTEND_PORT.
@@ -167,3 +169,15 @@ cka:
     max-tokens: ${LLM_MAX_TOKENS:8192}
     # A 40-minute transcript is not a quick call; the SDK default is far shorter than this.
     timeout-seconds: ${LLM_TIMEOUT_SECONDS:180}
+
+  # The one GitHub repository whose issues CKA reads, comments on and closes (T13).
+  workitem:
+    github:
+      api-url: https://api.github.com
+      repository: ${GITHUB_ISSUES_REPOSITORY:}
+      token: ${GITHUB_ISSUES_TOKEN:}
+
+  # What an automatic comment says. Off, it gives the meeting, date and link. On, it also quotes
+  # what was said, to everyone who can read the ticket.
+  comment:
+    include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}

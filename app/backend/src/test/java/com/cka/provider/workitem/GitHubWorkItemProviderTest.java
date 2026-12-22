@@ -1,0 +1,236 @@
+package com.cka.provider.workitem;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import com.cka.core.WorkItem;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+
+/** The provider over real HTTP, against {@link FakeGitHub}. */
+@DisplayName("GitHub issues as work items (T13)")
+@ExtendWith(OutputCaptureExtension.class)
+class GitHubWorkItemProviderTest {
+
+    private static final String TOKEN = "github_pat_synthetic";
+
+    private FakeGitHub github;
+    private GitHubWorkItemProvider provider;
+
+    @BeforeEach
+    void start() throws Exception {
+        github = new FakeGitHub();
+        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN);
+    }
+
+    @AfterEach
+    void stop() {
+        github.close();
+    }
+
+    @Test
+    @DisplayName("Lists every page of issues, open and closed")
+    void listsEveryPageOfIssuesOpenAndClosed() {
+        IntStream.rangeClosed(1, 5).forEach(number -> github.addIssue(number, "Issue " + number));
+
+        assertThat(provider.candidatePool()).extracting(WorkItem::id).containsExactly("1", "2", "3", "4", "5");
+        assertThat(github.requests.getFirst()).contains("state=all");
+        assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
+    }
+
+    @Test
+    @DisplayName("Leaves out pull requests, which GitHub lists as issues")
+    void leavesOutPullRequests() {
+        github.addIssue(1, "A real issue");
+        github.issues.add(Map.of("number", 2, "title", "A pull request", "pull_request", Map.of("url", "x")));
+
+        assertThat(provider.candidatePool()).extracting(WorkItem::id).containsExactly("1");
+    }
+
+    @Test
+    @DisplayName("Reads the description, issue type and parent from GitHub's own fields")
+    void readsTheFieldsGitHubSends() {
+        github.issues.add(Map.of(
+                "number",
+                7,
+                "title",
+                "Login fails",
+                "body",
+                "On Safari",
+                "type",
+                Map.of("name", "Bug"),
+                "parent_issue_url",
+                github.issueUrl(1)));
+
+        var item = provider.candidatePool().getFirst();
+
+        assertThat(item.description()).isEqualTo("On Safari");
+        assertThat(item.providerTypeName()).isEqualTo("Bug");
+        assertThat(item.parentId()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("An identifier with no issue is absent from the pool, and commenting on it fails with a 404")
+    void anIdentifierWithNoIssueIsAbsentAndCannotBeCommentedOn() {
+        github.addIssue(1, "The only issue");
+
+        assertThat(provider.candidatePool()).extracting(WorkItem::id).doesNotContain("999");
+        assertThatThrownBy(() -> provider.comment("999", commentFor(UUID.randomUUID())))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(404));
+    }
+
+    @Test
+    @DisplayName("Posts the same comment twice and leaves one, even when the first is not on the first page")
+    void postingTwiceLeavesOneComment() {
+        github.addIssue(1, "Discussed often");
+        var text = commentFor(UUID.randomUUID());
+        provider.comment("1", "from a person");
+        provider.comment("1", commentFor(UUID.randomUUID()));
+        provider.comment("1", text);
+
+        provider.comment("1", text);
+
+        assertThat(github.comments.get("1")).hasSize(3).containsOnlyOnce(text);
+    }
+
+    @Test
+    @DisplayName("Two deliveries at the same moment leave one comment")
+    void simultaneousDeliveriesLeaveOneComment() {
+        github.addIssue(1, "Discussed once");
+        var text = commentFor(UUID.randomUUID());
+
+        CompletableFuture.allOf(IntStream.range(0, 8)
+                        .mapToObj(i -> CompletableFuture.runAsync(() -> provider.comment("1", text)))
+                        .toArray(CompletableFuture[]::new))
+                .join();
+
+        assertThat(github.comments.get("1")).containsExactly(text);
+    }
+
+    @Test
+    @DisplayName("The same meeting can be posted on two issues")
+    void theSameMeetingCanBePostedOnTwoIssues() {
+        github.addIssue(1, "One");
+        github.addIssue(2, "Two");
+        var text = commentFor(UUID.randomUUID());
+
+        provider.comment("1", text);
+        provider.comment("2", text);
+
+        assertThat(github.comments).isEqualTo(Map.of("1", List.of(text), "2", List.of(text)));
+    }
+
+    @Test
+    @DisplayName("Closes an issue")
+    void closesAnIssue() {
+        github.addIssue(1, "Done");
+
+        provider.close("1");
+
+        assertThat(github.requests).containsExactly("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+    }
+
+    /** 301 is a renamed repository. RestClient does not treat it as an error unless told to. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(ints = {301, 401, 403, 404, 410, 422, 500})
+    @DisplayName("Every answer that is not a success is an exception carrying GitHub's status and words")
+    void everyFailureCarriesGitHubsStatusAndWords(int status) {
+        github.failWith(status, "{\"message\":\"GitHub's reason\"}");
+
+        for (var failure : List.of(
+                catchThrowable(() -> provider.candidatePool()),
+                catchThrowable(() -> provider.comment("1", "text without a marker")),
+                catchThrowable(() -> provider.close("1")))) {
+            assertThat(failure)
+                    .isInstanceOfSatisfying(
+                            GitHubException.class, e -> assertThat(e.status()).isEqualTo(status))
+                    .hasMessageContaining(String.valueOf(status))
+                    .hasMessageContaining("GitHub's reason");
+        }
+    }
+
+    @Test
+    @DisplayName("GitHub being unreachable is the same exception, with no status")
+    void unreachableHasNoStatus() {
+        github.close();
+
+        assertThatThrownBy(() -> provider.close("1"))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isNull())
+                .hasMessageContaining("close issue 1 in acme/shop");
+    }
+
+    @Test
+    @DisplayName("The token is in no log line and no exception, with every logger at TRACE")
+    void theTokenIsNeverLoggedOrThrown(CapturedOutput output) {
+        var logging = LoggingSystem.get(getClass().getClassLoader());
+        logging.setLogLevel("ROOT", LogLevel.TRACE);
+        var thrown = new StringWriter();
+        try {
+            github.addIssue(1, "One");
+            provider.candidatePool();
+            provider.comment("1", commentFor(UUID.randomUUID()));
+            github.failWith(401, "{\"message\":\"Bad credentials\"}");
+            catchThrowable(provider::candidatePool).printStackTrace(new PrintWriter(thrown));
+            github.close();
+            catchThrowable(provider::candidatePool).printStackTrace(new PrintWriter(thrown));
+        } finally {
+            logging.setLogLevel("ROOT", LogLevel.INFO);
+        }
+
+        // Proves the capture was listening, without which the next line would pass on silence.
+        assertThat(output.getAll()).contains("Writing [").doesNotContain(TOKEN);
+        assertThat(thrown.toString()).contains("Bad credentials").doesNotContain(TOKEN);
+    }
+
+    /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
+    @Test
+    @DisplayName("A token with a line break in it is refused at startup without being repeated")
+    void aBrokenTokenIsRefusedWithoutBeingRepeated() {
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_\nsecret"))
+                .hasMessageContaining("GITHUB_ISSUES_TOKEN")
+                .hasMessageNotContaining("secret");
+    }
+
+    @Test
+    @DisplayName("A missing token or repository stops startup and names the variable to set")
+    void missingSettingsNameTheVariable() {
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", ""))
+                .hasMessageContaining("GITHUB_ISSUES_TOKEN");
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN))
+                .hasMessageContaining("GITHUB_ISSUES_REPOSITORY");
+    }
+
+    @Test
+    @DisplayName("Health reports a working connection, and a refused one without throwing")
+    void healthReportsRatherThanThrows() {
+        assertThat(provider.checkHealth().up()).isTrue();
+
+        github.failWith(401, "{\"message\":\"Bad credentials\"}");
+
+        assertThat(provider.checkHealth().up()).isFalse();
+        assertThat(provider.checkHealth().detail()).contains("401").contains("Bad credentials");
+    }
+
+    private static String commentFor(UUID chainId) {
+        return "Discussed.\n\n" + AutomaticComment.marker(chainId);
+    }
+}
