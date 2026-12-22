@@ -1,0 +1,143 @@
+package com.cka.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.cka.testsupport.Browser;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.function.support.RouterFunctionMapping;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
+
+/**
+ * The endpoints are read from the running application, so one added later is covered without
+ * anybody remembering this test.
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"cka.provider.eventbus=none", "cka.access.local-password=made-up-for-this-test"})
+@DisplayName("Everything is refused unless it is listed")
+class EveryEndpointTest {
+
+    /** What anybody may call. Adding to this list is a decision, so it is made here and reviewed. */
+    private static final Set<String> OPEN = Set.of("GET /actuator/health");
+
+    @TempDir
+    private static Path directory;
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private ApplicationContext application;
+
+    @DynamicPropertySource
+    static void sqliteDatabase(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + directory.resolve("cka.db"));
+    }
+
+    /** Stands in for an endpoint somebody adds and forgets to list in SecurityConfiguration. */
+    @TestConfiguration
+    @RestController
+    static class ForgottenEndpoints {
+
+        @GetMapping("/api/forgotten")
+        String read() {
+            return "a transcript";
+        }
+
+        @PostMapping("/api/forgotten")
+        String change() {
+            return "a closed ticket";
+        }
+    }
+
+    @Test
+    @DisplayName("Only the health check answers somebody who is not signed in, whatever endpoints exist")
+    void anonymousCallersAreRefusedEverywhere() {
+        // A valid forged-request token, so that what refuses a POST is the missing sign-in.
+        var stranger = new Browser(port).openSignInPage();
+        var answers = new TreeMap<String, Integer>();
+        application
+                .getBeansOfType(RequestMappingInfoHandlerMapping.class)
+                .values()
+                .forEach(mapping -> mapping.getHandlerMethods()
+                        .keySet()
+                        .forEach(endpoint -> endpoint.getPatternValues().forEach(pattern -> {
+                            var methods = endpoint.getMethodsCondition().getMethods();
+                            for (var method : methods.isEmpty() ? Set.of(RequestMethod.values()) : methods) {
+                                answers.put(method + " " + pattern, call(stranger, method, pattern));
+                            }
+                        })));
+
+        assertThat(answers).containsKeys("GET /api/captures/unstored", "POST /api/forgotten", "GET /actuator/flyway");
+        // Tomcat turns every TRACE away with a 405 before CKA sees it.
+        answers.remove("TRACE /error");
+        assertThat(answers)
+                .allSatisfy((endpoint, status) ->
+                        assertThat(status).as(endpoint).isEqualTo(OPEN.contains(endpoint) ? 200 : 401));
+    }
+
+    private static int call(Browser browser, RequestMethod method, String pattern) {
+        var path = pattern.replaceAll("\\{[^}]+}", "1").replace("**", "1");
+        return browser.change(method.name(), path, "{}").statusCode();
+    }
+
+    @Test
+    @DisplayName("Every endpoint is one the test above can find")
+    void noEndpointIsMappedAnotherWay() {
+        var functional = application.getBeansOfType(RouterFunctionMapping.class).values();
+
+        assertThat(functional)
+                .allSatisfy(mapping -> assertThat(mapping.getRouterFunction())
+                        .as("functional endpoints, such as Spring AI's MCP server: teach this test to find them")
+                        .isNull());
+    }
+
+    @Test
+    @DisplayName("An endpoint nobody listed is refused even to an administrator")
+    void aForgottenEndpointIsClosed() {
+        var administrator = new Browser(port).signInAsLocal("made-up-for-this-test");
+
+        assertThat(administrator.get("/actuator/flyway").statusCode()).isEqualTo(200);
+        assertThat(administrator.get("/api/forgotten").statusCode()).isEqualTo(403);
+        assertThat(administrator.post("/api/forgotten", "{}").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("The health check says up and nothing else")
+    void healthSaysOnlyUp() {
+        assertThat(new Browser(port).get("/actuator/health").body()).isEqualTo("{\"status\":\"UP\"}");
+    }
+
+    @Test
+    @DisplayName("A refused caller is given no session to keep")
+    void refusalCreatesNoSession() {
+        assertThat(new Browser(port).get("/api/me").headers().map()).doesNotContainKey("Set-Cookie");
+    }
+
+    @Test
+    @DisplayName("A signed-in caller's mistake is reported as a 400 and not hidden behind a refusal")
+    void errorsReachAPermittedCaller() {
+        var administrator = new Browser(port).signInAsLocal("made-up-for-this-test");
+
+        assertThat(administrator
+                        .post("/api/captures/unstored/retry", "not json")
+                        .statusCode())
+                .isEqualTo(400);
+    }
+}

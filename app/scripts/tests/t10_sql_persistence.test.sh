@@ -32,8 +32,8 @@ wait_for 60 database_exists \
 # Migrations, asked of the running backend through Boot's own Flyway endpoint. Reading the
 # table directly would need a sqlite3 binary in the image, added purely so a test could run one
 # query; the endpoint is already there and reports what this application actually applied.
-flyway_report() { curl -fsS -m 5 "http://localhost:${BACKEND_PORT:-8080}/actuator/flyway"; }
-REPORT=$(flyway_report || true)
+# Only an administrator may ask, so this signs in first.
+REPORT=$(signed_in_get /actuator/flyway || true)
 
 echo "$REPORT" | grep -q '"script":"V1__audit_entry.sql"' \
   && pass "Flyway applied V1__audit_entry.sql in this environment" \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves the acceptance criteria for T01–T10 and T14 against a real running stack.
+# Proves the acceptance criteria for T01–T10, T14 and T26 against a real running stack.
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
@@ -54,6 +54,10 @@ all_healthy() { for s in $SERVICES; do healthy "$s" || return 1; done; }
 env_value() { sed -n "s/^$1=//p" .env | tail -1; }
 export RABBITMQ_USER="${RABBITMQ_USER:-$(env_value RABBITMQ_USER)}"
 export RABBITMQ_PASS="${RABBITMQ_PASS:-$(env_value RABBITMQ_PASS)}"
+# The local account's password, or one made up for this run when .env has none. Compose prefers an
+# exported value to .env's, so the backend gets the same one.
+CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(env_value CKA_LOCAL_PASSWORD)}"
+export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 
 # Both containers run as UID 1000, matching a real developer's usual host UID — but CI
 # checks the repo out as the runner's own account, which isn't UID 1000 and leaves the
@@ -197,6 +201,10 @@ run_phase scripts/tests/t01_hot_reload_backend.test.sh scripts/tests/t03_hot_rel
 # prove the page goes red, which would fail every other check in the suite if it ran
 # alongside them. It restores the backend on its way out, including on failure, so a
 # KEEP_UP=1 run still leaves a working stack behind.
+#
+# t26 goes just before it, on its own: it drives a browser, and Chrome beside phase 2's compilers
+# is the contention that phase exists to avoid.
+run_phase scripts/tests/t26_sign_in.test.sh
 run_phase scripts/tests/t04_connectivity.test.sh
 
 echo

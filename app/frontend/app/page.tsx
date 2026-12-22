@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SignIn } from './sign-in';
 
 // The browser makes this call, not the container, so the URL must be reachable from
 // the host — Docker service names don't resolve outside the network.
@@ -84,6 +85,8 @@ export default function Home() {
         <strong>Backend:</strong> {label}
         {detail ? ` (${detail})` : ''}
       </p>
+      {/* Mounted on each reconnection, because a backend restart signs everyone out. */}
+      {state === 'connected' && <SignIn apiUrl={API_URL} />}
     </main>
   );
 }

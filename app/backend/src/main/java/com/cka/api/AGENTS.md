@@ -6,13 +6,17 @@ back that a person chooses.
 
 | Controller | Serves |
 |---|---|
+| `MeController` | `GET /api/me`: who is signed in, their role, and the token to send with changes |
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
 - **Paths start `/api/`**, apart from Actuator's own `/actuator/`.
-- **The browser calls this cross-origin** (port 3000 to 8080), so each controller carries
-  `@CrossOrigin(origins = "${cka.api.allowed-origin}")`. Without it the response is opaque to
-  `fetch()` even though `curl` sees it. Actuator's CORS is configured separately, in Compose.
+- **A new endpoint is refused until it is listed** in
+  [`SecurityConfiguration`](../security/AGENTS.md) with the role it needs.
+- **Whose name goes on a decision** is `Principal.getName()`, never anything in the request.
+- **The browser calls this cross-origin** (port 3000 to 8080). `SecurityConfiguration` allows the
+  front end's origin for every endpoint, Actuator's included, so a controller needs no `@CrossOrigin`.
+  A method other than GET or POST has to be added there.
 - **Tested over a real port** with the JDK's HTTP client, as `HealthEndpointTest` is, which
   avoids the test-autoconfigure modules Spring Boot 4 rearranged.

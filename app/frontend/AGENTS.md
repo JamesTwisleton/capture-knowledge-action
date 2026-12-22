@@ -23,6 +23,8 @@ check before assuming it still is).
 - **Check before you build** — read the existing source before implementing a ticket; an earlier
   one may already have covered part of it.
 - Every acceptance criterion gets a test that runs in CI.
+- **Send `credentials: 'include'` on every `/api/` call**, or the session cookie stays behind. A change
+  also needs the `X-CSRF-TOKEN` header, whose value is `csrfToken` from `GET /api/me`.
 
 ## Layout
 

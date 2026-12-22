@@ -11,7 +11,11 @@ cp .env.example .env     # once
 docker compose up -d     # every time
 ```
 
-Then <http://localhost:3000>. It should say the backend is connected. If it says unreachable, the
+Before the first start, choose a password for `CKA_LOCAL_PASSWORD` in `.env`. Without one the stack
+runs, but nobody can sign in.
+
+Then <http://localhost:3000>. It should say the backend is connected and offer **Sign in**: the user
+name is `local`. If it says unreachable, the
 backend is still booting — Maven resolves dependencies on first run.
 
 | | Host port | Set by | What |
@@ -22,6 +26,24 @@ backend is still booting — Maven resolves dependencies on first run.
 | frontend | 9229 | `NODE_DEBUG_PORT` | Node inspector |
 | event bus | 5672 | `EVENT_BUS_PORT` | AMQP |
 | event bus | 15672 | `EVENT_BUS_MGMT_PORT` | RabbitMQ management UI |
+
+## Signing in
+
+Every request is refused unless its endpoint is listed for the caller's role. Only
+`/actuator/health` is open, and it says only up or down.
+
+| | Laptop trial | Organisation |
+|---|---|---|
+| Accounts | One, `local`, an administrator | Your identity provider's (OpenID Connect) |
+| Set | `CKA_LOCAL_PASSWORD` | The commented block in `.env.example` |
+| Who may do what | `local` may do everything | `CKA_VIEWERS`, `CKA_APPROVERS`, `CKA_ADMINISTRATORS` |
+
+`SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
+provider, and sends its cookie over HTTPS only. Changing any of these needs `docker compose up -d`,
+which signs everyone out.
+
+If a sign-in fails with "Invalid credentials", the backend's log gives the reason. The common one is
+a provider that does not say the address is verified, as Microsoft Entra ID does not.
 
 ## Changing code
 
@@ -89,10 +111,10 @@ which is not the same as a broker accepting connections. Every service has a hea
 backend waits for the event bus to pass its own, so T07 doesn't spend its first afternoon
 debugging a race.
 
-**The browser calls the backend directly, across origins, so Actuator needs CORS.** Port 3000
+**The browser calls the backend directly, across origins, so the backend needs CORS.** Port 3000
 and port 8080 are different origins as far as the browser is concerned; curl doesn't enforce
-that, so this only shows up as `fetch()` failing in a real tab. Actuator's own
-`management.endpoints.web.cors.*` properties handle it — no hand-written filter.
+that, so this only shows up as `fetch()` failing in a real tab. `SecurityConfiguration` allows the
+front end's origin, and only that one, for every endpoint.
 
 **Data lives on the host** under `app/data`, so the vault and database survive
 `docker compose down` and open with ordinary tools. `node_modules` and `.next` get named volumes
@@ -127,10 +149,10 @@ anything regressed. CI runs the same script on every push.
 
 The checks run in three phases, because they are not all equally safe to run together: the
 read-only ones in parallel, then the two that force a real recompile (Maven, Turbopack) in
-parallel, then `t04_connectivity` on its own. That last one is destructive — it stops the backend
+parallel, then `t26_sign_in` and `t04_connectivity`, one at a time. That last one is destructive — it stops the backend
 container to prove the page really does turn red, and restores it afterwards — so it cannot share
-the stack with anything else. It is also the only check that needs a browser: the connectivity
-indicator is set in client-side JavaScript, so curl only ever sees the placeholder.
+the stack with anything else. Those two need a real browser: what they check happens in
+client-side JavaScript, which curl never runs.
 
 ## Everyday commands
 

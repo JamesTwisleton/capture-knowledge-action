@@ -1,0 +1,129 @@
+package com.cka.security;
+
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
+
+import jakarta.servlet.DispatcherType;
+import java.util.List;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+/** Who can sign in, and which role each endpoint needs (T26). */
+@Slf4j
+@Configuration
+@EnableConfigurationProperties(AccessLists.class)
+class SecurityConfiguration {
+
+    private final boolean localAccount;
+    private final boolean identityProvider;
+
+    SecurityConfiguration(
+            @Value("${cka.access.local-password}") String localPassword,
+            ObjectProvider<ClientRegistrationRepository> identityProviders,
+            Environment environment) {
+        localAccount = !localPassword.isBlank();
+        identityProvider = identityProviders.getIfAvailable() != null;
+        if (environment.acceptsProfiles(Profiles.of("production")) && (localAccount || !identityProvider)) {
+            throw new IllegalStateException("The production profile needs an identity provider"
+                    + " (spring.security.oauth2.client.*) and no local account: CKA_LOCAL_PASSWORD must be blank.");
+        }
+        if (!localAccount && !identityProvider) {
+            log.warn("Nobody can sign in: set CKA_LOCAL_PASSWORD, or configure an identity provider");
+        }
+    }
+
+    /** Every endpoint is listed here with the role it needs. One that is not listed is refused. */
+    @Bean
+    SecurityFilterChain everythingIsRefusedUnlessListed(
+            HttpSecurity http, AccessLists access, @Value("${cka.api.allowed-origin}") String frontEnd) {
+        http.authorizeHttpRequests(requests -> requests
+                // Not a way in: this is how a 400 or 500 from a permitted request reaches the caller.
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
+                .requestMatchers(GET, "/actuator/health")
+                .permitAll()
+                // Any signed-in person, so that somebody with no role can be told so.
+                .requestMatchers(GET, "/api/me")
+                .authenticated()
+                .requestMatchers(GET, "/api/captures/unstored")
+                .hasRole(Role.VIEWER.name())
+                .requestMatchers(POST, "/api/captures/unstored/retry")
+                .hasRole(Role.APPROVER.name())
+                .requestMatchers(GET, "/actuator/flyway")
+                .hasRole(Role.ADMINISTRATOR.name())
+                .anyRequest()
+                .denyAll());
+
+        // 401 rather than a redirect to the sign-in page, which fetch() would follow. Registered as
+        // a default: authenticationEntryPoint() would switch Spring's sign-in page off.
+        http.exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
+                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), AnyRequestMatcher.INSTANCE));
+        // Signing in always returns to the front end, so there is no request to remember.
+        http.requestCache(RequestCacheConfigurer::disable);
+        http.cors(Customizer.withDefaults());
+        http.logout(logout ->
+                logout.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
+
+        if (localAccount) {
+            http.formLogin(form -> form.defaultSuccessUrl(frontEnd, true));
+        }
+        if (identityProvider) {
+            http.oauth2Login(login -> login.defaultSuccessUrl(frontEnd, true)
+                    .userInfoEndpoint(userInfo -> userInfo.oidcUserService(new VerifiedEmailUserService(access))
+                            // Used when the "openid" scope is missing, where nothing verifies an address.
+                            .userService(request -> {
+                                throw new OAuth2AuthenticationException("openid_scope_missing");
+                            })));
+        }
+        return http.build();
+    }
+
+    /** Declared even when empty, or Spring Boot creates an account of its own. */
+    @Bean
+    UserDetailsService localAccount(@Value("${cka.access.local-password}") String password) {
+        var accounts = new InMemoryUserDetailsManager();
+        if (localAccount) {
+            accounts.createUser(User.withUsername("local")
+                    .password(PasswordEncoderFactories.createDelegatingPasswordEncoder()
+                            .encode(password))
+                    .authorities(Role.ADMINISTRATOR.authorities())
+                    .build());
+        }
+        return accounts;
+    }
+
+    /** The front end is on another port, so the browser needs telling that it may call and send its cookie. */
+    @Bean
+    UrlBasedCorsConfigurationSource corsConfigurationSource(@Value("${cka.api.allowed-origin}") String frontEnd) {
+        var frontEndOnly = new CorsConfiguration();
+        frontEndOnly.setAllowedOrigins(List.of(frontEnd));
+        frontEndOnly.setAllowedMethods(List.of("GET", "POST"));
+        frontEndOnly.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN"));
+        frontEndOnly.setAllowCredentials(true);
+        var everywhere = new UrlBasedCorsConfigurationSource();
+        everywhere.registerCorsConfiguration("/**", frontEndOnly);
+        return everywhere;
+    }
+}

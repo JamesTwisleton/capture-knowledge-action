@@ -33,12 +33,11 @@ services:
       # The Markdown vault (T06), on the volume mounted below for the same reason as the
       # database: the notes outlive the container and open in Obsidian from the host.
       - VAULT_PATH=${VAULT_PATH:-/data/vault}
-      # The browser calls this cross-origin (port 3000 -> 8080), so without CORS
-      # Actuator's response is opaque to fetch() even though curl sees it fine.
-      # Actuator's own CORS support, not a hand-written filter (T04 needs this too).
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_ORIGINS=http://localhost:${FRONTEND_PORT:-3000}
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_METHODS=GET
-      # The same origin for CKA's own /api/ endpoints, which are not Actuator's.
+      # The laptop trial's account (T26). Named here as well as in .env so that the acceptance
+      # checks can supply one for a run without editing anybody's file.
+      - CKA_LOCAL_PASSWORD=${CKA_LOCAL_PASSWORD:-}
+      # The one origin a browser may call this from: port 3000 to 8080 is cross-origin, so without
+      # it every response is opaque to fetch() even though curl sees it fine.
       - CKA_API_ALLOWED_ORIGIN=http://localhost:${FRONTEND_PORT:-3000}
     volumes:
       - ./backend:/app

@@ -23,20 +23,7 @@ FAILURES=0
 # JavaScript and prints the resulting DOM, which is the entirety of what this check needs;
 # pulling in a browser-automation library and its ~150MB bundled browser to assert two
 # attributes would not survive the Ponytail question "does it need to exist".
-#
-# Candidates in order: the names CI's ubuntu-latest runners ship, then the usual Linux
-# package names, then the macOS bundle paths. `command -v` prints a command's path if it
-# is on PATH and exits non-zero if it is not; the `[ -x ... ]` test covers the macOS
-# entries, which are full paths to a file rather than something on PATH.
-BROWSER=""
-for candidate in google-chrome google-chrome-stable chromium chromium-browser \
-                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-                 "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
-  if command -v "$candidate" >/dev/null 2>&1 || [ -x "$candidate" ]; then
-    BROWSER="$candidate"
-    break
-  fi
-done
+BROWSER=$(find_browser) || BROWSER=""
 
 # A hard failure, deliberately, rather than a skip: a check that quietly passes when its
 # tooling is absent would let CI report green without ever having verified the criterion.
