@@ -30,7 +30,7 @@ backend is still booting — Maven resolves dependencies on first run.
 ## Signing in
 
 Every request is refused unless its endpoint is listed for the caller's role. A stranger can reach
-`/actuator/health`, which says only up or down, and the sign-in page.
+`/actuator/health`, which says only up or down, and Spring's sign-in and sign-out pages.
 
 | | Laptop trial | Organisation |
 |---|---|---|

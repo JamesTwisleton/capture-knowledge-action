@@ -55,8 +55,9 @@ all_healthy() { for s in $SERVICES; do healthy "$s" || return 1; done; }
 env_value() { sed -n "s/^$1=//p" .env | tail -1; }
 export RABBITMQ_USER="${RABBITMQ_USER:-$(env_value RABBITMQ_USER)}"
 export RABBITMQ_PASS="${RABBITMQ_PASS:-$(env_value RABBITMQ_PASS)}"
-[ "$(env_value SPRING_PROFILES_ACTIVE)" != "production" ] \
-  || { echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1; }
+case "$(env_value SPRING_PROFILES_ACTIVE)" in
+  *production*) echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1 ;;
+esac
 # The local account's password, or one made up for this run when .env has none. Compose prefers an
 # exported value to .env's, so the backend gets the same one.
 CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(env_value CKA_LOCAL_PASSWORD)}"

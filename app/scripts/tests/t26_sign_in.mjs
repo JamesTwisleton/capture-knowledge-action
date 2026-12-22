@@ -43,18 +43,28 @@ const step = async (sentence, attempt) => {
   console.log(sentence);
 };
 
-try {
-  await send('Page.navigate', { url: frontEnd });
-  await step('the page offers sign-in to somebody signed out', signedInAs(''));
-
+const signIn = async () => {
   await evaluate(`document.querySelector('[data-signed-in-as] a').click()`);
   await until('the sign-in page', () => evaluate(`!!document.querySelector('input[name=password]')`));
   await evaluate(`
     document.querySelector('input[name=username]').value = 'local';
     document.querySelector('input[name=password]').value = ${JSON.stringify(password)};
     document.querySelector('form').submit()`);
+};
+
+try {
+  await send('Page.navigate', { url: frontEnd });
+  await step('the page offers sign-in to somebody signed out', signedInAs(''));
+
+  await signIn();
   await step('signing in returns to the page, which shows who is signed in', signedInAs('local'));
 
+  await send('Network.clearBrowserCookies');
+  await evaluate(`window.dispatchEvent(new Event('focus'))`);
+  await step('coming back to the page after the session has ended says so', signedInAs(''));
+
+  await signIn();
+  await until('the second sign-in', signedInAs('local'));
   await evaluate(`document.querySelector('[data-signed-in-as] button').click()`);
   await step('signing out from the page is accepted by the backend', signedInAs(''));
   process.exit(0);

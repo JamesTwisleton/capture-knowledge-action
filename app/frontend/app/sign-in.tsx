@@ -27,6 +27,10 @@ export function SignIn({ apiUrl }: { apiUrl: string }) {
 
   useEffect(() => {
     refresh();
+    // The session can end while the page is open, so ask again when somebody comes back to it. Not
+    // on a timer: each question counts as activity, and would stop an idle session ever ending.
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
   }, [refresh]);
 
   const signOut = async () => {

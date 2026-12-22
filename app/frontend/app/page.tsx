@@ -85,7 +85,7 @@ export default function Home() {
         <strong>Backend:</strong> {label}
         {detail ? ` (${detail})` : ''}
       </p>
-      {/* Mounted on each reconnection, because a backend restart signs everyone out. */}
+      {/* Mounted again on reconnection, because a backend restart signs everyone out. */}
       {state === 'connected' && <SignIn apiUrl={API_URL} />}
     </main>
   );

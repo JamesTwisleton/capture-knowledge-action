@@ -116,7 +116,12 @@ class StartTest {
             var guesser = new Browser(port(application)).signInAsLocal("a guess");
             assertThat(guesser.get("/api/me").statusCode()).isEqualTo(401);
 
-            var owner = new Browser(port(application)).signInAsLocal("made-up-for-this-test");
+            var owner = new Browser(port(application)).openSignInPage();
+            var sessionBefore = owner.sessionId();
+            owner.signInAsLocal("made-up-for-this-test");
+            assertThat(owner.sessionId())
+                    .as("a new session, so one planted in the browser beforehand is useless")
+                    .isNotEqualTo(sessionBefore);
             assertThat(owner.get("/api/me").body()).contains("\"name\":\"local\"", "\"role\":\"ADMINISTRATOR\"");
         }
     }

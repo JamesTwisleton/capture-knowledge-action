@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.ApplicationContext;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -21,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.function.support.RouterFunctionMapping;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 
@@ -48,7 +48,7 @@ class EveryEndpointTest {
     private int port;
 
     @Autowired
-    private ApplicationContext application;
+    private WebApplicationContext application;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
@@ -109,6 +109,9 @@ class EveryEndpointTest {
                 .as("a second filter chain can open paths this test never sees: cover it before allowing it")
                 .hasSize(1);
 
+        assertThat(application.getServletContext().getServletRegistrations())
+                .as("a servlet of its own, such as an MCP server's: cover its paths before allowing it")
+                .containsOnlyKeys("dispatcherServlet");
         var functional = application.getBeansOfType(RouterFunctionMapping.class).values();
 
         assertThat(functional)

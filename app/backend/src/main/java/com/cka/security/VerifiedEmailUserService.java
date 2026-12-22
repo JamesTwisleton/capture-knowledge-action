@@ -1,5 +1,7 @@
 package com.cka.security;
 
+import static java.nio.charset.StandardCharsets.US_ASCII;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -49,11 +51,13 @@ class VerifiedEmailUserService implements OAuth2UserService<OidcUserRequest, Oid
                 .filter(claims -> Boolean.TRUE.equals(claims.getEmailVerified()))
                 .map(StandardClaimAccessor::getEmail)
                 .filter(Objects::nonNull)
+                // Lower-casing turns some foreign letters into ordinary ones, and so one address into another.
+                .filter(US_ASCII.newEncoder()::canEncode)
                 .map(AccessLists::normalised)
                 .findFirst()
                 .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(
                         "email_not_verified",
-                        "The identity provider did not say that the email address is verified",
+                        "The identity provider gave no verified email address in plain ASCII",
                         null)));
     }
 }

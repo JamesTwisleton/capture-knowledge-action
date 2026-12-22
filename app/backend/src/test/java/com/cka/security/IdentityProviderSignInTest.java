@@ -32,7 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.access.local-password=",
             "cka.access.viewers=viewer@example.com, both@example.com",
             "cka.access.approvers=Approver@Example.com,both@example.com",
-            "cka.access.administrators=administrator@example.com"
+            "cka.access.administrators=administrator@example.com,kate@example.com"
         })
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("People sign in through an identity provider and get the role their verified address is listed for")
@@ -124,8 +124,7 @@ class IdentityProviderSignInTest {
         assertRefused(Map.of("email", "administrator@example.com", "email_verified", false), Map.of());
         // What Microsoft Entra ID sends: an address, and nothing about whether it was verified.
         assertRefused(Map.of("email", "administrator@example.com"), Map.of());
-        assertThat(log)
-                .contains("Sign-in failed: The identity provider did not say that the email address is verified");
+        assertThat(log).contains("Sign-in failed: The identity provider gave no verified email address in plain ASCII");
     }
 
     @Test
@@ -139,6 +138,13 @@ class IdentityProviderSignInTest {
         var browser = new Browser(port);
         browser.signInThrough("company");
         assertThat(browser.get("/api/me").body()).contains("\"name\":\"viewer@example.com\"", "\"role\":\"VIEWER\"");
+    }
+
+    @Test
+    @DisplayName("An address that only looks like a listed one once lower-cased is refused")
+    void lookalikeAddressIsRefused() {
+        // Lower-casing the Kelvin sign gives an ordinary k, and "kate" is on the list.
+        assertRefused(Map.of("email", "\u212Aate@example.com", "email_verified", true), Map.of());
     }
 
     @Test
@@ -156,10 +162,10 @@ class IdentityProviderSignInTest {
     @Test
     @DisplayName("The log gives the provider's reason for a refusal, and nobody can add a line of their own to it")
     void refusalIsLoggedOnOneLine(CapturedOutput log) {
-        PROVIDER.nextSignInIsRefused("not today\nan invented log line");
+        PROVIDER.nextSignInIsRefused("not today\r\u0085\u2028\nan invented log line");
 
         assertThat(new Browser(port).signInThrough("company")).contains("Invalid credentials");
-        assertThat(log).contains("not today an invented log line");
+        assertThat(log).contains("not today    an invented log line");
     }
 
     @Test

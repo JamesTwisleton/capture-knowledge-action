@@ -28,7 +28,7 @@ record AccessLists(Set<String> viewers, Set<String> approvers, Set<String> admin
     }
 
     static String normalised(String email) {
-        return email.strip().toLowerCase(Locale.ROOT);
+        return email.toLowerCase(Locale.ROOT);
     }
 
     private static Set<String> normalised(Set<String> emails) {

@@ -123,7 +123,7 @@ class SecurityConfiguration {
                 // The provider's own words can be in here, so they are kept to one line.
                 log.warn(
                         "Sign-in failed: {}",
-                        String.valueOf(failure.getMessage()).replaceAll("\\p{Cntrl}", " "));
+                        String.valueOf(failure.getMessage()).replaceAll("[\\p{Cc}\\u2028\\u2029]", " "));
                 page.onAuthenticationFailure(request, response, failure);
             });
             return filter;
