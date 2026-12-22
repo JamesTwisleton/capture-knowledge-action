@@ -25,5 +25,3 @@ recorded in its brief and leaves this page.
 ## Asked separately, because they set what CKA promises
 
 - How many decisions before CKA suggests moving its own line? ([T23](briefs/T23.md))
-- What may an AI assistant approve? ([T18](briefs/T18.md), [T26](briefs/T26.md))
-- Who can read a meeting? ([T26](briefs/T26.md))
