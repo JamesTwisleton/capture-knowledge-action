@@ -40,8 +40,7 @@ detail of one implementation, while this package is the composition of the whole
 ## Gotchas
 
 - **One exception to "a provider being down must not take the backend down":** a failed
-  `subscribe()` at startup. The queue is declared before the listener attaches and is anonymous
-  and auto-delete, so a caught failure leaves no queue and nothing recreates it when the broker
-  comes back — the backend would run healthy and silently drop every recording. Compose already
+  `subscribe()` at startup. Nothing calls it again, so a caught failure leaves a stage that
+  never subscribed — the backend would run healthy and silently drop every recording. Compose already
   orders startup behind the broker's healthcheck, so failing lets it restart until the broker
   answers. See [`../pipeline/AGENTS.md`](../pipeline/AGENTS.md).

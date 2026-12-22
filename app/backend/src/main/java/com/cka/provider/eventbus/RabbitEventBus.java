@@ -9,10 +9,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.AmqpAdmin;
-import org.springframework.amqp.core.AnonymousQueue;
+import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.support.converter.MessageConverter;
@@ -61,6 +63,12 @@ public class RabbitEventBus implements EventBus {
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
+        // Queues die with the connection. Without this a broker restart, or a laptop asleep long
+        // enough to drop it, left every subscriber deaf until the backend restarted, while the
+        // watcher went on publishing meetings to nobody.
+        if (amqpAdmin instanceof RabbitAdmin admin) {
+            admin.setRedeclareManualDeclarations(true);
+        }
     }
 
     /**
@@ -96,11 +104,13 @@ public class RabbitEventBus implements EventBus {
         // subscriber was free, so the knowledge provider and the audit trail would see roughly
         // half the pipeline each.
         //
-        // Anonymous, so the interface needs no subscriber identity to name one with, and
-        // auto-deleting, so a restart does not leave queues behind filling with events nobody
-        // will read. The cost is that an event published while the app is down is lost; see
-        // AGENTS.md, which records that and why it is acceptable for now.
-        var queue = new AnonymousQueue();
+        // Randomly named, so the interface needs no subscriber identity to name one with, and
+        // exclusive, so a restart does not leave queues behind filling with events nobody will
+        // read. Not auto-deleting: that would delete the queue, and what is waiting in it, when
+        // only the subscriber's channel fails, and nothing would declare it again. The cost is
+        // that an event published while the app or the connection is down is lost; see AGENTS.md,
+        // which records that and why it is acceptable for now.
+        var queue = new Queue(Base64UrlNamingStrategy.DEFAULT.generateName(), false, true, false);
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -118,6 +128,10 @@ public class RabbitEventBus implements EventBus {
                 log.warn("Ignoring {} delivered to a {} subscriber", event.getClass(), type);
             }
         });
+        // One at a time. The default hands over 250 at once and each waits unacknowledged behind
+        // the ones before it, so a backlog taking longer than the broker's 30-minute limit to
+        // summarise had its channel closed and every waiting meeting dropped.
+        container.setPrefetchCount(1);
         // A handler that throws has its event dropped, not put back. The container's default is
         // to requeue, and the broker redelivers at once, so a failing summarise was retried back
         // to back — a paid LLM call each time, for as long as the failure lasted. Dropped, the
@@ -129,8 +143,16 @@ public class RabbitEventBus implements EventBus {
         containers.add(container);
     }
 
+    /** Down when a subscriber has stopped, too: publishing can work while nobody is listening. */
     @Override
     public ProviderHealth checkHealth() {
+        var deaf = containers.stream()
+                .filter(container -> container.getActiveConsumerCount() == 0)
+                .count();
+        if (deaf > 0) {
+            return ProviderHealth.down(
+                    deaf + " of " + containers.size() + " subscribers are not listening to " + describeBroker());
+        }
         try {
             // A channel on the shared connection, rather than opening one of our own: it is the
             // same path publishing uses, so this reports on what the pipeline actually depends on.

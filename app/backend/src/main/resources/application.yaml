@@ -160,6 +160,10 @@ cka:
     # plain number and Spring still gets a Duration it can parse.
     poll-interval: ${CAPTURE_POLL_INTERVAL_SECONDS:60}s
 
+    # How long a meeting whose transcript is ready waits for Gemini's notes, which can arrive
+    # after it. A meeting with no notes is captured once this has passed.
+    notes-wait: 10m
+
     # Deleting a page from the knowledge store asks for that meeting to be captured again.
     #
     # On by default, because the knowledge store is a folder of Markdown files that a person is

@@ -1,6 +1,7 @@
 package com.cka.provider.eventbus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -17,17 +18,26 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -133,6 +143,21 @@ class RabbitEventBusTest {
 
     @Autowired
     private EventBus bus;
+
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
+    private ConnectionFactory connectionFactory;
+
+    @Autowired
+    private MessageConverter messageConverter;
+
+    @Autowired
+    private TopicExchange exchange;
 
     /** Named by type, because a record's {@code toString} is the whole payload. */
     static Stream<Named<PipelineEvent>> everyKindOfEvent() {
@@ -248,9 +273,143 @@ class RabbitEventBusTest {
     }
 
     @Test
+    @DisplayName("A backlog that outlasts the broker's patience is still handled, once each")
+    void aBacklogThatOutlastsTheBrokersPatienceIsStillHandled() throws Exception {
+        // RabbitMQ closes a channel holding a message unacknowledged for 30 minutes, which a
+        // folder of old meetings reaches when all are handed over at once and summarised one by
+        // one. The limit is cut to two seconds here, and the backlog takes four.
+        setBrokerPatience(2_000);
+        try {
+            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+            bus.subscribe(ContentCaptured.class, event -> {
+                inbox.add(event);
+                sleep(800);
+            });
+            var backlog = Stream.generate(RabbitEventBusTest::aCapture).limit(5).toList();
+
+            backlog.forEach(bus::publish);
+
+            var handled = new ArrayList<ContentCaptured>();
+            for (var _ : backlog) {
+                handled.add(next(inbox));
+            }
+            assertThat(handled).containsExactlyElementsOf(backlog);
+            assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("nothing twice").isNull();
+        } finally {
+            setBrokerPatience(1_800_000);
+        }
+    }
+
+    @Test
+    @DisplayName("One event that takes too long does not lose the ones waiting behind it")
+    void oneSlowEventDoesNotLoseTheOnesBehindIt() throws Exception {
+        // The broker closes the channel under the slow one. A queue that is deleted with its
+        // consumer would take the second event with it, and nothing would subscribe again.
+        setBrokerPatience(1_000);
+        try {
+            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+            var slow = aCapture();
+            var waiting = aCapture();
+            var delays = new AtomicInteger();
+            bus.subscribe(ContentCaptured.class, event -> {
+                if (event.equals(slow) && delays.getAndIncrement() == 0) {
+                    sleep(5_000);
+                }
+                inbox.add(event);
+            });
+
+            bus.publish(slow);
+            bus.publish(waiting);
+
+            var received = new ArrayList<ContentCaptured>();
+            while (!received.contains(waiting)) {
+                received.add(next(inbox));
+            }
+        } finally {
+            setBrokerPatience(1_800_000);
+        }
+    }
+
+    @Test
+    @DisplayName("Subscribers hear events again after the connection to the broker is lost")
+    void subscribersHearEventsAgainAfterTheConnectionIsLost() throws Exception {
+        // A broker restart, or a laptop asleep long enough. Publishing always recovered, so the
+        // watcher went on handing meetings to nobody.
+        var inbox = subscribeTo(ContentCaptured.class);
+
+        broker("rabbitmqctl", "close_all_connections", "test");
+
+        // Published until one arrives: those sent while the connection is down are lost, which
+        // is known. Staying deaf afterwards is what this is about.
+        ContentCaptured heard = null;
+        for (int attempt = 0; attempt < 30 && heard == null; attempt++) {
+            try {
+                bus.publish(aCapture());
+            } catch (AmqpException stillDown) {
+                // Tried again on the next turn.
+            }
+            heard = inbox.poll(1, TimeUnit.SECONDS);
+        }
+        assertThat(heard).as("an event after the connection was lost").isNotNull();
+        healthIsUpWithin(WAIT_SECONDS);
+    }
+
+    @Test
+    @DisplayName("The health check reports down when a subscriber has stopped listening")
+    void theHealthCheckReportsDownWhenASubscriberHasStopped() {
+        // Its own bus, because stopping the shared one would deafen every other test.
+        var own = new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
+        own.subscribe(ContentCaptured.class, _ -> {});
+        assertThat(own.checkHealth().up()).isTrue();
+
+        own.stopListening();
+
+        assertThat(own.checkHealth().up()).isFalse();
+        assertThat(own.checkHealth().detail()).contains("1 of 1 subscribers");
+    }
+
+    @Test
     @DisplayName("The health check reports up while the broker is reachable")
     void theHealthCheckReportsUpWhileTheBrokerIsReachable() {
-        assertThat(bus.checkHealth().up()).isTrue();
+        healthIsUpWithin(WAIT_SECONDS);
+    }
+
+    /** Not at once: down is the right answer while subscribers reconnect after an earlier test. */
+    private void healthIsUpWithin(int seconds) {
+        await().atMost(Duration.ofSeconds(seconds))
+                .untilAsserted(() -> assertThat(bus.checkHealth().up()).isTrue());
+    }
+
+    private static ContentCaptured aCapture() {
+        return ContentCaptured.builder()
+                .chainId(ChainId.next())
+                .content(REFINEMENT)
+                .build();
+    }
+
+    /** How long the broker waits for an acknowledgement. */
+    private void setBrokerPatience(int millis) throws Exception {
+        broker("rabbitmqctl", "eval", "application:set_env(rabbit, consumer_timeout, " + millis + ").");
+        // How often it looks. A minute by default, which this test cannot wait for.
+        broker(
+                "rabbitmqctl",
+                "eval",
+                "application:set_env(rabbit, channel_tick_interval, " + Math.min(millis, 60_000) / 4 + ").");
+        // Both are read when a channel opens, and an idle one would otherwise be used again.
+        ((CachingConnectionFactory) connectionFactory).resetConnection();
+    }
+
+    private static void broker(String... command) throws Exception {
+        var result = BROKER.execInContainer(command);
+        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private <E extends PipelineEvent> BlockingQueue<E> subscribeTo(Class<E> type) {

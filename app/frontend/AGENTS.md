@@ -36,13 +36,3 @@ check before assuming it still is).
 - `Dockerfile` — dev image running `next dev` as the base image's `node` user (UID 1000).
   `node_modules` and `.next` are named volumes so host copies never shadow the container's.
   Alpine, deliberately: for Node it scans far cleaner than the Debian variants.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
