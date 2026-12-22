@@ -32,21 +32,24 @@ class FolderWatcherTest {
     private static final class FakeFolder implements RecordingFolder {
         private final Map<String, String> files = new LinkedHashMap<>();
         private boolean reachable = true;
-        private int listCalls;
+        private volatile int listCalls;
+        private final CountDownLatch firstList = new CountDownLatch(1);
 
-        void put(String name, String content) {
+        synchronized void put(String name, String content) {
             files.put(name, content);
         }
 
         @Override
-        public List<FolderFile> list() {
+        public synchronized List<FolderFile> list() {
             listCalls++;
             if (!reachable) {
                 throw new IllegalStateException("folder unreachable");
             }
-            return files.keySet().stream()
+            var listing = files.keySet().stream()
                     .map(name -> new FolderFile(name, name, "https://drive.test/" + name, "text/plain"))
                     .toList();
+            firstList.countDown();
+            return listing;
         }
 
         @Override
@@ -445,14 +448,16 @@ class FolderWatcherTest {
             arrived.countDown();
         });
 
+        // Only once a poll has already listed the folder, so the meeting can only be found by a
+        // later one. Added any earlier, the first poll could pick it up and prove nothing.
+        assertThat(folder.firstList.await(5, TimeUnit.SECONDS))
+                .as("a first poll")
+                .isTrue();
         aMeetingCalled("Sprint Refinement started 2026/11/08 14:32 GMT");
 
         assertThat(arrived.await(5, TimeUnit.SECONDS))
-                .as("a meeting added after listening began")
+                .as("a meeting added after the first look at the folder")
                 .isTrue();
-        assertThat(folder.listCalls)
-                .as("the folder is looked at more than once")
-                .isGreaterThan(1);
 
         watcher.stop();
         var pollsWhenStopped = folder.listCalls;
