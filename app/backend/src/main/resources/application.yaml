@@ -181,3 +181,7 @@ cka:
   # what was said, to everyone who can read the ticket.
   comment:
     include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
+
+  # T19. On, the demo's GitHub issues can be put back to their starting state. Never for real work.
+  demo:
+    mode: ${CKA_DEMO_MODE:false}

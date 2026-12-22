@@ -16,14 +16,17 @@ import java.util.regex.Pattern;
  * where Markdown makes {@code @name} and {@code -->} plain characters. Only a backtick ends code,
  * so backticks are replaced.
  */
-final class GitHubComment {
+public final class GitHubComment {
 
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK).withZone(ZoneOffset.UTC);
 
-    /** At the end only: one quoted further up is somebody's text, not a marker. */
+    /**
+     * At the end only: one quoted further up is somebody's text, not a marker. On a line of its own,
+     * because GitHub starts each line of a quoted reply with {@code >}.
+     */
     private static final Pattern MARKER =
-            Pattern.compile("<!-- cka-meeting:([0-9a-f]{64}) cka-chain:[0-9a-f-]{36} -->\\s*\\z");
+            Pattern.compile("(?m)^<!-- cka-meeting:([0-9a-f]{64}) cka-chain:[0-9a-f-]{36} -->\\s*\\z");
 
     private GitHubComment() {}
 
@@ -42,6 +45,11 @@ final class GitHubComment {
     static boolean isAbout(String meeting, String text) {
         var marker = MARKER.matcher(text);
         return marker.find() && marker.group(1).equals(hash(meeting));
+    }
+
+    /** Whether CKA wrote this text, about any meeting. T19's reset deletes the comments this accepts. */
+    public static boolean isCkas(String text) {
+        return MARKER.matcher(text).find();
     }
 
     /** A title can hold anything, including the end of the marker, so the marker holds its hash. */

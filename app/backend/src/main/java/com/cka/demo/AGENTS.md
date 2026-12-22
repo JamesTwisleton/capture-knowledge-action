@@ -1,0 +1,22 @@
+# `com.cka.demo` — seeding and resetting the demo
+
+Puts the demo's GitHub issues back to their starting state (T19). It exists only with
+`CKA_DEMO_MODE=true`. The demo database, the button and its endpoint are not built yet.
+
+| Class | Does |
+|---|---|
+| `DemoReset` | What the button will call: check, restore each issue, delete CKA's comments |
+| `DemoRepository` | Every check, and every write to GitHub |
+| `SeedIssue` | One issue in [`demo/issues.json`](../../../../resources/demo/issues.json), and its hidden marker |
+
+- **A write goes in `DemoRepository`, nowhere else.** Its constructor is private and
+  `afterEveryCheck` is the only way to get one, so nothing can be written before the checks pass.
+- **A new check needs a row in `repositoriesThatFailOneCheck`**, which proves nothing was written.
+- **Never insert, remove or reorder the seed issues.** GitHub numbers them in the order they are
+  created and never reuses a number, and the recorded meeting says the numbers aloud.
+- **Changing the marker locks out a repository that is already seeded.** Its issues would no longer
+  look like CKA's.
+- **The database and vault must be directly inside one `data/demo` directory.** Whatever sets the
+  demo's paths has to keep to that: `data/demo/cka.db` and `data/demo/vault`, for example.
+- **`IllegalStateException` is a refusal or a wrong number; `GitHubException` is GitHub failing**, and
+  pressing again carries on.
