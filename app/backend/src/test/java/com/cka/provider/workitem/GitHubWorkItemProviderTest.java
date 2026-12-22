@@ -10,6 +10,7 @@ import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -92,7 +93,7 @@ class GitHubWorkItemProviderTest {
         github.addIssue(1, "The only issue");
 
         assertThat(provider.candidatePool()).extracting(WorkItem::id).doesNotContain("999");
-        assertThatThrownBy(() -> provider.comment("999", commentFor(UUID.randomUUID())))
+        assertThatThrownBy(() -> provider.comment("999", commentAbout("Sprint Refinement")))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(404));
     }
@@ -101,42 +102,71 @@ class GitHubWorkItemProviderTest {
     @DisplayName("Posts the same comment twice and leaves one, even when the first is not on the first page")
     void postingTwiceLeavesOneComment() {
         github.addIssue(1, "Discussed often");
-        var text = commentFor(UUID.randomUUID());
-        provider.comment("1", "from a person");
-        provider.comment("1", commentFor(UUID.randomUUID()));
-        provider.comment("1", text);
+        github.comments.put("1", new CopyOnWriteArrayList<>(List.of("from a person", "from another")));
+        var comment = commentAbout("Sprint Refinement");
 
-        provider.comment("1", text);
+        provider.comment("1", comment);
+        provider.comment("1", comment);
 
-        assertThat(github.comments.get("1")).hasSize(3).containsOnlyOnce(text);
+        assertThat(github.comments.get("1")).hasSize(3).containsOnlyOnce(GitHubComment.text(comment));
+    }
+
+    /** A retry, a duplicate after a crash and a recapture all mint a new chain for the same meeting. */
+    @Test
+    @DisplayName("A meeting captured again, under a new chain, does not comment again")
+    void aMeetingCapturedAgainDoesNotCommentAgain() {
+        github.addIssue(1, "Discussed once");
+        var first = commentAbout("Sprint Refinement");
+        var recaptured = first.toBuilder().chainId(UUID.randomUUID()).build();
+
+        provider.comment("1", first);
+        provider.comment("1", recaptured);
+
+        assertThat(github.comments.get("1")).containsExactly(GitHubComment.text(first));
+    }
+
+    @Test
+    @DisplayName("Two meetings each comment on the same issue, and one meeting on two issues")
+    void differentMeetingsAndIssuesEachGetAComment() {
+        github.addIssue(1, "One");
+        github.addIssue(2, "Two");
+
+        provider.comment("1", commentAbout("Sprint Refinement"));
+        provider.comment("1", commentAbout("Retrospective"));
+        provider.comment("2", commentAbout("Sprint Refinement"));
+
+        assertThat(github.comments.get("1")).hasSize(2);
+        assertThat(github.comments.get("2")).hasSize(1);
     }
 
     @Test
     @DisplayName("Two deliveries at the same moment leave one comment")
     void simultaneousDeliveriesLeaveOneComment() {
         github.addIssue(1, "Discussed once");
-        var text = commentFor(UUID.randomUUID());
+        var comment = commentAbout("Sprint Refinement");
 
         // Threads of its own, as a broker has. The JDK's client finishes requests on the common pool,
         // so filling that with threads waiting for the lock would stop the one that holds it.
         try (var deliveries = Executors.newFixedThreadPool(8)) {
-            IntStream.range(0, 8).forEach(i -> deliveries.execute(() -> provider.comment("1", text)));
+            IntStream.range(0, 8).forEach(i -> deliveries.execute(() -> provider.comment("1", comment)));
         }
 
-        assertThat(github.comments.get("1")).containsExactly(text);
+        assertThat(github.comments.get("1")).hasSize(1);
     }
 
     @Test
-    @DisplayName("The same meeting can be posted on two issues")
-    void theSameMeetingCanBePostedOnTwoIssues() {
-        github.addIssue(1, "One");
-        github.addIssue(2, "Two");
-        var text = commentFor(UUID.randomUUID());
+    @DisplayName("A comment that arrived although its answer was lost is not posted again on retry")
+    void aRetryAfterALostAnswerDoesNotPostAgain() {
+        github.addIssue(1, "Discussed once");
+        var comment = commentAbout("Sprint Refinement");
+        github.losePostAnswer = true;
 
-        provider.comment("1", text);
-        provider.comment("2", text);
+        assertThatThrownBy(() -> provider.comment("1", comment))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isNull());
+        provider.comment("1", comment);
 
-        assertThat(github.comments).isEqualTo(Map.of("1", List.of(text), "2", List.of(text)));
+        assertThat(github.comments.get("1")).hasSize(1);
     }
 
     @Test
@@ -154,7 +184,8 @@ class GitHubWorkItemProviderTest {
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
         assertThatThrownBy(() -> provider.close(identifier)).isInstanceOf(GitHubException.class);
-        assertThatThrownBy(() -> provider.comment(identifier, "text")).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.comment(identifier, commentAbout("Sprint Refinement")))
+                .isInstanceOf(GitHubException.class);
 
         assertThat(github.requests).isEmpty();
     }
@@ -168,7 +199,7 @@ class GitHubWorkItemProviderTest {
 
         for (var failure : List.of(
                 catchThrowable(() -> provider.candidatePool()),
-                catchThrowable(() -> provider.comment("1", "text without a marker")),
+                catchThrowable(() -> provider.comment("1", commentAbout("Sprint Refinement"))),
                 catchThrowable(() -> provider.close("1")))) {
             assertThat(failure)
                     .isInstanceOfSatisfying(
@@ -198,7 +229,7 @@ class GitHubWorkItemProviderTest {
         try {
             github.addIssue(1, "One");
             provider.candidatePool();
-            provider.comment("1", commentFor(UUID.randomUUID()));
+            provider.comment("1", commentAbout("Sprint Refinement"));
             github.failWith(401, "{\"message\":\"Bad credentials\"}");
             catchThrowable(provider::candidatePool).printStackTrace(new PrintWriter(thrown));
             github.close();
@@ -241,7 +272,7 @@ class GitHubWorkItemProviderTest {
         assertThat(provider.checkHealth().detail()).contains("401").contains("Bad credentials");
     }
 
-    private static String commentFor(UUID chainId) {
-        return "Discussed.\n\n" + AutomaticComment.marker(chainId);
+    private static MeetingComment commentAbout(String meeting) {
+        return GitHubCommentTest.comment(meeting, null);
     }
 }

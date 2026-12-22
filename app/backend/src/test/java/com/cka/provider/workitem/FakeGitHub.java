@@ -31,6 +31,9 @@ class FakeGitHub implements AutoCloseable {
 
     final List<String> authorizations = new CopyOnWriteArrayList<>();
 
+    /** Accepts posted comments and hangs up without answering. */
+    volatile boolean losePostAnswer;
+
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
     private Integer failWith;
@@ -91,7 +94,9 @@ class FakeGitHub implements AutoCloseable {
         }
         if (exchange.getRequestMethod().equals("POST")) {
             onIssue.add((String) json.readValue(body, Map.class).get("body"));
-            respond(exchange, 201, "{}");
+            if (!losePostAnswer) {
+                respond(exchange, 201, "{}");
+            }
         } else {
             respondWithPage(
                     exchange,

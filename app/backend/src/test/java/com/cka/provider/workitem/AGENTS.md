@@ -12,9 +12,9 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 |---|---|
 | `GitHubWorkItemProviderTest` | the provider over real HTTP, against `FakeGitHub` |
 | `GitHubIssueMapperTest` | the same contract, kept by the GitHub mapper |
-| `AutomaticCommentTest` | what a comment says, and that hostile text stays inside code |
-| `WorkItemWiringTest` | selecting the provider through the real `application.yaml` |
-| `GitHubLiveTest` | the real `cka-demo` repository; skipped unless its variables are set |
+| `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |
+| `WorkItemWiringTest` | what the real `application.yaml` selects, and that it leaves the excerpt out |
+| `GitHubLiveTest` | a real repository; skipped unless its variables are set. Never `cka-demo`, whose numbers are reserved |
 
 - **A new mapper gets its own test.** Treat `WorkItemMapperTest` as the worked example to follow,
   not as coverage that already includes your mapper — it tests the stand-in only.

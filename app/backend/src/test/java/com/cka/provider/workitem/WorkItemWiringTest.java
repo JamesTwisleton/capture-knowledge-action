@@ -2,7 +2,13 @@ package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.cka.core.ChainId;
+import com.cka.core.CapturedContent;
+import com.cka.core.Knowledge;
+import com.cka.core.PageReference;
+import com.cka.core.Provenance;
+import com.cka.core.Summary;
+import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -10,24 +16,24 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
 /** The real application.yaml, and only this package's beans: selection needs nothing else. */
-@DisplayName("Selecting the GitHub provider by configuration (T13)")
+@DisplayName("Work items as application.yaml configures them (T13)")
 class WorkItemWiringTest {
+
+    /** A UUIDv7 whose first 48 bits are 22 December 2026, 09:30 UTC. */
+    private static final UUID CHAIN = new UUID((1_797_931_800_000L << 16) | 0x7000, 0x8000000000000000L);
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(GitHubWorkItemProvider.class, AutomaticComment.class);
+            .withUserConfiguration(GitHubWorkItemProvider.class, CommentPolicy.class);
 
     @Test
-    @DisplayName("It is off unless selected, and comments still have their text")
+    @DisplayName("GitHub is off unless selected")
     void offUnlessSelected() {
-        context.run(app -> assertThat(app)
-                .hasNotFailed()
-                .doesNotHaveBean(WorkItemProvider.class)
-                .hasSingleBean(AutomaticComment.class));
+        context.run(app -> assertThat(app).hasNotFailed().doesNotHaveBean(WorkItemProvider.class));
     }
 
     @Test
-    @DisplayName("Selected with a repository and a token, it is the work item provider")
+    @DisplayName("Selected with a repository and a token, GitHub is the work item provider")
     void selectedWithCredentials() {
         context.withPropertyValues(
                         "cka.provider.workitem=github",
@@ -37,15 +43,42 @@ class WorkItemWiringTest {
     }
 
     @Test
-    @DisplayName("What was said is posted only when CKA_COMMENT_INCLUDE_EXCERPT is true")
-    void theExcerptIsOffByDefault() {
-        context.run(app -> assertThat(commentFrom(app)).doesNotContain("what was said"));
-        context.withPropertyValues("CKA_COMMENT_INCLUDE_EXCERPT=true")
-                .run(app -> assertThat(commentFrom(app)).contains("what was said"));
+    @DisplayName("A comment carries the meeting, capture time and page, and leaves out what was said")
+    void theExcerptIsLeftOutByDefault() {
+        context.run(app -> assertThat(commentFrom(app))
+                .isEqualTo(MeetingComment.builder()
+                        .chainId(CHAIN)
+                        .meeting("Sprint Refinement")
+                        .capturedAt(Instant.parse("2026-12-22T09:30:00Z"))
+                        .pageLocation("file:///data/vault/note.md")
+                        .build()));
     }
 
-    private static String commentFrom(ApplicationContext app) {
-        return app.getBean(AutomaticComment.class)
-                .text(ChainId.next(), AutomaticCommentTest.knowledge("Sprint Refinement"), "what was said");
+    @Test
+    @DisplayName("CKA_COMMENT_INCLUDE_EXCERPT=true adds what was said")
+    void theExcerptCanBeTurnedOn() {
+        context.withPropertyValues("CKA_COMMENT_INCLUDE_EXCERPT=true")
+                .run(app -> assertThat(commentFrom(app).excerpt()).isEqualTo("what was said"));
+    }
+
+    private static MeetingComment commentFrom(ApplicationContext app) {
+        var knowledge = Knowledge.builder()
+                .page(PageReference.builder()
+                        .id("note.md")
+                        .location("file:///data/vault/note.md")
+                        .build())
+                .content(CapturedContent.builder()
+                        .sourceUri("https://drive.example/recording")
+                        .title("Sprint Refinement")
+                        .contentType("Sprint Refinement")
+                        .transcript("synthetic")
+                        .build())
+                .summary(Summary.builder()
+                        .text("synthetic")
+                        .producedBy(new Provenance("test", "test"))
+                        .promptVersion(1)
+                        .build())
+                .build();
+        return app.getBean(CommentPolicy.class).comment(CHAIN, knowledge, "what was said");
     }
 }

@@ -88,21 +88,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     /**
-     * Posts a comment, unless the issue already has one from the same chain. That makes a
-     * repeated delivery harmless, and a retry after a timeout safe: the first attempt may have
-     * arrived.
+     * Looks for this meeting's comment before posting. That makes a repeated delivery or a second
+     * capture harmless, and a retry after a timeout safe: the first attempt may have arrived.
      *
      * <p>Synchronized because looking and posting are two requests. Two CKA processes on one
      * repository could still both post.
      */
     @Override
-    public synchronized void comment(String workItemId, String text) {
+    public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
         var url = issueUrl(workItemId) + "/comments";
-        var marker = AutomaticComment.markerOf(text);
-        if (marker.isPresent()
-                && everyPage(doing, url + "?per_page=100", Comment[].class).stream()
-                        .anyMatch(comment -> marker.equals(AutomaticComment.markerOf(comment.body())))) {
+        if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
+                .anyMatch(existing -> GitHubComment.isAbout(comment.meeting(), existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }
@@ -110,7 +107,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 doing,
                 () -> github.post()
                         .uri(URI.create(url))
-                        .body(new Comment(text))
+                        .body(new Body(GitHubComment.text(comment)))
                         .retrieve()
                         .toBodilessEntity());
     }
@@ -177,5 +174,5 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    private record Comment(String body) {}
+    private record Body(String body) {}
 }
