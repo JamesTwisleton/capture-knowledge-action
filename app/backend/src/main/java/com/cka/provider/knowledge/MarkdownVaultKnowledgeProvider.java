@@ -18,10 +18,11 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -29,10 +30,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.representer.Representer;
+import org.yaml.snakeyaml.resolver.Resolver;
 
 /**
  * The knowledge store as a folder of Markdown files (T06): one note per captured item, with YAML
@@ -43,9 +47,9 @@ import org.yaml.snakeyaml.error.YAMLException;
  * so the vault opens in it, in any text editor, and directly in an LLM's context window. That is
  * the PRD's reason for choosing a folder of files over a database (7.3).
  *
- * <p>Nothing reads these notes back. Mention detection works from the {@code Knowledge} that
- * {@code KnowledgeStage} puts on the bus, so the format serves people and Obsidian rather than
- * the pipeline — which is what makes it safe to change.
+ * <p>Only the title is read back, to notice a deleted note ({@link #storedTitles}). Mention
+ * detection works from the {@code Knowledge} that {@code KnowledgeStage} puts on the bus, so the
+ * rest of the format serves people and Obsidian, and is safe to change.
  */
 @Slf4j
 @Component
@@ -95,6 +99,19 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * transcript is tens of thousands of characters and there are a few hundred notes.
      */
     private static final int FRONT_MATTER_SCAN_BYTES = 16 * 1024;
+
+    /**
+     * Reads every value as the text that was written. YAML would otherwise turn an unquoted
+     * {@code 1:1} into 61 and {@code 2026-11-08} into a date, and the note would seem deleted.
+     */
+    private static final Supplier<Yaml> AS_TEXT = () -> new Yaml(
+            new SafeConstructor(new LoaderOptions()),
+            new Representer(new DumperOptions()),
+            new DumperOptions(),
+            new Resolver() {
+                @Override
+                protected void addImplicitResolvers() {}
+            });
 
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
@@ -171,20 +188,33 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * poll interval, and a cache would be a second thing to keep true about a folder whose
      * entire point is that a person edits it behind CKA's back.
      *
-     * <p>Throws rather than answering for a vault it cannot fully read — one that is missing, or
-     * a note that cannot be read or whose front matter does not parse. Each of those is "I cannot
-     * tell", and answering as though the note were absent would forget its meeting and summarise
-     * it again; a missing vault would do that for every meeting at once.
+     * <p>Throws for a vault that is not there. A note that cannot be read, or whose front matter
+     * does not parse, makes the answer incomplete instead: the titles that were read still
+     * count, and one odd note of somebody's own does not hide every other.
      */
     @Override
-    public Set<String> storedTitles() {
+    public StoredTitles storedTitles() {
         try (var paths = Files.walk(vault)) {
-            return paths.filter(path -> path.getFileName().toString().endsWith(".md"))
+            var titles = new HashSet<String>();
+            var complete = true;
+            for (var note : paths.filter(path -> path.getFileName().toString().endsWith(".md"))
                     .filter(path -> !inHiddenFolder(path))
                     .filter(Files::isRegularFile)
-                    .map(this::titleOf)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toUnmodifiableSet());
+                    .toList()) {
+                try {
+                    var title = titleOf(note);
+                    if (title != null) {
+                        titles.add(title);
+                    }
+                } catch (IOException | YAMLException e) {
+                    complete = false;
+                    log.warn(
+                            "Could not read the properties of {}, so deleted notes go unnoticed until it is fixed: {}",
+                            vault.relativize(note),
+                            e.getMessage());
+                }
+            }
+            return new StoredTitles(Set.copyOf(titles), complete);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the vault at " + vault, e);
         }
@@ -212,12 +242,10 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * <p>Decoded leniently: the scan stops at a byte count, which can fall inside a character,
      * and a stray byte further down a transcript has nothing to do with the title.
      */
-    private String titleOf(Path note) {
+    private String titleOf(Path note) throws IOException {
         String head;
         try (var in = Files.newInputStream(note)) {
             head = new String(in.readNBytes(FRONT_MATTER_SCAN_BYTES), StandardCharsets.UTF_8).replace("\uFEFF", "");
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
         var lines = head.lines().toList();
         if (lines.isEmpty() || !lines.getFirst().strip().equals("---")) {
@@ -233,13 +261,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         if (end < 0) {
             return null;
         }
-        Object frontMatter;
-        try {
-            frontMatter =
-                    new Yaml(new SafeConstructor(new LoaderOptions())).load(String.join("\n", lines.subList(1, end)));
-        } catch (YAMLException e) {
-            throw new UncheckedIOException(new IOException("Unreadable front matter in " + vault.relativize(note), e));
-        }
+        Object frontMatter = AS_TEXT.get().load(String.join("\n", lines.subList(1, end)));
         if (frontMatter instanceof Map<?, ?> properties && properties.get("title") != null) {
             return String.valueOf(properties.get("title"));
         }

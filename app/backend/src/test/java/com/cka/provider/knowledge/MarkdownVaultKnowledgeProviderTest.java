@@ -15,6 +15,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -99,7 +100,7 @@ class MarkdownVaultKnowledgeProviderTest {
         provider().store(content(awkward), SUMMARY);
         Files.writeString(vault.resolve("My own note.md"), "No front matter here.");
 
-        assertThat(provider().storedTitles()).containsExactly(awkward);
+        assertThat(provider().storedTitles().titles()).containsExactly(awkward);
     }
 
     @Test
@@ -114,17 +115,27 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.createDirectories(vault.resolve(".trash"));
         Files.writeString(vault.resolve(".trash/Gone.md"), "---\ntitle: \"Retro\"\n---\n");
 
-        assertThat(provider().storedTitles()).containsExactly("Sprint Refinement");
+        assertThat(provider().storedTitles().titles()).containsExactly("Sprint Refinement");
     }
 
     @Test
-    @DisplayName("A note whose front matter cannot be read throws rather than reading as deleted")
-    void unreadableFrontMatterThrows() throws IOException {
-        Files.writeString(vault.resolve("Broken.md"), "---\ntitle: [unclosed\n---\n");
+    @DisplayName("A note whose front matter cannot be read makes the answer incomplete, not empty")
+    void unreadableFrontMatterMakesTheAnswerIncomplete() throws IOException {
+        // Somebody's own note, opening with a rule. It must not hide the notes beside it.
+        Files.writeString(vault.resolve("Mine.md"), "---\nAgenda: items: x\n---\n");
+        provider().store(content("Retro"), SUMMARY);
 
-        assertThatThrownBy(() -> provider().storedTitles())
-                .isInstanceOf(UncheckedIOException.class)
-                .hasMessageContaining("Broken.md");
+        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+    }
+
+    @Test
+    @DisplayName("A title Obsidian left unquoted is read as written, not as a time or a date")
+    void anUnquotedTitleIsReadAsWritten() throws IOException {
+        Files.writeString(vault.resolve("a.md"), "---\ntitle: 1:1\n---\n");
+        Files.writeString(vault.resolve("b.md"), "---\ntitle: 2026-11-08\n---\n");
+
+        assertThat(provider().storedTitles())
+                .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("1:1", "2026-11-08"), true));
     }
 
     @Test
