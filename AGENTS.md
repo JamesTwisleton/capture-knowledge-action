@@ -34,6 +34,12 @@ The board is a **GitHub Project**, not a repo-level project and not Trello:
   holds a placeholder the proxy swaps for real credentials, so the status output is wrong and the
   repo-scoped commands above work regardless. Don't spend time "fixing" it.
 
+## How a ticket gets built
+
+[`docs/delivery/playbook.md`](docs/delivery/playbook.md) is the loop. A ticket starts from a brief
+whose choices a person has answered, and its PR adds a walkthrough. Do not start building while a
+brief's **Decided** section is pending, and never merge: that is the person's gate.
+
 ## Formatting — run this once per clone
 
 ```sh
