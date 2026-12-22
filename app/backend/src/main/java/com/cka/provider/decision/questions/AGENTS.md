@@ -8,9 +8,11 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 |---|---|
 | Selected by | `cka.provider.decision` (`CKA_PROVIDER_DECISION`), **`none` by default** |
 | `langchain4j` | `LlmQuestionProvider`, on the `ChatModel` that `cka.provider.llm=langchain4j` supplies |
+| `jev` | `JevQuestionProvider`, on TypeSafe's HTTP API. Needs `TYPESAFE_API_KEY` |
 
 - **All or nothing.** Every question is answered or `UnansweredQuestionsException` is thrown. A
   missing answer read as 0 would silently say "not discussed". Never fill, clamp or drop one.
+  `StrictAnswers` is that rule, for both.
 - **`state` and the questions are untrusted.** A ticket's title is as hostile as a transcript.
   Nothing from outside goes in the system message or the schema: the model sees `q1`, `q2`…, not the
   caller's ids.
@@ -23,6 +25,21 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
   `LLM_TIMEOUT_SECONDS` (180) each. Mind both before polling it.
 - **A failed call reports no cost.** The exception carries no tokens, though attempts were paid for.
 - **An LLM's probabilities are not calibrated.** Live, nearly every score is close to 0 or 1. Do not tune a threshold on one provider and use it on the other.
+
+## What to know about Jev
+
+- **A wrong answer is an exception at once.** Jev holds no conversation, so there is nobody to
+  correct. Only a lost connection, a timeout, 408, 429 and 5xx are tried again, twice at most.
+- **Errors never include Jev's response body**, which can repeat the question's id. They hold the
+  status, the kind of error and the request id, which is what TypeSafe's support needs.
+- **There is no instruction channel.** The text goes in `state` and each question in its own
+  `instructions`. A hostile ticket title is therefore *in* an instruction, but only for its own question.
+- **The version is pinned.** `jev-latest` moves, and a threshold belongs to the version it was
+  measured on. Check the evals before changing `JEV_MODEL`.
+- **Limits**: 64,000 tokens for a request, 32,000 for the text and any one question. Too many is a
+  400 `max_tokens_exceeded`. There is no limit on the number of questions, so there are no batches.
+- **Where the API differs from its documentation** (22 December 2026): a question without
+  instructions gets a 400 and not the documented 422, with `detail` as text and not an object.
 
 ## What was ported, and what was not
 

@@ -15,7 +15,7 @@ class QuestionProviderWiringTest {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(LlmQuestionProvider.class);
+            .withUserConfiguration(LlmQuestionProvider.class, JevQuestionProvider.class);
 
     @Test
     @DisplayName("Nobody, as shipped")
@@ -36,5 +36,19 @@ class QuestionProviderWiringTest {
     void langchain4jNeedsAModel() {
         context.withPropertyValues("cka.provider.decision=langchain4j")
                 .run(it -> assertThat(it).getFailure().hasStackTraceContaining("set CKA_PROVIDER_LLM=langchain4j too"));
+    }
+
+    @Test
+    @DisplayName("Jev, with jev and a key")
+    void jev() {
+        context.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=a-key")
+                .run(it -> assertThat(it).hasSingleBean(JevQuestionProvider.class));
+    }
+
+    @Test
+    @DisplayName("Without a key, startup fails and names the variable to set")
+    void jevNeedsAKey() {
+        context.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=")
+                .run(it -> assertThat(it).getFailure().hasStackTraceContaining("needs TYPESAFE_API_KEY"));
     }
 }
