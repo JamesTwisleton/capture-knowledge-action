@@ -3,8 +3,9 @@
 ## What CKA is for
 
 A business has meetings in one vendor's product, documents in another's and tickets in a third's,
-and nothing joining them. CKA joins them, runs in production on the business's own infrastructure,
-and lets any one of the three be swapped without rebuilding the rest.
+and little joining them across vendors. CKA is being built to join them, on the business's own
+infrastructure, with any one of the three replaceable. **Today** it captures from Google Meet and
+writes notes; it does not act on tickets yet.
 
 ### Checked against what exists (22 December 2026)
 
@@ -12,16 +13,19 @@ One round of web searches, mostly vendor pages, so a read and not a study.
 
 | Already available | Where | So CKA should not claim it |
 |---|---|---|
-| Drafting Confluence pages and Jira items from a recording, when asked | [Atlassian](https://www.atlassian.com/blog/company-news/team26-europe-teamwork-collection) (Loom with Rovo) | "Meetings to tickets" by itself |
-| Building a workflow by describing it, over MCP | [Zapier](https://zapier.com/workflows.md), [n8n](https://n8n.io/mcp/) | "Set it up by asking" by itself |
+| Drafting Confluence pages and Jira items from a recording, when asked | [Atlassian](https://www.atlassian.com/blog/company-news/team26-europe-teamwork-collection) (Loom with Rovo) | "Recording to tickets" by itself |
+| Suggesting updates to existing Jira items from a meeting transcript, accepted by a person | [Atlassian](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) (Loom with Rovo) | "Acts on the tickets you already have" by itself |
+| Building a workflow by describing it, over MCP | [n8n](https://n8n.io/mcp/) | "Set it up by asking" by itself |
 | An approval step inside an automation | [Zapier](https://zapier.com/mcp/human-in-the-loop) | "Human in the loop" by itself |
-| Self-hosted transcription with an MCP server | [Vexa](https://www.typingmind.com/mcp/vexa) | Transcription |
+| Self-hosted transcription with an MCP server | [Vexa](https://github.com/Vexa-ai/vexa) | Transcription |
 | Reviewing drafted tickets in a chat | [Tactiq's guide](https://tactiq.io/learn/jira-mcp-how-to-connect-claude-and-turn-meetings-into-jira-tickets) | One-off use by one person |
 
-The searches found no product doing all of these together, which is the claim to protect:
+We found no product doing all four together. One round of searching cannot show that none exists.
 
-1. **Runs unattended across vendors, on your own servers.** Nobody has to ask.
-2. **Acts on the tickets you already have.** It recognises which existing ticket was discussed.
+1. **Runs unattended across vendors, on your own servers.** Nobody has to ask. Transcripts
+   still go to whichever LLM and decision provider you configure, unless those are local.
+2. **Acts on the tickets you already have, whichever vendor holds them.** Atlassian does this
+   between its own products.
 3. **One record from the spoken sentence to the ticket change**, with who or what decided.
 4. **Learns where to set its own caution** from the team's decisions, and only ever suggests.
 
@@ -37,10 +41,10 @@ If a ticket does not serve one of those, or quick setup, question it.
 | 1 | T08, T13, in parallel | The decision layer and somewhere for it to act | Briefs; a GitHub token; optionally a Jev key |
 | 2 | T08 second pass, T15 | Real tickets and real scoring, then the API over them | Brief |
 | 3 | T23, T16 | Calibration, then the screens that show it | Brief; a look at the screens |
-| 4 | T17, T19 | Failure handling, then seed and reset | Brief |
+| 4 | T17, T19 | Failure handling, then seed and reset (the recording waits for T22) | Brief |
 | 5 | T18, T22, T20 | MCP over the finished API, meeting script, setup | Read the script aloud on a Meet call |
 | 6 | T21 | The recording | Record it |
-| 7 | T24 to T28, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
+| 7 | T24 to T29, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
 
 ## After the MVP
 
@@ -55,11 +59,17 @@ trusted laptop. These close that gap. Not filed as issues yet.
   runtime rather than through `.env`. The assistant proposes a configuration and a person approves
   it; credentials are entered in CKA's own page and never pass through the assistant. The same
   operations sit behind a setup screen. *Depends on* T18, T24, T26.
-- **T26. Access and secrets.** Sign-in, roles (who may approve, who may configure), authentication
+- **T26. Access and secrets.** Single sign-on (OIDC), roles (who may approve, who may configure), authentication
   for MCP, credentials encrypted or held in a secrets manager. The audit trail then names real
-  people. *Done when* an anonymous caller can do nothing.
+  people. *Done when* an anonymous caller can do
+  nothing but read the health check.
 - **T27. Safe to operate.** Durable queues, so an event in flight survives a restart (today it does
-  not); a production image; backup and restore; metrics; one tested cloud deployment.
-- **T28. Shadow trial.** CKA runs on an organisation's real meetings, proposes everything and posts
-  nothing, and the results are reported as [`evals.md`](evals.md) describes. *Depends on* T26,
-  because real transcripts need access control first.
+  not); a production image; backup and restore; metrics; spend limits; dependency and
+  image scanning; one tested cloud deployment.
+- **T28. Shadow trial.** Adds a mode in which CKA proposes everything and posts nothing, then runs it
+  on an organisation's real meetings. For a random sample, someone who attended lists the tickets
+  discussed *before* seeing CKA's proposals, because accepting and rejecting cannot show what was
+  missed. *Depends on* T26, T27, T29, and T24 if the organisation does not use Meet and GitHub.
+- **T29. Data protection.** How long transcripts, notes and audit entries are kept; erasing one
+  meeting everywhere, CKA's comments included; which provider receives which fields; a local-model
+  option tested end to end. *Done when* one meeting can be erased and a report proves it.
