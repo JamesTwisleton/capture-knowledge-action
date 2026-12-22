@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -98,8 +99,12 @@ class EveryEndpointTest {
     }
 
     @Test
-    @DisplayName("Every endpoint is one the test above can find")
-    void noEndpointIsMappedAnotherWay() {
+    @DisplayName("There is one list of rules, and no endpoints of a kind the test above cannot find")
+    void nothingEscapesTheTestAbove() {
+        assertThat(application.getBeansOfType(SecurityFilterChain.class))
+                .as("a second filter chain can open paths this test never sees: cover it before allowing it")
+                .hasSize(1);
+
         var functional = application.getBeansOfType(RouterFunctionMapping.class).values();
 
         assertThat(functional)

@@ -39,10 +39,11 @@ Every request is refused unless its endpoint is listed for the caller's role. On
 | Who may do what | `local` may do everything | `CKA_VIEWERS`, `CKA_APPROVERS`, `CKA_ADMINISTRATORS` |
 
 `SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
-provider, and sends its cookie over HTTPS only. Changing any of these needs `docker compose up -d`,
+provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to `localhost`, so
+the organisation column works only from this machine until T27 adds a deployment. Changing any of these needs `docker compose up -d`,
 which signs everyone out.
 
-If a sign-in fails with "Invalid credentials", the backend's log gives the reason. The common one is
+If a provider sign-in fails with "Invalid credentials", the backend's log gives the reason. The common one is
 a provider that does not say the address is verified, as Microsoft Entra ID does not.
 
 ## Changing code

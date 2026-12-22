@@ -7,14 +7,18 @@ import com.cka.testsupport.Browser;
 import com.cka.testsupport.FakeIdentityProvider;
 import java.net.http.HttpRequest;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -30,6 +34,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.access.approvers=Approver@Example.com,both@example.com",
             "cka.access.administrators=administrator@example.com"
         })
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("People sign in through an identity provider and get the role their verified address is listed for")
 class IdentityProviderSignInTest {
 
@@ -71,7 +76,7 @@ class IdentityProviderSignInTest {
         PROVIDER.nextPersonIs(idToken, userInfo);
         var browser = new Browser(port);
 
-        assertThat(browser.signInThrough("company")).isNotEqualTo(Browser.FRONT_END);
+        assertThat(browser.signInThrough("company")).contains("Invalid credentials");
         assertThat(browser.get("/api/me").statusCode()).isEqualTo(401);
     }
 
@@ -115,10 +120,12 @@ class IdentityProviderSignInTest {
 
     @Test
     @DisplayName("An address the provider has not verified does not sign in, listed or not")
-    void unverifiedAddressIsRefused() {
+    void unverifiedAddressIsRefused(CapturedOutput log) {
         assertRefused(Map.of("email", "administrator@example.com", "email_verified", false), Map.of());
         // What Microsoft Entra ID sends: an address, and nothing about whether it was verified.
         assertRefused(Map.of("email", "administrator@example.com"), Map.of());
+        assertThat(log)
+                .contains("Sign-in failed: The identity provider did not say that the email address is verified");
     }
 
     @Test
@@ -146,12 +153,13 @@ class IdentityProviderSignInTest {
 
     @Test
     @DisplayName("A provider set up without the openid scope signs nobody in")
-    void openidIsRequired() {
+    void openidIsRequired(CapturedOutput log) {
         PROVIDER.nextPersonIs(Map.of(), Map.of("email", "administrator@example.com", "email_verified", true));
         var browser = new Browser(port);
         browser.signInThrough("without-openid");
 
         assertThat(browser.get("/api/me").statusCode()).isEqualTo(401);
+        assertThat(log).contains("Sign-in failed: The registration must ask for the openid scope");
     }
 
     @Test
@@ -181,14 +189,34 @@ class IdentityProviderSignInTest {
         var viewer = signedInAs("viewer@example.com");
 
         var fromFrontEnd = viewer.send(viewer.to("/api/me").header("Origin", Browser.FRONT_END));
-        var fromElsewhere = viewer.send(viewer.to("/api/me").header("Origin", "https://evil.example"));
 
         assertThat(fromFrontEnd.headers().firstValue("Access-Control-Allow-Origin"))
                 .contains(Browser.FRONT_END);
         assertThat(fromFrontEnd.headers().firstValue("Access-Control-Allow-Credentials"))
                 .contains("true");
-        assertThat(fromElsewhere.statusCode()).isEqualTo(403);
-        assertThat(fromElsewhere.body()).doesNotContain("viewer@example.com");
+        // The second is another program on the same laptop, which the cookie does reach.
+        for (var origin : List.of("https://evil.example", "http://localhost:3001")) {
+            var fromElsewhere = viewer.send(viewer.to("/api/me").header("Origin", origin));
+            assertThat(fromElsewhere.statusCode()).as(origin).isEqualTo(403);
+            assertThat(fromElsewhere.body()).as(origin).doesNotContain("viewer@example.com");
+        }
+    }
+
+    @Test
+    @DisplayName("The browser's question before a JSON change from the front end is answered yes")
+    void preflightIsAnswered() {
+        var browser = new Browser(port);
+
+        var answer = browser.send(browser.to("/api/captures/unstored/retry")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", Browser.FRONT_END)
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type,x-csrf-token"));
+
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.headers().firstValue("Access-Control-Allow-Headers").orElseThrow())
+                .containsIgnoringCase("content-type")
+                .containsIgnoringCase("x-csrf-token");
     }
 
     @Test

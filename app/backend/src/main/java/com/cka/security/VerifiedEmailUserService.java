@@ -4,12 +4,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.StandardClaimAccessor;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -19,7 +19,6 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  * address, holding the role that address is listed for. Without a verified address nobody is
  * signed in at all, so a signed-in person's name can always be trusted.
  */
-@Slf4j
 @RequiredArgsConstructor
 class VerifiedEmailUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
 
@@ -51,10 +50,9 @@ class VerifiedEmailUserService implements OAuth2UserService<OidcUserRequest, Oid
                 .filter(Objects::nonNull)
                 .map(AccessLists::normalised)
                 .findFirst()
-                .orElseThrow(() -> {
-                    // Spring's sign-in page says only "Invalid credentials", so the reason goes here.
-                    log.warn("Refused a sign-in: the identity provider did not say the email address is verified");
-                    return new OAuth2AuthenticationException("email_not_verified");
-                });
+                .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(
+                        "email_not_verified",
+                        "The identity provider did not say that the email address is verified",
+                        null)));
     }
 }

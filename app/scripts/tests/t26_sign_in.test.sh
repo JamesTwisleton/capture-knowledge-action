@@ -5,6 +5,8 @@
 # cookie and forged-request token across origins, and read the answer. The Java tests use a client
 # that enforces none of those rules, which is how the CORS bug in #24 went unnoticed.
 #
+# Needs Node 22 or later on the host, whose built-in WebSocket t26_sign_in.mjs uses.
+#
 # New to bash? lib.sh's header comment explains the recurring idioms used here.
 set -euo pipefail
 cd "$(dirname "$0")/../.."   # app/

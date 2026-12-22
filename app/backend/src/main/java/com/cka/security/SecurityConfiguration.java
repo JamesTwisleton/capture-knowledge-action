@@ -15,16 +15,21 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
@@ -57,7 +62,10 @@ class SecurityConfiguration {
     /** Every endpoint is listed here with the role it needs. One that is not listed is refused. */
     @Bean
     SecurityFilterChain everythingIsRefusedUnlessListed(
-            HttpSecurity http, AccessLists access, @Value("${cka.api.allowed-origin}") String frontEnd) {
+            HttpSecurity http,
+            AccessLists access,
+            @Value("${cka.access.local-password}") String localPassword,
+            @Value("${cka.api.allowed-origin}") String frontEnd) {
         http.authorizeHttpRequests(requests -> requests
                 // Not a way in: this is how a 400 or 500 from a permitted request reaches the caller.
                 .dispatcherTypeMatchers(DispatcherType.ERROR)
@@ -87,31 +95,51 @@ class SecurityConfiguration {
                 logout.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
 
         if (localAccount) {
+            http.userDetailsService(localAccount(localPassword));
             http.formLogin(form -> form.defaultSuccessUrl(frontEnd, true));
         }
         if (identityProvider) {
             http.oauth2Login(login -> login.defaultSuccessUrl(frontEnd, true)
+                    .withObjectPostProcessor(new LogWhySignInFailed())
                     .userInfoEndpoint(userInfo -> userInfo.oidcUserService(new VerifiedEmailUserService(access))
                             // Used when the "openid" scope is missing, where nothing verifies an address.
                             .userService(request -> {
-                                throw new OAuth2AuthenticationException("openid_scope_missing");
+                                throw new OAuth2AuthenticationException(new OAuth2Error(
+                                        "openid_scope_missing",
+                                        "The registration must ask for the openid scope",
+                                        null));
                             })));
         }
         return http.build();
     }
 
-    /** Declared even when empty, or Spring Boot creates an account of its own. */
-    @Bean
-    UserDetailsService localAccount(@Value("${cka.access.local-password}") String password) {
-        var accounts = new InMemoryUserDetailsManager();
-        if (localAccount) {
-            accounts.createUser(User.withUsername("local")
-                    .password(PasswordEncoderFactories.createDelegatingPasswordEncoder()
-                            .encode(password))
-                    .authorities(Role.ADMINISTRATOR.authorities())
-                    .build());
+    /**
+     * Spring's page says "Invalid credentials" whatever went wrong, so the log has to say what did.
+     * Set on the filter because {@code failureHandler(...)} would switch that page's message off.
+     */
+    private static final class LogWhySignInFailed implements ObjectPostProcessor<OAuth2LoginAuthenticationFilter> {
+
+        private final AuthenticationFailureHandler page = new SimpleUrlAuthenticationFailureHandler("/login?error");
+
+        @Override
+        public <F extends OAuth2LoginAuthenticationFilter> F postProcess(F filter) {
+            filter.setAuthenticationFailureHandler((request, response, failure) -> {
+                // The provider's own words can be in here, so they are kept to one line.
+                log.warn(
+                        "Sign-in failed: {}",
+                        String.valueOf(failure.getMessage()).replaceAll("\\p{Cntrl}", " "));
+                page.onAuthenticationFailure(request, response, failure);
+            });
+            return filter;
         }
-        return accounts;
+    }
+
+    private static UserDetailsService localAccount(String password) {
+        return new InMemoryUserDetailsManager(User.withUsername("local")
+                .password(PasswordEncoderFactories.createDelegatingPasswordEncoder()
+                        .encode(password))
+                .authorities(Role.ADMINISTRATOR.authorities())
+                .build());
     }
 
     /** The front end is on another port, so the browser needs telling that it may call and send its cookie. */

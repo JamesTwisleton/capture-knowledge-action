@@ -3,6 +3,7 @@
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
+#                                               (set CKA_LOCAL_PASSWORD too, to sign in to it)
 #
 # Each criterion is its own file under scripts/tests/, named to match — find out why
 # one failed by opening one short file, not searching one long one. Once the stack is

@@ -25,9 +25,9 @@ request. The provider's display name is not used, because people can edit it.
 
 ## Gotchas
 
-- **Do not call `authenticationEntryPoint(...)`.** It switches Spring's generated sign-in page off.
+- **Do not call `authenticationEntryPoint(...)` or `failureHandler(...)`.** The first switches Spring's
+  sign-in page off, the second its error message.
 - **Roles are read at sign-in**, so a change needs a restart. Sessions are deliberately not kept across
   one, although DevTools would keep them.
-- **`UserDetailsService` is declared even when it is empty.** Without it Boot can create an account.
-- **A second `SecurityFilterChain`** (T18 may bring one) is a second list. `EveryEndpointTest` fails
-  if it opens an endpoint, and if it maps one in a way the test cannot see.
+- **A second `SecurityFilterChain`** (T18 may bring one) is a second list, which could open anything.
+  `EveryEndpointTest` fails when there is one, so adding it is a deliberate change to that test.
