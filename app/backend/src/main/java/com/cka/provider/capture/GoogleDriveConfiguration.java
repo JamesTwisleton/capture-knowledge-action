@@ -47,8 +47,8 @@ class GoogleDriveConfiguration {
         return new Drive.Builder(
                         GoogleNetHttpTransport.newTrustedTransport(), GsonFactory.getDefaultInstance(), request -> {
                             new HttpCredentialsAdapter(credentials).initialize(request);
-                            // Defaults are generous enough that a hung connection would stall a
-                            // poll past its own interval and queue the next one behind it.
+                            // So that a hung connection delays the next poll by seconds, not
+                            // for as long as the network cares to wait.
                             request.setConnectTimeout(timeout);
                             request.setReadTimeout(timeout);
                         })
