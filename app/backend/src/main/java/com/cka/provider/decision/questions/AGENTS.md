@@ -27,8 +27,8 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 ## What was ported, and what was not
 
 The contract is TypeSafe's [`system-one-adapter-python`](https://github.com/typesafe-ai/system-one-adapter-python)
-v0.2.1, commit `e1d4cc9` (MIT). Kept: strict validation, corrective retries that send the error back, no retry for a
-refusal or a cut-off answer, unknown tokens staying unknown. Changed:
+v0.2.1, commit `e1d4cc9` (MIT, Copyright (c) 2026 TypeSafe AI). Kept: strict validation, corrective retries that send the error back, no retry for a
+refusal or a cut-off answer, unknown tokens staying unknown. The main changes:
 
 | Upstream | Here | Why |
 |---|---|---|
@@ -37,4 +37,6 @@ refusal or a cut-off answer, unknown tokens staying unknown. Changed:
 | Ids are the schema's keys | `q1`, `q2`… | Same reason |
 | One request, however long | Batches of 50 | One bad answer repeats the whole request |
 | No corrective retries unless asked | Two | The brief wants a retry, then a visible failure |
+| Strips a Markdown fence around the answer | Sends it back | The schema already forbids one |
+| Accepts an answer with no stop reason | An exception | It cannot be told from a cut-off one |
 | Every attempt kept for debugging | Not kept | It would hold the transcript |

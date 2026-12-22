@@ -20,7 +20,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import lombok.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -80,7 +82,7 @@ class LlmQuestionProvider implements QuestionProvider {
     }
 
     @Override
-    public Answers answer(String state, Map<String, String> questions) {
+    public Answers answer(@NonNull String state, Map<String, String> questions) {
         if (questions.isEmpty()) {
             throw new IllegalArgumentException("at least one question is needed");
         }
@@ -106,7 +108,7 @@ class LlmQuestionProvider implements QuestionProvider {
         /** The model sees q1, q2… and never the ids, so an id cannot carry an instruction either. */
         void ask(String state, List<String> ids, Map<String, String> questions) {
             var keyed = new LinkedHashMap<String, String>();
-            ids.forEach(id -> keyed.put("q" + (keyed.size() + 1), questions.get(id)));
+            ids.forEach(id -> keyed.put("q" + (keyed.size() + 1), Objects.requireNonNull(questions.get(id), id)));
             var messages = new ArrayList<ChatMessage>();
             messages.add(INSTRUCTIONS);
             messages.add(UserMessage.from("<document>\n%s\n</document>\n<questions>\n%s\n</questions>"
@@ -162,7 +164,8 @@ class LlmQuestionProvider implements QuestionProvider {
             }
             if (response.finishReason() != FinishReason.STOP) {
                 throw new UnansweredQuestionsException(
-                        "%s did not finish its answer: %s".formatted(vendor(), response.finishReason()));
+                        "%s did not finish its answer, because it refused or the text is too long: %s"
+                                .formatted(vendor(), response.finishReason()));
             }
             return response;
         }

@@ -10,8 +10,8 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 | Settings | `cka.llm.api-key` (`LLM_API_KEY`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
 | Prompt | read from `PromptStore.current(contentType)` — T11 applies the fallback, not this class |
 
-- **This is the only capability that ships switched off.** Every other provider can satisfy
-  itself from the stack alone; this one needs a credential nobody has on a fresh clone, and
+- **This ships switched off.** A provider that can satisfy itself from the stack alone ships
+  selected; this one needs a credential nobody has on a fresh clone, and
   selecting it without one stops the backend starting. So `docker compose up` works immediately
   and `CKA_PROVIDER_LLM=langchain4j` turns summarising on — two variables rather than one,
   because a blank key with the provider selected is a boot failure.

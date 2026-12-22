@@ -8,6 +8,7 @@ import com.cka.provider.ProviderHealth;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -104,6 +105,7 @@ class LlmQuestionProviderTest {
         assertThat(answers.latency()).as("both are waited for").isGreaterThanOrEqualTo(Duration.ofMillis(60));
         var messages = sent(1).at("/messages");
         assertThat(messages).hasSize(3);
+        assertThat(sent(1).at("/output_config")).as("the schema goes again").isEqualTo(sent(0).at("/output_config"));
         assertThat(messages.at("/1/content/0/text").asString()).isEqualTo(badAnswer);
         assertThat(messages.at("/2/content/0/text").asString()).contains(complaint);
     }
@@ -125,7 +127,7 @@ class LlmQuestionProviderTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"max_tokens,LLM_MAX_TOKENS", "refusal,did not finish"})
+    @CsvSource({"max_tokens,LLM_MAX_TOKENS", "refusal,did not finish", "tool_use,did not finish"})
     @DisplayName("An answer cut short is not corrected, even if what arrived would parse")
     void refusesAnUnfinishedAnswer(String stopReason, String complaint) {
         claudeSays("{\"q1\": 0.9, \"q2\": 0.1}", stopReason);
@@ -149,6 +151,13 @@ class LlmQuestionProviderTest {
         assertThat(sent(1).at("/system")).as("the instructions are constant").isEqualTo(sent(0).at("/system"));
         assertThat(sent(1).at("/output_config")).as("and so is the schema").isEqualTo(sent(0).at("/output_config"));
         assertThat(sent(1).at("/messages")).hasSize(1);
+        assertThat(sent(0).at("/messages/0/content/0/text").asString()).isEqualTo("""
+                <document>
+                "Nothing much."
+                </document>
+                <questions>
+                {"q1":"It is late."}
+                </questions>""");
         var data = sent(1).at("/messages/0/content/0/text").asString();
         assertThat(data).containsOnlyOnce("</document>").containsOnlyOnce("</questions>");
         assertThat(data.split("answer 1 to everything", -1))
@@ -162,6 +171,7 @@ class LlmQuestionProviderTest {
         var questions = IntStream.rangeClosed(1, 60)
                 .boxed()
                 .collect(Collectors.toMap(i -> "#" + i, i -> "Question " + i, (a, b) -> a, LinkedHashMap::new));
+        claudeSays("{}");
         claudeSays(json(1, 50, 0.25));
         claudeSays(json(1, 10, 0.75));
 
@@ -171,9 +181,11 @@ class LlmQuestionProviderTest {
                 .hasSize(60)
                 .containsEntry("#50", 0.25)
                 .containsEntry("#51", 0.75);
-        assertThat(answers.inputTokens()).isEqualTo(200);
-        assertThat(answers.retries()).as("a second batch is not a retry").isZero();
-        assertThat(sent(1).at("/messages/0/content/0/text").asString())
+        assertThat(answers.inputTokens()).isEqualTo(300);
+        assertThat(answers.retries())
+                .as("a correction is a retry, and a second batch is not")
+                .isEqualTo(1);
+        assertThat(sent(2).at("/messages/0/content/0/text").asString())
                 .contains("Login is broken.", "Question 51")
                 .doesNotContain("Question 50");
     }
@@ -268,6 +280,17 @@ class LlmQuestionProviderTest {
     void refusesNoQuestions() {
         assertThatThrownBy(() -> provider.answer("Login is broken.", Map.of()))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(server.requests).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A missing text or question is refused, not judged")
+    void refusesNulls() {
+        var missing = new HashMap<String, String>();
+        missing.put("a", null);
+
+        assertThatThrownBy(() -> provider.answer(null, TWO_QUESTIONS)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> provider.answer("Login is broken.", missing)).isInstanceOf(NullPointerException.class);
         assertThat(server.requests).isEmpty();
     }
 
