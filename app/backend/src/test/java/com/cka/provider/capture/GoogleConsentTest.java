@@ -62,10 +62,12 @@ class GoogleConsentTest {
         var request = requestShown();
 
         assertThat(request.getFirst("scope")).endsWith("/auth/drive.readonly").doesNotContain(" ", "+", "%20");
+        // Otherwise the token would also carry whatever this account once granted the same client.
+        assertThat(request.get("include_granted_scopes")).containsExactly("false");
         assertThat(answer(request, google.approve(request), request.getFirst("state")))
                 .isEqualTo(200);
 
-        assertThat(token.get()).isEqualTo("token-for-code-1");
+        assertThat(token.get()).isEqualTo("token-for-4/code-1");
         assertThat(shown.toString()).doesNotContain("token-for", "the-client-secret");
     }
 
@@ -81,7 +83,7 @@ class GoogleConsentTest {
         assertThat(token).isNotDone();
 
         answer(request, google.approve(request), request.getFirst("state"));
-        assertThat(token.get()).isEqualTo("token-for-code-2");
+        assertThat(token.get()).isEqualTo("token-for-4/code-2");
     }
 
     @Test
@@ -112,7 +114,7 @@ class GoogleConsentTest {
         assertThat(answer(request, google.approve(request), state)).isEqualTo(400);
 
         google.pause.countDown();
-        assertThat(token.get()).isEqualTo("token-for-code-1");
+        assertThat(token.get()).isEqualTo("token-for-4/code-1");
         assertThatThrownBy(() -> answer(request, "code", state)).isInstanceOf(IOException.class);
     }
 
@@ -127,7 +129,7 @@ class GoogleConsentTest {
             hanging.getOutputStream().write("GET / HT".getBytes(StandardCharsets.US_ASCII));
             Thread.sleep(200);
             answer(request, google.approve(request), request.getFirst("state"));
-            assertThat(token.get()).isEqualTo("token-for-code-1");
+            assertThat(token.get()).isEqualTo("token-for-4/code-1");
         }
     }
 
@@ -248,7 +250,7 @@ class GoogleConsentTest {
         /** What pressing Allow does: a code for this request, usable once. */
         String approve(MultiValueMap<String, String> request) {
             assertThat(request.getFirst("code_challenge_method")).isEqualTo("S256");
-            var code = "code-" + (challenges.size() + 1);
+            var code = "4/code-" + (challenges.size() + 1);
             challenges.put(code, request.getFirst("code_challenge"));
             return code;
         }

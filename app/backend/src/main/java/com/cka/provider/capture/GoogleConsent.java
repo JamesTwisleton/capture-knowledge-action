@@ -17,6 +17,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -79,13 +80,14 @@ public final class GoogleConsent {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         try {
-            // No extra parameters. UserAuthorizer already sets access_type=offline, which is
-            // what asks for a refresh token at all, and approval_prompt=force, which makes
-            // Google issue a new one even for an account that has approved before. Adding
-            // prompt=consent for that second job is both redundant and rejected: Google returns
-            // "Conflict params: approval_prompt and prompt".
+            // Permissions this account gave the same client earlier are left out of the token.
+            // Nothing else is added. UserAuthorizer already sets access_type=offline, which is what
+            // asks for a refresh token at all, and approval_prompt=force, which makes Google issue a
+            // new one even for an account that has approved before. Adding prompt=consent for that
+            // second job is both redundant and rejected: Google returns "Conflict params:
+            // approval_prompt and prompt".
             person.println("Open this in a browser on this computer and approve:\n\n"
-                    + authorizer.getAuthorizationUrl(null, state, callback)
+                    + authorizer.getAuthorizationUrl(null, state, callback, Map.of("include_granted_scopes", "false"))
                     + "\n\nWaiting for Google to send you back…");
 
             var code = answer.get(patience.toMillis(), TimeUnit.MILLISECONDS);

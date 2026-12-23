@@ -28,14 +28,17 @@ token=$(docker compose run --rm --no-deps -T --publish "127.0.0.1:$port:$port" b
 [[ $token =~ ^[A-Za-z0-9/._~+-]+$ ]] || { echo "What came back is not a refresh token. app/.env is unchanged."; exit 1; }
 
 # The line is replaced where it stands, in a copy that is then moved over .env, so stopping half-way
-# leaves the old file. The copy's name is one .gitignore covers; umask makes it 0600. sed reads its
-# instruction from <(…) because a command line, unlike that, is visible to every account in `ps`.
+# leaves the old file. umask makes the copy 0600. sed reads its instruction from <(…) because a command
+# line, unlike that, is visible to every account in `ps`.
 umask 077
+export LC_ALL=C        # so that sed accepts any bytes in the rest of the file
+# Every way of writing the line that Compose accepts: the last one wins, so none may be left behind.
+line='^[[:space:]]*(export[[:space:]]+)?GOOGLE_REFRESH_TOKEN[[:space:]]*='
 env=$(realpath .env)   # the file itself, where .env is a link
 new=$env.consent.local
 rm -f "$new"
 trap 'rm -f "$new"' EXIT
-{ grep -q '^GOOGLE_REFRESH_TOKEN=' "$env" || echo 'GOOGLE_REFRESH_TOKEN='; cat "$env"; } \
-  | sed -f <(echo "s|^GOOGLE_REFRESH_TOKEN=.*|GOOGLE_REFRESH_TOKEN='$token'|") >"$new"
-mv "$new" "$env"
+{ grep -Eq "$line" "$env" || echo 'GOOGLE_REFRESH_TOKEN='; cat "$env"; } \
+  | sed -E -f <(echo "s#$line.*#GOOGLE_REFRESH_TOKEN='$token'#") >"$new"
+mv -f "$new" "$env"
 echo "CKA is connected to Google Drive. The token is in app/.env."

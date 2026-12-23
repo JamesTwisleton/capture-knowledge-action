@@ -65,8 +65,11 @@ SH
 chmod +x "$tmp/bin/docker"
 save() { reply=$1 PATH="$tmp/bin:$PATH" "$tmp/app/scripts/google-consent.sh" 2>&1; }
 
-printf '%s\n' '# a comment' "LLM_API_KEY='a \$b \\c'" 'GOOGLE_REFRESH_TOKEN=old' 'LAST=1' >"$tmp/app/.env"
-sed "s|=old|='1//new-token_1'|" "$tmp/app/.env" >"$tmp/expected"
+# Awkward on purpose: a byte that is not UTF-8, a value the shell would expand, and the token's line
+# written twice, once as Compose also accepts it.
+env_with() { printf '%s\n' $'# caf\xe9' "LLM_API_KEY='a \$b \\c'" "GOOGLE_REFRESH_TOKEN=$1" "$2" 'LAST=1'; }
+env_with old ' export GOOGLE_REFRESH_TOKEN = old' >"$tmp/app/.env"
+env_with "'1//new-token_1'" "GOOGLE_REFRESH_TOKEN='1//new-token_1'" >"$tmp/expected"
 shown=$(echo "an answer for the caller" | { save '1//new-token_1'; cat >"$tmp/left"; }) || true
 cmp -s "$tmp/app/.env" "$tmp/expected" \
   && pass "the token replaces the old one in .env and nothing else changes" || fail ".env is not as expected"
