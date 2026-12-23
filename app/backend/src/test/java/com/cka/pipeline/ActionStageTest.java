@@ -418,6 +418,32 @@ class ActionStageTest {
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
     }
 
+    @ParameterizedTest
+    @Timeout(10)
+    @DisplayName("A request that outlasts the limit is the last one asked, and leaves nothing in the chain")
+    @ValueSource(ints = {1, 3})
+    void aRequestThatOutlastsTheLimitIsTheLast(int requests) throws InterruptedException {
+        bus = new InMemoryEventBus();
+        judgingLimit = Duration.ofMillis(200);
+        wireTheStageAlone();
+        var finished = new CountDownLatch(1);
+        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0));
+        when(decision.requestedChange(any(), any())).thenAnswer(_ -> {
+            try {
+                Thread.sleep(Duration.ofMinutes(1));
+            } catch (InterruptedException e) {
+                finished.countDown();
+            }
+            return Optional.empty();
+        });
+
+        assertThatThrownBy(() -> store((CLOSE_142 + "\n").repeat(requests))).hasMessageContaining("took over");
+
+        assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(decision, after(200).times(1)).requestedChange(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+    }
+
     // --- Nonsense from the model
 
     @Test

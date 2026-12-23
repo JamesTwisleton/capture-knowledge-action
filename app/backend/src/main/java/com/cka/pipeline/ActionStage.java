@@ -164,8 +164,7 @@ public class ActionStage {
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
                 if (!requests.isEmpty()) {
-                    requireTimeLeft(deadline);
-                    requestedChange(stored.chainId(), requests, item, limits, entries)
+                    requestedChange(stored.chainId(), requests, item, limits, deadline, entries)
                             .ifPresent(actions::add);
                 }
             } else {
@@ -234,9 +233,15 @@ public class ActionStage {
      * sentence wins. A failure costs this ticket its proposal and no other.
      */
     private Optional<Action> requestedChange(
-            UUID chainId, List<String> requests, WorkItem item, Thresholds limits, List<Runnable> entries) {
+            UUID chainId,
+            List<String> requests,
+            WorkItem item,
+            Thresholds limits,
+            long deadline,
+            List<Runnable> entries) {
         try {
             var change = requests.stream()
+                    .peek(_ -> requireTimeLeft(deadline))
                     .flatMap(sentence -> decision.requestedChange(sentence, item).stream()
                             .map(asked -> Action.builder()
                                     .type(asked.type())
@@ -252,6 +257,7 @@ public class ActionStage {
             }
             return change;
         } catch (RuntimeException e) {
+            requireTimeLeft(deadline); // Out of time is the whole meeting's failure, not this ticket's.
             log.warn("Could not judge the request about {} [chain {}]", item.id(), chainId, e);
             entries.add(() -> audit.requestNotProposed(chainId, item.id(), reason(e)));
             return Optional.empty();

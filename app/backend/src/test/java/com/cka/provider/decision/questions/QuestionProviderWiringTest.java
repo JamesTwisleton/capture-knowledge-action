@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -23,13 +25,15 @@ class QuestionProviderWiringTest {
             .withUserConfiguration(
                     LlmQuestionProvider.class, JevQuestionProvider.class, QuestionDecisionProvider.class);
 
-    @Test
-    @DisplayName("Nobody, as shipped")
-    void offByDefault() {
-        context.run(it -> assertThat(it)
-                .hasNotFailed()
-                .doesNotHaveBean(QuestionProvider.class)
-                .doesNotHaveBean(DecisionProvider.class));
+    @ParameterizedTest
+    @DisplayName("Nobody, as shipped, or when it is blank or says none")
+    @ValueSource(strings = {"ignored=", "cka.provider.decision=", "cka.provider.decision=None"})
+    void offByDefault(String setting) {
+        context.withPropertyValues(setting)
+                .run(it -> assertThat(it)
+                        .hasNotFailed()
+                        .doesNotHaveBean(QuestionProvider.class)
+                        .doesNotHaveBean(DecisionProvider.class));
     }
 
     @Test
