@@ -44,8 +44,8 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **Only the transcript is read, never the summary.** A model wrote the summary, and nobody said it.
 - **No state change is applied here.** `ActionType.automatic()` is false for `CLOSE`.
 - **A result that cannot be published fails the event, after every other ticket has had its turn.** Only
-  logged, a proposal could be lost with the meeting counted as done. Judging the meeting again is safe:
-  a ticket with this meeting's comment does not get another.
+  logged, a proposal could be lost with the meeting counted as done. Judging the meeting again
+  never comments twice on one ticket.
 - **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
   cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
 

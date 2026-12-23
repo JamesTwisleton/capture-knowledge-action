@@ -81,8 +81,8 @@ public class ActionStage {
                     .forEach(action ->
                             publish(apply(stored.chainId(), stored.knowledge(), action), action, unpublished));
             if (!unpublished.isEmpty()) {
-                // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again is
-                // safe, because a ticket that has this meeting's comment does not get another.
+                // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
+                // comments twice on one ticket, because the first comment is found there.
                 throw new IllegalStateException(
                         unpublished.size() + " of the meeting's results could not be published",
                         unpublished.getFirst());

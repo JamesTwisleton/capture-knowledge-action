@@ -5,11 +5,12 @@ import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -187,8 +188,9 @@ public class RabbitEventBus implements EventBus {
         // if the consumer is still attaching — without which subscribe() would be racy and every
         // test using it intermittently flaky.
         var container = new SimpleMessageListenerContainer(connectionFactory);
-        // Of every event begun since this process started, by message ID.
-        var outcomes = new ConcurrentHashMap<String, CompletableFuture<Void>>();
+        // Why each event handled since this process started failed, or empty, by message ID. Spring
+        // gives this container its next event only once the handler has returned.
+        var outcomes = new ConcurrentHashMap<String, Optional<Throwable>>();
         container.setQueues(queue);
         container.setMessageListener(message -> {
             var id = message.getMessageProperties().getMessageId();
@@ -199,9 +201,11 @@ public class RabbitEventBus implements EventBus {
             }
             var earlier = outcomes.get(id);
             if (earlier != null) {
-                // A copy, given out because the connection was lost or the handler took longer than
-                // the broker's 30 minutes. It ends as the first did, once that has finished.
-                earlier.join();
+                // A copy, given out because the connection was lost, or the handler took longer than
+                // the broker's 30 minutes, before it could say how the first ended.
+                earlier.ifPresent(failure -> {
+                    throw new AmqpRejectAndDontRequeueException("Failed the first time", failure);
+                });
                 return;
             }
             // One cut off by a restart is given out again, and handling it without end could pay for
@@ -211,20 +215,16 @@ public class RabbitEventBus implements EventBus {
                 throw new AmqpRejectAndDontRequeueException(
                         "A " + type.getSimpleName() + " was cut off too often to try again");
             }
-            var outcome = new CompletableFuture<Void>();
-            outcomes.put(id, outcome);
             try {
                 handle(message, type, handler);
-                outcome.complete(null);
+                outcomes.put(id, Optional.empty());
             } catch (Throwable e) {
                 if (stopping) {
                     // Spring interrupts a handler that outlasts the shutdown, so this is most likely an
                     // event cut off, and not one that failed.
-                    var cutOff = new ImmediateRequeueAmqpException("Cut off as CKA stopped", e);
-                    outcome.completeExceptionally(cutOff);
-                    throw cutOff;
+                    throw new ImmediateRequeueAmqpException("Cut off as CKA stopped", e);
                 }
-                outcome.completeExceptionally(e);
+                outcomes.put(id, Optional.of(e));
                 throw e;
             }
         });
@@ -298,7 +298,9 @@ public class RabbitEventBus implements EventBus {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     void stopListening() {
         stopping = true;
-        containers.parallelStream().forEach(SimpleMessageListenerContainer::stop);
+        try (var together = Executors.newVirtualThreadPerTaskExecutor()) {
+            containers.forEach(container -> together.execute(container::stop));
+        }
     }
 
     private String describeBroker() {

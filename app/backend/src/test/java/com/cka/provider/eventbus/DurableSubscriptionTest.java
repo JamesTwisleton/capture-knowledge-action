@@ -194,6 +194,27 @@ class DurableSubscriptionTest {
         assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
     }
 
+    @Test
+    @DisplayName("Busy subscribers are all stopped before Docker would kill the process")
+    void busySubscribersStopTogether() throws Exception {
+        var names = Stream.of("-1", "-2", "-3", "-4").map(name::concat).toList();
+        names.forEach(each -> backend.subscribe(each, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        }));
+        backend.publish(aCapture());
+        for (var _ : names) {
+            next();
+        }
+
+        try {
+            // Five seconds for one. Docker allows ten for everything.
+            assertTimeoutPreemptively(Duration.ofSeconds(8), backend::stopListening);
+        } finally {
+            names.forEach(each -> amqpAdmin.deleteQueue("cka.subscriber." + each));
+        }
+    }
+
     enum Interruption {
         BROKER_RESTARTED,
         CONNECTION_LOST,
@@ -210,7 +231,7 @@ class DurableSubscriptionTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource
-    @DisplayName("An event given out again while it is being handled is not begun again")
+    @DisplayName("An event given out again because its answer was lost is not begun again")
     void anEventGivenOutAgainIsNotBegunAgain(Interruption interruption) throws Exception {
         if (interruption == Interruption.BROKER_OUT_OF_PATIENCE) {
             setPolicy("{\"consumer-timeout\":1000}");
