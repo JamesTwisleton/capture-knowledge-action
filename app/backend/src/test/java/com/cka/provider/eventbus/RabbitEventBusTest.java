@@ -299,8 +299,7 @@ class RabbitEventBusTest {
     @Test
     @DisplayName("An event cut off by a lost connection is not handled again")
     void anEventCutOffByALostConnectionIsNotHandledAgain() throws Exception {
-        // Nothing counts how often an unnamed subscriber has been given an event, so it could be
-        // paid for each time, without end.
+        // An unnamed subscriber has no failed queue, so it is never given an event it began twice.
         BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
         var finish = new Semaphore(0);
         bus.subscribe(ContentCaptured.class, event -> {

@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
@@ -29,6 +30,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -51,6 +53,7 @@ public class RabbitEventBus implements EventBus {
 
     private static final Duration FAILED_EVENTS_KEPT = Duration.ofDays(14);
     private static final long CONFIRM_TIMEOUT_SECONDS = 10;
+    private static final long DATABASE_RETRY_MILLIS = 2_000;
     private static final String QUEUE_PREFIX = "cka.subscriber.";
     private static final String ROUTING_PREFIX = "cka.event.";
 
@@ -188,7 +191,23 @@ public class RabbitEventBus implements EventBus {
                 .overflow(QueueBuilder.Overflow.rejectPublish)
                 .build();
         startedEvents.forgetOld();
-        listen(queue, type, messageId -> startedEvents.mayStart(name, messageId), handler);
+        listen(queue, type, messageId -> mayStart(name, messageId), handler);
+    }
+
+    /** Puts the event back if the database cannot be written: nobody has begun it, so it has not failed. */
+    private boolean mayStart(String name, String messageId) {
+        try {
+            return startedEvents.mayStart(name, messageId);
+        } catch (DataAccessException e) {
+            log.warn("Could not record that {} is starting an event, so it waits: {}", name, e.getMessage());
+            // The broker gives it out again at once.
+            try {
+                Thread.sleep(DATABASE_RETRY_MILLIS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            throw new ImmediateRequeueAmqpException("The database could not be written", e);
+        }
     }
 
     private <E extends PipelineEvent> void listen(

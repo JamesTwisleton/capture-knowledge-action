@@ -11,6 +11,8 @@ import com.cka.core.event.ContentCaptured;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,9 +43,12 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -87,10 +92,19 @@ class DurableSubscriptionTest {
     @Autowired
     private JdbcOperations jdbc;
 
+    @Value("${spring.datasource.url}")
+    private String databaseUrl;
+
     private final String name = "test-" + UUID.randomUUID();
     private final BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
     private final Semaphore finish = new Semaphore(0, true);
     private RabbitEventBus backend;
+
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-durable-subscription").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
 
     @BeforeEach
     void startBackend() {
@@ -218,6 +232,45 @@ class DurableSubscriptionTest {
         backend.subscribe(name, ContentCaptured.class, inbox::add);
 
         assertThat(next()).isEqualTo(unseen);
+    }
+
+    @Test
+    @DisplayName("Events wait while the database is locked, and are then handled")
+    void eventsWaitWhileTheDatabaseIsLocked() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        var sent = Stream.generate(DurableSubscriptionTest::aCapture).limit(3).toList();
+
+        // As a person's SQL client does with a change it has not saved.
+        try (var other = DriverManager.getConnection(databaseUrl);
+                var statement = other.createStatement()) {
+            statement.execute("BEGIN IMMEDIATE");
+            sent.forEach(backend::publish);
+            // Longer than the driver itself waits for a lock.
+            Thread.sleep(8_000);
+            assertThat(inbox).isEmpty();
+            statement.execute("ROLLBACK");
+        }
+
+        assertThat(List.of(next(), next(), next())).containsExactlyInAnyOrderElementsOf(sent);
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("Every named subscriber to an event receives it")
+    void everyNamedSubscriberReceivesTheEvent() throws Exception {
+        // More of them than one subscriber may start an event, in case they share a count.
+        var others = List.of(name + "-second", name + "-third");
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        others.forEach(other -> backend.subscribe(other, ContentCaptured.class, inbox::add));
+        var event = aCapture();
+        try {
+            backend.publish(event);
+
+            assertThat(List.of(next(), next(), next())).containsOnly(event);
+        } finally {
+            backend.stopListening();
+            others.forEach(other -> amqpAdmin.deleteQueue("cka.subscriber." + other));
+        }
     }
 
     @Test
