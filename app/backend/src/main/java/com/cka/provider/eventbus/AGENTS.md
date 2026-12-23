@@ -38,8 +38,9 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   repeating. CKA gives every event an ID; one published by hand in RabbitMQ's console has none.
 - **Retrying from `cka.failed` needs a new message ID.** Under the old one it gets at most one more
   start, and none if it was cut off twice.
-- **An event waits while the database cannot be written.** It is put back every couple of seconds, not
-  failed, because nobody has begun it.
+- **An event waits while the database cannot be written.** It is put back every few seconds, not
+  failed, because nobody has begun it. RabbitMQ's limit of 20 does not count these: one was put back 71
+  times and then handled.
 - **`publish` throws `UnconfirmedException` if the broker has not confirmed within ten seconds.** The
   event may still have arrived, so publishing it again can repeat paid work. Any other exception
   means it was not sent.

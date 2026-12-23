@@ -190,7 +190,12 @@ public class RabbitEventBus implements EventBus {
                 .withArgument("x-dead-letter-strategy", "at-least-once")
                 .overflow(QueueBuilder.Overflow.rejectPublish)
                 .build();
-        startedEvents.forgetOld();
+        try {
+            startedEvents.forgetOld();
+        } catch (DataAccessException e) {
+            // Only tidying, and the next start does it again. Not worth stopping the backend for.
+            log.warn("Could not delete old records of started events: {}", e.getMessage());
+        }
         listen(queue, type, messageId -> mayStart(name, messageId), handler);
     }
 
@@ -199,14 +204,14 @@ public class RabbitEventBus implements EventBus {
         try {
             return startedEvents.mayStart(name, messageId);
         } catch (DataAccessException e) {
-            log.warn("Could not record that {} is starting an event, so it waits: {}", name, e.getMessage());
             // The broker gives it out again at once.
             try {
                 Thread.sleep(DATABASE_RETRY_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             }
-            throw new ImmediateRequeueAmqpException("The database could not be written", e);
+            throw new ImmediateRequeueAmqpException(
+                    "Could not record that " + name + " is starting an event, so it waits", e);
         }
     }
 

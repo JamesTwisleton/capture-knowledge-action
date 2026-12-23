@@ -235,15 +235,15 @@ class DurableSubscriptionTest {
     }
 
     @Test
-    @DisplayName("Events wait while the database is locked, and are then handled")
+    @DisplayName("A subscriber can start while the database is locked, and its events wait until it is not")
     void eventsWaitWhileTheDatabaseIsLocked() throws Exception {
-        backend.subscribe(name, ContentCaptured.class, inbox::add);
         var sent = Stream.generate(DurableSubscriptionTest::aCapture).limit(3).toList();
 
         // As a person's SQL client does with a change it has not saved.
         try (var other = DriverManager.getConnection(databaseUrl);
                 var statement = other.createStatement()) {
             statement.execute("BEGIN IMMEDIATE");
+            backend.subscribe(name, ContentCaptured.class, inbox::add);
             sent.forEach(backend::publish);
             // Longer than the driver itself waits for a lock.
             Thread.sleep(8_000);
