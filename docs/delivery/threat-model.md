@@ -2,7 +2,7 @@
 
 As of 22 December 2026, commit `635f8c9`. Paths are under `app/`; Java paths are under `app/backend/src/main/java/com/cka/`. "No ticket" means nobody has agreed to fix it.
 
-**In one paragraph.** CKA today is safe only on a trusted machine on a trusted network. It has no sign-in, its debug ports are open to the network, and it stores transcripts unencrypted. It cannot yet change a ticket: the stage that would is not started (`config/PipelineConfiguration.java`). T08 and T13 change that, so the gaps below matter more once they merge.
+**In one paragraph.** CKA today is safe only on a trusted machine on a trusted network. It has no sign-in, its debug ports are open to the network, and it stores transcripts unencrypted. As shipped it cannot change a ticket, because the stage that would needs a decision provider and a work item provider, and both are off (`config/PipelineConfiguration.java`). With both on it comments on tickets by itself, so the gaps below matter more.
 
 ## What it holds
 
@@ -21,7 +21,7 @@ As of 22 December 2026, commit `635f8c9`. Paths are under `app/`; Java paths are
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
 | Anyone who can reach port 8080 | Titles of meetings not yet stored; migration history | `api/UnstoredCapturesController.java`; `application.yaml` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
-| Decision model (T08, in progress) | Passages, ticket titles and descriptions | Not built |
+| Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08) | Every passage; every open ticket's number, title and first 300 characters of description | `provider/decision/QuestionDecisionProvider.java` |
 
 ## Trust boundaries
 

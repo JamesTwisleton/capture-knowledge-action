@@ -9,6 +9,7 @@ without tests.
 | T26 PR 2 | Sign-in and roles | PR 41. In review: [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) | 450 |
 | T08 part 1 | The gates and thresholds | T13. In review: [PR 47](https://github.com/JamesTwisleton/capture-knowledge-action/pull/47) | 600 |
 | T08 part 2 | The LLM and Jev answering questions | T08 part 1. In review: [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48) | 600 |
+| T08 part 4 | The questions, joined to the gates | T08 parts 1 and 2, and Jev ([PR 51](https://github.com/JamesTwisleton/capture-knowledge-action/pull/51)). In review | 250 |
 | **T30 part 1** | A pipeline ID on every event and stored row ([brief](briefs/T30.md)) | T08 part 1, and its own decisions | 300 |
 | T15 A | Stored proposals, and the API contract | T30 part 1 | 450 |
 | T15 B | Accepting and rejecting; the one service that applies an action | T15 A, T13 | 400 |

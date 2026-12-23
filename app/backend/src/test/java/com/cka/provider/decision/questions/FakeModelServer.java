@@ -20,9 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
  * A model's API on localhost: it returns the queued responses in order and keeps every request, so
  * a test sees the bytes that would have left the building.
  */
-class FakeModelServer implements AutoCloseable {
+public class FakeModelServer implements AutoCloseable {
 
-    record Request(String path, Headers headers, JsonNode body) {}
+    public record Request(String path, Headers headers, JsonNode body) {}
 
     private record Response(int status, String body, Map<String, String> headers) {}
 
@@ -30,9 +30,9 @@ class FakeModelServer implements AutoCloseable {
     private final Queue<Response> responses = new ConcurrentLinkedQueue<>();
     volatile Duration delay = Duration.ZERO;
     volatile Duration bodyDelay = Duration.ZERO;
-    final List<Request> requests = new CopyOnWriteArrayList<>();
+    public final List<Request> requests = new CopyOnWriteArrayList<>();
 
-    FakeModelServer() throws IOException {
+    public FakeModelServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             var body = json(new String(exchange.getRequestBody().readAllBytes()));
@@ -51,7 +51,7 @@ class FakeModelServer implements AutoCloseable {
         server.start();
     }
 
-    void willReturn(int status, String body) {
+    public void willReturn(int status, String body) {
         willReturn(status, body, Map.of());
     }
 
@@ -63,7 +63,7 @@ class FakeModelServer implements AutoCloseable {
         return new JsonMapper().readTree(text);
     }
 
-    String url() {
+    public String url() {
         return "http://localhost:" + server.getAddress().getPort();
     }
 

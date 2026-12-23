@@ -35,6 +35,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -133,6 +134,7 @@ class ActionDecisionChainTest {
                         workItems,
                         new CommentPolicy(false),
                         () -> thresholds.current("default"),
+                        Duration.ofMinutes(1),
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         auditTrail)

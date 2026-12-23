@@ -1,7 +1,7 @@
 # `com.cka.provider.decision` — decision providers
 
-`DecisionProvider` answers two questions and decides nothing. No implementation exists yet: the LLM
-fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev adapter follows.
+`DecisionProvider` answers two questions and decides nothing. `QuestionDecisionProvider` words them,
+and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions`](questions/AGENTS.md).
 `SqlThresholds` reads what the answers are compared with.
 
 | | |
@@ -13,7 +13,7 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 - **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
   tickets in one passage can both be near 1. Do not normalise them.
 - **Score exactly the tickets given.** An invented id, or a missing one, makes `ActionStage` reject
-  the whole meeting. A provider should retry before it gives up.
+  the whole meeting.
 - **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
   so the same gates apply whichever provider scored.
 - **`SqlThresholds.current` is read on every run.** T23 lets a person change the row while CKA
@@ -22,7 +22,12 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 - **An exception must not quote the passage or the model's answer.** Its message is written to the
   log and to the audit chain.
 - **Judging a meeting must end within 30 minutes.** All its questions are asked while the bus holds
-  one message. Past RabbitMQ's default limit the meeting is delivered again, so every question is
-  asked and paid for again, for as long as it stays slow.
-- **Models are reached through [`questions`](questions/AGENTS.md)**, where Jev's adapter and the LLM
-  fallback live. A `DecisionProvider` words the questions and never calls a model itself.
+  one message. Past RabbitMQ's default limit the meeting is delivered again, and every question paid
+  for again. So `ActionStage` gives up after 25 and records it.
+- **What was said goes in the text, never in a question.** That is what stops a meeting changing what
+  is asked. A ticket goes in as JSON, in its own question and in the list behind "not listed".
+- **The wording is the product.** `QuestionDecisionProvider`'s three sentences decide the scores.
+  Change one only with a run of the evals before and after.
+- **Below 0.5, a close was not asked for.** That is reading the answer, not a gate: the threshold is
+  still `ActionStage`'s.
+- **A ticket's description is cut at 300 characters**, because every passage sends every ticket.

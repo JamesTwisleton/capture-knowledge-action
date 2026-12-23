@@ -31,7 +31,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 The decision provider answers questions; `ActionStage` makes every comparison (PRD 9.1).
 
 - **Score everything, then act.** An answer that fails or is nonsense halfway through a meeting
-  leaves nothing posted, and one `JUDGING_FAILED` entry saying why.
+  leaves nothing posted, and one `JUDGING_FAILED` entry saying why. So does one that takes over 25
+  minutes, because RabbitMQ hands the meeting over again after 30.
 - **One comment per ticket per meeting**, with the highest score any passage gave it and that
   passage as the excerpt.
 - **Below the mention floor is not a mention.** Without it, one question per ticket proposes a

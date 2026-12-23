@@ -45,6 +45,9 @@ class PipelineConfiguration {
     /** The only pipeline there is, and the only place that names it. T30 replaces this. */
     private static final String PIPELINE_ID = "default";
 
+    /** Inside RabbitMQ's 30 minutes, which it checks once a minute, with time left to post comments. */
+    private static final Duration JUDGING_LIMIT = Duration.ofMinutes(25);
+
     /** Whether deleting a page asks for its meeting again — see application.yaml for why. */
     @Value("${cka.capture.recapture-deleted-notes}")
     private boolean recaptureDeletedNotes;
@@ -201,7 +204,15 @@ class PipelineConfiguration {
             return;
         }
         var phrase = new TriggerPhrase(triggerPhrase);
-        new ActionStage(decision, workItems, comments, () -> thresholds.current(PIPELINE_ID), phrase, bus, audit)
+        new ActionStage(
+                        decision,
+                        workItems,
+                        comments,
+                        () -> thresholds.current(PIPELINE_ID),
+                        JUDGING_LIMIT,
+                        phrase,
+                        bus,
+                        audit)
                 .start();
         log.info("Action stage listening");
         if (!phrase.isSet()) {

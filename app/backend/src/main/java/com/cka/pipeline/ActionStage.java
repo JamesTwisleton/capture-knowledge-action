@@ -16,6 +16,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,6 +25,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -40,12 +46,20 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ActionStage {
 
+    private static final ExecutorService JUDGING = Executors.newVirtualThreadPerTaskExecutor();
+
     private final DecisionProvider decision;
     private final WorkItemProvider workItems;
     private final CommentPolicy comments;
 
     /** Asked on every run, because a person can change the thresholds while CKA runs (T23). */
     private final Supplier<Thresholds> thresholds;
+
+    /**
+     * How long a meeting may take to judge. The broker hands an unfinished meeting over again after
+     * 30 minutes, which would ask, and pay for, every question again.
+     */
+    private final Duration judgingLimit;
 
     private final TriggerPhrase triggerPhrase;
     private final EventBus bus;
@@ -55,7 +69,9 @@ public class ActionStage {
         bus.subscribe(KnowledgeStored.class, stored -> {
             List<Action> actions;
             try {
-                actions = judge(stored);
+                var judged = judgeInTime(stored);
+                judged.auditEntries().forEach(Runnable::run);
+                actions = judged.actions();
             } catch (RuntimeException e) {
                 // The bus drops the event, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
@@ -78,8 +94,42 @@ public class ActionStage {
         });
     }
 
-    /** Asks every question about a meeting. Nothing has been posted or proposed when it returns. */
-    private List<Action> judge(KnowledgeStored stored) {
+    /**
+     * @param auditEntries what is written to the chain besides the actions. Not written while judging,
+     *                     so that a meeting given up on cannot add to its chain afterwards
+     */
+    private record Judged(List<Action> actions, List<Runnable> auditEntries) {}
+
+    /** Judges on another thread, because a question already asked can outlast the limit by itself. */
+    private Judged judgeInTime(KnowledgeStored stored) {
+        var deadline = System.nanoTime() + judgingLimit.toNanos();
+        try {
+            // Interrupts the judging when it gives up.
+            return JUDGING.invokeAny(
+                    List.of(() -> judge(stored, deadline)), judgingLimit.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw outOfTime();
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof RuntimeException cause ? cause : new IllegalStateException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("CKA stopped while judging the meeting", e);
+        }
+    }
+
+    /** Asked before every question, because a provider may not stop when it is interrupted. */
+    private void requireTimeLeft(long deadline) {
+        if (System.nanoTime() - deadline >= 0) {
+            throw outOfTime();
+        }
+    }
+
+    private IllegalStateException outOfTime() {
+        return new IllegalStateException("judging the meeting took over " + judgingLimit.toMinutes() + " minutes");
+    }
+
+    /** Asks every question about a meeting. Nothing has been posted or recorded when it returns. */
+    private Judged judge(KnowledgeStored stored, long deadline) {
         var limits = thresholds.get();
         var pool = workItems.candidatePool();
         var transcript = stored.knowledge().content().transcript();
@@ -88,6 +138,7 @@ public class ActionStage {
         var best = new LinkedHashMap<String, Mention>();
         var notListed = new ArrayList<Mention>();
         for (var passage : Transcript.passages(transcript)) {
+            requireTimeLeft(deadline);
             var scores = decision.scoreMentions(passage, pool);
             requireOneScorePerTicket(scores, pool);
             scores.byWorkItemId()
@@ -100,6 +151,7 @@ public class ActionStage {
 
         var sentences = Transcript.sentences(transcript);
         var actions = new ArrayList<Action>();
+        var entries = new ArrayList<Runnable>();
         var ignored = new ArrayList<Mention>();
         for (var item : pool) {
             var mention = best.get(item.id());
@@ -111,21 +163,27 @@ public class ActionStage {
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
-                requestedChange(stored.chainId(), requests, item, limits).ifPresent(actions::add);
+                if (!requests.isEmpty()) {
+                    requireTimeLeft(deadline);
+                    requestedChange(stored.chainId(), requests, item, limits, entries)
+                            .ifPresent(actions::add);
+                }
             } else {
                 ignored.add(mention);
                 if (!requests.isEmpty()) {
-                    audit.requestNotProposed(stored.chainId(), item.id(), "it scored below the mention floor");
+                    entries.add(() ->
+                            audit.requestNotProposed(stored.chainId(), item.id(), "it scored below the mention floor"));
                 }
             }
         }
 
-        notListed.forEach(mention -> audit.mentionUnmatched(stored.chainId(), mention, limits.mentionFloor()));
+        notListed.forEach(
+                mention -> entries.add(() -> audit.mentionUnmatched(stored.chainId(), mention, limits.mentionFloor())));
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))
-                .ifPresent(closest ->
-                        audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor()));
-        return actions;
+                .ifPresent(closest -> entries.add(
+                        () -> audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor())));
+        return new Judged(actions, entries);
     }
 
     /** A ticket the model invented, or one it left out, means the answer cannot be trusted. */
@@ -175,10 +233,8 @@ public class ActionStage {
      * and a spoken request should not vanish because the mention scored 0.85. The most confident
      * sentence wins. A failure costs this ticket its proposal and no other.
      */
-    private Optional<Action> requestedChange(UUID chainId, List<String> requests, WorkItem item, Thresholds limits) {
-        if (requests.isEmpty()) {
-            return Optional.empty();
-        }
+    private Optional<Action> requestedChange(
+            UUID chainId, List<String> requests, WorkItem item, Thresholds limits, List<Runnable> entries) {
         try {
             var change = requests.stream()
                     .flatMap(sentence -> decision.requestedChange(sentence, item).stream()
@@ -192,12 +248,12 @@ public class ActionStage {
                                     .build()))
                     .max(Comparator.comparingDouble(Action::confidence));
             if (change.isEmpty()) {
-                audit.requestNotProposed(chainId, item.id(), "no change CKA can make was asked for");
+                entries.add(() -> audit.requestNotProposed(chainId, item.id(), "no change CKA can make was asked for"));
             }
             return change;
         } catch (RuntimeException e) {
             log.warn("Could not judge the request about {} [chain {}]", item.id(), chainId, e);
-            audit.requestNotProposed(chainId, item.id(), reason(e));
+            entries.add(() -> audit.requestNotProposed(chainId, item.id(), reason(e)));
             return Optional.empty();
         }
     }

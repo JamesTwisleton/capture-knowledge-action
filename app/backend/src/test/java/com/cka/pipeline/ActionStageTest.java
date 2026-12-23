@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -41,15 +42,19 @@ import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -67,7 +72,7 @@ class ActionStageTest {
     private static final UUID CHAIN = ChainId.next();
     private static final String CLOSE_142 = "For the rubber duck, close 142.";
 
-    private final InMemoryEventBus bus = new InMemoryEventBus();
+    private InMemoryEventBus bus = new InMemoryEventBus();
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
@@ -76,6 +81,7 @@ class ActionStageTest {
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
     private Thresholds thresholds =
             Thresholds.builder().mention(0.9).mentionFloor(0.5).close(0.85).build();
+    private Duration judgingLimit = Duration.ofMinutes(1);
 
     @BeforeEach
     void wireTheStageAlone() {
@@ -89,6 +95,7 @@ class ActionStageTest {
                         workItems,
                         new CommentPolicy(true),
                         () -> thresholds,
+                        judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit)
@@ -379,6 +386,37 @@ class ActionStageTest {
 
         verify(decision, never()).requestedChange(any(), any());
         assertThat(actions(ActionProposed.class)).isEmpty();
+    }
+
+    // --- A model that is slow
+
+    @Test
+    @Timeout(10)
+    @DisplayName("Past the time limit the meeting is given up on: recorded, with nothing posted, asked or added later")
+    void pastTheTimeLimitTheMeetingIsGivenUpOn() throws InterruptedException {
+        var first = "a".repeat(Transcript.PASSAGE_LENGTH);
+        var interrupted = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        when(decision.scoreMentions(first, pool)).thenAnswer(_ -> {
+            try {
+                Thread.sleep(Duration.ofMinutes(1));
+            } catch (InterruptedException e) {
+                interrupted.countDown(); // and carries on, as a provider that retries would
+            }
+            finished.countDown();
+            return answer(Map.of("142", 1.0, "156", 1.0), 1);
+        });
+        bus = new InMemoryEventBus();
+        judgingLimit = Duration.ofMillis(200);
+        wireTheStageAlone();
+
+        assertThatThrownBy(() -> store(first + "\nsecond")).hasMessageContaining("took over 0 minutes");
+
+        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(decision, after(200).never()).scoreMentions("second", pool);
+        verify(workItems, never()).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
     }
 
     // --- Nonsense from the model
