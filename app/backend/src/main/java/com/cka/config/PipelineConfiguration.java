@@ -6,6 +6,7 @@ import com.cka.pipeline.CaptureStage;
 import com.cka.pipeline.KnowledgeStage;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
+import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
@@ -15,6 +16,7 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
@@ -36,7 +38,7 @@ import org.springframework.context.event.ContextClosedEvent;
  * Spring annotations — deliberately, and it is what lets {@code PipelineWiringTest} build the
  * whole chain out of mocks with no container at all.
  *
- * <p>Four stages and the audit trail, which records what they publish.
+ * <p>Four stages, and two sinks that record what they publish: the audit trail and the triage recorder.
  */
 @Slf4j
 @Configuration
@@ -102,6 +104,7 @@ class PipelineConfiguration {
             ObjectProvider<AuditStore> auditStore,
             SqlThresholds thresholds,
             CommentPolicy comments,
+            TriageStore triageStore,
             Clock clock,
             ObjectProvider<EventBus> eventBus) {
         return ready -> {
@@ -121,6 +124,8 @@ class PipelineConfiguration {
                 audit.start();
                 log.info("Audit trail listening");
             }
+            var triage = new TriageRecorder(triageStore, bus);
+            triage.start();
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
             // published before the next stage is listening goes to nobody. Each stage is still
             // independent of the others: a vault with no capture configured stores whatever
@@ -129,6 +134,7 @@ class PipelineConfiguration {
                     decisionProvider.getIfAvailable(),
                     workItemProvider.getIfAvailable(),
                     audit,
+                    triage,
                     comments,
                     thresholds,
                     bus);
@@ -190,6 +196,7 @@ class PipelineConfiguration {
             DecisionProvider decision,
             WorkItemProvider workItems,
             AuditTrail audit,
+            TriageRecorder triage,
             CommentPolicy comments,
             SqlThresholds thresholds,
             EventBus bus) {
@@ -217,7 +224,8 @@ class PipelineConfiguration {
                         JUDGING_LIMIT,
                         phrase,
                         bus,
-                        audit)
+                        audit,
+                        triage)
                 .start();
         log.info("Action stage listening");
         if (!phrase.isSet()) {

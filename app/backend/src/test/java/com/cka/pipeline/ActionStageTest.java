@@ -25,6 +25,7 @@ import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
+import com.cka.core.Mention;
 import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
@@ -40,6 +41,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -83,6 +85,7 @@ class ActionStageTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
+    private final TriageStore triage = mock(TriageStore.class);
     private final List<AuditEntry> audited = new ArrayList<>();
 
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
@@ -111,7 +114,8 @@ class ActionStageTest {
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
-                        audit)
+                        audit,
+                        new TriageRecorder(triage, bus))
                 .start();
     }
 
@@ -227,6 +231,13 @@ class ActionStageTest {
                 .filteredOn(entry -> entry.step() == AuditStep.MENTION_UNMATCHED)
                 .extracting(AuditEntry::confidence, AuditEntry::threshold)
                 .isEqualTo(recorded ? List.of(tuple(score, 0.5)) : List.of());
+        // And kept where a person can link it to a ticket (T23).
+        var kept = Mention.builder()
+                .excerpt("Tom: the old payments ticket.")
+                .confidence(score)
+                .scoredBy(MODEL)
+                .build();
+        verify(triage, times(recorded ? 1 : 0)).addUnmatched("team-b", CHAIN, kept);
         assertThat(bus.published()).hasSize(1);
     }
 

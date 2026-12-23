@@ -13,6 +13,7 @@ import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
@@ -53,6 +54,7 @@ class ActionStageProvidersTest {
                         "cka.decision.max-automatic-comments=10")
                 .withBean(EventBus.class, () -> bus)
                 .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
+                .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(Clock.class, Clock::systemUTC);

@@ -1,0 +1,214 @@
+package com.cka.provider.triage;
+
+import com.cka.core.Action;
+import com.cka.core.ActionType;
+import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
+import com.cka.core.Knowledge;
+import com.cka.core.Mention;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.stereotype.Component;
+
+/**
+ * The present state of every meeting and of what CKA proposed about it, for people to see and decide
+ * on (T15). What happened, and in which order, is the audit chain's job.
+ *
+ * <p>The pipeline only adds rows, and a row that is already there wins. So an event that arrives twice
+ * changes nothing, and one that arrives late cannot undo a person's decision. Only {@link #decide} and
+ * {@link #finish} move an action on, each from one state, so of two clicks one succeeds.
+ */
+@Component
+@RequiredArgsConstructor
+public class TriageStore {
+
+    private final JdbcOperations jdbc;
+    private final Clock clock;
+
+    public void addMeeting(String pipelineId, UUID chainId, CapturedContent content) {
+        jdbc.update(
+                "INSERT INTO meeting (chain_id, pipeline_id, title, content_type, source_uri) VALUES (?, ?, ?, ?, ?)"
+                        + " ON CONFLICT DO NOTHING",
+                chainId.toString(),
+                pipelineId,
+                content.title(),
+                content.contentType(),
+                content.sourceUri());
+    }
+
+    /** The meeting's note is written. Adds the meeting too, in case this arrives first. */
+    public void addNote(String pipelineId, UUID chainId, Knowledge knowledge) {
+        addMeeting(pipelineId, chainId, knowledge.content());
+        // The latest, because a repeated step writes a second note and announces that one.
+        jdbc.update(
+                "UPDATE meeting SET page_id = ? WHERE chain_id = ?",
+                knowledge.page().id(),
+                chainId.toString());
+    }
+
+    /** @param error what went wrong, or {@code null} unless it failed */
+    public void addAction(String pipelineId, UUID chainId, Action action, ActionState state, String error) {
+        jdbc.update(
+                """
+                INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
+                    provider, model, created_at, state, error)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING""",
+                pipelineId,
+                chainId.toString(),
+                action.workItemId(),
+                action.type().name(),
+                action.excerpt(),
+                action.confidence(),
+                action.threshold(),
+                action.decidedBy().provider(),
+                action.decidedBy().model(),
+                now(),
+                state.name(),
+                error);
+    }
+
+    public void addUnmatched(String pipelineId, UUID chainId, Mention mention) {
+        jdbc.update(
+                """
+                INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, provider, model, found_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING""",
+                pipelineId,
+                chainId.toString(),
+                mention.excerpt(),
+                mention.confidence(),
+                mention.scoredBy().provider(),
+                mention.scoredBy().model(),
+                now());
+    }
+
+    /**
+     * Records a person's decision, if the action still waits for one.
+     *
+     * @param inBulk whether one click decided this and others. T23 learns from single decisions only
+     * @return whether this call decided it. If not, somebody already had, or there is no such action
+     */
+    public boolean decide(long actionId, boolean accept, String person, boolean inBulk) {
+        return jdbc.update(
+                        """
+                        UPDATE action SET state = ?, decided_by = ?, decided_at = ?, decided_in_bulk = ?
+                        WHERE id = ? AND state = 'PENDING'""",
+                        (accept ? ActionState.ACCEPTED : ActionState.REJECTED).name(),
+                        person,
+                        now(),
+                        inBulk ? 1 : 0,
+                        actionId)
+                > 0;
+    }
+
+    /**
+     * Records how an accepted action went. Nothing happens to one that was not waiting for that.
+     *
+     * @param error what went wrong, or {@code null} if it was applied
+     */
+    public void finish(long actionId, String error) {
+        jdbc.update(
+                "UPDATE action SET state = ?, error = ? WHERE id = ? AND state = 'ACCEPTED'",
+                (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
+                error,
+                actionId);
+    }
+
+    /** Newest first. */
+    public List<TriagedMeeting> meetings(String pipelineId, int limit) {
+        return jdbc.query(
+                """
+                SELECT m.*,
+                    (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'PENDING') AS pending,
+                    (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'APPLIED') AS applied,
+                    (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'FAILED') AS failed,
+                    (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'REJECTED') AS rejected,
+                    (SELECT COUNT(*) FROM unmatched_mention u WHERE u.chain_id = m.chain_id AND u.state = 'OPEN')
+                        AS unmatched
+                FROM meeting m WHERE m.pipeline_id = ? ORDER BY m.chain_id DESC LIMIT ?""",
+                (row, n) -> {
+                    var chainId = UUID.fromString(row.getString("chain_id"));
+                    return new TriagedMeeting(
+                            chainId,
+                            row.getString("title"),
+                            row.getString("content_type"),
+                            row.getString("source_uri"),
+                            Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(chainId)),
+                            row.getString("page_id") == null
+                                    ? TriagedMeeting.State.SUMMARISING
+                                    : TriagedMeeting.State.STORED,
+                            new TriagedMeeting.Counts(
+                                    row.getInt("pending"),
+                                    row.getInt("applied"),
+                                    row.getInt("failed"),
+                                    row.getInt("rejected")),
+                            row.getInt("unmatched"));
+                },
+                pipelineId,
+                limit);
+    }
+
+    /**
+     * Newest first.
+     *
+     * @param state only these, or {@code null} for all
+     */
+    public List<TriagedAction> actions(String pipelineId, ActionState state, int limit) {
+        var wanted = state == null ? null : state.name();
+        return jdbc.query(
+                """
+                SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""",
+                (row, n) -> {
+                    var decidedBy = row.getString("decided_by");
+                    return new TriagedAction(
+                            row.getLong("id"),
+                            UUID.fromString(row.getString("chain_id")),
+                            row.getString("title"),
+                            ActionType.valueOf(row.getString("type")),
+                            row.getString("work_item_id"),
+                            row.getString("excerpt"),
+                            row.getDouble("confidence"),
+                            row.getDouble("threshold"),
+                            row.getString("provider"),
+                            row.getString("model"),
+                            Instant.ofEpochMilli(row.getLong("created_at")),
+                            ActionState.valueOf(row.getString("state")),
+                            row.getString("error"),
+                            decidedBy,
+                            decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
+                },
+                pipelineId,
+                wanted,
+                wanted,
+                limit);
+    }
+
+    /** Newest first. */
+    public List<UnmatchedMention> unmatched(String pipelineId) {
+        return jdbc.query(
+                """
+                SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
+                WHERE u.pipeline_id = ? ORDER BY u.id DESC""",
+                (row, n) -> new UnmatchedMention(
+                        row.getLong("id"),
+                        UUID.fromString(row.getString("chain_id")),
+                        row.getString("title"),
+                        row.getString("excerpt"),
+                        row.getDouble("confidence"),
+                        Instant.ofEpochMilli(row.getLong("found_at")),
+                        row.getString("state"),
+                        row.getString("work_item_id"),
+                        row.getString("decided_by")),
+                pipelineId);
+    }
+
+    private long now() {
+        return clock.millis();
+    }
+}

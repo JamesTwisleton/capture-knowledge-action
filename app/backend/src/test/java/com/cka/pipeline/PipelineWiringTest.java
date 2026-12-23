@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,6 +31,7 @@ import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -243,7 +245,8 @@ class PipelineWiringTest {
                 Duration.ofMinutes(1),
                 new TriggerPhrase("for the rubber duck"),
                 bus,
-                auditTrail());
+                auditTrail(),
+                new TriageRecorder(mock(TriageStore.class), bus));
     }
 
     /** The audit service in front of the mocked store, which is what a stage is handed. */

@@ -67,6 +67,7 @@ public class ActionStage {
     private final TriggerPhrase triggerPhrase;
     private final EventBus bus;
     private final AuditTrail audit;
+    private final TriageRecorder triage;
 
     public void start() {
         bus.subscribe(KnowledgeStored.class, stored -> {
@@ -183,7 +184,10 @@ public class ActionStage {
                 .filter(item -> sentences.stream().anyMatch(said -> triggerPhrase.isSaidWith(item.id(), said)))
                 .forEach(
                         item -> entries.add(() -> audit.requestNotProposed(stored, item.id(), "it is already closed")));
-        notListed.forEach(mention -> entries.add(() -> audit.mentionUnmatched(stored, mention, limits.mentionFloor())));
+        notListed.forEach(mention -> {
+            entries.add(() -> audit.mentionUnmatched(stored, mention, limits.mentionFloor()));
+            entries.add(() -> triage.mentionUnmatched(stored, mention));
+        });
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))
                 .ifPresent(closest -> entries.add(
