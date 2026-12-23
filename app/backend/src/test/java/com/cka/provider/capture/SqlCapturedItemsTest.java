@@ -1,7 +1,6 @@
 package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -58,19 +57,12 @@ class SqlCapturedItemsTest {
     }
 
     @Test
-    @DisplayName("Remembering the same meeting twice is not an error")
-    void rememberingTwiceIsNotAnError() {
-        // Two polls can both read a title as new before either writes it. The primary key turns
-        // the second write into a failure, and that failure must not take the poll down with
-        // it — the meeting has still been captured exactly once, which is the point.
-        //
-        // Not a theoretical case to guard: SQLite reports the violation with a null SQL state,
-        // so Spring raises UncategorizedSQLException rather than DuplicateKeyException, and a
-        // catch written against the obvious exception misses it entirely.
-        captured.remember("Stand-up 2026-11-08");
-
-        assertThatCode(() -> captured.remember("Stand-up 2026-11-08")).doesNotThrowAnyException();
-        assertThat(captured.alreadyCaptured("Stand-up 2026-11-08")).isTrue();
+    @DisplayName("Only the first to remember a meeting is told it was the first")
+    void onlyTheFirstToRememberIsToldSo() {
+        // Two polls can both read a title as new before either writes it, and only one of them
+        // may hand the meeting on.
+        assertThat(captured.remember("Stand-up 2026-11-08")).isTrue();
+        assertThat(captured.remember("Stand-up 2026-11-08")).isFalse();
     }
 
     @Test

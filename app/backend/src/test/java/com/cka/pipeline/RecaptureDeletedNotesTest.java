@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,7 @@ class RecaptureDeletedNotesTest {
     private final Set<String> remembered = new HashSet<>();
     private final Set<String> confirmed = new HashSet<>();
     private final Set<String> inTheStore = new HashSet<>();
+    private boolean everyNoteWasReadable = true;
 
     private final CapturedItems captured = new CapturedItems() {
         @Override
@@ -30,8 +32,8 @@ class RecaptureDeletedNotesTest {
         }
 
         @Override
-        public void remember(String title) {
-            remembered.add(title);
+        public boolean remember(String title) {
+            return remembered.add(title);
         }
 
         @Override
@@ -72,11 +74,11 @@ class RecaptureDeletedNotesTest {
     private final KnowledgeProvider knowledge = mock(KnowledgeProvider.class);
 
     {
-        when(knowledge.storedTitles()).thenAnswer(_ -> Set.copyOf(inTheStore));
+        when(knowledge.storedTitles()).thenAnswer(_ -> new StoredTitles(Set.copyOf(inTheStore), everyNoteWasReadable));
     }
 
     private final RecaptureDeletedNotes reconciler =
-            new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1));
+            new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), true);
 
     @Test
     @DisplayName("A meeting whose note has been deleted is forgotten, so the next poll captures it")
@@ -113,7 +115,7 @@ class RecaptureDeletedNotesTest {
         // new rather than being a bean, so when DevTools closed the context on a class change
         // the old thread kept polling a connection pool that had shut down — "Failed to obtain
         // JDBC Connection", once an interval, forever, and another thread on the next change.
-        var fast = new RecaptureDeletedNotes(captured, knowledge, Duration.ofMillis(20));
+        var fast = new RecaptureDeletedNotes(captured, knowledge, Duration.ofMillis(20), true);
         remembered.add("Sprint Refinement");
         confirmed.add("Sprint Refinement");
 
@@ -142,6 +144,67 @@ class RecaptureDeletedNotesTest {
         reconciler.reconcileOnce();
 
         assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
+    }
+
+    @Test
+    @DisplayName("A store that has lost most of its notes at once forgets nothing")
+    void aStoreThatHasLostMostOfItsNotesForgetsNothing() {
+        // A volume that did not mount leaves an empty folder that reads perfectly well. The
+        // next meeting to be stored makes it not quite empty, and must not undo the protection.
+        for (int i = 1; i <= 10; i++) {
+            remembered.add("Meeting " + i);
+            confirmed.add("Meeting " + i);
+        }
+        reconciler.reconcileOnce();
+        assertThat(remembered).hasSize(10);
+
+        inTheStore.add("Meeting 1");
+        reconciler.reconcileOnce();
+        assertThat(remembered).hasSize(10);
+    }
+
+    @Test
+    @DisplayName("Several notes deleted together by a person are all captured again")
+    void severalNotesDeletedTogetherAreCapturedAgain() {
+        for (int i = 1; i <= 10; i++) {
+            remembered.add("Meeting " + i);
+            confirmed.add("Meeting " + i);
+            if (i > 5) {
+                inTheStore.add("Meeting " + i);
+            }
+        }
+
+        reconciler.reconcileOnce();
+
+        assertThat(remembered).containsExactlyInAnyOrderElementsOf(inTheStore);
+    }
+
+    @Test
+    @DisplayName("While one note cannot be read, new notes are confirmed but none is taken for deleted")
+    void whileOneNoteCannotBeReadNoneIsTakenForDeleted() {
+        remembered.addAll(Set.of("Sprint Refinement", "Retro"));
+        confirmed.add("Sprint Refinement");
+        inTheStore.add("Retro");
+        everyNoteWasReadable = false;
+
+        reconciler.reconcileOnce();
+
+        assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
+        assertThat(confirmed).contains("Retro");
+    }
+
+    @Test
+    @DisplayName("Switched off, a deleted note is left alone, and stored meetings are still confirmed")
+    void switchedOffStoredMeetingsAreStillConfirmed() {
+        // Unconfirmed, every meeting would sit on the unstored list, inviting a paid retry.
+        remembered.addAll(Set.of("Sprint Refinement", "Retro"));
+        confirmed.add("Sprint Refinement");
+        inTheStore.add("Retro");
+
+        new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), false).reconcileOnce();
+
+        assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
+        assertThat(confirmed).contains("Retro");
     }
 
     @Test

@@ -1,0 +1,130 @@
+package com.cka.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.cka.core.CapturedContent;
+import com.cka.core.PageReference;
+import com.cka.core.Provenance;
+import com.cka.core.Summary;
+import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.ContentListener;
+import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
+import com.cka.provider.llm.LlmProvider;
+import com.cka.testsupport.InMemoryEventBus;
+import java.time.Duration;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ConfigurableApplicationContext;
+
+@DisplayName("The pipeline is assembled so that nothing captured goes unheard")
+class PipelineConfigurationTest {
+
+    private static final CapturedContent RETRO = CapturedContent.builder()
+            .sourceUri("https://drive.test/retro")
+            .title("Retro")
+            .contentType("Retro")
+            .transcript("Priya: #142 is merged.")
+            .build();
+
+    private final ContentListener listener = mock(ContentListener.class);
+    private final CapturedItems captured = mock(CapturedItems.class);
+    private final LlmProvider llm = mock(LlmProvider.class);
+    private final KnowledgeProvider vault = mock(KnowledgeProvider.class);
+
+    @Test
+    @DisplayName("A meeting captured the moment capture starts is summarised and stored")
+    void aMeetingCapturedAtOnceIsStored() {
+        // A folder that already holds a finished meeting hands it on in the first poll. Capture
+        // starting before the other stages published it to nobody.
+        Mockito.doAnswer(call -> {
+                    call.<Consumer<CapturedContent>>getArgument(0).accept(RETRO);
+                    return null;
+                })
+                .when(listener)
+                .listen(any());
+        var summary = Summary.builder()
+                .text("Done.")
+                .producedBy(Provenance.builder().provider("test").model("test").build())
+                .promptVersion(1)
+                .build();
+        when(llm.summarise(any())).thenReturn(summary);
+        when(vault.store(any(), any()))
+                .thenReturn(PageReference.builder().id("a").location("b").build());
+
+        started(true, _ -> verify(vault).store(RETRO, summary));
+    }
+
+    @Test
+    @DisplayName("A deleted note is captured again when that is switched on")
+    void aDeletedNoteIsCapturedAgainWhenSwitchedOn() {
+        aDeletedNote();
+
+        started(true, _ -> verify(captured, timeout(5_000).atLeastOnce()).forget("Deleted"));
+    }
+
+    @Test
+    @DisplayName("Switched off, stored meetings are still confirmed and deleted ones left alone")
+    void switchedOffStoredMeetingsAreStillConfirmed() {
+        aDeletedNote();
+
+        started(false, _ -> {
+            verify(captured, timeout(5_000).atLeast(2)).confirmStored("Stored");
+            verify(captured, never()).forget(any());
+        });
+    }
+
+    @Test
+    @DisplayName("Closing the application stops the checking")
+    void closingTheApplicationStopsTheChecking() throws InterruptedException {
+        aDeletedNote();
+        started(true, _ -> verify(captured, timeout(5_000).atLeastOnce()).forget("Deleted"));
+        // The context is closed once started returns.
+        Mockito.clearInvocations(captured);
+
+        Thread.sleep(200);
+
+        verify(captured, never()).allTitles();
+    }
+
+    private void aDeletedNote() {
+        when(captured.allTitles()).thenReturn(Set.of("Deleted", "Stored"));
+        when(captured.confirmedStored()).thenReturn(Set.of("Deleted"));
+        when(vault.storedTitles()).thenReturn(new StoredTitles(Set.of("Stored"), true));
+    }
+
+    private void started(boolean recapture, Consumer<ConfigurableApplicationContext> check) {
+        new ApplicationContextRunner()
+                .withInitializer(context ->
+                        context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withUserConfiguration(PipelineConfiguration.class)
+                .withPropertyValues(
+                        "cka.capture.recapture-deleted-notes=" + recapture, "cka.capture.poll-interval=20ms")
+                .withBean(EventBus.class, InMemoryEventBus::new)
+                .withBean(ContentListener.class, () -> listener)
+                .withBean(CapturedItems.class, () -> captured)
+                .withBean(LlmProvider.class, () -> llm)
+                .withBean(KnowledgeProvider.class, () -> vault)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    var application = context.getSourceApplicationContext(ConfigurableApplicationContext.class);
+                    application.publishEvent(new ApplicationReadyEvent(
+                            new SpringApplication(), new String[0], application, Duration.ZERO));
+                    check.accept(application);
+                });
+    }
+}
