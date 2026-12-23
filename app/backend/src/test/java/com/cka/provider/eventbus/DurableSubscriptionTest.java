@@ -78,7 +78,7 @@ class DurableSubscriptionTest {
 
     private final String name = "test-" + UUID.randomUUID();
     private final BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-    private final Semaphore finish = new Semaphore(0);
+    private final Semaphore finish = new Semaphore(0, true);
     private RabbitEventBus backend;
 
     @BeforeEach
@@ -92,6 +92,7 @@ class DurableSubscriptionTest {
         backend.stopListening();
         amqpAdmin.deleteQueue("cka.subscriber." + name);
         amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
+        setDeadLetterRetry(180_000);
     }
 
     enum Outage {
@@ -193,12 +194,9 @@ class DurableSubscriptionTest {
     @Test
     @DisplayName("A failed event waits for the failed queue if that is missing")
     void aFailedEventWaitsForTheFailedQueue() throws Exception {
-        broker(
-                "rabbitmqctl",
-                "eval",
-                "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, 500).");
+        // How often the queue tries again, read as it starts. Three minutes by default.
+        setDeadLetterRetry(500);
         backend.subscribe(name, ContentCaptured.class, this::fail);
-        setDeadLetterRetry(180_000);
         amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
         var failed = aCapture();
 

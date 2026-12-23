@@ -23,8 +23,8 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   subscriber then sees about half the pipeline.
 - **Declare the queue and binding before starting the listener**, or `subscribe()` is racy and
   every test that subscribes then publishes goes intermittently flaky.
-- **There are two `subscribe` methods, for now.** The one without a name loses events in a restart,
-  and is what every pipeline stage still uses. T27's second PR moves them to the named one and
+- **There are two `subscribe` methods, for now.** The one without a name loses events when the
+  backend restarts, and is what every pipeline stage still uses. T27's second PR moves them to the named one and
   deletes it.
 - **A name is permanent, and so are its queue's settings.** Rename a subscriber and the old queue
   stays bound, filling with events nobody reads, until someone deletes it. The broker also refuses

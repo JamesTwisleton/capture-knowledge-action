@@ -75,7 +75,8 @@ public class RabbitEventBus implements EventBus {
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
-        // Queues die with the connection. Without this a broker restart, or a laptop asleep long
+        // Queues can go while the backend runs, as when the broker comes back empty. Without this a broker restart, or
+        // a laptop asleep long
         // enough to drop it, left every subscriber deaf until the backend restarted, while the
         // watcher went on publishing meetings to nobody.
         if (amqpAdmin instanceof RabbitAdmin admin) {
@@ -109,7 +110,7 @@ public class RabbitEventBus implements EventBus {
         var confirmation = new CorrelationData();
         rabbitTemplate.convertAndSend(EXCHANGE, routingKey(event.getClass()), event, confirmation);
         // Without the wait, an event sent as the broker fails is gone and the caller never knows.
-        // With it, an event reported as failed may still have arrived: only the answer was lost.
+        // With it, an event reported as failed may still have reached some subscribers, or all.
         if (!confirmed(confirmation)) {
             throw new AmqpException(describeBroker() + " did not confirm a "
                     + event.getClass().getSimpleName() + " [chain " + event.chainId() + "]");
@@ -161,7 +162,6 @@ public class RabbitEventBus implements EventBus {
                     "Two subscribers are called " + name + ", so each would get only half the events");
         }
         amqpAdmin.declareQueue(QueueBuilder.durable(FAILED_QUEUE)
-                .quorum()
                 .ttl((int) FAILED_EVENTS_KEPT.toMillis())
                 .build());
         // Quorum, because only that type counts deliveries. A limit of 1 means one repeat: an
@@ -196,8 +196,8 @@ public class RabbitEventBus implements EventBus {
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
         container.setMessageListener(message -> {
-            // Handed out before, to a handler that outran the broker's limit or a connection that
-            // was lost. Only a named subscriber's queue counts how often, so for anyone else
+            // Handed out before, on a connection that was lost. Only a named subscriber's queue counts how often, so
+            // for anyone else
             // handling it again could pay for the same summary again, without end. Dropped, the
             // meeting is on the unstored list for a person to retry.
             if (!repeatable
@@ -215,8 +215,8 @@ public class RabbitEventBus implements EventBus {
             }
         });
         // One at a time. The default hands over 250 at once and each waits unacknowledged behind
-        // the ones before it, so a backlog taking longer than the broker's 30-minute limit has
-        // events taken back while they wait, then handled twice.
+        // the ones before it, so a named subscriber's backlog taking longer than the broker's
+        // 30-minute limit has events taken back while they wait, then handled twice.
         container.setPrefetchCount(1);
         // A handler that throws has its event rejected, not put back. The container's default is
         // to requeue, and the broker redelivers at once, so a failing summarise was retried back
