@@ -268,6 +268,17 @@
                 </configuration>
             </plugin>
 
+            <!-- Runs the evals on demand (evals/AGENTS.md). Not bound to a phase, so no build runs them. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.1</version>
+                <configuration>
+                    <mainClass>com.cka.evals.Evals</mainClass>
+                    <classpathScope>test</classpathScope>
+                </configuration>
+            </plugin>
+
             <!-- One canonical layout, applied by the pre-commit hook in .githooks/ and checked in
                  CI, so formatting never costs anyone a review comment. Palantir's formatter is the
                  closest of the opinionated ones to what this codebase was already written in —
