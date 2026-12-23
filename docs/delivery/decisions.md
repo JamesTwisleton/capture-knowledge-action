@@ -12,11 +12,13 @@ Open, as of 22 December 2026:
   "captured on" is acceptable as the date.
 - **[PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46), sign-in:** Microsoft accounts are refused, because Microsoft does not say whether an
   address is verified. Is that acceptable?
-- **[PR 49](https://github.com/JamesTwisleton/capture-knowledge-action/pull/49), evals:** how many passages to label (60 recommended), and when to relabel everything.
 - **[PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50), demo reset:** an added check that the repository is named `cka-demo` or starts with
   `cka-demo-`.
 
 Every other answer is recorded in its [brief](briefs/).
+
+Decided on 23 December 2026: the blind check uses 150 passages. Everything is relabelled if weighted
+agreement is below 90%, the proposed default, which James has not objected to.
 
 Two chosen against the recommendation: several pipelines in one installation ([T25](briefs/T25.md)),
 and a switch for automatic closing, off by default ([T16](briefs/T16.md)).
