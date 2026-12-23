@@ -81,7 +81,7 @@ As of 22 December 2026, commit `635f8c9`. Paths are under `app/`; Java paths are
 
 | Question | Answer today | Ticket |
 |---|---|---|
-| Can you show who approved what? | No. Nothing starts the audit writer. When T15 calls it, the name is whatever the caller passes (`pipeline/AuditTrail.java`) | **T08** should start it, but its brief does not say so. **T26** verifies names |
+| Can you show who approved what? | No. Nothing starts the audit writer. When T15 calls it, the name is whatever the caller passes (`pipeline/AuditTrail.java`) | **T08** part 1 (PR 47) starts it. **T26** verifies names |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
 | Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs, and in the audit table once it is written | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
