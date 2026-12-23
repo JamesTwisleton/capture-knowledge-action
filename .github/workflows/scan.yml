@@ -1,12 +1,13 @@
 name: Scan
 
-# Fails on a critical vulnerability that has a fix. Weekly as well as on each PR, because most are
-# published about code that has not changed. GitHub runs the schedule from the default branch only.
+# Fails on a critical vulnerability that has a fix. On a schedule as well as on each PR, because most
+# are published about code that has not changed. GitHub runs the schedule from the default branch only.
+# Twice a week, because GitHub deletes a cache unused for seven days and this scan needs Maven's.
 
 on:
   pull_request:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 1,4"
   workflow_dispatch:
 
 permissions:
@@ -50,8 +51,8 @@ jobs:
         if: always()
         run: |
           awk -v today="$(date +%F)" '
-            /# expires: [0-9-]+$/ { until = $NF }
-            /- vulnerability:/ { if (until < today) { print "expired or undated:", $0; bad = 1 }; until = "" }
+            /# expires: 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { until = $NF }
+            /^ *- / { if (until < today) { print "expired or undated:", $0; bad = 1 }; until = "" }
             END { exit bad }' .github/grype.yaml
 
   images:
@@ -64,6 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.image == 'backend'
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
