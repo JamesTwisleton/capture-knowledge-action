@@ -48,7 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -386,14 +386,16 @@ class ActionStageTest {
         assertThat(actions(ActionApplied.class)).extracting(Action::workItemId).containsExactly("142", "156");
     }
 
-    @Test
+    @ParameterizedTest(name = "a comment {0}")
     @DisplayName(
             "A result that cannot be published does not stop the next ticket, and the event is not counted as handled")
-    void aResultThatCannotBePublishedDoesNotStopTheNextTicket() {
-        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.95), 0);
-        var broken = new AtomicBoolean(true);
-        bus.subscribe("test", ActionApplied.class, _ -> {
-            if (broken.getAndSet(false)) {
+    @CsvSource({"posted, 0.95", "waiting for a person, 0.7"})
+    void aResultThatCannotBePublishedDoesNotStopTheNextTicket(String outcome, double score) {
+        scores("Tom: 142 and 156.", Map.of("142", score, "156", score), 0);
+        var type = outcome.equals("posted") ? ActionApplied.class : ActionProposed.class;
+        var attempts = new AtomicInteger();
+        bus.subscribe("test", type, _ -> {
+            if (attempts.incrementAndGet() == 1) {
                 throw new IllegalStateException("broker gone");
             }
         });
@@ -402,7 +404,7 @@ class ActionStageTest {
                 .hasMessageContaining("1 of the meeting's results")
                 .hasRootCauseMessage("broker gone");
 
-        verify(workItems).comment(eq("156"), any());
+        assertThat(attempts).hasValue(2);
     }
 
     @ParameterizedTest

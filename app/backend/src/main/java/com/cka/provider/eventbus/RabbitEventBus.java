@@ -281,7 +281,7 @@ public class RabbitEventBus implements EventBus {
     /**
      * Before the connection closes, or work that finishes during a shutdown cannot be handed on and
      * is done again. Each waits five seconds for its handler, and all at once, because Docker kills
-     * the process after ten.
+     * the process after ten. A broker that has stopped answering can take longer.
      */
     @EventListener(ContextClosedEvent.class)
     void stopListening() {
