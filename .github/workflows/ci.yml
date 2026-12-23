@@ -17,8 +17,8 @@ jobs:
     # unmergeable. Running it always costs a few seconds, and Spotless is scoped to Java by its
     # own configuration (the plugin declares only a <java> section), so nothing else is touched.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: "25"
           distribution: temurin
@@ -33,12 +33,18 @@ jobs:
       contents: read
       checks: write # the reporter below publishes results as a check run
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: "25"
           distribution: temurin
-          cache: maven
+      # Not setup-java's own cache: every job would share its one key, the formatting job finishes
+      # first, and its few files are then all that is ever saved.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-tests-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-tests-
       - run: mvn -B test
         working-directory: app/backend
       # Without this the log is the only place results exist, and a failure means scrolling a
@@ -51,7 +57,7 @@ jobs:
       # publishing results cannot turn a green build red; the test step already owns that
       # verdict.
       - name: Publish test results
-        uses: dorny/test-reporter@v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         with:
           name: Backend test results
@@ -68,8 +74,8 @@ jobs:
     name: Frontend build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
           cache: npm
@@ -84,5 +90,5 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: ./app/scripts/verify-acceptance.sh

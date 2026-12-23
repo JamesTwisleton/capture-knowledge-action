@@ -1,0 +1,65 @@
+name: Scan
+
+# Fails on a critical vulnerability that has a fix. Weekly as well as on each PR, because most are
+# published about code that has not changed. GitHub runs the schedule from the default branch only.
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-actions:
+    name: Actions pinned to a commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # A tag can be moved to different code; a commit cannot. Prints each offending line. The [s]
+      # keeps this line from matching itself.
+      - run: "! grep -rn 'use[s]:' .github | grep -vE '@[0-9a-f]{40} # v[0-9]'"
+
+  dependencies:
+    name: Scan dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          java-version: "25"
+          distribution: temurin
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-tests-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-tests-
+      # pom.xml names only direct dependencies. The jars are what Maven really resolved.
+      - run: mvn -B dependency:copy-dependencies
+        working-directory: app/backend
+      # The whole repository: those jars, the front end's lockfile and the actions used above.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          path: .
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
+  images:
+    name: Scan ${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker build -t cka-${{ matrix.image }} app/${{ matrix.image }}
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: cka-${{ matrix.image }}
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table

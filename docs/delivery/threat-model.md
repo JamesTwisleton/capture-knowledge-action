@@ -74,8 +74,8 @@ As of 22 December 2026, commit `635f8c9`. Paths are under `app/`; Java paths are
 - *Gap:* **T26**, by using an account that can see only that folder.
 
 **9. A dependency or build tool is compromised.**
-- *Stops some of it:* npm versions are locked, and `.env` is not in images.
-- *Gaps:* **T27**. No automated scanning. A third-party CI action with permission to write check results is pinned to a movable tag (`.github/workflows/ci.yml`). RabbitMQ is on the 3.x line, whose [community support ended in September 2024](https://www.rabbitmq.com/release-information).
+- *Stops some of it:* npm versions are locked, and `.env` is not in images. CI actions are pinned to exact commits. `.github/workflows/scan.yml` fails on a critical vulnerability with a fix. Neither notices a malicious release that nobody has reported yet.
+- *Gaps:* **T27**. RabbitMQ is on the 3.x line, whose [community support ended in September 2024](https://www.rabbitmq.com/release-information).
 
 ## Failures a reviewer will ask about
 

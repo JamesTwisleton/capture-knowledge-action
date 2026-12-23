@@ -26,6 +26,8 @@ ENV MAVEN_CONFIG=/home/cka/.m2
 # pom.xml first: dependency resolution is the expensive layer, and it should only be
 # invalidated by a dependency change, not by every edit to a source file.
 COPY --chown=cka:cka pom.xml .
+# Its maven.config makes the downloads below wait out a rate limit.
+COPY --chown=cka:cka .mvn .mvn
 RUN mvn -B dependency:go-offline
 
 COPY --chown=cka:cka src ./src
