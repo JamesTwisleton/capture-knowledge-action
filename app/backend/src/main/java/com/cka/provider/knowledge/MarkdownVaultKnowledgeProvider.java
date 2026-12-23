@@ -310,10 +310,11 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         return null;
     }
 
-    /** Blank counts as missing, because Obsidian leaves the name behind when a value is cleared. */
+    /** Blank, or not text, counts as missing: clearing a value in Obsidian leaves its name behind. */
     private static String pipelineOf(Map<?, ?> properties) {
-        var pipeline = properties.get(PIPELINE_PROPERTY);
-        return pipeline == null || pipeline.toString().isBlank() ? PIPELINE_BEFORE_IDS : pipeline.toString();
+        return properties.get(PIPELINE_PROPERTY) instanceof String pipeline && !pipeline.isBlank()
+                ? pipeline
+                : PIPELINE_BEFORE_IDS;
     }
 
     /**

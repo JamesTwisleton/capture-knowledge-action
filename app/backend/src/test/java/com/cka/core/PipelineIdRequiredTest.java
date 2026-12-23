@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-@DisplayName("Nothing is filed under a pipeline by default (T30)")
+@DisplayName("What happened always says in which pipeline (T30)")
 class PipelineIdRequiredTest {
 
     @ParameterizedTest

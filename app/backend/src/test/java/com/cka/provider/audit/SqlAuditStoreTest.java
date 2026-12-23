@@ -248,14 +248,16 @@ class SqlAuditStoreTest {
     @DisplayName("One pipeline's decisions are not counted as another's")
     void onePipelinesDecisionsAreNotCountedAsAnothers() {
         var window = Instant.parse("2036-01-01T00:00:00Z");
-        var ours = decision(AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, window);
+        var ours = decision(AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, window).toBuilder()
+                .pipelineId("team-a")
+                .build();
         var theirs = decision(AuditStep.ACTION_REJECTED, ActionType.CLOSE, window).toBuilder()
                 .pipelineId("team-b")
                 .build();
         audit.record(ours);
         audit.record(theirs);
 
-        assertThat(audit.decisions("default", ActionType.CLOSE, window)).containsExactly(ours);
+        assertThat(audit.decisions("team-a", ActionType.CLOSE, window)).containsExactly(ours);
         assertThat(audit.decisions("team-b", ActionType.CLOSE, window)).containsExactly(theirs);
     }
 

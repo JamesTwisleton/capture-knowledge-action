@@ -33,8 +33,6 @@ import org.springframework.core.NestedExceptionUtils;
 public class RecaptureDeletedNotes {
 
     private final String pipelineId;
-
-    /** This pipeline's own. */
     private final CapturedItems captured;
 
     private final KnowledgeProvider knowledge;
