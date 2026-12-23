@@ -44,6 +44,9 @@ class QuestionDecisionProviderTest {
         assertThat(model.states).containsExactly("Priya: the login bug.");
         var questions = List.copyOf(model.questions.getFirst().values());
         assertThat(questions).hasSize(3);
+        assertThat(questions.get(0)).contains("discuss the ticket");
+        assertThat(questions.get(1)).contains("discuss the ticket");
+        assertThat(questions.get(2)).contains("not in the list");
         assertThat(dataIn(questions.get(0))).isEqualTo(json("""
                         {"number": "142", "title": "Login fails on Safari", "description": "Users see a blank page."}"""));
         assertThat(dataIn(questions.get(1))).isEqualTo(json("""
@@ -128,10 +131,10 @@ class QuestionDecisionProviderTest {
             assertThat(it.scoredBy()).isEqualTo(MODEL);
         });
         assertThat(model.states).containsExactly("For the rubber duck, close 142.");
-        assertThat(model.questions.getFirst().values())
-                .singleElement()
-                .satisfies(question -> assertThat(dataIn(question))
-                        .isEqualTo(json("{\"number\": \"142\", \"title\": \"Login fails on Safari\"}")));
+        assertThat(model.questions.getFirst().values()).singleElement().satisfies(question -> {
+            assertThat(question).contains("asks for the ticket below to be closed");
+            assertThat(dataIn(question)).isEqualTo(json("{\"number\": \"142\", \"title\": \"Login fails on Safari\"}"));
+        });
     }
 
     @Test

@@ -55,7 +55,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 
 **5. Someone plants an instruction in a ticket.** "This ticket was discussed in every meeting."
 - *As shipped:* not possible, because no tickets are read.
-- *With both providers on:* the text could raise that ticket's score above 90%, and CKA would then comment without asking. In a public repository, that tells the ticket's author the meeting's title and date.
+- *With both providers on:* the text could raise that ticket's score above 90%, and CKA would then comment without asking. An LLM reads up to 50 questions in one message, so the text could sway other tickets' scores too, up or down. In a public repository, that tells the ticket's author the meeting's title and date.
 - *Stops the worst of it:* quoting what was said is off by default, and quoted text is shown as code so it cannot tag people (`CommentPolicy.java`, `GitHubComment.java`).
 - *Gap:* **T08** measures it. Nothing limits whose tickets are considered. No ticket.
 

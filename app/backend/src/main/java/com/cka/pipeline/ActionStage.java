@@ -163,10 +163,8 @@ public class ActionStage {
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
-                if (!requests.isEmpty()) {
-                    requestedChange(stored.chainId(), requests, item, limits, deadline, entries)
-                            .ifPresent(actions::add);
-                }
+                requestedChange(stored.chainId(), requests, item, limits, deadline, entries)
+                        .ifPresent(actions::add);
             } else {
                 ignored.add(mention);
                 if (!requests.isEmpty()) {
@@ -182,6 +180,7 @@ public class ActionStage {
                 .max(Comparator.comparingDouble(Mention::confidence))
                 .ifPresent(closest -> entries.add(
                         () -> audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor())));
+        requireTimeLeft(deadline); // A request refused for lack of time was recorded as that ticket's failure.
         return new Judged(actions, entries);
     }
 
@@ -239,6 +238,9 @@ public class ActionStage {
             Thresholds limits,
             long deadline,
             List<Runnable> entries) {
+        if (requests.isEmpty()) {
+            return Optional.empty();
+        }
         try {
             var change = requests.stream()
                     .peek(_ -> requireTimeLeft(deadline))

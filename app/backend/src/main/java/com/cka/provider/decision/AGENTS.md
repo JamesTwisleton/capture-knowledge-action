@@ -29,4 +29,6 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
   Change one only with a run of the evals before and after.
 - **Below 0.5, a close was not asked for**, so nothing is proposed. That line is fixed here, in code.
   The stored close threshold is only recorded for now, because every close waits for a person.
+- **"No qualifying bean of type QuestionProvider" at startup means `CKA_PROVIDER_DECISION` is
+  misspelt.** It is `none`, `langchain4j` or `jev`.
 - **A ticket's description is cut at 300 characters**, because every passage sends every ticket.

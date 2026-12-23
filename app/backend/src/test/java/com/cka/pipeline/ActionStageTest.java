@@ -358,6 +358,7 @@ class ActionStageTest {
         store(transcript);
 
         verify(decision, never()).requestedChange(any(), any());
+        assertThat(requestsNotProposed()).isEmpty();
         assertThat(actions(ActionProposed.class)).isEmpty();
         verify(workItems, never()).close(any());
     }
