@@ -11,8 +11,9 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
-- **The pipeline adds rows; only a person's decision moves one on.** A row that exists wins, so an event
-  may arrive twice, or late, without undoing a decision. Never turn those inserts into updates.
+- **An event never changes what a person decided.** It may arrive twice or late, and a meeting may be judged
+  again after a restart. The row that exists wins, with one exception: an applied action replaces a
+  proposal or a failure nobody decided on, because the comment is on the ticket.
 - **`decide` and `finish` each check the state in the `UPDATE` itself.** Reading it first would let two
   clicks both find it `PENDING`.
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks

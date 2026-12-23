@@ -18,9 +18,10 @@ import org.springframework.stereotype.Component;
  * The present state of every meeting and of what CKA proposed about it, for people to see and decide
  * on (T15). What happened, and in which order, is the audit chain's job.
  *
- * <p>The pipeline only adds rows, and a row that is already there wins. So an event that arrives twice
- * changes nothing, and one that arrives late cannot undo a person's decision. Only {@link #decide} and
- * {@link #finish} move an action on, each from one state, so of two clicks one succeeds.
+ * <p>An event may arrive twice or late, and after a restart a meeting may be judged again with another
+ * answer. So the row that is already there wins, except that an applied action replaces a proposal or
+ * a failure nobody has decided on: the comment is on the ticket. A person's decision is only ever
+ * moved on by {@link #finish}, and of two clicks on one proposal {@link #decide} lets one succeed.
  */
 @Component
 @RequiredArgsConstructor
@@ -57,7 +58,12 @@ public class TriageStore {
                 INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
                     provider, model, created_at, state, error)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT DO NOTHING""",
+                ON CONFLICT (chain_id, work_item_id, type) DO UPDATE SET
+                    state = excluded.state, error = NULL, excerpt = excluded.excerpt,
+                    confidence = excluded.confidence, threshold = excluded.threshold,
+                    provider = excluded.provider, model = excluded.model
+                WHERE excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')
+                    AND action.decided_by IS NULL""",
                 pipelineId,
                 chainId.toString(),
                 action.workItemId(),

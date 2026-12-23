@@ -104,19 +104,38 @@ class TriageRecorderTest {
     }
 
     @Test
-    @DisplayName("Judged again after a restart, with another answer, a meeting keeps the first one for each ticket")
-    void aSecondJudgingDoesNotReplaceTheFirst() {
-        bus.publish(proposed(action(ActionType.COMMENT, "149", "first", 0.78)));
-        triage.decide(1, false, "James", false);
+    @DisplayName("Judged again after a restart, an applied comment replaces what nobody decided, and nothing else does")
+    void aSecondJudgingKeepsDecisionsAndShowsWhatWasPosted() {
+        for (var ticket : List.of("1", "2", "3")) {
+            bus.publish(proposed(action(ActionType.COMMENT, ticket, "first", 0.78)));
+        }
+        bus.publish(failed(action(ActionType.COMMENT, "4", "first", 0.95)));
+        bus.publish(applied(action(ActionType.COMMENT, "5", "first", 0.95)));
+        bus.publish(failed(action(ActionType.COMMENT, "6", "first", 0.95)));
+        triage.decide(2, false, "James", false);
+        triage.decide(3, true, "James", false);
+        triage.finish(3, "GitHub answered 502");
 
-        bus.publish(applied(action(ActionType.COMMENT, "149", "second", 0.95)));
-        bus.publish(applied(action(ActionType.COMMENT, "150", "only the second time", 0.95)));
+        for (var ticket : List.of("1", "2", "3", "4", "5")) {
+            bus.publish(applied(action(ActionType.COMMENT, ticket, "second", 0.96)));
+        }
+        bus.publish(proposed(action(ActionType.COMMENT, "5", "third", 0.7)));
+        bus.publish(proposed(action(ActionType.COMMENT, "6", "second", 0.7)));
 
         assertThat(triage.actions("default", null, 10))
-                .extracting(TriagedAction::workItemId, TriagedAction::excerpt, TriagedAction::state)
-                .containsExactly(
-                        tuple("150", "only the second time", ActionState.APPLIED),
-                        tuple("149", "first", ActionState.REJECTED));
+                .extracting(
+                        TriagedAction::workItemId,
+                        TriagedAction::excerpt,
+                        TriagedAction::confidence,
+                        TriagedAction::state,
+                        TriagedAction::error)
+                .containsExactlyInAnyOrder(
+                        tuple("1", "second", 0.96, ActionState.APPLIED, null),
+                        tuple("2", "first", 0.78, ActionState.REJECTED, null),
+                        tuple("3", "first", 0.78, ActionState.FAILED, "GitHub answered 502"),
+                        tuple("4", "second", 0.96, ActionState.APPLIED, null),
+                        tuple("5", "first", 0.95, ActionState.APPLIED, null),
+                        tuple("6", "first", 0.95, ActionState.FAILED, "GitHub answered 502"));
     }
 
     @Test
@@ -223,12 +242,7 @@ class TriageRecorderTest {
         bus.publish(proposed(action(ActionType.COMMENT, "133", "Priya: the login timeout came up again.", 0.72)));
         bus.publish(proposed(action(ActionType.COMMENT, "128", "Tom: search is still slow on big folders.", 0.84)));
         bus.publish(applied(action(ActionType.COMMENT, "142", "Priya: 142 is merged and verified.", 0.97)));
-        bus.publish(ActionFailed.builder()
-                .pipelineId("default")
-                .chainId(REFINEMENT)
-                .action(action(ActionType.COMMENT, "138", "Tom: 138 needs a second look.", 0.94))
-                .error("GitHub answered 502")
-                .build());
+        bus.publish(failed(action(ActionType.COMMENT, "138", "Tom: 138 needs a second look.", 0.94)));
         bus.publish(captured(STAND_UP, "Stand-up"));
         later.decide(3, false, "James", false);
         later.decide(4, true, "James", false);
@@ -301,6 +315,15 @@ class TriageRecorderTest {
                 .pipelineId("default")
                 .chainId(REFINEMENT)
                 .action(action)
+                .build();
+    }
+
+    private static PipelineEvent failed(Action action) {
+        return ActionFailed.builder()
+                .pipelineId("default")
+                .chainId(REFINEMENT)
+                .action(action)
+                .error("GitHub answered 502")
                 .build();
     }
 
