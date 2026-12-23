@@ -10,8 +10,8 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 | Settings | `cka.llm.api-key` (`LLM_API_KEY`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
 | Prompt | read from `PromptStore.current(contentType)` — T11 applies the fallback, not this class |
 
-- **This is the only capability that ships switched off.** Every other provider can satisfy
-  itself from the stack alone; this one needs a credential nobody has on a fresh clone, and
+- **This ships switched off.** A provider that can satisfy itself from the stack alone ships
+  selected; this one needs a credential nobody has on a fresh clone, and
   selecting it without one stops the backend starting. So `docker compose up` works immediately
   and `CKA_PROVIDER_LLM=langchain4j` turns summarising on — two variables rather than one,
   because a blank key with the provider selected is a boot failure.
@@ -41,6 +41,6 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
   provider. `SummariseStage` publishes its result; the knowledge provider picks it up from the bus.
 - **Always fill `Summary.producedBy`** with the provider and the exact model. The audit trail and
   cost tracking attribute by it.
-- **Don't widen this interface for the decision fallback.** T08's LLM-backed decision provider is
-  its own `DecisionProvider` implementation, built on LangChain4j directly; it does not call
-  through `LlmProvider`.
+- **Don't widen this interface for the decision fallback.** T08's fallback is
+  `LlmQuestionProvider`, in [`../decision/questions`](../decision/questions/AGENTS.md). It shares this
+  package's `ChatModel` bean and does not call through `LlmProvider`.

@@ -24,3 +24,5 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 - **Judging a meeting must end within 30 minutes.** All its questions are asked while the bus holds
   one message. Past RabbitMQ's default limit the meeting is delivered again, so every question is
   asked and paid for again, for as long as it stays slow.
+- **Models are reached through [`questions`](questions/AGENTS.md)**, where Jev's adapter and the LLM
+  fallback live. A `DecisionProvider` words the questions and never calls a model itself.
