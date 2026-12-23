@@ -5,7 +5,7 @@ Measures whether mention detection is any *good*, which an ordinary test cannot 
 [walkthrough](../../../docs/delivery/walkthroughs/T08-evals.md).
 
 **The drafted answers are not here yet.** They are in `~/cka-eval-answers-do-not-open/` on James's
-machine until his blind sheet is committed; `answers.sha256` proves they have not changed since. Do not
+machine until their blind sheet is committed; `answers.sha256` proves they have not changed since. Do not
 open that folder if you are labelling blind. Anyone else: do not quote an answer, or a passage with its
 answer, in a PR, a commit message, a test failure or a chat.
 
@@ -28,7 +28,7 @@ Run from `app/backend`. None of them starts the application. **`run jev` and `ru
 
 | | |
 |---|---|
-| Write the blind-check sheet | `./mvnw -q test-compile exec:java -Dexec.args="sheet"`, or `"sheet 150"` |
+| Write the blind-check sheet | `./mvnw -q test-compile exec:java -Dexec.args="sheet 150"`, the size James chose |
 | Compare a finished, committed sheet | `./mvnw -q test-compile exec:java -Dexec.args="compare"` |
 | Run a contender on one half | `./mvnw -q test-compile exec:java -Dexec.args="run title-words tuning"` |
 | Measure Jev, or the LLM, asked production's own questions | `./mvnw -q test-compile exec:java -Dexec.args="run jev tuning"`, or `"run llm tuning"` |

@@ -27,9 +27,8 @@ probabilities can be wrong about them.
 
 ## The test set
 
-Invented meetings and tickets, each passage with the correct answer and the reason. They cover plain
-mentions, vague ones, misheard numbers, a wrong but real number, a ticket that is not in the list, two
-tickets in one breath, near misses, instructions planted in talk and in tickets, and small talk.
+Invented meetings and tickets, each passage with the correct answer and the reason. *What they cover is
+listed here once the blind sheet is committed.*
 
 | | Tuning half | Held-out half |
 |---|---|---|
@@ -52,8 +51,8 @@ tickets in one breath, near misses, instructions planted in talk and in tickets,
 
 ### What it cannot show
 
-- **How often CKA will be right for a team.** Hard cases are far commoner here than in real talk, and
-  precision depends on the mix. The figures compare contenders.
+- **How often CKA will be right for a team.** The mix of passages is not that of real talk, and
+  precision depends on it. The figures compare contenders.
 - **What mishearing and rambling really look like.** The voices are alike, and few passages wander.
 - **How the best of many passages behaves.** Each held-out ticket is discussed about once, in meetings
   of about five passages. Production keeps the highest score of perhaps fifty.
@@ -67,40 +66,30 @@ It answers "who says these answers are right?" before anyone has to ask.
 1. The meetings are committed. Of the drafted answers, **only the SHA-256 fingerprint is**: it proves
    later that they were not changed, and shows nothing now. The answers wait outside the repository, in
    `~/cka-eval-answers-do-not-open/`.
-2. A command writes a sheet of 60 passages from the held-out half, drawn with a recorded seed. It takes
-   four of every kind of passage and the rest at random, because a plain draw could miss the rare kinds.
-   Each passage comes with eight tickets to choose from, since nobody can hold 301 in mind.
+2. A command writes a sheet of **150 passages** from the held-out half, drawn with a recorded seed. Each
+   passage comes with eight tickets to choose from, since nobody can hold 301 in mind.
 3. A person marks which tickets each passage discusses, "a ticket not listed", or none. They have not
    read the drafted answers, and no model helps.
 4. Their sheet is committed **before** the comparison, which refuses to run otherwise.
 5. The report gives the agreement rate, agreement corrected for chance (Cohen's kappa, over each passage
-   and ticket offered), and every disagreement. Rare kinds are over-represented on the sheet, so it gives
-   the plain figure and one weighted back to the whole half. The weighted one is the one to quote.
+   and ticket offered), and every disagreement. It gives the plain figure for the sheet and one weighted
+   to stand for the whole half. The weighted one is the one to quote.
 6. The person settles each disagreement, with the reason. The answers are committed as drafted, and
    then corrected in a second commit, so that anyone can check the fingerprint against the draft.
 
-**The size is James's choice.** What the interval would be if 90% of answers agree:
+**The size is 150, decided by James on 23 December 2026.** That is about two hours' work, at 200 words a
+minute and 10 seconds to choose. It can be done over several sittings. If 90% of answers agree, the
+interval is 84–94%. (60 passages would have given 78–96% in about 50 minutes.) As a statement about this
+half alone it is a little better, about 86–93%, because the sheet is a good part of its 277 passages.
 
-| Passages | Interval | Reading, at 200 words a minute, and 10 seconds to choose |
-|---|---|---|
-| 60 (default) | 78–96% | About 50 minutes |
-| 150 | 84–94% | About two hours |
+**When to relabel everything: if weighted agreement is below 90%.** This is a default set by Claude. James
+was told that it would apply unless they objected, and answered with the size only. In simulations with 150
+passages, a draft that is really 97% right almost never fails it, 95% right about 1 time in 140, 93% right
+1 in 11, 90% right about half the time, and 87% right 6 times in 7. A second bar, kappa below 0.8, was tried
+and never decided anything, so kappa is only reported.
 
-As a statement about this half alone, both are a little better, because the sheet is a good part of its 277
-passages: about 80–95% and 86–93%.
-
-**When to relabel everything.** *Proposed, for James to confirm before starting:* if weighted agreement
-is below 90%. With 60 passages this is a rule for deciding, not proof. In simulations, a draft that is
-really 97% right fails it about 1 time in 70, 95% right 1 in 14, 93% right 1 in 5, and 90% right about half
-the time. A second bar, kappa below 0.8, was tried and never decided anything, so kappa is only reported.
-
-**Its limits.** One labeller, invented meetings, a sample. Offering eight tickets, always including the
-drafted answer, makes missing one less likely than it would be with all 301, so agreement is on the
-generous side. The sheet's form also gives weak hints. They
-are written down outside this page, so that whoever labels is not told what to look for.
-
-A trial run of the sheet, filled in by an agent that saw only the sheet and the labelling rules, could be
-answered from the titles alone and read back correctly. It agreed with the draft on all 60.
+**Its limits.** One labeller, invented meetings, a sample. The rest are written down outside this page, so
+that whoever labels is not told what to look for. They are added here once the sheet is committed.
 
 A second agent has labelled every passage without seeing the draft, and agreed on all but one in each
 half; both were settled its way. That shows the rules are clear. It does **not** show the answers are
