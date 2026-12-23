@@ -78,7 +78,7 @@ start
 # --- one address, over HTTPS ------------------------------------------------------------
 
 ca() { inside caddy cat /data/caddy/pki/authorities/local/root.crt; }
-ca >"$WORK/ca.crt"
+ca >"$WORK/ca.crt" || fail "Caddy has no certificate authority, so it is not serving HTTPS"
 # Asks for https://cka.localhost as a browser would, on whichever port this check published.
 site() { curl -sS -m 10 --cacert "$WORK/ca.crt" --connect-to "$HOST:443:127.0.0.1:$HTTPS_PORT" "https://$HOST$1"; }
 
@@ -101,6 +101,7 @@ for path in /api/captures/unstored /login /login/oauth2/code/company /logout /oa
   ! from_front_end "$path" || wrong="$wrong $path"
 done
 [ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "answered by the front end:$wrong"
+wrong=""
 for path in /actuator /actuator/flyway; do
   from_front_end "$path" || wrong="$wrong $path"
 done
@@ -177,23 +178,23 @@ wait_for 30 note_readable \
   || fail "no readable note on the host: $(ls -la "$WORK/data/vault")"
 
 # The moment the database was created. A new database would have a later one.
-created() { python3 -Ic 'import sqlite3, sys; print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("select max(installed_on) from flyway_schema_history").fetchone()[0])' "$WORK/data/db/cka.db"; }
+created() { [ -e "$WORK/data/db/cka.db" ] && python3 -Ic 'import sqlite3, sys; print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("select max(installed_on) from flyway_schema_history").fetchone()[0])' "$WORK/data/db/cka.db" || true; }
 # An event nobody has read yet.
 inside event-bus rabbitmqctl -q eval 'rabbit_amqqueue:declare(rabbit_misc:r(<<"/">>, queue, <<"waiting">>), true, false, [], none, <<"check">>).' >/dev/null
 broker exchanges/%2F/amq.default/publish '{"routing_key":"waiting","payload":"x","payload_encoding":"string","properties":{"delivery_mode":2}}' >/dev/null
-waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep -c "^waiting.1$" || true; }
+waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep "^waiting.1$" || true; }
 
-before="$(created) $(waiting)"
+database=$(created)
+event=$(waiting)
+certificate=$(ca)
 echo "Replacing every container…"
 compose down >/dev/null 2>&1
 start
 note_readable && pass "the note is still there" || fail "the note is gone"
-[ "$(created) $(waiting)" = "$before" ] && [ "${before##* }" = 1 ] \
-  && pass "so are the database and the event nobody had read" \
-  || fail "database and waiting events: before '$before', after '$(created) $(waiting)'"
-[ "$(ca)" = "$(cat "$WORK/ca.crt")" ] \
-  && pass "so are the certificates" \
-  || fail "Caddy made new certificates"
+kept() { [ -n "$2" ] && [ "$2" = "$3" ] && pass "$1" || fail "not $1: before '$2', after '$3'"; }
+kept "the database is the same one" "$database" "$(created)"
+kept "the event nobody had read is still waiting" "$event" "$(waiting)"
+kept "Caddy kept its certificates" "$certificate" "$(ca)"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "Production images verified."; exit 0; }

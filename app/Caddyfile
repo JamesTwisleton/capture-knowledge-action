@@ -1,5 +1,12 @@
-# The one public address. Caddy obtains and renews the certificate for it by itself: from Let's
+# Caddy serves one public address. It obtains and renews the certificate for it by itself: from Let's
 # Encrypt for a public name, from its own local authority for localhost and *.localhost.
+{
+	servers {
+		# HTTP/3 needs a UDP port, which is not published, so do not offer it.
+		protocols h1 h2
+	}
+}
+
 {$CKA_HOSTNAME} {
 	# The back end's public paths. Everything else is the front end's, so another Actuator endpoint
 	# is not public unless it is added here. The /login, /logout, /oauth2 and default-ui.css paths

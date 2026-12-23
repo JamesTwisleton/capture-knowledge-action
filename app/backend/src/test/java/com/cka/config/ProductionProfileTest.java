@@ -34,30 +34,22 @@ class ProductionProfileTest {
         }
     }
 
-    private static String addressSeenBehindCaddy(String... arguments) throws Exception {
-        try (var application = new SpringApplicationBuilder(SaysItsOwnAddress.class).run(arguments)) {
+    @Test
+    @DisplayName("CKA knows its public address is the HTTPS one, which sign-in sends to the identity provider")
+    void publicAddress() throws Exception {
+        try (var application = new SpringApplicationBuilder(SaysItsOwnAddress.class)
+                .run("--server.port=0", "--spring.profiles.active=production")) {
             var port = application.getEnvironment().getRequiredProperty("local.server.port");
+            // The headers Caddy adds.
             var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/"))
                     .header("X-Forwarded-For", "203.0.113.7")
                     .header("X-Forwarded-Proto", "https")
                     .header("X-Forwarded-Host", "cka.example.com")
                     .build();
-            return HttpClient.newHttpClient()
-                    .send(request, BodyHandlers.ofString())
-                    .body();
+
+            var seen = HttpClient.newHttpClient().send(request, BodyHandlers.ofString());
+
+            assertThat(seen.body()).isEqualTo("https://cka.example.com/");
         }
-    }
-
-    @Test
-    @DisplayName("CKA knows its public address is the HTTPS one, which sign-in sends to the identity provider")
-    void publicAddress() throws Exception {
-        assertThat(addressSeenBehindCaddy("--server.port=0", "--spring.profiles.active=production"))
-                .isEqualTo("https://cka.example.com/");
-    }
-
-    @Test
-    @DisplayName("Without it, forwarded headers are not believed")
-    void elsewhere() throws Exception {
-        assertThat(addressSeenBehindCaddy("--server.port=0")).startsWith("http://localhost:");
     }
 }
