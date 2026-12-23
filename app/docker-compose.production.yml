@@ -19,16 +19,15 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Certificates. Kept because Let's Encrypt limits how often it issues the same one.
       - type: bind
-        source: ${CKA_DATA_FOLDER:-./data}/caddy
+        source: ${CKA_DATA_FOLDER:-./data/production}/caddy
         target: /data
         bind: &must-exist
           # Docker would otherwise create a missing folder as root, and CKA could not write to it.
           create_host_path: false
-    tmpfs:
-      - /config
-    # Caddy keeps restarting if it cannot write to its folder. This is what makes that visible.
+    # Without the first half, Caddy looks healthy when it cannot save a certificate. Not `test -w`,
+    # which this image answers wrongly for a read-only folder.
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      test: ["CMD-SHELL", "touch /data/.writable && nc -z 127.0.0.1 443"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -54,11 +53,11 @@ services:
       - CKA_API_ALLOWED_ORIGIN=https://${CKA_HOSTNAME}
     volumes:
       - type: bind
-        source: ${CKA_DATA_FOLDER:-./data}/db
+        source: ${CKA_DATA_FOLDER:-./data/production}/db
         target: /data/db
         bind: *must-exist
       - type: bind
-        source: ${CKA_DATA_FOLDER:-./data}/vault
+        source: ${CKA_DATA_FOLDER:-./data/production}/vault
         target: /data/vault
         bind: *must-exist
     depends_on:

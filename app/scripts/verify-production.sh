@@ -49,25 +49,17 @@ has() { grep "$@" >/dev/null; }
 set -a; source "$WORK/env"; set +a
 
 compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
-# A second back end, with its own broker and a vault it cannot write to.
-cat >"$WORK/read-only.yml" <<YAML
-services: {backend: {volumes: [{type: bind, source: $WORK/read-only/vault, target: /data/vault, read_only: true}]}}
-YAML
-read_only() {
-  CKA_DATA_FOLDER="$WORK/read-only" docker compose --env-file "$WORK/env" -p cka-production-check-read-only \
-    -f docker-compose.production.yml -f "$WORK/read-only.yml" "$@"
-}
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
 
 cleanup() {
   compose down -v --rmi local >/dev/null 2>&1 || true
-  read_only down -v --rmi local >/dev/null 2>&1 || true
-  as_root 'rm -rf /work/data /work/read-only' || true
+  as_root 'rm -rf /work/data' || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+trap 'echo "stopped at line $LINENO: $BASH_COMMAND"' ERR
 
 start() {
   compose up -d --wait >"$WORK/up.log" 2>&1 && return 0
@@ -90,10 +82,6 @@ compose rm -f >/dev/null 2>&1
 as_root 'mkdir -p /work/data/db /work/data/vault /work/data/caddy && chown -R 1000:1000 /work/data'
 echo "Starting them…"
 start
-
-# Started now because it takes a while; looked at further down.
-as_root 'mkdir -p /work/read-only/db /work/read-only/vault && chown -R 1000:1000 /work/read-only'
-read_only up -d backend >/dev/null 2>&1
 
 # --- one address, over HTTPS ------------------------------------------------------------
 
@@ -133,7 +121,7 @@ BROWSER=""
 for candidate in google-chrome chromium "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
   command -v "$candidate" >/dev/null 2>&1 && { BROWSER="$candidate"; break; }
 done
-[ -n "$BROWSER" ] || fail "no Chrome or Chromium found"
+[ -n "$BROWSER" ] || { fail "no Chrome or Chromium found"; exit 1; }
 # Chrome prints the page and then, now and then, never exits, so wait for the page and not for Chrome.
 connected() {
   local profile; profile=$(mktemp -d "$WORK/browser.XXXXXX")
@@ -185,14 +173,6 @@ given=$(inside frontend env)
   && pass "the front end is given no credentials" \
   || fail "the front end was given a credential from the environment file"
 
-# On a real server this is a folder owned by the wrong account. Docker Desktop ignores ownership, so
-# it is a read-only one here. The probe runs every 10 seconds once the back end answers.
-answers() { read_only exec -T backend bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' 2>/dev/null; }
-health() { docker inspect -f '{{.State.Health.Status}}' "$(read_only ps -q backend)"; }
-wait_for 60 answers && sleep 15 && [ "$(health)" != healthy ] \
-  && pass "a back end that cannot write notes is not reported healthy" \
-  || fail "a back end that cannot write notes either never answered or is reported healthy ($(health))"
-
 # --- the data outlives the containers ---------------------------------------------------
 
 # CKA writes a note when a summary arrives, so send one. The image has RabbitMQ's management API
@@ -222,6 +202,10 @@ waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep "^w
 database=$(created)
 event=$(waiting)
 certificate=$(ca || true)
+for service in caddy backend frontend event-bus; do inside "$service" kill 1; done
+restarted() { [ "$(docker inspect -f '{{gt .RestartCount 0}}' $(compose ps -aq) | sort -u)" = true ]; }
+wait_for 60 restarted && pass "a container that stops by itself is started again" || fail "a stopped container stayed stopped"
+
 echo "Replacing every container…"
 compose down >/dev/null 2>&1
 start
@@ -230,6 +214,25 @@ kept() { [ -n "$2" ] && [ "$2" = "$3" ] && pass "$1 survived" || fail "$1 did no
 kept "the database" "$database" "$(created)"
 kept "the event nobody had read" "$event" "$(waiting)"
 kept "the certificate authority" "$certificate" "$(ca || true)"
+
+# --- folders that cannot be written to --------------------------------------------------
+
+# On a server they would belong to the wrong account. Docker Desktop ignores that, so they are read-only
+# here. The name is not a local one, because Caddy stops at once for those and only logs for others.
+cat >"$WORK/read-only.yml" <<YAML
+services:
+  backend: {volumes: [{type: bind, source: $WORK/data/vault, target: /data/vault, read_only: true}]}
+  caddy: {volumes: [{type: bind, source: $WORK/data/caddy, target: /data, read_only: true}]}
+YAML
+CKA_HOSTNAME=cka.invalid compose -f "$WORK/read-only.yml" up -d --no-deps backend caddy >/dev/null 2>&1
+answers() { inside backend bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' 2>/dev/null && inside caddy nc -z 127.0.0.1 443; }
+wait_for 60 answers || fail "they did not start, so the next two checks prove nothing"
+sleep 15 # one more probe, which runs every 10 seconds
+for service in backend caddy; do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q $service)")" != healthy ] \
+    && pass "$service is not reported healthy when it cannot write" \
+    || fail "$service is reported healthy although it cannot write"
+done
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "Production images verified."; exit 0; }

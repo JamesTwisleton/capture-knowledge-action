@@ -29,7 +29,7 @@ the internet, which is how Let's Encrypt checks the name.
 2. Create the data folders. Account 1000 is the one the containers run as:
 
    ```bash
-   mkdir -p data/db data/vault data/caddy && sudo chown -R 1000:1000 data
+   mkdir -p data/production/{db,vault,caddy} && sudo chown -R 1000:1000 data/production
    ```
 
 3. Start it. The same command applies an update or a changed setting, with a short outage:
@@ -41,6 +41,9 @@ the internet, which is how Let's Encrypt checks the name.
    `--force-recreate` because Compose does not notice a changed `Caddyfile`. `--wait` fails if a
    container is not healthy; `docker compose -f docker-compose.production.yml logs` says why.
 
+4. Open `https://<CKA_HOSTNAME>`. The certificate can take a minute. If the browser still refuses it,
+   `docker compose -f docker-compose.production.yml logs caddy` says what Let's Encrypt objected to.
+
 **No public name?** Let's Encrypt cannot reach a private network. Add `tls internal` inside the braces
 in `app/Caddyfile` to use Caddy's own authority, whose certificate each browser must be told to trust,
 or `tls <certificate> <key>` to use yours, mounting both files into the container.
@@ -49,13 +52,13 @@ or `tls <certificate> <key>` to use yours, mounting both files into the containe
 
 | | On the machine | Lost if |
 |---|---|---|
-| Notes, plain Markdown any account can read | `data/vault` | the folder is deleted |
-| Database | `data/db` | the folder is deleted |
-| Certificates and their keys | `data/caddy` | the folder is deleted; Caddy asks for new ones |
+| Notes, plain Markdown any account can read | `data/production/vault` | the folder is deleted |
+| Database | `data/production/db` | the folder is deleted |
+| Certificates and their keys | `data/production/caddy` | the folder is deleted; Caddy asks for new ones |
 | Events not yet processed | a Docker volume | `docker compose down -v` |
 
 Replacing or removing the containers loses none of them. Set `CKA_DATA_FOLDER` to keep the folders
-elsewhere, and never share a folder with a development stack. CKA encrypts nothing itself, so use an
+elsewhere, but not on a development stack's folders. CKA encrypts nothing itself, so use an
 encrypted disk, for Docker's own folder too: a waiting event can hold a whole transcript.
 
 **If it says a bind source path does not exist,** step 2 was missed. It refuses because Docker would
@@ -67,6 +70,6 @@ create the folder as root and CKA could not write to it.
 ./app/scripts/verify-production.sh
 ```
 
-It builds the images and runs them as a separate project with its own folder and ports, so it can run
+From the repository root, on a laptop rather than the server: it needs Chrome and Python. It builds the images and runs them as a separate project with its own folder and ports, so it can run
 beside a development stack. It takes about a minute once the images are built, and CI runs it on every
 push.
