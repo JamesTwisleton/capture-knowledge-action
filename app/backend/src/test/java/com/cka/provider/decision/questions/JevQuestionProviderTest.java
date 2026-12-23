@@ -190,7 +190,8 @@ class JevQuestionProviderTest {
         server.willReturn(429, "{}", Map.of("Retry-After", retryAfter));
 
         assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
-                .isInstanceOf(UnansweredQuestionsException.class);
+                .isInstanceOf(UnansweredQuestionsException.class)
+                .hasMessageContaining("request unknown");
         assertThat(server.requests).hasSize(1);
     }
 
@@ -234,15 +235,6 @@ class JevQuestionProviderTest {
                 .hasMessageContaining("interrupted");
         assertThat(Thread.interrupted()).isTrue();
         assertThat(server.requests).hasSizeLessThan(2);
-    }
-
-    @Test
-    @DisplayName("With no request id from Jev, the exception says so")
-    void missingRequestId() {
-        server.willReturn(400, "{}");
-
-        assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
-                .hasMessageContaining("request unknown");
     }
 
     @Test

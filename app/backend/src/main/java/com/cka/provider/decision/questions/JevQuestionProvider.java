@@ -23,17 +23,17 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
- * the questions go in one request: Jev reads the text once and judges each on its own.
+ * the questions go in one request: TypeSafe says each is judged on its own.
  *
- * <p>Which failures are retried, and how often, follows their {@code typesafe-sdk-python}, except
- * that a {@code Retry-After} CKA cannot read or will not wait for ends the call. A wrong answer is
- * never retried: Jev holds no conversation, so there is nobody to correct.
+ * <p>The statuses that are retried, and how many times, follow their {@code typesafe-sdk-python}.
+ * The waits do not: a {@code Retry-After} that is unreadable or too long ends the call. A wrong
+ * answer is never retried, because Jev holds no conversation and there is nobody to correct.
  */
 @Component
 @ConditionalOnProperty(prefix = "cka.provider", name = "decision", havingValue = "jev")
 class JevQuestionProvider implements QuestionProvider {
 
-    static final int MAX_RETRIES = 2;
+    private static final int MAX_RETRIES = 2;
 
     /** Told to wait for longer than this, it is better to fail than to hold up the pipeline. */
     private static final Duration LONGEST_WAIT = Duration.ofSeconds(30);

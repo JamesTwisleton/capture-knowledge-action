@@ -22,7 +22,7 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 - **`retries` counts corrections only for the LLM.** LangChain4j repeats timeouts, 429 and
   5xx itself (twice by default) and does not say so. `latency` includes them.
 - **`checkHealth()` is a paid call**, and a slow one if the model hangs: three attempts of
-  `LLM_TIMEOUT_SECONDS` (180) each. Mind both before polling it.
+  `LLM_TIMEOUT_SECONDS` (180) each, or about 90 seconds in all for Jev. Mind both before polling it.
 - **A failed call reports no cost.** The exception carries no tokens, though attempts were paid for.
 - **An LLM's probabilities are not calibrated.** Live, nearly every score is close to 0 or 1. Do not tune a threshold on one provider and use it on the other.
 
@@ -33,13 +33,12 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 - **Errors never include Jev's response body.** They hold the status, the request id, and
   `error_type` if it looks like a code (`[a-z_]+`).
 - **There is no instruction channel.** The text goes in `state` and each question in its own
-  `instructions`. A hostile ticket title is therefore *in* an instruction, but only for its own question.
+  `instructions`. A hostile ticket title is therefore *in* an instruction. TypeSafe says each question is
+  judged alone; one live test agrees.
 - **The version is pinned.** `jev-latest` moves, and a threshold belongs to the version it was
   measured on. Check the evals before changing `JEV_MODEL`.
 - **Limits**: 64,000 tokens for a request, 32,000 for the text and any one question. Too many is a
   400 `max_tokens_exceeded`. There is no limit on the number of questions, so there are no batches.
-- **Where the API differs from its documentation** (22 December 2026): a question without
-  instructions gets a 400 and not the documented 422, with `detail` as text and not an object.
 
 ## What was ported, and what was not
 
