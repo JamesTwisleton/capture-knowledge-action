@@ -32,6 +32,6 @@ request. The provider's display name is not used, because people can edit it.
   one, although DevTools would keep them.
 - **There are two `SecurityFilterChain`s**, so the key opens only `/mcp` and signing in does not. Another is
   another list, which could open anything: `EveryEndpointTest` names both, and fails on a third.
-- **`mcp-security` reads keys loosely.** Version 0.1.15 accepts a key with `.anything` after it and crashes on
-  one that ends in a dot ([its issue 163](https://github.com/spring-ai-community/mcp-security/issues/163)).
+- **`mcp-security` reads keys loosely.** Version 0.1.15 accepts a key with `.anything` after it
+  ([issue 163](https://github.com/spring-ai-community/mcp-security/issues/163)) and crashes on one that ends in a dot.
   `AssistantKeyConfiguration` checks the key's shape first. Keep that when upgrading.

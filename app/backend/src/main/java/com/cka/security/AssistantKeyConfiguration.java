@@ -81,7 +81,7 @@ class AssistantKeyConfiguration {
     }
 
     private static Authentication sentKey(String header) {
-        var key = header.startsWith("Bearer ") ? header.substring("Bearer ".length()) : "";
+        var key = header.regionMatches(true, 0, "Bearer ", 0, 7) ? header.substring(7) : "";
         return KEY.matcher(key).matches()
                 ? ApiKeyAuthenticationToken.unauthenticated(ApiKeyImpl.from(ASSISTANT + "." + key))
                 : null;

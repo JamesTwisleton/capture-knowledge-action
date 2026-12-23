@@ -52,15 +52,15 @@ class AssistantTools {
                             openWorldHint = false))
     public Notes searchMeetingNotes(
             @McpToolParam(description = "Part of the title, such as \"refinement\" or \"2026-12\"") String title) {
-        var store = knowledge.getIfAvailable();
-        if (store == null) {
-            throw new IllegalStateException("CKA has nowhere to store notes: cka.provider.knowledge is not set.");
-        }
         var wanted = title.toLowerCase(Locale.ROOT);
         return answer(() -> {
-            var stored = store.storedTitles();
             // People keep notes of their own in the same place, and those are not the assistant's to see.
             var meetings = captured.allTitles();
+            if (meetings.isEmpty()) {
+                // The vault does not exist before the first note, and reading it would fail.
+                return new Notes(List.of(), true);
+            }
+            var stored = knowledge.getObject().storedTitles();
             return new Notes(
                     stored.titles().stream()
                             .filter(meetings::contains)

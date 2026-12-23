@@ -64,10 +64,11 @@ class AssistantKeyTest {
         return listTools(new Browser(port));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"Bearer ", "bearer "})
     @DisplayName("The right key is let in")
-    void rightKey() {
-        assertThat(status(listTools().header("Authorization", "Bearer " + KEY))).isEqualTo(200);
+    void rightKey(String scheme) {
+        assertThat(status(listTools().header("Authorization", scheme + KEY))).isEqualTo(200);
     }
 
     @Test
@@ -134,7 +135,8 @@ class AssistantKeyTest {
     @ValueSource(strings = {"https://evil.example", "null", "http://localhost:PORT"})
     @DisplayName("Another website is refused even with the key, and so is one posing as CKA's own address")
     void otherWebsites(String origin) {
-        // The last is what CKA sees when a website points its own name at this computer.
+        // Spring's cross-origin rule refuses the first two. The last is what CKA sees when a website
+        // points its own name at this computer, and only mcp-security's Origin check refuses it.
         assertThat(status(listTools()
                         .header("Authorization", "Bearer " + KEY)
                         .header("Origin", origin.replace("PORT", String.valueOf(port)))))
