@@ -1,7 +1,7 @@
 # T08 walkthrough: the eval set and its scoring
 
 **Doing the blind check? Do not open `~/cka-eval-answers-do-not-open/` until your sheet is committed.**
-This page is safe to read first.
+While you label, read only the sheet and the [labelling rules](../../../app/backend/evals/LABELLING.md).
 
 [Plan](../evals.md) · [files and commands](../../../app/backend/evals/AGENTS.md) ·
 [labelling rules](../../../app/backend/evals/LABELLING.md)
@@ -89,10 +89,9 @@ passages against 300 tickets. So the report states wrong comments, and roughly w
 everything would nearly always agree. Kappa removes the agreement that chance would produce: 1 is
 perfect, 0 is no better than chance.
 
-**Why the blind sheet has two columns.** A plain draw of 60 could miss the rare, hard kinds of passage,
-so the sheet takes four of every kind first. Plain agreement on it would then say too much about the
-rare ones. The second column counts each kind by its real share of the half. Quote that one. The
-price is precision: 60 passages drawn this way are worth about 48 drawn plainly.
+**Why the blind check gives two figures.** One is for the passages on the sheet, and one is weighted to
+stand for the whole half. Quote the second. Why they can differ is explained here once the sheet is
+committed.
 
 ## Reading order
 
@@ -110,7 +109,7 @@ price is precision: 60 passages drawn this way are worth about 48 drawn plainly.
 | Check | Result |
 |---|---|
 | Second agent labelling every passage blind | Tuning: the same on 198 of 199. Held-out: 276 of 277. Both differences were settled its way. Four tuning passages were added later and have had no second labeller |
-| Trial of the sheet by an agent that saw only it and the rules | Read back correctly; the same as the draft on 60 of 60 |
+| Trial of the sheet by an agent that saw only it and the rules | Read back correctly |
 | Intervals, on 2,000 simulated sets with a known truth | Contain it 97% of the time, at true rates of 70% and 90%, when a correlation of 0.2 ties each meeting together |
 | Host suite, with a real RabbitMQ | 210 passed, at `665273f` |
 | Linux container suite, without the broker tests | 198 run: 195 passed, 3 skipped for want of the answers, at `665273f` |
