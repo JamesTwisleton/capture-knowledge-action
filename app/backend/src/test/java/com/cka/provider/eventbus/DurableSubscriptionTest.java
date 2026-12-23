@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -223,7 +224,8 @@ class DurableSubscriptionTest {
             // The limit is ten seconds. Without a ceiling here, one that took two minutes passed.
             // Twice, because the first keeps the open channel and the second has to ask for another.
             assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
-                assertThatThrownBy(() -> backend.publish(aCapture())).hasMessageContaining("did not confirm");
+                assertThatThrownBy(() -> backend.publish(aCapture())).isInstanceOf(EventBus.UnconfirmedException.class);
+                // Known not to have been sent, so whoever publishes can safely try again.
                 assertThatThrownBy(() -> backend.publish(aCapture())).isInstanceOf(AmqpException.class);
             });
         } finally {
@@ -242,8 +244,7 @@ class DurableSubscriptionTest {
         assertThatThrownBy(() -> Stream.generate(DurableSubscriptionTest::aCapture)
                         .limit(10)
                         .forEach(backend::publish))
-                .isInstanceOf(AmqpException.class)
-                .hasMessageContaining("did not confirm");
+                .isInstanceOf(EventBus.UnconfirmedException.class);
     }
 
     @Test
@@ -293,6 +294,51 @@ class DurableSubscriptionTest {
                 throughProxy.destroy();
             }
         }
+    }
+
+    @Test
+    @DisplayName("A subscriber hears events again when the broker comes back empty")
+    void aSubscriberHearsEventsAgainWhenTheBrokerComesBackEmpty() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        broker("rabbitmqctl", "stop_app");
+        broker("rabbitmqctl", "reset");
+        broker("rabbitmqctl", "start_app");
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS)).ignoreExceptions().until(() -> {
+            backend.publish(aCapture());
+            return inbox.poll(1, TimeUnit.SECONDS) != null;
+        });
+    }
+
+    @Test
+    @DisplayName("An event handled while the broker is short of disk is not handled again")
+    void anEventHandledWhileTheBrokerIsShortOfDiskIsNotHandledAgain() throws Exception {
+        setPolicy("{\"consumer-timeout\":3000}");
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var handled = aCapture();
+        var published = aCapture();
+        backend.publish(handled);
+        assertThat(next()).isEqualTo(handled);
+
+        broker("rabbitmqctl", "set_disk_free_limit", "1000000000000000");
+        try {
+            // It is a connection that publishes which the broker stops reading.
+            var publishing = CompletableFuture.runAsync(() -> backend.publish(published));
+            Thread.sleep(500);
+            finish.release(100);
+            Thread.sleep(5_000);
+            broker("rabbitmqctl", "set_disk_free_limit", "50000000");
+            publishing.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        } finally {
+            broker("rabbitmqctl", "set_disk_free_limit", "50000000");
+        }
+
+        assertThat(next()).isEqualTo(published);
+        assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("a repeat").isNull();
     }
 
     @Test

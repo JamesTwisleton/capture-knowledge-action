@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
@@ -75,13 +74,14 @@ public class RabbitEventBus implements EventBus {
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
-        // Queues can go while the backend runs, as when the broker comes back empty. Without this a broker restart, or
-        // a laptop asleep long
-        // enough to drop it, left every subscriber deaf until the backend restarted, while the
-        // watcher went on publishing meetings to nobody.
+        // For queues that are really gone, as when the broker comes back empty. Without this every
+        // subscriber stayed deaf until the backend restarted, while publishing went on working.
         if (amqpAdmin instanceof RabbitAdmin admin) {
             admin.setRedeclareManualDeclarations(true);
         }
+        // When its disk or memory runs low, the broker stops reading any connection that publishes.
+        // On a shared one it would not read that an event was handled either, and would repeat it.
+        rabbitTemplate.setUsePublisherConnection(true);
     }
 
     /**
@@ -112,7 +112,7 @@ public class RabbitEventBus implements EventBus {
         // Without the wait, an event sent as the broker fails is gone and the caller never knows.
         // With it, an event reported as failed may still have reached some subscribers, or all.
         if (!confirmed(confirmation)) {
-            throw new AmqpException(describeBroker() + " did not confirm a "
+            throw new UnconfirmedException(describeBroker() + " did not confirm a "
                     + event.getClass().getSimpleName() + " [chain " + event.chainId() + "]");
         }
     }
@@ -196,10 +196,9 @@ public class RabbitEventBus implements EventBus {
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
         container.setMessageListener(message -> {
-            // Handed out before, on a connection that was lost. Only a named subscriber's queue counts how often, so
-            // for anyone else
-            // handling it again could pay for the same summary again, without end. Dropped, the
-            // meeting is on the unstored list for a person to retry.
+            // Handed out before, on a connection that was lost. Only a named subscriber's queue
+            // counts how often, so for anyone else handling it again could pay for the same summary
+            // again, without end. Dropped, the meeting is on the unstored list to be retried.
             if (!repeatable
                     && Boolean.TRUE.equals(message.getMessageProperties().getRedelivered())) {
                 log.warn(

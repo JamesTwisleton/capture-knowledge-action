@@ -33,8 +33,11 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   broker's `x-first-death-queue` and `x-first-death-reason` headers say who failed and how:
   `rejected` means the handler threw, `delivery_limit` that it was cut off twice. Why it threw is
   only in the log.
-- **`publish` throws if the broker has not confirmed within ten seconds.** The event may still have
-  arrived, so publishing it again can duplicate it.
+- **`publish` throws `UnconfirmedException` if the broker has not confirmed within ten seconds.** The
+  event may still have arrived, so publishing it again can repeat paid work. Any other exception
+  means it was not sent.
+- **Publishing has its own connection** (`setUsePublisherConnection`). A broker low on disk stops
+  reading a connection that publishes, and on a shared one that held back "handled" answers too.
 - **Type information stays here, not on the records.** `com.cka.core.event` must compile with
   nothing but the JDK on the classpath, so the mapping from event to wire identity lives in
   `RabbitEventBusConfiguration` and is derived from the sealed interface's permitted subclasses —
@@ -56,11 +59,11 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 - **An event published to an unnamed subscriber while the backend is down is lost**, as is whatever
   was waiting or half handled: each start makes new queues, and the old ones expire. A meeting lost
   before its note is written shows as unstored, and a person can retry it.
-- **A named queue killed moments after it is first created comes back empty.** The broker writes it
+- **A named queue killed moments after it is first created is gone.** The broker writes it
   to its index slightly late. It happens once in a queue's life, not once per event.
 - **A lost connection must not leave a subscriber deaf.** `RabbitAdmin` declares the queues again
-  on reconnect only because `setRedeclareManualDeclarations` asks it to. Without that the
-  listeners stopped for good while publishing worked, so meetings went to nobody. The queue must
+  on reconnect only because `setRedeclareManualDeclarations` asks it to, which matters when the
+  broker comes back empty. The queue must
   not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
   queue for the old connection and refuses the new one, with the same result.
 - **An unnamed subscriber drops an event delivered a second time.** It was already handed to a handler

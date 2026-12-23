@@ -15,8 +15,10 @@ import java.util.function.Consumer;
 public interface EventBus extends Provider {
 
     /**
-     * Returns once the event is safely handed over, and throws if it cannot tell that it was. An
-     * event nobody subscribes to is discarded.
+     * Returns once the event is safely handed over. An event nobody subscribes to is discarded.
+     *
+     * @throws UnconfirmedException if the event may have been delivered, so publishing it again may
+     *     repeat work. Any other exception means it was not sent.
      */
     void publish(PipelineEvent event);
 
@@ -31,4 +33,10 @@ public interface EventBus extends Provider {
      * is how it is found again after a restart, so it is unique, and permanent once released.
      */
     <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler);
+
+    class UnconfirmedException extends RuntimeException {
+        public UnconfirmedException(String message) {
+            super(message);
+        }
+    }
 }
