@@ -41,7 +41,17 @@ class WorkItemWiringTest {
                         "cka.provider.workitem=github",
                         "GITHUB_ISSUES_REPOSITORY=acme/shop",
                         "GITHUB_ISSUES_TOKEN=synthetic")
-                .run(app -> assertThat(app).hasSingleBean(GitHubWorkItemProvider.class));
+                .run(app -> {
+                    assertThat(app).hasSingleBean(GitHubWorkItemProvider.class);
+                    // A wrong address here would send the token to somebody else.
+                    var settings = app.getEnvironment();
+                    assertThat(settings.getProperty("cka.workitem.github.api-url"))
+                            .isEqualTo("https://api.github.com");
+                    assertThat(settings.getProperty("cka.workitem.github.repository"))
+                            .isEqualTo("acme/shop");
+                    assertThat(settings.getProperty("cka.workitem.github.token"))
+                            .isEqualTo("synthetic");
+                });
     }
 
     @Test

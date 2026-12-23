@@ -18,7 +18,7 @@ import org.springframework.web.client.RestClient;
  */
 @DisplayName("Against a real repository (opt-in)")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_TOKEN", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_REPOSITORY", matches = "(?!.*/cka-demo$).+/.+")
+@EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_REPOSITORY", matches = "(?i)(?!.*/cka-demo$).+/.+")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_ISSUE", matches = "\\d+")
 class GitHubLiveTest {
 

@@ -3,6 +3,7 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,20 @@ class GitHubCommentTest {
         assertThat(GitHubComment.text(comment("Sprint Refinement", null)))
                 .isEqualTo("This item was discussed in `Sprint Refinement`, captured on 22 December 2026 (UTC).\n\n"
                         + "Notes: `file:///data/vault/Sprint%20Refinement.md`\n\n" + MARKER);
+    }
+
+    @Test
+    @DisplayName("The date is the UTC one, wherever CKA runs")
+    void theDateIsInUtc() {
+        var zone = TimeZone.getDefault();
+        try {
+            // Already the 23rd there.
+            TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"));
+
+            assertThat(GitHubComment.text(comment("Sprint Refinement", null))).contains("22 December 2026 (UTC)");
+        } finally {
+            TimeZone.setDefault(zone);
+        }
     }
 
     @Test

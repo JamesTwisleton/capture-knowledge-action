@@ -11,7 +11,7 @@ As of 22 December 2026, commit `20c9b86`. Paths are under `app/`; Java paths are
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java:318`) |
 | Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, in transit | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml:102-103`) |
-| Google, LLM and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| Google, LLM, GitHub and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 

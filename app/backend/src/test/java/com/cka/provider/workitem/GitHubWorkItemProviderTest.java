@@ -294,10 +294,11 @@ class GitHubWorkItemProviderTest {
     }
 
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
-    @Test
-    @DisplayName("A token with a line break in it is refused at startup without being repeated")
-    void aBrokenTokenIsRefusedWithoutBeingRepeated() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_\nsecret"))
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
+    @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
+    void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }
