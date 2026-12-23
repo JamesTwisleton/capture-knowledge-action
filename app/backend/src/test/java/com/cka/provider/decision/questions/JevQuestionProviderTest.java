@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -184,6 +185,7 @@ class JevQuestionProviderTest {
     }
 
     @ParameterizedTest
+    @Timeout(10) // Without the limit it would sleep for a day, not fail.
     @ValueSource(strings = {"31", "9999999999", "Wed, 23 Dec 2026 07:28:00 GMT"})
     @DisplayName("Told to wait for over 30 seconds, or for a time it cannot read, it fails now")
     void doesNotWaitForLong(String retryAfter) {
