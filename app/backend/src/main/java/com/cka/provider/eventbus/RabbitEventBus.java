@@ -5,13 +5,15 @@ import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
@@ -38,18 +40,14 @@ public class RabbitEventBus implements EventBus {
     static final String EXCHANGE = "cka.events";
     private static final String ROUTING_PREFIX = "cka.event.";
 
+    private static final int UNUSED_QUEUE_MILLIS = 1_800_000;
+
     private final RabbitTemplate rabbitTemplate;
     private final AmqpAdmin amqpAdmin;
     private final ConnectionFactory connectionFactory;
     private final MessageConverter messageConverter;
     private final TopicExchange exchange;
-    // Added by subscribe(), iterated by stopListening() on the shutdown thread. Spring's own
-    // lifecycle orders those two today, but nothing here says so: let a subscriber ever be wired
-    // lazily and a plain ArrayList's add has no happens-before edge to that iteration, leaving a
-    // container the shutdown thread never sees still consuming while the beans its listener calls
-    // into are destroyed. Writes are one per subscriber at startup against a single iteration at
-    // shutdown, so the copy per write costs nothing, and the snapshot iterator cannot throw the
-    // way a synchronizedList iterated without holding its lock can.
+    // Written at startup, read by the shutdown thread and by health checks.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
 
     RabbitEventBus(
@@ -63,9 +61,8 @@ public class RabbitEventBus implements EventBus {
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
-        // Queues die with the connection. Without this a broker restart, or a laptop asleep long
-        // enough to drop it, left every subscriber deaf until the backend restarted, while the
-        // watcher went on publishing meetings to nobody.
+        // A queue is gone after an outage longer than its expiry. Without this every subscriber
+        // then stayed deaf until the backend restarted, while the watcher went on publishing.
         if (amqpAdmin instanceof RabbitAdmin admin) {
             admin.setRedeclareManualDeclarations(true);
         }
@@ -104,13 +101,17 @@ public class RabbitEventBus implements EventBus {
         // subscriber was free, so the knowledge provider and the audit trail would see roughly
         // half the pipeline each.
         //
-        // Randomly named, so the interface needs no subscriber identity to name one with, and
-        // exclusive, so a restart does not leave queues behind filling with events nobody will
-        // read. Not auto-deleting: that would delete the queue, and what is waiting in it, when
-        // only the subscriber's channel fails, and nothing would declare it again. The cost is
-        // that an event published while the app or the connection is down is lost; see AGENTS.md,
-        // which records that and why it is acceptable for now.
-        var queue = new Queue(Base64UrlNamingStrategy.DEFAULT.generateName(), false, true, false);
+        // Randomly named, so the interface needs no subscriber identity to name one with. It
+        // expires once nobody has listened for as long as the broker waits for one event, so a
+        // restart does not leave queues behind filling with events nobody will read. Not
+        // exclusive: when only this end notices a lost connection, the broker keeps the queue for
+        // the old one and refuses the new, and Spring then stops the subscriber for good. Not
+        // auto-deleting: a failed channel alone would delete it and what is waiting in it. Durable
+        // only because RabbitMQ 4.4 refuses a queue that is neither durable nor exclusive. An
+        // event published while the app is down is still lost; see AGENTS.md.
+        var queue = QueueBuilder.durable(Base64UrlNamingStrategy.DEFAULT.generateName())
+                .expires(UNUSED_QUEUE_MILLIS)
+                .build();
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -120,7 +121,21 @@ public class RabbitEventBus implements EventBus {
         // test using it intermittently flaky.
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
+        // In memory is enough: the queue is new at every start, so nothing older arrives on it.
+        Set<String> started = ConcurrentHashMap.newKeySet();
         container.setMessageListener(message -> {
+            // The broker repeats an event whose handler outran its limit. Handling it again could
+            // pay for the same summary again, without end. Its own "redelivered" flag cannot tell:
+            // that is also set on events sent to a connection nobody was reading, and on
+            // everything still waiting after the broker crashes.
+            // One published from outside CKA may have no ID, and is handled.
+            var id = message.getMessageProperties().getMessageId();
+            if (id != null && !started.add(id)) {
+                log.warn(
+                        "Dropped a {} event delivered a second time; if its meeting has no note, retry it",
+                        type.getSimpleName());
+                return;
+            }
             var event = messageConverter.fromMessage(message);
             if (type.isInstance(event)) {
                 handler.accept(type.cast(event));
