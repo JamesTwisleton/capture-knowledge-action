@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # A tag can be moved to different code; a commit cannot. Prints each offending line. The [s]
       # keeps this line from matching itself.
-      - run: "! grep -rn 'use[s]:' .github | grep -vE '@[0-9a-f]{40} # v[0-9]'"
+      - run: "! grep -rn 'use[s]:' .github | grep -vE 'use[s]: [^ #]+@[0-9a-f]{40} # v[0-9]'"
 
   dependencies:
     name: Scan dependencies
@@ -34,13 +34,11 @@ jobs:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
-          key: maven-tests-${{ hashFiles('app/backend/pom.xml') }}
-          restore-keys: maven-tests-
+          key: maven-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-
       # pom.xml names only direct dependencies. The jars are what Maven really resolved.
       - run: mvn -B dependency:copy-dependencies
         working-directory: app/backend
-      - name: No exception has expired
-        run: awk -v today="$(date +%F)" '/# expires:/ && $NF < today { print; bad = 1 } END { exit bad }' .github/grype.yaml
       # The whole repository: those jars, the front end's lockfile and the actions used above.
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -49,6 +47,13 @@ jobs:
           only-fixed: true
           output-format: table
           config: .github/grype.yaml
+      - name: Every exception has an expiry date that has not passed
+        if: always()
+        run: |
+          awk -v today="$(date +%F)" '
+            /# expires: [0-9-]+$/ { until = $NF }
+            /- vulnerability:/ { if (until < today) { print "expired or undated:", $0; bad = 1 }; until = "" }
+            END { exit bad }' .github/grype.yaml
 
   images:
     name: Scan ${{ matrix.image }} image
@@ -59,7 +64,12 @@ jobs:
         image: [backend, frontend]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: docker build -t cka-${{ matrix.image }} app/${{ matrix.image }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-
+      - run: mkdir -p ~/.m2/repository && docker build -t cka-${{ matrix.image }} --build-context maven-repository=$HOME/.m2/repository app/${{ matrix.image }}
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: cka-${{ matrix.image }}

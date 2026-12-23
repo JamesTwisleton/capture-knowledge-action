@@ -43,9 +43,10 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
-          key: maven-tests-${{ hashFiles('app/backend/pom.xml') }}
-          restore-keys: maven-tests-
-      - run: mvn -B test
+          key: maven-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-
+      # go-offline only so that the saved cache also holds what the backend image's build downloads.
+      - run: mvn -B dependency:go-offline test
         working-directory: app/backend
       # Without this the log is the only place results exist, and a failure means scrolling a
       # job log to find which assertion broke. Surefire's XML carries each test's @DisplayName
@@ -91,4 +92,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: ./app/scripts/verify-acceptance.sh
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('app/backend/pom.xml') }}
+          restore-keys: maven-
+      - run: mkdir -p ~/.m2/repository && ./app/scripts/verify-acceptance.sh
+        env:
+          COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
