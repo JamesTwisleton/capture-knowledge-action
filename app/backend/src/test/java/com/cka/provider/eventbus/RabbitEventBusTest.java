@@ -281,6 +281,22 @@ class RabbitEventBusTest {
     }
 
     @Test
+    @DisplayName("An event published from outside CKA, with no ID of its own, is still handled")
+    void anEventWithNoIdIsStillHandled() throws Exception {
+        // RabbitMQ's own console sends one like this, and so does the vault's acceptance check.
+        var inbox = subscribeTo(ContentCaptured.class);
+        var published = aCapture();
+
+        rabbitTemplate.convertAndSend(
+                exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), published, message -> {
+                    message.getMessageProperties().setMessageId(null);
+                    return message;
+                });
+
+        assertThat(next(inbox)).isEqualTo(published);
+    }
+
+    @Test
     @DisplayName("An event cut off by a lost connection is not handled again")
     void anEventCutOffByALostConnectionIsNotHandledAgain() throws Exception {
         // Nothing counts how often an unnamed subscriber has been given an event, so it could be

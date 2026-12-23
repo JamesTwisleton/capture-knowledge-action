@@ -34,6 +34,8 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 - **Starts are counted in the database (`StartedEvents`), not by the broker**, so an event cut off is
   repeated once. The broker's delivery count and its "redelivered" flag also cover events sent to a
   connection that had died, and with a limit of one those were set aside with nobody having seen them.
+- **An event with no message ID is always handled**, so only RabbitMQ's limit of 20 deliveries stops it
+  repeating. CKA gives every event an ID; one published by hand in RabbitMQ's console has none.
 - **Retrying from `cka.failed` needs a new message ID.** Under the old one both starts are used up, and
   it goes straight back.
 - **`publish` throws `UnconfirmedException` if the broker has not confirmed within ten seconds.** The

@@ -206,7 +206,9 @@ public class RabbitEventBus implements EventBus {
             // An event cut off part-way is given out again, and handling it without end could pay
             // for the same summary each time. RabbitMQ's "redelivered" flag and delivery count
             // cannot tell: both also cover events sent to a connection that nobody was reading.
-            if (!mayStart.test(message.getMessageProperties().getMessageId())) {
+            // One published from outside CKA may have no ID, and is handled.
+            var id = message.getMessageProperties().getMessageId();
+            if (id != null && !mayStart.test(id)) {
                 throw new AmqpRejectAndDontRequeueException(
                         "A " + type.getSimpleName() + " was cut off too often to try again");
             }
