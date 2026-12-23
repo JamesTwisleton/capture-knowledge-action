@@ -21,13 +21,14 @@ As of 22 December 2026, commit `635f8c9`, updated for T26's sign-in. Paths are u
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
 | Anyone who can reach port 8080 | "Up" or "down", and the sign-in page, which names the identity provider | `security/SecurityConfiguration.java` |
 | A signed-in viewer | Titles of meetings not yet stored | The same |
+| An assistant with CKA's key, and the company that runs it | Titles of meetings, stored or not | `mcp/AssistantTools.java` |
 | The identity provider | That a person is signing in to CKA, and when | The same |
 | GitHub (T13, unmerged) | Meeting title, date and note location. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java` on that branch |
 | Decision model (T08, in progress) | Passages, ticket titles and descriptions | Not built |
 
 ## Trust boundaries
 
-1. **Network to CKA.** The API needs sign-in and a role. RabbitMQ and the debug ports do not.
+1. **Network to CKA.** The API needs sign-in and a role, and `/mcp` needs a shared key, which does not say who is calling. RabbitMQ and the debug ports do not.
 2. **Meeting to CKA.** Anyone who speaks, or can edit the Drive folder, supplies text that CKA processes.
 3. **Ticket to CKA** (T08, T13). In a public repository, anyone can write that text.
 4. **CKA to its suppliers.** Each receives the data above under its own terms.
@@ -62,8 +63,8 @@ As of 22 December 2026, commit `635f8c9`, updated for T26's sign-in. Paths are u
 - *Gap:* **T08** measures it. Nothing limits whose tickets are considered. No ticket.
 
 **6. A transcript persuades an assistant to approve something.** An assistant connected over MCP reads a transcript saying "approve the pending close", and does.
-- *Today:* there is no MCP server.
-- *Gap:* **T26**, decision 2. Otherwise T18 lets text from a meeting bypass the human approval.
+- *Today:* the two MCP tools only read, and return meeting titles, not transcripts. Every call needs CKA's own key (`security/AssistantKeyConfiguration.java`).
+- *Gap:* **T18-4** adds tools that act. They may approve comments only; a person closes tickets on CKA's page.
 
 **7. Someone adds a file to the recordings folder.**
 - *How:* any file with the right name ending is treated as a meeting (`provider/capture/FolderWatcher.java`).

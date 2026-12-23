@@ -14,6 +14,7 @@ working inside one.
 | [`pipeline`](pipeline/AGENTS.md) | The stages that connect providers to the bus, and the audit trail. |
 | [`config`](config/AGENTS.md) | Spring `@Configuration` that wires the pipeline stages from whichever provider beans are configured — see [`provider/AGENTS.md`](provider/AGENTS.md#selecting-an-implementation). |
 | [`api`](api/AGENTS.md) | The REST surface the front end calls (T15). |
+| [`mcp`](mcp/AGENTS.md) | The tools an assistant can call at `/mcp` (T18). |
 | [`security`](security/AGENTS.md) | Sign-in, roles, and which role each endpoint needs (T26). |
 
 ## Conventions
