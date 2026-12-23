@@ -7,7 +7,7 @@ import java.util.UUID;
 /**
  * One action as the API shows it: {@code actions.json} is the contract.
  *
- * @param meetingTitle {@code null} for a meeting captured before CKA kept a list of them
+ * @param meetingTitle {@code null} if the meeting itself could not be stored
  * @param error        what went wrong, when it failed
  * @param decidedBy    who decided, or {@code null} if nobody has or CKA acted by itself
  */

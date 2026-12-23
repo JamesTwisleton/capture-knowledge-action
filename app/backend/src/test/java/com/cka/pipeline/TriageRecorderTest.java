@@ -27,6 +27,7 @@ import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.TriagedMeeting;
+import com.cka.provider.triage.UnmatchedMention;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -110,6 +111,7 @@ class TriageRecorderTest {
     @Test
     @DisplayName("Judged again after a restart, an applied comment replaces what nobody decided, and nothing else does")
     void aSecondJudgingKeepsDecisionsAndShowsWhatWasPosted() {
+        bus.publish(captured(REFINEMENT, "Refinement"));
         for (var ticket : List.of("1", "2", "3")) {
             bus.publish(proposed(action(ActionType.COMMENT, ticket, "first", 0.78)));
         }
@@ -151,6 +153,9 @@ class TriageRecorderTest {
                         tuple("4", "second", 0.86, 0.8, "jev/jev-1", ActionState.APPLIED, null),
                         tuple("5", "first", 0.95, 0.9, scoredFirst, ActionState.APPLIED, null),
                         tuple("6", "first", 0.95, 0.9, scoredFirst, ActionState.FAILED, "GitHub answered 502"));
+        assertThat(triage.meetings("default", 1))
+                .extracting(TriagedMeeting::actions)
+                .containsExactly(new TriagedMeeting.Counts(0, 3, 2, 1));
     }
 
     @Test
@@ -171,6 +176,7 @@ class TriageRecorderTest {
     @Test
     @DisplayName("Of two decisions on one proposal the first counts, and only an accepted one can finish")
     void aProposalIsDecidedOnce() {
+        bus.publish(captured(REFINEMENT, "Refinement"));
         bus.publish(proposed(action(ActionType.CLOSE, "142", "close it", 0.93)));
         triage.finish(1, null);
         assertThat(states()).containsExactly(ActionState.PENDING);
@@ -179,6 +185,9 @@ class TriageRecorderTest {
         assertThat(triage.decide("default", 1, false, "Priya", false)).isFalse();
         assertThat(triage.decide("default", 99, true, "Sam", false)).isFalse();
         assertThat(states()).containsExactly(ActionState.ACCEPTED);
+        assertThat(triage.meetings("default", 1))
+                .extracting(TriagedMeeting::actions)
+                .containsExactly(new TriagedMeeting.Counts(0, 0, 0, 0));
 
         triage.finish(1, null);
         triage.finish(1, "too late");
@@ -187,6 +196,15 @@ class TriageRecorderTest {
             assertThat(action.error()).isNull();
             assertThat(action.decidedBy()).isEqualTo("Sam");
         });
+    }
+
+    @Test
+    @DisplayName("A comment that failed by itself is not a proposal, so nobody can decide it")
+    void aFailureIsNotDecided() {
+        bus.publish(failed(action(ActionType.COMMENT, "138", "a passage", 0.95)));
+
+        assertThat(triage.decide("default", 1, true, "Sam", false)).isFalse();
+        assertThat(states()).containsExactly(ActionState.FAILED);
     }
 
     @Test
@@ -221,6 +239,7 @@ class TriageRecorderTest {
                 .action(action(ActionType.COMMENT, "1", "theirs", 0.7))
                 .build());
         recorder.mentionUnmatched(theirs, unmatched());
+        recorder.mentionUnmatched(theirs, unmatched("later"));
 
         assertThat(triage.meetings("default", 1))
                 .extracting(TriagedMeeting::title)
@@ -238,7 +257,9 @@ class TriageRecorderTest {
                 .extracting(TriagedAction::excerpt)
                 .containsExactly("theirs");
         assertThat(triage.unmatched("default")).isEmpty();
-        assertThat(triage.unmatched("team-b")).hasSize(1);
+        assertThat(triage.unmatched("team-b"))
+                .extracting(UnmatchedMention::excerpt)
+                .containsExactly("later", unmatched().excerpt());
         assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
     }
 
@@ -263,7 +284,7 @@ class TriageRecorderTest {
     }
 
     @Test
-    @DisplayName("A proposal about a meeting from before the upgrade is still shown, without its title")
+    @DisplayName("A proposal whose meeting could not be stored is still shown, without its title")
     void aProposalWithoutItsMeetingIsShown() {
         bus.publish(proposed(action(ActionType.COMMENT, "149", "a passage", 0.78)));
         recorder.mentionUnmatched(captured(REFINEMENT, "unused"), unmatched());
@@ -386,8 +407,12 @@ class TriageRecorderTest {
     }
 
     private static Mention unmatched() {
+        return unmatched("Tom: and the token thing, whatever its number is.");
+    }
+
+    private static Mention unmatched(String excerpt) {
         return Mention.builder()
-                .excerpt("Tom: and the token thing, whatever its number is.")
+                .excerpt(excerpt)
                 .confidence(0.64)
                 .scoredBy(scorer())
                 .build();

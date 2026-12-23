@@ -25,14 +25,15 @@ CREATE TABLE action (
     type            TEXT    NOT NULL,
     excerpt         TEXT    NOT NULL,
     confidence      REAL    NOT NULL,
-    -- At or below the confidence of a comment that waits: the meeting had used up its automatic ones.
+    -- A comment that waits although its confidence reached this was held back: its meeting had used up
+    -- its automatic comments.
     threshold       REAL    NOT NULL,
     provider        TEXT    NOT NULL,
     model           TEXT    NOT NULL,
     created_at      INTEGER NOT NULL,
     state           TEXT    NOT NULL,
     error           TEXT,
-    -- All three null until a person decides, and for ever when CKA acted by itself.
+    -- All three null until a person decides, so also when CKA acted by itself.
     decided_by      TEXT,
     decided_at      INTEGER,
     -- 1 when one click decided several, which T23 does not count as evidence.

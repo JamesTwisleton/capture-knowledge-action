@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
@@ -67,6 +69,8 @@ class ActionStageProvidersTest {
         runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
         verify(bus, never()).subscribe(eq(KnowledgeStored.class), any());
+        // The triage list is kept whatever is missing. The audit trail listens to every event too.
+        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2)).subscribe(eq(PipelineEvent.class), any());
         assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
     }
 

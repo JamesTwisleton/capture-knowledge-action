@@ -11,8 +11,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
-- **An event never changes what a person decided.** It may arrive twice or late, and a meeting may be judged
-  again after a restart. The row that exists wins, with one exception: an applied action replaces a
+- **An event never changes what a person decided.** It may arrive twice or late, and once events survive a
+  restart (T27) a meeting may be judged again. The row that exists wins, with one exception: an applied action replaces a
   proposal or a failure nobody decided on, because the comment is on the ticket.
 - **`decide` and `finish` each check the state in the `UPDATE` itself.** Reading it first would let two
   clicks both find it `PENDING`.
@@ -20,5 +20,6 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
   it, because the two stored numbers say so.
 - **`decided_in_bulk` is stored and not sent.** T23 reads it.
 - **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a
-  path. Part C reads the note by the first, and an accepted comment needs the second.
+  path. Part C reads the note by the first, and an accepted comment needs the second. The second is null
+  if the meeting's own row could not be written: accepting must then fail with a reason, not a 500.
 - **A meeting's note is the latest one announced**, because a repeated step writes the note again.

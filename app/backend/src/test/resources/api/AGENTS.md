@@ -23,9 +23,12 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `not-found.json` | Every error, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions covering every state a person sees.
-  Identifiers, titles and times agree across files, so a page can follow one to the next.
+  Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
+  is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
   down, so that it shows all three states.
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
+  `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting

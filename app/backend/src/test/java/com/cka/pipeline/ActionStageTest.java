@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -559,7 +560,7 @@ class ActionStageTest {
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var finished = new CountDownLatch(1);
-        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0));
+        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0.6));
         when(decision.requestedChange(any(), any())).thenAnswer(_ -> {
             try {
                 Thread.sleep(Duration.ofMinutes(1));
@@ -575,6 +576,7 @@ class ActionStageTest {
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+        verifyNoInteractions(triage);
     }
 
     @Test

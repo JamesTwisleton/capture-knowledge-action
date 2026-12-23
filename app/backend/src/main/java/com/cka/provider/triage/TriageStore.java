@@ -18,10 +18,11 @@ import org.springframework.stereotype.Component;
  * The present state of every meeting and of what CKA proposed about it, for people to see and decide
  * on (T15). What happened, and in which order, is the audit chain's job.
  *
- * <p>An event may arrive twice or late, and after a restart a meeting may be judged again with another
- * answer. So the row that is already there wins, except that an applied action replaces a proposal or
- * a failure nobody has decided on: the comment is on the ticket. A person's decision is only ever
- * moved on by {@link #finish}, and of two clicks on one proposal {@link #decide} lets one succeed.
+ * <p>An event may arrive twice or late, and once events survive a restart (T27) a meeting may be judged
+ * again with another answer. So the row that is already there wins, except that an applied action
+ * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. A person's
+ * decision is only ever moved on by {@link #finish}, and of two clicks on one proposal
+ * {@link #decide} lets one succeed.
  */
 @Component
 @RequiredArgsConstructor
