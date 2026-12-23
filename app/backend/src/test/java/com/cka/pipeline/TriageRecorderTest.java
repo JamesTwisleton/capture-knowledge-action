@@ -261,6 +261,12 @@ class TriageRecorderTest {
                 .extracting(UnmatchedMention::excerpt)
                 .containsExactly("later", unmatched().excerpt());
         assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
+
+        // T23 will let a person deal with one.
+        jdbc.update("UPDATE unmatched_mention SET state = 'DISMISSED' WHERE excerpt = 'later'");
+        assertThat(triage.meetings("team-b", 50))
+                .extracting(TriagedMeeting::unmatched)
+                .containsExactly(1);
     }
 
     @Test
