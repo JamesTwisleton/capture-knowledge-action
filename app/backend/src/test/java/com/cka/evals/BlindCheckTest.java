@@ -131,9 +131,9 @@ class BlindCheckTest {
 
         assertRefused(small.sheet(), "4 of 4 have no answer yet. The first is 1");
         assertRefused(
-                small.sheet().replaceFirst("Answer: ", "Answer: none").replaceFirst("Answer: \n", "Answer: 3\n"),
-                "2: \"3\" is not a listed ticket",
-                "2 of 4 have no answer yet. The first is 3");
+                small.sheet().replaceFirst("(?s)(Answer: \n.*?Answer: )", "$1" + "x"),
+                "2: \"x\" is not a listed ticket",
+                "3 of 4 have no answer yet. The first is 1");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 3"), "1: \"3\" is not a listed ticket");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1,"), "1: ");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1 2"), "1: ");
