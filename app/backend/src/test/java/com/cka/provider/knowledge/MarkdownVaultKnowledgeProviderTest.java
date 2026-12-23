@@ -123,8 +123,8 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @ParameterizedTest
-    @DisplayName("A note with no pipeline belongs to the first one, as every note once did")
-    @ValueSource(strings = {"", "pipeline:\n", "pipeline: \"\"\n"})
+    @DisplayName("A note with no pipeline of ours belongs to the first one, as every note once did")
+    @ValueSource(strings = {"", "cka-pipeline:\n", "cka-pipeline: \"\"\n", "pipeline: Q4 sales\n"})
     void aNoteWithNoPipelineBelongsToTheFirst(String property) throws IOException {
         Files.writeString(vault.resolve("Old.md"), "---\ntitle: Retro\n" + property + "---\n");
 

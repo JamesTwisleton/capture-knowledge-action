@@ -126,6 +126,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      */
     private static final String PIPELINE_BEFORE_IDS = "default";
 
+    /** Prefixed, because a person's own {@code pipeline} property would make the note seem deleted. */
+    private static final String PIPELINE_PROPERTY = "cka-pipeline";
+
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
 
@@ -309,7 +312,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /** Blank counts as missing, because Obsidian leaves the name behind when a value is cleared. */
     private static String pipelineOf(Map<?, ?> properties) {
-        var pipeline = properties.get("pipeline");
+        var pipeline = properties.get(PIPELINE_PROPERTY);
         return pipeline == null || pipeline.toString().isBlank() ? PIPELINE_BEFORE_IDS : pipeline.toString();
     }
 
@@ -409,7 +412,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 .append("prompt-version: ")
                 .append(summary.promptVersion())
                 .append('\n')
-                .append("pipeline: ")
+                .append(PIPELINE_PROPERTY + ": ")
                 .append(yaml(pipelineId))
                 .append('\n')
                 .append("---\n\n");

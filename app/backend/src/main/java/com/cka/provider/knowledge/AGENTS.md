@@ -19,7 +19,7 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   written them.
 - **`PageReference.location` is what a person clicks** in the stored knowledge view (T16) — make
   it something that opens, not an internal key.
-- **One thing reads the page back: `storedTitles`, for its front matter's `title` and `pipeline`.** A
+- **One thing reads the page back: `storedTitles`, for its front matter's `title` and `cka-pipeline`.** A
   page with no pipeline is the first one's, because every page written before T30 is. The
   reconciler compares that against the capture record, so a note whose title cannot be read back
   exactly is a note it treats as deleted. Everything else about the page serves people and their
