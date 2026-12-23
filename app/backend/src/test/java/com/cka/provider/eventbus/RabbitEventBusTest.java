@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
@@ -34,7 +33,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
@@ -73,7 +71,7 @@ class RabbitEventBusTest {
 
     @Container
     @ServiceConnection
-    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:3-management-alpine");
+    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
 
     /** Generous: it covers a cold broker and a container still attaching its consumer. */
     private static final int WAIT_SECONDS = 15;
@@ -273,64 +271,6 @@ class RabbitEventBusTest {
     }
 
     @Test
-    @DisplayName("A backlog that outlasts the broker's patience is still handled, once each")
-    void aBacklogThatOutlastsTheBrokersPatienceIsStillHandled() throws Exception {
-        // RabbitMQ closes a channel holding a message unacknowledged for 30 minutes, which a
-        // folder of old meetings reaches when all are handed over at once and summarised one by
-        // one. The limit is cut to two seconds here, and the backlog takes four.
-        setBrokerPatience(2_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            bus.subscribe(ContentCaptured.class, event -> {
-                inbox.add(event);
-                sleep(800);
-            });
-            var backlog = Stream.generate(RabbitEventBusTest::aCapture).limit(5).toList();
-
-            backlog.forEach(bus::publish);
-
-            var handled = new ArrayList<ContentCaptured>();
-            for (var _ : backlog) {
-                handled.add(next(inbox));
-            }
-            assertThat(handled).containsExactlyElementsOf(backlog);
-            assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("nothing twice").isNull();
-        } finally {
-            setBrokerPatience(1_800_000);
-        }
-    }
-
-    @Test
-    @DisplayName("One event that takes too long does not lose the ones waiting behind it")
-    void oneSlowEventDoesNotLoseTheOnesBehindIt() throws Exception {
-        // The broker closes the channel under the slow one. A queue that is deleted with its
-        // consumer would take the second event with it, and nothing would subscribe again.
-        setBrokerPatience(1_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            var slow = aCapture();
-            var waiting = aCapture();
-            var delays = new AtomicInteger();
-            bus.subscribe(ContentCaptured.class, event -> {
-                if (event.equals(slow) && delays.getAndIncrement() == 0) {
-                    sleep(5_000);
-                }
-                inbox.add(event);
-            });
-
-            bus.publish(slow);
-            bus.publish(waiting);
-
-            var received = new ArrayList<ContentCaptured>();
-            while (!received.contains(waiting)) {
-                received.add(next(inbox));
-            }
-        } finally {
-            setBrokerPatience(1_800_000);
-        }
-    }
-
-    @Test
     @DisplayName("Subscribers hear events again after the connection to the broker is lost")
     void subscribersHearEventsAgainAfterTheConnectionIsLost() throws Exception {
         // A broker restart, or a laptop asleep long enough. Publishing always recovered, so the
@@ -387,29 +327,9 @@ class RabbitEventBusTest {
                 .build();
     }
 
-    /** How long the broker waits for an acknowledgement. */
-    private void setBrokerPatience(int millis) throws Exception {
-        broker("rabbitmqctl", "eval", "application:set_env(rabbit, consumer_timeout, " + millis + ").");
-        // How often it looks. A minute by default, which this test cannot wait for.
-        broker(
-                "rabbitmqctl",
-                "eval",
-                "application:set_env(rabbit, channel_tick_interval, " + Math.min(millis, 60_000) / 4 + ").");
-        // Both are read when a channel opens, and an idle one would otherwise be used again.
-        ((CachingConnectionFactory) connectionFactory).resetConnection();
-    }
-
     private static void broker(String... command) throws Exception {
         var result = BROKER.execInContainer(command);
         assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private <E extends PipelineEvent> BlockingQueue<E> subscribeTo(Class<E> type) {

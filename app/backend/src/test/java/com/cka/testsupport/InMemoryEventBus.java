@@ -38,6 +38,12 @@ public class InMemoryEventBus implements EventBus {
         subscriptions.add(new Subscription<>(type, handler));
     }
 
+    /** The name means nothing here: this bus does not outlive the test. */
+    @Override
+    public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
+        subscribe(type, handler);
+    }
+
     public List<PipelineEvent> published() {
         return List.copyOf(published);
     }

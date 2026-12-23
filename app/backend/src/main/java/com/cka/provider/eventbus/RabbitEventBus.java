@@ -4,16 +4,25 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
@@ -36,6 +45,12 @@ import org.springframework.stereotype.Component;
 public class RabbitEventBus implements EventBus {
 
     static final String EXCHANGE = "cka.events";
+    /** Events a named subscriber could not handle, kept for a person to look at. */
+    static final String FAILED_QUEUE = "cka.failed";
+
+    private static final Duration FAILED_EVENTS_KEPT = Duration.ofDays(14);
+    private static final long CONFIRM_TIMEOUT_SECONDS = 10;
+    private static final String QUEUE_PREFIX = "cka.subscriber.";
     private static final String ROUTING_PREFIX = "cka.event.";
 
     private final RabbitTemplate rabbitTemplate;
@@ -51,6 +66,7 @@ public class RabbitEventBus implements EventBus {
     // shutdown, so the copy per write costs nothing, and the snapshot iterator cannot throw the
     // way a synchronizedList iterated without holding its lock can.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
+    private final Set<String> names = ConcurrentHashMap.newKeySet();
 
     RabbitEventBus(
             RabbitTemplate rabbitTemplate,
@@ -94,7 +110,30 @@ public class RabbitEventBus implements EventBus {
 
     @Override
     public void publish(PipelineEvent event) {
-        rabbitTemplate.convertAndSend(EXCHANGE, routingKey(event.getClass()), event);
+        var confirmation = new CorrelationData();
+        rabbitTemplate.convertAndSend(EXCHANGE, routingKey(event.getClass()), event, confirmation);
+        // Without the wait, an event sent as the broker fails is gone and the caller never knows.
+        // With it, an event reported as failed may still have arrived: only the answer was lost.
+        if (!confirmed(confirmation)) {
+            throw new AmqpException(describeBroker() + " did not confirm a "
+                    + event.getClass().getSimpleName() + " [chain " + event.chainId() + "]");
+        }
+    }
+
+    // Not RabbitTemplate.waitForConfirmsOrDie: when it gives up it closes the channel, which waits
+    // for the same silent broker, so a ten-second limit took over two minutes.
+    private static boolean confirmed(CorrelationData confirmation) {
+        try {
+            return confirmation
+                    .getFuture()
+                    .get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .ack();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException | TimeoutException e) {
+            return false;
+        }
     }
 
     @Override
@@ -108,9 +147,43 @@ public class RabbitEventBus implements EventBus {
         // exclusive, so a restart does not leave queues behind filling with events nobody will
         // read. Not auto-deleting: that would delete the queue, and what is waiting in it, when
         // only the subscriber's channel fails, and nothing would declare it again. The cost is
-        // that an event published while the app or the connection is down is lost; see AGENTS.md,
-        // which records that and why it is acceptable for now.
+        // that an event published while the app or the connection is down is lost, which is what
+        // the named subscribe below is for.
         var queue = new Queue(Base64UrlNamingStrategy.DEFAULT.generateName(), false, true, false);
+        listen(queue, type, handler);
+    }
+
+    @Override
+    public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
+        if (!names.add(name)) {
+            throw new IllegalArgumentException(
+                    "Two subscribers are called " + name + ", so each would get only half the events");
+        }
+        amqpAdmin.declareQueue(QueueBuilder.durable(FAILED_QUEUE)
+                .quorum()
+                .ttl((int) FAILED_EVENTS_KEPT.toMillis())
+                .build());
+        // Quorum, because only that type counts deliveries. A limit of 1 means one repeat: an
+        // event cut off twice, by anything from a lost connection to a killed broker, is moved to
+        // the failed queue instead of being paid for a third time.
+        //
+        // The last two settings go together. They keep an event here until the failed queue has
+        // confirmed it; by default the broker deletes it first and hopes.
+        //
+        // The broker refuses to redeclare a queue with different settings, so changing any of
+        // these needs the old queues drained and deleted first.
+        var queue = QueueBuilder.durable(QUEUE_PREFIX + name)
+                .quorum()
+                .deliveryLimit(1)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(FAILED_QUEUE)
+                .withArgument("x-dead-letter-strategy", "at-least-once")
+                .overflow(QueueBuilder.Overflow.rejectPublish)
+                .build();
+        listen(queue, type, handler);
+    }
+
+    private <E extends PipelineEvent> void listen(Queue queue, Class<E> type, Consumer<? super E> handler) {
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -129,13 +202,14 @@ public class RabbitEventBus implements EventBus {
             }
         });
         // One at a time. The default hands over 250 at once and each waits unacknowledged behind
-        // the ones before it, so a backlog taking longer than the broker's 30-minute limit to
-        // summarise had its channel closed and every waiting meeting dropped.
+        // the ones before it, so a backlog taking longer than the broker's 30-minute limit has
+        // events taken back while they wait, then handled twice.
         container.setPrefetchCount(1);
-        // A handler that throws has its event dropped, not put back. The container's default is
+        // A handler that throws has its event rejected, not put back. The container's default is
         // to requeue, and the broker redelivers at once, so a failing summarise was retried back
-        // to back — a paid LLM call each time, for as long as the failure lasted. Dropped, the
-        // meeting stays captured and never stored, where a person can see it and retry it.
+        // to back — a paid LLM call each time, for as long as the failure lasted. A named
+        // subscriber's event goes to the failed queue. Anyone else's is dropped: the meeting
+        // stays captured and never stored, where a person can see it and retry it.
         container.setDefaultRequeueRejected(false);
         // start() runs afterPropertiesSet() itself if it has not already run, so there is no
         // manual initialisation to make here.

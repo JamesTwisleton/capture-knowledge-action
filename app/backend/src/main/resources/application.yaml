@@ -25,6 +25,8 @@ spring:
     port: ${EVENT_BUS_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASS:guest}
+    # RabbitEventBus.publish waits for the broker to confirm each event, and fails without this.
+    publisher-confirm-type: correlated
 
   # SQLite is a file, so "where is the database" is a path rather than a host and a port.
   #

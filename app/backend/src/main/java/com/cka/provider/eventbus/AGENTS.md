@@ -9,6 +9,8 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 | Exchange | `cka.events`, topic, durable |
 | Routing key | `cka.event.<EventSimpleName>`, e.g. `cka.event.ContentCaptured` |
 | Parent subscription | binds `cka.event.*`, which matches all six and nothing else |
+| Named subscriber's queue | `cka.subscriber.<name>`, quorum, kept across restarts |
+| Failed events | `cka.failed`, kept 14 days |
 | Type on the wire | the event's simple name, in the `__TypeId__` header |
 | Selected by | `cka.provider.eventbus=rabbitmq` (`CKA_PROVIDER_EVENTBUS`) |
 
@@ -21,6 +23,18 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   subscriber then sees about half the pipeline.
 - **Declare the queue and binding before starting the listener**, or `subscribe()` is racy and
   every test that subscribes then publishes goes intermittently flaky.
+- **There are two `subscribe` methods, for now.** The one without a name loses events in a restart,
+  and is what every pipeline stage still uses. T27's second PR moves them to the named one and
+  deletes it.
+- **A name is permanent, and so are its queue's settings.** Rename a subscriber and the old queue
+  stays bound, filling with events nobody reads, until someone deletes it. The broker also refuses
+  to redeclare a queue with different settings, so changing them stops the backend starting.
+- **A failed event is not retried.** It moves to `cka.failed` with its body unchanged, and the
+  broker's `x-first-death-queue` and `x-first-death-reason` headers say who failed and how:
+  `rejected` means the handler threw, `delivery_limit` that it was cut off twice. Why it threw is
+  only in the log.
+- **`publish` throws if the broker has not confirmed within ten seconds.** The event may still have
+  arrived, so publishing it again can duplicate it.
 - **Type information stays here, not on the records.** `com.cka.core.event` must compile with
   nothing but the JDK on the classpath, so the mapping from event to wire identity lives in
   `RabbitEventBusConfiguration` and is derived from the sealed interface's permitted subclasses —
@@ -39,21 +53,22 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 
 ## Gotchas
 
-- **Queues last as long as the connection, so an event published while it is down is lost**, as is
-  whatever was waiting or half handled. A meeting lost before its note is written shows as
-  unstored, and a person can retry it. T27 makes queues durable, which needs `subscribe` to take a
-  subscriber name so a queue can be found again.
+- **An unnamed subscriber's queue lasts as long as the connection, so an event published while it is
+  down is lost**, as is whatever was waiting or half handled. A meeting lost before its note is
+  written shows as unstored, and a person can retry it.
+- **A named queue killed moments after it is first created comes back empty.** The broker writes it
+  to its index slightly late. It happens once in a queue's life, not once per event.
 - **A lost connection must not leave a subscriber deaf.** `RabbitAdmin` declares the queues again
   on reconnect only because `setRedeclareManualDeclarations` asks it to. Without that the
   listeners stopped for good while publishing worked, so meetings went to nobody.
-- **One event at a time (`setPrefetchCount(1)`).** The broker closes a channel holding an event
-  unacknowledged for 30 minutes. The default hands over 250, so a folder of old meetings waiting
-  behind slow summaries reached that and was dropped.
-- **An event its handler throws on is dropped, not requeued.** The container's default puts it
-  back, and the broker redelivers at once — a failing summarise was retried back to back, a
-  paid LLM call each time, for as long as it failed. Recovery is a person's: the meeting stays captured and never stored, and
-  `api/UnstoredCapturesController` lists it with a retry. Don't add broker-side retries without
-  a limit and a delay.
+- **One event at a time (`setPrefetchCount(1)`).** The broker takes back an event left
+  unacknowledged for 30 minutes, on quorum queues only since RabbitMQ 4.3. The default hands over
+  250, so events waiting behind slow summaries would be taken back and handled twice.
+- **An event its handler throws on is not requeued.** The container's default puts it back, and the
+  broker redelivers at once — a failing summarise was retried back to back, a paid LLM call each
+  time, for as long as it failed. Without a name the event is dropped, and recovery is a person's:
+  the meeting stays captured and never stored, and `api/UnstoredCapturesController` lists it with a
+  retry. Don't add broker-side retries without a limit and a delay.
 - **Boot's RabbitMQ health indicator is off**, by way of `management.health.rabbit.enabled:
   false`, so a broker hiccup cannot fail the healthcheck that Compose and T04 read as "is the
   backend up". Bus reachability is `checkHealth()` instead; the reasoning behind that split is in

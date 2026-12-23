@@ -14,6 +14,7 @@ import java.util.function.Consumer;
  */
 public interface EventBus extends Provider {
 
+    /** Returns once the event is safely handed over, and throws if it cannot tell that it was. */
     void publish(PipelineEvent event);
 
     /**
@@ -21,4 +22,10 @@ public interface EventBus extends Provider {
      * Subscribing to {@link PipelineEvent} itself receives every event.
      */
     <E extends PipelineEvent> void subscribe(Class<E> type, Consumer<? super E> handler);
+
+    /**
+     * The same, for a subscriber that must not miss events while it is not running. {@code name}
+     * is how it is found again after a restart, so it is unique, and permanent once released.
+     */
+    <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler);
 }

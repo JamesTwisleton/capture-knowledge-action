@@ -1,0 +1,352 @@
+package com.cka.provider.eventbus;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
+import com.cka.core.event.ContentCaptured;
+import com.github.dockerjava.api.DockerClient;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
+
+/**
+ * T27: events survive the restarts, crashes and failures that used to lose them.
+ *
+ * <p>Each test makes its own {@link RabbitEventBus}, so that stopping one and making another is a
+ * backend restart, and its own subscriber name, so that no test finds another's queue.
+ */
+@SpringBootTest(properties = {"cka.provider.knowledge=none", "cka.provider.llm=none"})
+@Testcontainers
+@DisplayName("A named subscriber does not lose events")
+class DurableSubscriptionTest {
+
+    @Container
+    @ServiceConnection
+    static final RabbitMQContainer BROKER = brokerThatKeepsItsPort();
+
+    /** Covers a broker restart and the five seconds a subscriber waits between attempts. */
+    private static final int WAIT_SECONDS = 40;
+
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+
+    @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
+    private ConnectionFactory connectionFactory;
+
+    @Autowired
+    private MessageConverter messageConverter;
+
+    @Autowired
+    private TopicExchange exchange;
+
+    private final String name = "test-" + UUID.randomUUID();
+    private final BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+    private final Semaphore finish = new Semaphore(0);
+    private RabbitEventBus backend;
+
+    @BeforeEach
+    void startBackend() {
+        backend = newBackend();
+    }
+
+    @AfterEach
+    void cleanUp() throws Exception {
+        finish.release(100);
+        backend.stopListening();
+        amqpAdmin.deleteQueue("cka.subscriber." + name);
+        amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
+    }
+
+    enum Outage {
+        RESTARTED,
+        KILLED
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource
+    @DisplayName("An event waiting while the backend and the broker are both down is delivered")
+    void anEventWaitingThroughABrokerOutageIsDelivered(Outage outage) throws Exception {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        backend.stopListening();
+        var waiting = aCapture();
+        backend.publish(waiting);
+        // The broker writes a new queue to its index a moment after creating it. Killed inside
+        // that moment, it loses the queue: a gap once in a queue's life, not once per event.
+        Thread.sleep(3_000);
+
+        if (outage == Outage.KILLED) {
+            docker().killContainerCmd(BROKER.getContainerId()).exec();
+            docker().startContainerCmd(BROKER.getContainerId()).exec();
+        } else {
+            restartBroker();
+        }
+        awaitBroker();
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(next()).isEqualTo(waiting);
+    }
+
+    enum Interruption {
+        BACKEND_STOPPED,
+        BROKER_RESTARTED,
+        CONNECTION_LOST,
+        BROKER_OUT_OF_PATIENCE
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource
+    @DisplayName("An event cut off while being handled is repeated once, then set aside")
+    void anEventCutOffIsRepeatedOnceThenSetAside(Interruption interruption) throws Exception {
+        Consumer<ContentCaptured> handler = event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        };
+        if (interruption == Interruption.BROKER_OUT_OF_PATIENCE) {
+            setPolicy("{\"consumer-timeout\":1000}");
+        }
+        backend.subscribe(name, ContentCaptured.class, handler);
+        var cutOff = aCapture();
+        backend.publish(cutOff);
+
+        for (int delivery = 1; delivery <= 2; delivery++) {
+            assertThat(next()).as("delivery " + delivery).isEqualTo(cutOff);
+            switch (interruption) {
+                case BACKEND_STOPPED -> {
+                    backend.stopListening();
+                    backend = newBackend();
+                    backend.subscribe(name, ContentCaptured.class, handler);
+                }
+                case BROKER_RESTARTED -> restartBroker();
+                case CONNECTION_LOST -> broker("rabbitmqctl", "close_all_connections", "test");
+                case BROKER_OUT_OF_PATIENCE -> Thread.sleep(4_000);
+            }
+            finish.release();
+        }
+
+        var setAside = nextFailed();
+        assertThat(messageConverter.fromMessage(setAside)).isEqualTo(cutOff);
+        assertThat(setAside.getMessageProperties().<String>getHeader("x-first-death-reason"))
+                .isEqualTo("delivery_limit");
+        assertThat(inbox).as("a third delivery").isEmpty();
+    }
+
+    @Test
+    @DisplayName("An event its subscriber throws on is kept, readable, and not tried again")
+    void aFailedEventIsKeptAndReadable() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, this::fail);
+        var failed = aCapture();
+
+        backend.publish(failed);
+
+        var kept = nextFailed();
+        assertThat(messageConverter.fromMessage(kept)).isEqualTo(failed);
+        // Which subscriber failed is what a retry needs, to avoid running the others again.
+        assertThat(kept.getMessageProperties().<String>getHeader("x-first-death-queue"))
+                .isEqualTo("cka.subscriber." + name);
+        assertThat(next()).isEqualTo(failed);
+        assertThat(inbox.poll(1, TimeUnit.SECONDS)).as("a retry").isNull();
+        // Fourteen days cannot be waited for, so this one reads the setting back.
+        assertThat(broker("rabbitmqctl", "list_queues", "name", "arguments"))
+                .containsPattern("cka\\.failed.*\"x-message-ttl\",1209600000");
+    }
+
+    @Test
+    @DisplayName("A failed event waits for the failed queue if that is missing")
+    void aFailedEventWaitsForTheFailedQueue() throws Exception {
+        broker(
+                "rabbitmqctl",
+                "eval",
+                "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, 500).");
+        backend.subscribe(name, ContentCaptured.class, this::fail);
+        amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
+        var failed = aCapture();
+
+        backend.publish(failed);
+        assertThat(next()).isEqualTo(failed);
+        Thread.sleep(1_000);
+        newBackend().subscribe(name + "-other", ContentCaptured.class, _ -> {});
+
+        assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(failed);
+    }
+
+    @Test
+    @DisplayName("Publishing fails when the broker takes an event and never confirms it")
+    void publishingFailsWhenTheBrokerNeverConfirms() {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        // Leaves an open channel behind, so that the next publish gets as far as sending.
+        backend.publish(aCapture());
+
+        // Frozen, not stopped: the connection stays up and accepts what is written to it.
+        docker().pauseContainerCmd(BROKER.getContainerId()).exec();
+        try {
+            // The limit is ten seconds. Without a ceiling here, one that took two minutes passed.
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(20),
+                    () -> assertThatThrownBy(() -> backend.publish(aCapture()))
+                            .isInstanceOf(AmqpException.class)
+                            .hasMessageContaining("did not confirm"));
+        } finally {
+            docker().unpauseContainerCmd(BROKER.getContainerId()).exec();
+        }
+    }
+
+    @Test
+    @DisplayName("Publishing fails when the broker refuses an event")
+    void publishingFailsWhenTheBrokerRefuses() throws Exception {
+        setPolicy("{\"max-length\":1}");
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        backend.stopListening();
+
+        // The limit is approximate, so a few are let through before the first refusal.
+        assertThatThrownBy(() -> Stream.generate(DurableSubscriptionTest::aCapture)
+                        .limit(10)
+                        .forEach(backend::publish))
+                .isInstanceOf(AmqpException.class)
+                .hasMessageContaining("did not confirm");
+    }
+
+    @Test
+    @DisplayName("A backlog that outlasts the broker's patience is handled once each")
+    void aBacklogThatOutlastsTheBrokersPatienceIsHandledOnceEach() throws Exception {
+        setPolicy("{\"consumer-timeout\":2000}");
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            sleep(800);
+        });
+        var backlog =
+                Stream.generate(DurableSubscriptionTest::aCapture).limit(6).toList();
+
+        backlog.forEach(backend::publish);
+
+        var handled = new ArrayList<ContentCaptured>();
+        for (var _ : backlog) {
+            handled.add(next());
+        }
+        assertThat(handled).containsExactlyElementsOf(backlog);
+        assertThat(inbox.poll(4, TimeUnit.SECONDS)).as("nothing twice").isNull();
+    }
+
+    @Test
+    @DisplayName("Two subscribers cannot share a name")
+    void twoSubscribersCannotShareAName() {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThatThrownBy(() -> backend.subscribe(name, ContentCaptured.class, inbox::add))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(name);
+    }
+
+    private RabbitEventBus newBackend() {
+        return new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
+    }
+
+    private void fail(ContentCaptured event) {
+        inbox.add(event);
+        throw new IllegalStateException("the LLM is down");
+    }
+
+    private static ContentCaptured aCapture() {
+        return ContentCaptured.builder()
+                .chainId(ChainId.next())
+                .content(CapturedContent.builder()
+                        .sourceUri("memory://recordings/refinement.mp4")
+                        .title("Sprint Refinement 2026-10-08")
+                        .contentType("Sprint Refinement")
+                        .transcript("We agreed the login bug is a duplicate.")
+                        .platformSummary("Login bug closed as duplicate.")
+                        .build())
+                .build();
+    }
+
+    private ContentCaptured next() throws InterruptedException {
+        var event = inbox.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+        assertThat(event).as("no event arrived within " + WAIT_SECONDS + "s").isNotNull();
+        return event;
+    }
+
+    private Message nextFailed() {
+        return await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .ignoreExceptionsInstanceOf(AmqpException.class)
+                .until(() -> rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE), message -> message != null);
+    }
+
+    /** Reaches only this test's queue. Set before subscribing: it is read as a consumer attaches. */
+    private void setPolicy(String definition) throws Exception {
+        broker("rabbitmqctl", "set_policy", name, "^cka.subscriber." + name + "$", definition);
+    }
+
+    private void restartBroker() {
+        docker().restartContainerCmd(BROKER.getContainerId()).exec();
+    }
+
+    private void awaitBroker() {
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .ignoreExceptions()
+                .until(() -> rabbitTemplate.execute(channel -> channel.isOpen()));
+    }
+
+    private static DockerClient docker() {
+        return BROKER.getDockerClient();
+    }
+
+    private static String broker(String... command) throws Exception {
+        var result = BROKER.execInContainer(command);
+        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+        return result.getStdout();
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Docker gives a restarted container a new random port, and the backend would never find it. */
+    private static RabbitMQContainer brokerThatKeepsItsPort() {
+        try (var free = new ServerSocket(0)) {
+            var broker = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+            broker.setPortBindings(List.of(free.getLocalPort() + ":5672"));
+            return broker;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

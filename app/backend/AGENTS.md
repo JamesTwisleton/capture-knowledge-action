@@ -26,7 +26,7 @@ The CKA core: Spring Boot 4, Java 25, Maven.
   for the annotation before hand-writing what it already generates. Nothing in this package needs
   it yet (a `@SpringBootApplication` main class and a test have no boilerplate to remove), but
   domain and provider classes from T05 onward should default to it.
-- **Some tests start a real broker.** `RabbitEventBusTest` runs RabbitMQ through
+- **Some tests start a real broker.** `RabbitEventBusTest` and `DurableSubscriptionTest` run RabbitMQ through
   Testcontainers, so `mvn test` needs a Docker daemon it can reach. Running Maven *inside* a
   container will not do unless that container can reach the host's Docker socket — use
   `./mvnw` on the host, which is why the Maven wrapper is committed.
