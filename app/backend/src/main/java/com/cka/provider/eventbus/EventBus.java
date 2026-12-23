@@ -14,7 +14,10 @@ import java.util.function.Consumer;
  */
 public interface EventBus extends Provider {
 
-    /** Returns once the event is safely handed over, and throws if it cannot tell that it was. */
+    /**
+     * Returns once the event is safely handed over, and throws if it cannot tell that it was. An
+     * event nobody subscribes to is discarded.
+     */
     void publish(PipelineEvent event);
 
     /**

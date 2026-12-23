@@ -66,14 +66,8 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 - **An unnamed subscriber drops an event delivered a second time.** It was already handed to a handler
   that lost its connection, and nothing counts the repeats, so it could pay for a summary for ever. A
   named one must not drop it: that second delivery is its one repeat.
-- **One event at a time (`setPrefetchCount(1)`).** The broker takes back an event left
-  unacknowledged for 30 minutes, on quorum queues only since RabbitMQ 4.3. The default hands over
-  250, so events waiting behind slow summaries would be taken back and handled twice.
-- **An event its handler throws on is not requeued.** The container's default puts it back, and the
-  broker redelivers at once — a failing summarise was retried back to back, a paid LLM call each
-  time, for as long as it failed. Without a name the event is dropped, and recovery is a person's:
-  the meeting stays captured and never stored, and `api/UnstoredCapturesController` lists it with a
-  retry. Don't add broker-side retries without a limit and a delay.
+- **Don't add broker-side retries without a limit and a delay.** The broker redelivers at once, and a
+  failing summarise was once retried back to back, a paid LLM call each time.
 - **Boot's RabbitMQ health indicator is off**, by way of `management.health.rabbit.enabled:
   false`, so a broker hiccup cannot fail the healthcheck that Compose and T04 read as "is the
   backend up". Bus reachability is `checkHealth()` instead; the reasoning behind that split is in

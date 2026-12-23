@@ -175,13 +175,15 @@ class DurableSubscriptionTest {
         var failed = aCapture();
 
         backend.publish(failed);
+        assertThat(next()).isEqualTo(failed);
+        Thread.sleep(1_000);
+        restartBroker();
 
         var kept = nextFailed();
         assertThat(messageConverter.fromMessage(kept)).isEqualTo(failed);
         // Which subscriber failed is what a retry needs, to avoid running the others again.
         assertThat(kept.getMessageProperties().<String>getHeader("x-first-death-queue"))
                 .isEqualTo("cka.subscriber." + name);
-        assertThat(next()).isEqualTo(failed);
         assertThat(inbox.poll(1, TimeUnit.SECONDS)).as("a retry").isNull();
         // Fourteen days cannot be waited for, so this one reads the setting back.
         assertThat(broker("rabbitmqctl", "list_queues", "name", "arguments"))
@@ -196,13 +198,16 @@ class DurableSubscriptionTest {
                 "eval",
                 "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, 500).");
         backend.subscribe(name, ContentCaptured.class, this::fail);
+        setDeadLetterRetry(180_000);
         amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
         var failed = aCapture();
 
         backend.publish(failed);
         assertThat(next()).isEqualTo(failed);
         Thread.sleep(1_000);
-        newBackend().subscribe(name + "-other", ContentCaptured.class, _ -> {});
+        backend.stopListening();
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, this::fail);
 
         assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(failed);
     }
@@ -218,11 +223,11 @@ class DurableSubscriptionTest {
         docker().pauseContainerCmd(BROKER.getContainerId()).exec();
         try {
             // The limit is ten seconds. Without a ceiling here, one that took two minutes passed.
-            assertTimeoutPreemptively(
-                    Duration.ofSeconds(20),
-                    () -> assertThatThrownBy(() -> backend.publish(aCapture()))
-                            .isInstanceOf(AmqpException.class)
-                            .hasMessageContaining("did not confirm"));
+            // Twice, because the first keeps the open channel and the second has to ask for another.
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+                assertThatThrownBy(() -> backend.publish(aCapture())).hasMessageContaining("did not confirm");
+                assertThatThrownBy(() -> backend.publish(aCapture())).isInstanceOf(AmqpException.class);
+            });
         } finally {
             docker().unpauseContainerCmd(BROKER.getContainerId()).exec();
         }
@@ -339,6 +344,13 @@ class DurableSubscriptionTest {
     /** Reaches only this test's queue. Set before subscribing: it is read as a consumer attaches. */
     private void setPolicy(String definition) throws Exception {
         broker("rabbitmqctl", "set_policy", name, "^cka.subscriber." + name + "$", definition);
+    }
+
+    private static void setDeadLetterRetry(int millis) throws Exception {
+        broker(
+                "rabbitmqctl",
+                "eval",
+                "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, " + millis + ").");
     }
 
     private void restartBroker() {
