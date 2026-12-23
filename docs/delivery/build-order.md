@@ -42,17 +42,19 @@ without tests.
 | T25-5 | MCP setup tools | T25-3, T18; T24 for Confluence | 300 |
 | T27 PR 1 | Durable queues, not yet used by the pipeline | PR 41. In review: [PR 52](https://github.com/JamesTwisleton/capture-knowledge-action/pull/52) | 250 |
 | T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1 | 30 |
-| T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing | 120 |
-| T27 PR 4 | Production images | Nothing; must fit T26 PR 2 | 300 |
+| T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
+| T27 PR 4 | Production images | Nothing; must fit T26 PR 2. In review: [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) | 300 |
 | PRD corrections | One PR and one version bump for the decisions the PRD contradicts | James's answers on PR 47; PR 48, which takes v0.9.10 | docs |
 
 **Rules for builders**
 
+- [PR 53](https://github.com/JamesTwisleton/capture-knowledge-action/pull/53) merges into [PR 54](https://github.com/JamesTwisleton/capture-knowledge-action/pull/54) only after James's blind sheet is finished and committed.
 - T17-1 and T23-2 edit the same files. Run them one after the other.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
 - Once T26 PR 2 merges, every new endpoint must be listed with its role in the same PR, or it is
   refused.
 - A migration takes the next free number when it merges. PRs 47 and 52 both
-  add a V5: whichever merges second renames its file to V6 first.
+  add a V5: PR 47 merges first, and PR 52 renames its
+  file to V6. T30 part 1 takes V7 and merges after both.
 - `.env.example`, `application.yaml` and `api/AGENTS.md` are shared. Expect small conflicts.
 - Nobody creates an issue in `cka-demo` before it is seeded. Its numbers can only be used once.
