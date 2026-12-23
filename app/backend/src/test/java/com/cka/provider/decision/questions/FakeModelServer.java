@@ -28,7 +28,7 @@ public class FakeModelServer implements AutoCloseable {
 
     private final HttpServer server;
     private final Queue<Response> responses = new ConcurrentLinkedQueue<>();
-    volatile Duration delay = Duration.ZERO;
+    public volatile Duration delay = Duration.ZERO;
     volatile Duration bodyDelay = Duration.ZERO;
     public final List<Request> requests = new CopyOnWriteArrayList<>();
 

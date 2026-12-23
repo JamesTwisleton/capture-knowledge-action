@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,19 +22,26 @@ import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.pipeline.ActionStage;
+import com.cka.pipeline.AuditTrail;
+import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -71,6 +79,12 @@ class QuestionsToGatesTest {
     @Autowired
     private AuditStore audit;
 
+    @Autowired
+    private DecisionProvider decision;
+
+    @Autowired
+    private SqlThresholds thresholds;
+
     @MockitoBean
     private WorkItemProvider workItems;
 
@@ -89,6 +103,7 @@ class QuestionsToGatesTest {
     @BeforeEach
     void oneTicket() {
         JEV.requests.clear();
+        JEV.delay = Duration.ZERO;
         when(workItems.candidatePool())
                 .thenReturn(List.of(WorkItem.builder()
                         .id("142")
@@ -133,6 +148,34 @@ class QuestionsToGatesTest {
         assertThat(audit.chain(chain).getLast().detail()).contains("401");
     }
 
+    @Test
+    @Timeout(20)
+    @DisplayName("A model too slow for the time limit is recorded as a failure, and asked nothing more")
+    void aModelThatIsTooSlowIsRecorded() {
+        JEV.delay = Duration.ofSeconds(2); // each answer in time for Jev's own limit, but not for the meeting's
+        JEV.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 0.97}, \"q2\": {\"noul\": 0.02}}}");
+        var hurried = new InMemoryEventBus();
+        var trail = new AuditTrail(audit, hurried, Clock.systemUTC());
+        new ActionStage(
+                        decision,
+                        workItems,
+                        new CommentPolicy(false),
+                        () -> thresholds.current("default"),
+                        Duration.ofSeconds(1),
+                        new TriggerPhrase("for the rubber duck"),
+                        hurried,
+                        trail)
+                .start();
+        var chain = ChainId.next();
+
+        assertThatThrownBy(() -> hurried.publish(stored(chain, "Tom: 142.\n".repeat(300))))
+                .hasMessageContaining("took over");
+
+        assertThat(audit.chain(chain)).extracting(AuditEntry::step).containsExactly(AuditStep.JUDGING_FAILED);
+        verify(workItems, after(3_000).never()).comment(any(), any());
+        assertThat(JEV.requests).hasSize(1);
+    }
+
     private UUID store(String transcript) {
         var chain = ChainId.next();
         store(chain, transcript);
@@ -140,7 +183,11 @@ class QuestionsToGatesTest {
     }
 
     private void store(UUID chain, String transcript) {
-        bus.publish(KnowledgeStored.builder()
+        bus.publish(stored(chain, transcript));
+    }
+
+    private static KnowledgeStored stored(UUID chain, String transcript) {
+        return KnowledgeStored.builder()
                 .chainId(chain)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()
@@ -162,7 +209,7 @@ class QuestionsToGatesTest {
                                 .promptVersion(1)
                                 .build())
                         .build())
-                .build());
+                .build();
     }
 
     private static FakeModelServer fakeJev() {

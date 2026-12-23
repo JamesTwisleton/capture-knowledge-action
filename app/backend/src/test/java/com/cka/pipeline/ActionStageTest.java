@@ -393,7 +393,8 @@ class ActionStageTest {
     @ParameterizedTest
     @Timeout(10)
     @DisplayName("Past the time limit the meeting is given up on: recorded, with nothing posted, asked or added later")
-    @ValueSource(strings = {CLOSE_142, "Tom: this is the only passage.", "two passages"})
+    @ValueSource(
+            strings = {"For the rubber duck, close 142 and 156.", "Tom: this is the only passage.", "two passages"})
     void pastTheTimeLimitTheMeetingIsGivenUpOn(String said) throws InterruptedException {
         var finished = new CountDownLatch(1);
         when(decision.scoreMentions(any(), any())).thenAnswer(_ -> {
@@ -402,7 +403,7 @@ class ActionStageTest {
             } catch (InterruptedException e) {
                 finished.countDown(); // and answers all the same, as a provider that retries would
             }
-            return answer(Map.of("142", 1.0, "156", 1.0), 1);
+            return answer(Map.of("142", 1.0, "156", 0.1), 1);
         });
         bus = new InMemoryEventBus();
         judgingLimit = Duration.ofMillis(200);

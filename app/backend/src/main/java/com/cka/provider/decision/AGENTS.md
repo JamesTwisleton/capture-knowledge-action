@@ -28,6 +28,6 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
   is asked. A ticket goes in as JSON, in its own question and in the list behind "not listed".
 - **The wording is the product.** `QuestionDecisionProvider`'s three sentences decide the scores.
   Change one only with a run of the evals before and after.
-- **Below 0.5, a close was not asked for.** That is reading the answer, not a gate: the threshold is
-  still `ActionStage`'s.
+- **Below 0.5, a close was not asked for**, so nothing is proposed. That line is fixed here, in code.
+  The stored close threshold is only recorded for now, because every close waits for a person.
 - **A ticket's description is cut at 300 characters**, because every passage sends every ticket.

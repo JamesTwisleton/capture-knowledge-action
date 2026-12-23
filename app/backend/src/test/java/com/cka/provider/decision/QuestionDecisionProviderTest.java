@@ -130,8 +130,8 @@ class QuestionDecisionProviderTest {
         assertThat(model.states).containsExactly("For the rubber duck, close 142.");
         assertThat(model.questions.getFirst().values())
                 .singleElement()
-                .satisfies(question ->
-                        assertThat(dataIn(question).path("number").asString()).isEqualTo("142"));
+                .satisfies(question -> assertThat(dataIn(question))
+                        .isEqualTo(json("{\"number\": \"142\", \"title\": \"Login fails on Safari\"}")));
     }
 
     @Test

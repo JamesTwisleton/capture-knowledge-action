@@ -257,7 +257,6 @@ public class ActionStage {
             }
             return change;
         } catch (RuntimeException e) {
-            requireTimeLeft(deadline); // Out of time is the whole meeting's failure, not this ticket's.
             log.warn("Could not judge the request about {} [chain {}]", item.id(), chainId, e);
             entries.add(() -> audit.requestNotProposed(chainId, item.id(), reason(e)));
             return Optional.empty();
