@@ -93,8 +93,8 @@ that whoever labels is not told what to look for. They are added here once the s
 
 A second agent has labelled every passage without seeing the draft, and agreed on all but one in each
 half; both were settled its way. That shows the rules are clear. It does **not** show the answers are
-right, because it is the same model as the author. With the trial above, it is also a warning: if every contender scores near
-100%, the set needs harder passages, not a celebration.
+right, because it is the same model as the author. It is also a warning: if every
+contender scores near 100%, the set needs harder passages, not a celebration.
 
 ## What is measured
 
