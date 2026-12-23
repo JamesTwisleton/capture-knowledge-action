@@ -1,6 +1,6 @@
 # Capture-Knowledge-Action
 
-**Product Requirements Document — Draft v0.9.9 for review**
+**Product Requirements Document — Draft v0.9.11 for review**
 
 | | |
 |---|---|
@@ -29,7 +29,7 @@ This is a product statement first and a technical design second. The most valuab
 
 Capture-Knowledge-Action is an open-source framework that turns meeting recordings and documentation into automated workflow actions — without locking you into any single vendor's AI, knowledge base, ticketing, messaging or cloud stack.
 
-You assemble a stack from the providers you already have (or want): a meeting capture source; a knowledge store (an offline Markdown vault, an LLM-readable knowledge base, or a hosted platform such as Confluence); a work item tracker; one or more LLMs; an event bus (the messaging backbone that carries events between the parts of the system); and an audit database. CKA orchestrates the flow between them and lets you swap any one of them without rewriting the rest. It is deliberately conservative: it comments freely, but only changes state when a human has asked it to in plain words and a calibrated decision model is confident enough — and it earns the right to act autonomously by proving itself in review first.
+You assemble a stack from the providers you already have (or want): a meeting capture source; a knowledge store (an offline Markdown vault, an LLM-readable knowledge base, or a hosted platform such as Confluence); a work item tracker; one or more LLMs; an event bus (the messaging backbone that carries events between the parts of the system); and an audit database. CKA orchestrates the flow between them and lets you swap any one of them without rewriting the rest. It is deliberately conservative: it comments on its own, up to a limit per meeting, but only changes state when a human has asked it to in plain words and a calibrated decision model is confident enough — and it earns the right to act autonomously by proving itself in review first.
 
 **In one line:** Turn your knowledge into action automatically, with the tools you already know.
 
@@ -91,14 +91,14 @@ J1 is the golden path. J2 and J3 are independently valid entry points: the stage
 2. The capture provider raises a "content captured" event, attaching the platform's own transcript — and, where the platform produces one, the platform's own summary — if it produced them. CKA assigns the item a content type (see [7.6](docs/prd/07-core-concepts-and-domain-model.md#76-content-types-and-summary-prompts)) — for a meeting, its meeting type.
 3. The LLM provider consumes that event. If the meeting platform already supplied a transcript — Google Meet and Microsoft Teams both can — CKA uses it and skips transcription; otherwise the LLM provider transcribes the recording. It then summarises using the prompt for its content type: a stand-up is summarised very differently from a ticket refinement session. Where the platform supplied its own summary as well as a transcript, both are used together as input. **Summarising is the whole of the LLM's job here — it never extracts work item IDs** (see step 8).
 4. The LLM provider publishes a **"content summarised"** event and its work is done. It does not write to the knowledge provider, or call it, or know which one is configured.
-5. The knowledge provider consumes that event and writes the transcript, summary and a link to the recording to its store (Confluence in this example), where the organisation's search and AI tooling can index them.
+5. The knowledge provider consumes that event and writes the summary and a link to the recording to its store (Confluence in this example), where the organisation's search and AI tooling can index them. The Markdown vault also keeps the full transcript. On Confluence that is a setting, off by default, because everyone with access to the space can read the page.
 6. The write completes and the knowledge provider publishes a **"knowledge stored"** event. This is the seam between the Knowledge and Action stages: everything from here on is triggered by that event, never called directly by the orchestrator or by the LLM step. That is what lets either stage be swapped, or run on its own (J2, J3), or be driven by knowledge written some other way.
-7. The Action stage consumes the event. The work item provider supplies a **scoped candidate pool** — for example, items on the team's board modified in the last two weeks (configurable; see [7.5](docs/prd/07-core-concepts-and-domain-model.md#75-candidate-pool)).
-8. Jev evaluates the stored knowledge content — transcript and summary together — against the candidate pool and returns a per-item confidence that each was mentioned. This is one step, not two: there is no separate ID-extraction pass to keep in sync with it, which is exactly what makes it tolerant of mistranscribed item IDs (an item's reference number, such as PROJ-1234) where brittle exact-text matching is not. Three outcomes follow, and nothing is discarded: items at or above the mention threshold (default 90%, configurable) are treated as mentioned; items below it become **proposed comments** in the Triage Inbox for a human to confirm; and a reference matching no candidate in the pool at all is recorded as an **unmatched mention**, written to the audit trail and surfaced in the front end, where it can be linked to the item it meant or dismissed as nothing. Those human decisions — on proposals and on unmatched mentions alike — are what the mention threshold is later calibrated against (J5).
-9. For every mentioned item, CKA posts a comment: "This item was discussed in [meeting] on [date] — [link to the knowledge page]". No trigger phrase is needed; commenting is a low-risk action.
-10. Where a participant used the team's trigger phrase with an explicit item ID ("For the rubber duck: please close PROJ-1234"), that segment is passed to Jev to classify whether a mutating action was requested against the candidate that mention detection matched, and with what confidence.
-11. If the per-action-type trust setting allows auto-approval and confidence clears the threshold, the action is applied (for example, the item is transitioned to Done). Otherwise it is placed in the Triage Inbox for a human to accept or reject. Since every mutating action type starts in review, in practice this means every state change goes past a human until that action type has earned auto-approval (J5). **Accepting in the Triage Inbox is the final approval — there is no second confirmation dialog after it.**
-12. Every step — capture, transcription, storage, detection (including unmatched mentions), comment, decision, approval, action — is written to the audit service, together with which provider and model performed it and which prompt version produced the summary. The full traceable record from the original recording to whatever was applied is the **action decision chain** (see [7.8](docs/prd/07-core-concepts-and-domain-model.md#78-audit-record)).
+7. The Action stage consumes the event. The work item provider supplies a **scoped candidate pool** — for example, items on the team's board modified in the last two weeks (configurable; see [7.5](docs/prd/07-core-concepts-and-domain-model.md#75-candidate-pool)). Only open items are scored.
+8. Jev reads the transcript passage by passage. For each passage it answers one yes/no question per open item in the pool — does this passage discuss this item? — and one more: does it refer to an item that is not listed? Each answer is a confidence of its own, so two items in one sentence can both score high. The summary is not judged: a model wrote it, so nobody said what is in it. This is one step, not two: there is no separate ID-extraction pass to keep in sync with it, which is exactly what makes it tolerant of mistranscribed item IDs (an item's reference number, such as PROJ-1234) where brittle exact-text matching is not. Four outcomes follow. Items at or above the mention threshold (default 90%, configurable) are commented on (step 9). Items from the **mention floor** (default 50%) up to the threshold become **proposed comments** in the Triage Inbox for a human to confirm. Items below the floor are ignored; the audit trail records how many, and the highest score among them. And a reference to an item that is not listed, scoring at or above the floor, is recorded as an **unmatched mention**, written to the audit trail and surfaced in the front end, where it can be linked to the item it meant or dismissed as nothing. Those human decisions — on proposals and on unmatched mentions alike — are what the threshold and the floor are later calibrated against (J5).
+9. CKA posts a comment on each item at or above the threshold: "This item was discussed in [meeting] on [date] — [link to the knowledge page]". No trigger phrase is needed; commenting is a low-risk action. What was said is quoted only if a setting is turned on. CKA posts at most 10 automatic comments per meeting (configurable), highest confidence first; the rest wait in the Triage Inbox, and the audit trail records how many were held back.
+10. Where a participant used the team's trigger phrase with an explicit item ID ("For the rubber duck: please close PROJ-1234"), that segment is passed to Jev to classify whether a mutating action was requested against that item, and with what confidence. This happens for any open item scoring at or above the mention floor; it does not need an automatic comment first.
+11. If automatic approval has been switched on for that action type and confidence clears the threshold, the action is applied (for example, the item is transitioned to Done). Otherwise it is placed in the Triage Inbox for a human to accept or reject. The switch is off by default, so every state change goes past a human unless someone has deliberately turned it on (J5). In the MVP it does not exist yet, so every state change waits for a person. **Accepting in the Triage Inbox is the final approval — there is no second confirmation dialog after it.**
+12. Every step — capture, transcription, storage, detection (including unmatched mentions, and how many items were ignored or held back), comment, decision, approval, action — is written to the audit service, together with which provider and model performed it and which prompt version produced the summary. The full traceable record from the original recording to whatever was applied is the **action decision chain** (see [7.8](docs/prd/07-core-concepts-and-domain-model.md#78-audit-record)).
 
 ```mermaid
 ---
@@ -124,20 +124,20 @@ sequenceDiagram
   L->>B: Publish content summarised
   Note over B: The LLM provider never calls the knowledge provider
   B->>K: Content summarised
-  K->>K: Store transcript, summary and recording link
+  K->>K: Store summary and recording link, and the transcript if the store is set to keep it
   K->>B: Publish knowledge stored
   Note over B: The Action stage starts from this event, not from a direct call
   B->>C: Knowledge stored
   C->>W: Fetch the scoped candidate pool
   W-->>C: Candidate work items
-  C->>J: Which candidates were mentioned in this knowledge content?
-  J-->>C: Confidence per candidate
-  C->>C: References matching no candidate become unmatched mentions
-  C->>W: Comment on each item above threshold, with the page link
-  C->>U: Below threshold: propose the comment in the Triage Inbox
-  C->>J: Trigger-phrase segments: was an action requested?
+  C->>J: For each transcript passage, one yes/no question per open item, plus one for an item not listed
+  J-->>C: A separate confidence for each question
+  C->>C: Below the floor, ignore and count. Not listed, record an unmatched mention
+  C->>W: At or above the threshold, comment with the page link, at most 10 per meeting
+  C->>U: Between floor and threshold, or past the limit, propose the comment in the Triage Inbox
+  C->>J: Trigger-phrase segments naming an item at or above the floor: was an action requested?
   J-->>C: Decision and confidence
-  alt Auto-approve allowed and confidence clears the threshold
+  alt Automatic approval switched on and confidence clears the threshold
     C->>W: Apply the action, e.g. transition to Done
   else Review required
     C->>U: Add proposal to the Triage Inbox
@@ -153,18 +153,18 @@ A team just wants every meeting recording transcribed, summarised and stored in 
 
 ### J3 — Knowledge → Action only
 
-A team already has knowledge written down — hand-written meeting notes, decision records, existing wiki pages — and wants work item actions driven from it. Documents are captured directly from the knowledge provider or uploaded, given a document content type (see [7.6](docs/prd/07-core-concepts-and-domain-model.md#76-content-types-and-summary-prompts)), and then steps 7–12 of J1 apply. No meeting recording is involved. Because the Action stage is driven entirely by the "knowledge stored" event, this journey needs no special-casing: anything that writes knowledge and publishes the event starts it.
+A team already has knowledge written down — hand-written meeting notes, decision records, existing wiki pages — and wants work item actions driven from it. Documents are captured directly from the knowledge provider or uploaded, given a document content type (see [7.6](docs/prd/07-core-concepts-and-domain-model.md#76-content-types-and-summary-prompts)), and then steps 7–12 of J1 apply. (J1 judges a transcript only. Which text is judged in a document, which has none, is [not decided](docs/prd/16-17-open-questions-and-next-steps.md#16-open-questions).) No meeting recording is involved. Because the Action stage is driven entirely by the "knowledge stored" event, this journey needs no special-casing: anything that writes knowledge and publishes the event starts it.
 
 ### J4 — Setup wizard
 
 The wizard takes a user from an empty install to a running pipeline with as little manual admin work as possible.
 
 > [!NOTE]
-> **MVP:** the web wizard described here is the target design and is **deferred**. For the MVP it is replaced by a terminal wizard: `./setup.sh` checks prerequisites (Docker and so on), asks for each credential with inline instructions and the required scopes, and writes a `.env` file; `./start.sh` runs Docker Compose. There is no separate doctor script — requirements are listed in the README. See [`prd/mvp-tickets.md`](docs/prd/mvp-tickets.md) T20.
+> **MVP:** the web wizard described here is the target design and is **deferred**. For the MVP it is replaced by a terminal wizard: `./setup.sh` checks prerequisites (Docker and so on), asks for each credential with inline instructions and the required scopes, and writes a `.env` file; `./start.sh` runs Docker Compose. There is no separate doctor script — requirements are listed in the README. See [`prd/mvp-tickets.md`](docs/prd/mvp-tickets.md) T20. When a setup page is built in CKA, the script stops asking questions, so there is only ever one place to enter a credential.
 
 1. **Choose providers per category.** Meeting capture, knowledge (an offline vault or a hosted platform), work items, LLM (cloud or local), decision model, event bus, audit store, notifications, and optionally code hosting. Each category lists the available implementations.
 2. **Authorise.** "Log in with Google / Microsoft / Atlassian / GitHub". CKA requests only the scopes (permissions) it needs and obtains tokens so it can perform setup on the user's behalf. *In the MVP the user brings their own Google OAuth app, **published** rather than left in "Testing" status — an unpublished app's refresh tokens expire after 7 days. The client ID and secret go in `.env`; `./setup.sh` runs the consent flow once and stores the resulting refresh token, from which the core mints access tokens and refreshes them silently. The user creates and publishes the OAuth app and creates a GitHub personal access token by following README instructions, rather than the wizard doing it on their behalf. The public demo uses the author's own published OAuth app.*
-3. **Capture set up on your behalf.** Depending on the platform: create or nominate a service account that creates or is invited to meetings so recordings land in a predictable place; or watch a folder (for example a OneDrive or Google Drive folder) for new recordings — folder-based capture works by **polling** the folder on an interval, since push notifications need a publicly reachable webhook. Where the platform's API (application programming interface — the way one piece of software talks to another) cannot do this, the wizard generates precise step-by-step instructions for the human to follow instead. The wizard also detects whether the platform supplies its own transcripts.
+3. **Capture set up on your behalf.** Depending on the platform: create or nominate a service account that creates or is invited to meetings so recordings land in a predictable place; or watch a folder (for example a OneDrive or Google Drive folder) for new recordings — folder-based capture works by **polling** the folder on an interval, since push notifications need a publicly reachable webhook. Where the platform's API (application programming interface — the way one piece of software talks to another) cannot do this, the wizard generates precise step-by-step instructions for the human to follow instead. The wizard also detects whether the platform supplies its own transcripts. Only new recordings are processed by default: if the source already holds older ones, the wizard says how many and offers to include them.
 4. **Content types and summary prompts.** Review the default prompt for each starting meeting type (stand-up, ticket refinement, sprint planning, retrospective) and the general fallback; edit them, or add your own meeting and document types. Set the rules that assign a type to captured content (see [7.6](docs/prd/07-core-concepts-and-domain-model.md#76-content-types-and-summary-prompts)).
 5. **Team trigger phrase.** Set the canonical phrase — a "wake word" for actions. Guidance shown in the UI: choose something distinctive that will survive imperfect audio, and always say the item ID in the same sentence. *In the MVP the phrase is set by env var, asked for by `./setup.sh`.*
 6. **Candidate pool scope.** Current sprint / team board items modified in the last N days / all open items in the project. The wizard explains that items outside the pool will not be detected.
@@ -196,16 +196,16 @@ flowchart TB
 
 ### J5 — Triage Inbox, the trust ramp and calibration
 
-1. Two kinds of proposal appear in the **Triage Inbox**. Proposed mutating actions: "Jev proposes closing PROJ-1234 (confidence 94%) based on [transcript excerpt] — Accept / Reject". And proposed comments, where a mention fell below the confidence threshold: "Jev thinks PROJ-5678 may have been discussed (confidence 71%) — Accept / Reject". Every proposal shows its confidence and which provider and model produced it, so a bad provider is visible and attributable rather than "the app got it wrong".
-2. The user accepts or rejects — individually, or with an **accept all** for the whole list. Accepting is the final approval; there is no second confirmation dialog. Both outcomes are written to the action decision chain and feed the trust score for that action type.
-3. When the approval rate for an action type stays high over a window (for example 100% over two weeks), CKA suggests: "You've accepted every proposed closure for two weeks. Switch closures to auto-approve?" The audit trail continues either way.
+1. Two kinds of proposal appear in the **Triage Inbox**. Proposed mutating actions: "Jev proposes closing PROJ-1234 (confidence 94%) based on [transcript excerpt] — Accept / Reject". And proposed comments, where a mention scored between the floor (50%) and the threshold (90%), or was held back by the limit on automatic comments: "Jev thinks PROJ-5678 may have been discussed (confidence 71%) — Accept / Reject". Every proposal shows its confidence and which provider and model produced it, so a bad provider is visible and attributable rather than "the app got it wrong".
+2. The user accepts or rejects — individually, or with an **accept all** that covers the comments only. With nine comments and one close waiting, the button reads "Accept 9 comments", and the close stays until someone decides it. Accepting is the final approval; there is no second confirmation dialog. Both outcomes are written to the action decision chain and feed the trust score for that action type.
+3. When the approval rate for an action type stays high over a window (for example 100% over two weeks), CKA shows the track record: "You've accepted every proposed closure for two weeks." The banner links to a switch for automatic closing, which is **off by default**. Turning it on or off is recorded in the audit trail, and so is everything it closes.
 4. The converse is equally important. When the rejection rate stays high, CKA suggests: "You've rejected most proposed closures this month. This is costing you money in LLM calls. Disable this action type, or switch the provider or model making these decisions?"
 5. Trust is tracked **per action type, never globally**: a team can fully trust "comment" while never auto-approving "close".
-6. **The same learning is applied to the confidence threshold itself.** Steps 3 and 4 change *who approves* an action; this changes *where the line is*. Proposed comments are the evidence, because each one carries the confidence it was proposed at: when every proposal above some score has been accepted over the window, CKA suggests moving the line to meet the team's own judgement — "You've accepted all 23 mention proposals scoring 70% or above over the last two weeks. Lower the mention threshold from 90% to 70%?" Accepting means those comments post automatically in future rather than queueing for review. A band that keeps being *rejected* argues the other way, for raising the threshold past it.
+6. **The same learning is applied to the confidence threshold itself.** Steps 3 and 4 change *who approves* an action; this changes *where the lines are*. Proposed comments are the evidence, because each one carries the confidence it was proposed at: when every proposal above some score has been accepted over the window, CKA suggests moving the threshold to meet the team's own judgement — "You've accepted all 40 mention proposals scoring 70% or above over the last two weeks. Lower the mention threshold from 90% to 70%?" Accepting means those comments post automatically in future rather than queueing for review. It takes at least 36 decisions (configurable) before CKA suggests anything. Proposals that keep being *rejected* at the bottom of the range argue for raising the **floor**, for example from 50% to 60%, so that they stop appearing. Raising the threshold instead would send more to triage.
 7. **Unmatched mentions become evidence too, once there is something to decide about them.** A reference that matched no work item has nothing to accept — but the person reading it usually knows what it meant, so it can be **linked** to the real item (posting the comment detection missed) or **dismissed** as nothing. The ratio measures detection quality rather than any threshold: "9 of the 11 unmatched mentions you resolved in the last two weeks turned out to be real work items. Try a different decision provider or model?"
 8. **A threshold never moves on its own.** Every one of these is a suggestion with the window and the count it is arguing from, and none is acted on without a person. A threshold that lowered itself using proposals its own previous value produced would be grading its own homework.
 
-*This journey is in the MVP in full: individual accept, individual reject, accept all, linking and dismissing unmatched mentions, every outcome recorded in the audit chain with the confidence it was decided against, and the suggestion banners at steps 3, 4, 6 and 7 once there is enough decision history to argue from. The demo recording deliberately contains a wrong ticket number so that a misclassification is proposed and the reject path is shown, not only the happy path.*
+*In the MVP: individual accept, individual reject, accept all comments, linking and dismissing unmatched mentions, every outcome recorded in the audit chain with the confidence it was decided against, and the banners at steps 3, 4, 6 and 7 once there is enough decision history to argue from. The banners at steps 3 and 4 show the track record only, because the MVP has no switch to approve automatically or to disable an action type: step 3's says "Automatic closing is not available yet." The demo recording deliberately contains a wrong ticket number so that a misclassification is proposed and the reject path is shown, not only the happy path.*
 
 ```mermaid
 ---
@@ -215,11 +215,11 @@ title: J5 trust ramp, tracked per action type
 flowchart TB
   START(("START")) ==> REVIEW
   REVIEW["REVIEW MODE<br/>every proposal waits<br/>for a human decision"]
-  REVIEW ==>|"approvals stay high<br/>over the window"| ON["SUGGESTION<br/>switch this action type<br/>to auto-approve?"]
+  REVIEW ==>|"approvals stay high<br/>over the window"| ON["TRACK RECORD SHOWN<br/>with a link to the<br/>automatic approval switch,<br/>off by default"]
   REVIEW ==>|"rejections stay high<br/>over the window"| OFFQ["SUGGESTION<br/>disable this action type,<br/>or switch provider or model?"]
-  ON ==>|"accept"| AUTO["AUTO-APPROVE<br/>actions apply without review,<br/>still fully audited"]
-  ON ==>|"decline"| REVIEW
-  AUTO ==>|"user reverts,<br/>or accuracy drops"| REVIEW
+  ON ==>|"switched on"| AUTO["AUTO-APPROVE<br/>actions apply without review,<br/>still fully audited"]
+  ON ==>|"left off"| REVIEW
+  AUTO ==>|"switched off,<br/>or accuracy drops"| REVIEW
   OFFQ ==>|"disable"| OFF["DISABLED<br/>no proposals for<br/>this action type"]
   OFFQ ==>|"switch provider<br/>or model"| REVIEW
   OFF ==>|"re-enable"| REVIEW
@@ -232,9 +232,9 @@ flowchart TB
 1. A provider call fails (timeout, rate limit, outage, or a rejected credential) and exhausts its retry policy.
 2. The affected action is recorded in the **Outbox** as failed, with the provider and error, and is shown as a **distinct failed state** — alongside pending and done — in the activity log and the front end. It is written to the action decision chain with the provider and the error.
 3. The user is notified through their configured notification provider (email by default).
-4. From the Outbox the user can retry, switch provider or model, or dismiss. Nothing stalls silently, and nothing is lost.
+4. From the Outbox the user can retry, switch provider or model, or dismiss. Switching is offered only where another provider can do the same job on the same thing: Jira cannot close a GitHub issue. Otherwise it is greyed out, with the reason. Nothing stalls silently, and nothing is lost.
 
-*In the MVP: the failed state, and all three of retry, switch provider and dismiss, are built. Notification delivery (step 3 — email, Slack) is **not** — the visible failed state in the front end is the notification. The demo shows this by setting the GitHub token to nonsense.*
+*In the MVP: the failed state, retry and dismiss, are built. Switch provider is built too, but is greyed out for a failed GitHub action, because the MVP has no second provider that could do it. Notification delivery (step 3 — email, Slack) is **not** — the visible failed state in the front end is the notification. The demo shows this by setting the GitHub token to nonsense.*
 
 ```mermaid
 ---
@@ -249,7 +249,7 @@ flowchart TB
   O ==> N["NOTIFY THE USER<br/>via the configured<br/>notification provider"]
   N ==> U{"USER<br/>DECIDES"}
   U ==>|"retry now"| U1["RETRY"]
-  U ==>|"switch"| U2["SWITCH PROVIDER<br/>OR MODEL"]
+  U ==>|"switch"| U2["SWITCH PROVIDER<br/>OR MODEL<br/>only where another<br/>can do the job"]
   U ==>|"dismiss"| U3["DISMISS"]
   O -.-> AUD[("AUDIT SERVICE")]
   classDef default fill:#000000,stroke:#ffffff,stroke-width:2px,color:#ffffff
@@ -272,9 +272,9 @@ Sections 1–6 above are the product statement and user journeys — the primary
 
 | Section | Page | Covers |
 |---|---|---|
-| 7 | [Core concepts and domain model](docs/prd/07-core-concepts-and-domain-model.md) | Stages, providers, the offline knowledge store, trigger phrase, candidate pool, content types |
+| 7 | [Core concepts and domain model](docs/prd/07-core-concepts-and-domain-model.md) | Stages, providers, the offline knowledge store, trigger phrase, candidate pool, content types, pipelines |
 | 8 | [Architecture](docs/prd/08-architecture.md) | System overview, backend and front end, the LLM's actual jobs |
-| 9 | [Trust, safety and audit](docs/prd/09-trust-safety-and-audit.md) | The gate model, trust scores, audit |
+| 9 | [Trust, safety and audit](docs/prd/09-trust-safety-and-audit.md) | The gate model, trust scores and calibration, audit, who can do what |
 | 10 | [Extensibility](docs/prd/10-extensibility.md) | New providers, new provider types, vendor API versioning |
 | 11 | [Deployment and portability](docs/prd/11-deployment-and-portability.md) | Local run, Terraform per cloud, v1 honesty |
 | 12 | [Known limitations and honest tradeoffs](docs/prd/12-known-limitations.md) | Documented weaknesses and the stance taken on each |
