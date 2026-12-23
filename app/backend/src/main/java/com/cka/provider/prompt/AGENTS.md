@@ -1,8 +1,8 @@
 # `com.cka.provider.prompt` — the prompt store
 
 `PromptStore`: the current summary prompt for a content type, the next version of one, a content
-type's history, and every version of all of them. `SqlPromptStore` (T11) is the implementation, on the shared SQL
-foundation in [`com.cka.persistence`](../../persistence/AGENTS.md).
+type's history, and every version of all of them. `SqlPromptStore` (T11) is the implementation, on
+the shared SQL foundation in [`com.cka.persistence`](../../persistence/AGENTS.md).
 
 | | |
 |---|---|

@@ -2,6 +2,7 @@ package com.cka.provider.prompt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
@@ -38,6 +39,9 @@ class SqlPromptStoreTest {
 
     @Autowired
     private PromptStore prompts;
+
+    @Autowired
+    private PromptRepository rows;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
@@ -133,6 +137,15 @@ class SqlPromptStoreTest {
         }
 
         assertThat(prompts.versions("Incident review")).hasSize(40);
+    }
+
+    @Test
+    @DisplayName("The database refuses a version that already exists, whoever writes it")
+    void theDatabaseRefusesAVersionThatExists() {
+        prompts.save("Post-mortem", "What failed?");
+
+        assertThatThrownBy(() -> rows.save(new PromptRow(null, "Post-mortem", 1, "Something else")))
+                .hasStackTraceContaining("UNIQUE");
     }
 
     @Test
