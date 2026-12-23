@@ -95,8 +95,8 @@ the time. A second bar, kappa below 0.8, was tried and never decided anything, s
 
 **Its limits.** One labeller, invented meetings, a sample. Offering eight tickets, always including the
 drafted answer, makes missing one less likely than it would be with all 301, so agreement is on the
-generous side. Tickets that look like many passages are offered often and are seldom the answer, which
-an alert reader may notice.
+generous side. The sheet's form also gives weak hints. They
+are written down outside this page, so that whoever labels is not told what to look for.
 
 A trial run of the sheet, filled in by an agent that saw only the sheet and the labelling rules, could be
 answered from the titles alone and read back correctly. It agreed with the draft on all 60.
