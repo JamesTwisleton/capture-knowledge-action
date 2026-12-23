@@ -57,7 +57,8 @@ public class ActionStage {
 
     /**
      * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
-     * after the broker had taken its message back, and then post comments late.
+     * after the broker had taken its message back, then post late. After about an hour the meetings
+     * queued behind it would be lost.
      */
     private final Duration judgingLimit;
 
@@ -180,7 +181,8 @@ public class ActionStage {
                 .max(Comparator.comparingDouble(Mention::confidence))
                 .ifPresent(closest -> entries.add(
                         () -> audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor())));
-        requireTimeLeft(deadline); // A request refused for lack of time was recorded as that ticket's failure.
+        // requestedChange records running out of time as one ticket's failure. It is the meeting's.
+        requireTimeLeft(deadline);
         return new Judged(actions, entries);
     }
 
