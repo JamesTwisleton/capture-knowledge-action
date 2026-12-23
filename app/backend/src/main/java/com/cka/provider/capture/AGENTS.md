@@ -60,8 +60,10 @@ is a `RecordingFolder` implementation and nothing else.
 - **A transcript waits up to `cka.capture.notes-wait` for Gemini's notes**, which arrive
   separately. A meeting is never looked at again once handed on, so without the wait late notes
   were lost.
-- **A file that cannot be read throws; it does not read as absent.** Absent notes are handed on
-  without; unreadable ones mean trying again.
+- **A file that cannot be read throws; it does not read as empty.** An unreadable transcript means
+  trying again. Unreadable notes are waited for like late ones, then gone without.
+- **The first of two files with one name is kept, and shortcuts are listed last**, so one that
+  cannot be opened does not hide a real file.
 - **The configured folder and the folders directly inside it.** Since July 2026 Meet gives each
   meeting its own folder in "Google Meet" and moves "Meet Recordings" in beside them
   ([announcement](https://workspaceupdates.googleblog.com/2026/07/google-meet-now-organizes-your-meeting-notes-transcripts-and-recordings-in-your-Google-Drive.html)).
