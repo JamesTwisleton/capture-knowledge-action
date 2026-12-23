@@ -18,7 +18,7 @@ public record ProviderHealth(boolean up, String detail) {
     }
 
     /** Names the kind of failure and leaves out what it says. */
-    public static ProviderHealth down(String what, Exception cause) {
+    public static ProviderHealth down(String what, Throwable cause) {
         return down(what + ": " + cause.getClass().getSimpleName());
     }
 }

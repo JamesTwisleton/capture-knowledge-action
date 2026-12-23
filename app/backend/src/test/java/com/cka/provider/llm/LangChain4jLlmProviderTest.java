@@ -184,6 +184,7 @@ class LangChain4jLlmProviderTest {
 
         assertThat(health.up()).isTrue();
         assertThat(health.detail()).contains("anthropic");
+        assertThat(provider.checkIsPaid()).isTrue();
     }
 
     @Test

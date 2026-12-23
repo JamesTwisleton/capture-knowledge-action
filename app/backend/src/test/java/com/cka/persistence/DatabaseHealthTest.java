@@ -18,14 +18,12 @@ class DatabaseHealthTest {
 
     @ParameterizedTest
     @CsvSource({
-        "jdbc:sqlite:/data/db/cka.db, jdbc:sqlite:/data/db/cka.db",
-        "jdbc:postgresql://db:5432/cka?user=cka&password=s3cret, jdbc:postgresql://db:5432/cka",
-        "jdbc:sqlserver://db:1433;password=s3cret, jdbc:sqlserver://db:1433",
-        "jdbc:mysql://cka:s3cret@db/cka, jdbc:mysql://db/cka",
-        "jdbc:mysql://cka:s3?cret@db/cka, jdbc:mysql://db/cka"
+        "jdbc:sqlite:/data/db/cka.db, sqlite",
+        "jdbc:postgresql://db:5432/cka?user=cka&password=p@s3cret, postgresql",
+        "jdbc:oracle:thin:scott/s3cret@db:1521:cka, oracle"
     })
-    @DisplayName("Whether it is up or down, the URL is shown without its options and its user")
-    void theUrlIsShownWithoutSecrets(String url, String shown) {
+    @DisplayName("Whether it is up or down, only the kind of database is named")
+    void onlyTheKindIsNamed(String url, String shown) {
         var database = new DataSourceProperties();
         database.setUrl(url);
         var jdbc = mock(JdbcOperations.class);

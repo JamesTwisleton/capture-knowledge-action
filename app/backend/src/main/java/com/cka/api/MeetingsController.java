@@ -60,7 +60,7 @@ class MeetingsController {
         return Optional.ofNullable(knowledge.getIfAvailable())
                 .flatMap(store -> store.read(PipelineConfiguration.PIPELINE_ID, page.id(), page.title()))
                 .map(markdown -> new Note(page.title(), markdown))
-                .orElseThrow(() -> notFound("The note cannot be found: it was moved, renamed or deleted"));
+                .orElseThrow(() -> notFound("The note cannot be opened. It was probably moved, renamed or deleted"));
     }
 
     @GetMapping("/meetings/{chainId}/chain")

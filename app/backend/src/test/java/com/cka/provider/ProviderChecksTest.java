@@ -10,13 +10,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** The timer's own ticks are played by {@link #tickAfter}; {@code StatusControllerTest} runs the real one. */
+/** All but one play the timer's ticks themselves, with {@link #tickAfter}. */
 @DisplayName("Providers are checked in the background, and only as often as is worth paying for")
 class ProviderChecksTest {
 
@@ -37,7 +38,7 @@ class ProviderChecksTest {
             return this;
         }
     };
-    private ProviderChecks checks = new ProviderChecks(clock, Duration.ofMillis(200), Runnable::run);
+    private ProviderChecks checks = checksRunBy(Runnable::run);
 
     @AfterEach
     void stop() {
@@ -95,6 +96,7 @@ class ProviderChecksTest {
     @DisplayName("One that hangs is shown as down, is not asked again meanwhile, and its late answer counts")
     void aHangingProviderIsAskedOnce() {
         var answer = new CountDownLatch(1);
+        var started = new AtomicInteger();
         var hanging = new Counted(false, () -> {
             try {
                 answer.await();
@@ -103,7 +105,10 @@ class ProviderChecksTest {
             }
             return ProviderHealth.up("at last");
         });
-        checks = new ProviderChecks(clock, Duration.ofMillis(200), Thread.ofVirtual()::start);
+        checks = checksRunBy(task -> {
+            started.incrementAndGet();
+            Thread.ofVirtual().start(task);
+        });
         checks.add("llm", hanging);
         checks.add("audit", new Counted(false, () -> ProviderHealth.up("fine")));
 
@@ -111,8 +116,9 @@ class ProviderChecksTest {
         await().untilAsserted(() -> assertThat(status("audit").state()).isEqualTo(State.UP));
         await().untilAsserted(() -> assertThat(status("llm").detail()).startsWith("No answer in"));
         assertThat(status("llm").state()).isEqualTo(State.DOWN);
+        assertThat(started).hasValue(2);
         checks.checkDue();
-        assertThat(hanging.calls).hasValue(1);
+        assertThat(started).as("only the other one is asked again").hasValue(3);
 
         answer.countDown();
         await().untilAsserted(() -> assertThat(status("llm")).isEqualTo(new Status("llm", State.UP, "at last", now)));
@@ -127,6 +133,32 @@ class ProviderChecksTest {
         Thread.sleep(400);
 
         assertThat(status("audit").state()).isEqualTo(State.UP);
+    }
+
+    @Test
+    @DisplayName("Checks repeat by themselves once CKA has started")
+    void checksRepeat() {
+        var free = new Counted(false, () -> ProviderHealth.up("fine"));
+        checks.add("audit", free);
+
+        checks.start();
+
+        await().untilAsserted(() -> assertThat(free.calls).hasValueGreaterThan(2));
+    }
+
+    @Test
+    @DisplayName("One that fails with an Error is down, and is still checked again")
+    void anErrorDoesNotEndTheChecks() {
+        var broken = new Counted(false, () -> {
+            throw new NoClassDefFoundError("gone");
+        });
+        checks.add("llm", broken);
+
+        checks.checkDue();
+        checks.checkDue();
+
+        assertThat(status("llm").detail()).isEqualTo("The check failed: NoClassDefFoundError");
+        assertThat(broken.calls).hasValue(2);
     }
 
     @Test
@@ -162,6 +194,10 @@ class ProviderChecksTest {
                 .containsExactly(
                         new Status("llm", State.DOWN, "Not checked yet", null),
                         new Status("decision", State.OFF, "Not configured", null));
+    }
+
+    private ProviderChecks checksRunBy(Executor worker) {
+        return new ProviderChecks(clock, Duration.ofMillis(200), Duration.ofMillis(20), worker);
     }
 
     private Status status(String capability) {

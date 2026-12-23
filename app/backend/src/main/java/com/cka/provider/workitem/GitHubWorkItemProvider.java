@@ -66,10 +66,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 // one would otherwise be lost and look posted.
                 .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
                     // The reason is stored and shown, and GitHub, or a proxy before it, may repeat the
-                    // token. Reading that much more keeps one from being cut in half and missed.
+                    // token. Reading that much more means one that is cut short is still recognised.
                     var answer = response.getBody().readNBytes(MAX_REASON + token.length());
-                    var said = new String(answer, StandardCharsets.UTF_8).replace(token, "[token]");
-                    var reason = said.substring(0, Math.min(said.length(), MAX_REASON));
+                    var reason = new String(answer, StandardCharsets.UTF_8).contains(token)
+                            ? "(its answer repeated the token)"
+                            : new String(answer, 0, Math.min(answer.length, MAX_REASON), StandardCharsets.UTF_8);
                     var status = response.getStatusCode().value();
                     throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
                 })

@@ -547,7 +547,7 @@ class MarkdownVaultKnowledgeProviderTest {
         var health = new MarkdownVaultKnowledgeProvider(notADirectory.toString(), CLOCK).checkHealth();
 
         assertThat(health.up()).isFalse();
-        assertThat(health.detail()).contains(notADirectory.toString());
+        assertThat(health.detail()).endsWith(notADirectory + ": FileAlreadyExistsException");
     }
 
     @Test

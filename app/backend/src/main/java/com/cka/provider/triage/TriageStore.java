@@ -133,13 +133,18 @@ public class TriageStore {
     /** Where a meeting's note is, and what it must be about. */
     public record Page(String id, String title) {}
 
-    /** Empty if there is no such meeting, or its note is not written yet. */
+    /**
+     * Empty if there is no such meeting, its note is not written yet, or a later one was written in its
+     * place: a note that was deleted leaves its name free for the next with that title.
+     */
     public Optional<Page> page(String pipelineId, UUID chainId) {
         return jdbc
                 .query(
                         """
-                        SELECT page_id, title FROM meeting
-                        WHERE pipeline_id = ? AND chain_id = ? AND page_id IS NOT NULL""",
+                        SELECT m.page_id, m.title FROM meeting m
+                        WHERE m.pipeline_id = ? AND m.chain_id = ? AND m.page_id IS NOT NULL
+                            AND NOT EXISTS (SELECT 1 FROM meeting later
+                                WHERE later.page_id = m.page_id AND later.chain_id > m.chain_id)""",
                         (row, n) -> new Page(row.getString("page_id"), row.getString("title")),
                         pipelineId,
                         chainId.toString())

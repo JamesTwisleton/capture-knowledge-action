@@ -56,6 +56,7 @@ public class ProviderChecks {
     private final Clock clock;
     private final Instant startedAt;
     private final Duration limit;
+    private final Duration interval;
     private final Executor worker;
     private final Map<String, Status> latest = new LinkedHashMap<>();
     private final Set<String> running = new HashSet<>();
@@ -72,7 +73,7 @@ public class ProviderChecks {
             ObjectProvider<EventBus> eventBus,
             ObjectProvider<AuditStore> audit,
             Clock clock) {
-        this(clock, LIMIT, Thread.ofVirtual()::start);
+        this(clock, LIMIT, INTERVAL, Thread.ofVirtual()::start);
         add("capture", capture.getIfAvailable());
         add("knowledge", knowledge.getIfAvailable());
         add("llm", llm.getIfAvailable());
@@ -83,7 +84,8 @@ public class ProviderChecks {
     }
 
     /** @param worker what runs a check, so that a test can run one while it waits */
-    ProviderChecks(Clock clock, Duration limit, Executor worker) {
+    ProviderChecks(Clock clock, Duration limit, Duration interval, Executor worker) {
+        this.interval = interval;
         this.worker = worker;
         this.clock = clock;
         this.startedAt = clock.instant();
@@ -108,7 +110,7 @@ public class ProviderChecks {
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
-        timer.scheduleWithFixedDelay(this::checkDue, 0, INTERVAL.toSeconds(), TimeUnit.SECONDS);
+        timer.scheduleWithFixedDelay(this::checkDue, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     @PreDestroy
@@ -131,14 +133,14 @@ public class ProviderChecks {
             return true;
         }
         var since = last.checkedAt() == null ? startedAt : last.checkedAt();
-        var interval = last.state() == State.UP ? PAID_INTERVAL : SHORTEST_PAID_INTERVAL;
-        return !clock.instant().isBefore(since.plus(interval));
+        var wait = last.state() == State.UP ? PAID_INTERVAL : SHORTEST_PAID_INTERVAL;
+        return !clock.instant().isBefore(since.plus(wait));
     }
 
     private static ProviderHealth check(Provider provider) {
         try {
             return Objects.requireNonNull(provider.checkHealth());
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // An Error too, or this provider would never be checked again.
             return ProviderHealth.down("The check failed", e);
         }
     }

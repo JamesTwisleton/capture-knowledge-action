@@ -31,20 +31,20 @@ public class DatabaseHealth {
      * missing, unreadable or not a database at all opens without complaint and fails on first
      * use. {@code SELECT 1} is the cheapest statement that actually reaches the file.
      *
-     * <p>The URL comes from configuration rather than the connection's metadata, so a failure
-     * can still say which database could not be reached.
+     * <p>Only the kind of database is named. Its URL can hold a password, and each kind puts it
+     * somewhere else.
      */
     public ProviderHealth check() {
         try {
             jdbc.queryForObject("SELECT 1", Integer.class);
-            return ProviderHealth.up("connected to " + name());
+            return ProviderHealth.up("connected to " + kind());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot query " + name(), e);
+            return ProviderHealth.down("cannot query " + kind(), e);
         }
     }
 
-    /** The URL without what may hold a password: the part before an @, and the options. */
-    private String name() {
-        return database.getUrl().replaceAll("//.*@", "//").replaceAll("[?;].*", "");
+    /** {@code sqlite}, from {@code jdbc:sqlite:…}. */
+    private String kind() {
+        return database.getUrl().split(":")[1];
     }
 }

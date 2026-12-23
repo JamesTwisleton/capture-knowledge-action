@@ -229,9 +229,30 @@ class MeetingsControllerTest {
 
         Files.createDirectories(VAULT.resolve("Filed"));
         Files.move(file, VAULT.resolve("Filed/b.md"));
-        assertNotFound(note(), "The note cannot be found: it was moved, renamed or deleted");
+        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
         Files.delete(VAULT.resolve("Filed/b.md"));
-        assertNotFound(note(), "The note cannot be found: it was moved, renamed or deleted");
+        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
+    }
+
+    @Test
+    @DisplayName("A deleted note is a 404, though a later meeting with its title was given its file name")
+    void aReusedFileNameIsNotTheOldNote() throws Exception {
+        write(VAULT.resolve("c.md"), "The later meeting's text\n");
+        noteIsAt("c.md");
+        triage.addNote(
+                PIPELINE, STAND_UP, knowledge("Sprint 14 refinement", "Sprint Refinement", "refinement", "c.md"));
+
+        assertNotFound(note(), "There is no note for meeting " + REFINEMENT);
+        assertThat(get("/api/meetings/" + STAND_UP + "/note").body()).contains("The later meeting's text");
+    }
+
+    @Test
+    @DisplayName("Another pipeline's note is not found")
+    void anotherPipelinesNoteIsNotFound() throws Exception {
+        write(VAULT.resolve("d.md"), "Text\n");
+        triage.addNote("team-b", REFINEMENT, knowledge("Sprint 14 refinement", "Unknown", "a", "d.md"));
+
+        assertNotFound(note(), "There is no note for meeting " + REFINEMENT);
     }
 
     @ParameterizedTest
@@ -245,7 +266,7 @@ class MeetingsControllerTest {
         linkIfMissing(VAULT.resolve("linked"), FOLDER);
         noteIsAt(pageId.equals("ABSOLUTE") ? outside.toString() : pageId);
 
-        assertNotFound(note(), "The note cannot be found: it was moved, renamed or deleted");
+        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
     }
 
     @ParameterizedTest

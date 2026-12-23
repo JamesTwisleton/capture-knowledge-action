@@ -362,7 +362,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * deployment, and they are exactly the two it cannot see.
      *
      * <p>The probe is named with a leading dot, which Obsidian ignores, and deleted in a
-     * {@code finally} — the vault is somebody's own folder, and the front end polls this.
+     * {@code finally} — the vault is somebody's own folder, and this runs every minute.
      */
     @Override
     public ProviderHealth checkHealth() {

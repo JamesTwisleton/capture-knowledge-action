@@ -330,10 +330,10 @@ class GitHubWorkItemProviderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 290})
-    @DisplayName("An answer that repeats the token is kept without it, even where the answer is cut short")
+    @ValueSource(ints = {0, 200, 290})
+    @DisplayName("An answer that repeats the token is not kept, even where it is cut short in the middle of one")
     void anEchoedTokenIsRemoved(int before) {
-        github.failWith(502, "x".repeat(before) + " sent " + TOKEN + " to the proxy");
+        github.failWith(502, "é".repeat(before / 2) + TOKEN + "x".repeat(70) + TOKEN);
 
         assertThatThrownBy(provider::candidatePool)
                 .hasMessageContaining("GitHub answered 502")
