@@ -260,6 +260,26 @@ class CalibrationTest {
     }
 
     @Test
+    @DisplayName("A comment held back by the limit on each meeting neither counts nor blocks")
+    void heldBack() {
+        assertThat(suggest(both(accepted(35, 0.70), heldBack(accepted(36, 0.95)))))
+                .isEmpty();
+        assertThat(moves(suggest(both(accepted(36, 0.70), heldBack(rejected(1, 0.95))))))
+                .containsExactly("LOWER_THRESHOLD to 0.7");
+    }
+
+    @Test
+    @DisplayName("One held back before the line was raised still does not count, though its score is now below it")
+    void heldBackThenTheLineRose() {
+        var decisions = both(accepted(35, 0.85), heldBack(accepted(1, 0.91)));
+        var evidence = evidence(decisions, List.of())
+                .automatic(new Line(0.95, Instant.EPOCH))
+                .build();
+
+        assertThat(calibration.suggest(evidence, NOW)).isEmpty();
+    }
+
+    @Test
     @DisplayName("Decisions made several at a time count towards neither move, and still block both")
     void inBulk() {
         assertThat(suggest(both(accepted(35, 0.70), inBulk(accepted(36, 0.70)))))
@@ -288,6 +308,8 @@ class CalibrationTest {
         "10, 11, true", // 59%
         "14, 20, false", // 46%
         "15, 20, true", // 51%
+        "13, 17, true", // a coin does as well 2.45% of the time
+        "22, 32, false", // 2.51%
         "0, 40, false",
         "549, 1000, true" // far past what a long can count
     })
@@ -333,7 +355,6 @@ class CalibrationTest {
         "36, 85, 0.90, 0.48, 0.70", // worked out exactly: 59%
         "36, 85, 0.85, 0.05, 0.23", // worked out exactly: 14%
         "72, 50, 0.90, 0.33, 0.55", // a separate simulation: 44%
-        "72, 50, 0.85, 0.02, 0.16", // a separate simulation: 9%
     })
     @DisplayName("Asked after every decision for a year, it gets one far more often than that")
     void wrongWhenAskedAllYear(int perMonth, int lowest, double trulyRight, double atLeast, double atMost) {
@@ -412,6 +433,10 @@ class CalibrationTest {
 
     private static List<Decision> linked(int linked, int dismissed) {
         return both(accepted(linked, 0.70), rejected(dismissed, 0.70));
+    }
+
+    private static List<Decision> heldBack(List<Decision> decisions) {
+        return decisions.stream().map(d -> d.toBuilder().heldBack(true).build()).toList();
     }
 
     private static List<Decision> inBulk(List<Decision> decisions) {

@@ -60,7 +60,7 @@ record Calibration(int minimumDecisions, Duration window) {
                         Kind.LOWER_THRESHOLD,
                         line,
                         percent,
-                        // At or above the line is the automatic side, which says nothing about below it.
+                        // Proposed before the line came down to here. Too high to argue for going lower.
                         decisions.stream().filter(d -> d.score() >= score(percent) && d.score() < line.value()),
                         d -> d.score() < score(percent + STEP)))
                 .flatMap(Optional::stream)
@@ -117,9 +117,13 @@ record Calibration(int minimumDecisions, Duration window) {
                 .build());
     }
 
-    /** Same provider and model, inside the window, and made since the line last moved. */
+    /**
+     * Same provider and model, inside the window, and made since the line last moved. A comment held
+     * back by the limit on each meeting says nothing about scores below the line, so it is left out.
+     */
     private List<Decision> comparable(List<Decision> decisions, Line line, CalibrationEvidence evidence, Instant now) {
         return decisions.stream()
+                .filter(d -> !d.heldBack())
                 .filter(d -> d.scoredBy().equals(evidence.current()))
                 .filter(d -> !d.decidedAt().isBefore(now.minus(window)))
                 .filter(d -> !d.decidedAt().isBefore(line.movedAt()))

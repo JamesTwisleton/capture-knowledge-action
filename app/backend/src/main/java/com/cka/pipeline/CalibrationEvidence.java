@@ -29,6 +29,8 @@ record CalibrationEvidence(
     /**
      * @param score    the confidence the person was shown, from 0 to 1
      * @param real     the person said the ticket was meant: accepted, or linked
+     * @param heldBack the score reached the automatic line it was compared with, but the meeting had
+     *                 used up its automatic comments, so a person was asked
      * @param inBulk   one click decided several, as "accept all" does. Unmatched mentions are resolved
      *                 one at a time
      * @param scoredBy the decision provider and model behind the score
@@ -37,6 +39,7 @@ record CalibrationEvidence(
     record Decision(
             double score,
             boolean real,
+            boolean heldBack,
             boolean inBulk,
             @NonNull Instant decidedAt,
             @NonNull Provenance scoredBy) {
