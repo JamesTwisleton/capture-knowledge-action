@@ -18,8 +18,8 @@ back that a person chooses.
 - **Changes are sent as JSON, in a `@RequestBody`.** A form on another website can post here without
   asking the browser first, but it cannot send JSON, so Spring answers it with a 415. Never bind a
   change to form fields or query parameters.
-- **A refusal is `application/problem+json`**, with `status` and `detail`. Throw
-  `ResponseStatusException` with a reason a person can read; `application.yaml` turns on the rest. An
-  unexpected failure (500) is still Boot's own error JSON, without a `detail`.
+- **Refuse with `application/problem+json`**, carrying `status` and `detail`. Throw
+  `ResponseStatusException` with a reason a person can read; `application.yaml` turns on the rest. A
+  500 is still Boot's own error JSON and a CORS 403 is plain text, neither with a `detail`.
 - **Tested over a real port** with the JDK's HTTP client, as `HealthEndpointTest` is, which
   avoids the test-autoconfigure modules Spring Boot 4 rearranged.

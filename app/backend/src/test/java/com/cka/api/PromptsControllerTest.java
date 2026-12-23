@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -18,7 +19,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -75,21 +75,21 @@ class PromptsControllerTest {
                 JSON.writeValueAsString(Map.of("contentType", contentType, "instructions", instructions)));
     }
 
-    private void assertIsProblem(HttpResponse<String> response, int status) {
+    private void assertIsProblem(HttpResponse<String> response, int status, String detail) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
         var problem = JSON.readTree(response.body());
         assertThat(problem.path("status").asInt()).isEqualTo(status);
-        assertThat(problem.path("detail").asString()).isNotBlank();
+        assertThat(problem.path("detail").asString()).isEqualTo(detail);
     }
 
     @Test
     @DisplayName("Every version of every prompt is listed, as the committed example shows")
     void everyVersionIsListed() throws Exception {
-        var example = JSON.readTree(new ClassPathResource("api/prompts.json").getInputStream());
+        var example = JSON.readTree(example("prompts.json"));
         save("Stand-up", "Who is blocked?");
         save("Design review", "Summarise the decision and who made it.");
-        var newest = save("Stand-up", "Who is blocked, and what changed since yesterday?");
+        var newest = post("application/json", example("prompt-request.json"));
 
         var listed = JSON.readTree(send(request()).body());
 
@@ -100,6 +100,10 @@ class PromptsControllerTest {
                 .containsExactlyElementsOf(example);
         // The two that ship with CKA are there to be edited too.
         assertThat(listed.valueStream().map(PromptsControllerTest::typeOf)).contains("General", "Sprint Refinement");
+    }
+
+    private static String example(String file) throws IOException {
+        return new ClassPathResource("api/" + file).getContentAsString(StandardCharsets.UTF_8);
     }
 
     private static String typeOf(JsonNode prompt) {
@@ -129,20 +133,19 @@ class PromptsControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"contentType\": \"Incomplete\"}",
-                "{\"contentType\": \"Incomplete\", \"instructions\": \" \\n\"}",
-                "{\"instructions\": \"Incomplete\"}",
-                "{\"contentType\": \" \", \"instructions\": \"Incomplete\"}",
-                "{\"contentType\": \"Incomplete\", ",
-                "null"
-            })
-    @DisplayName("A request with no content type or no instructions is refused, saying why, and saves nothing")
-    void anIncompletePromptIsRefused(String body) throws Exception {
+    @CsvSource(delimiter = '|', textBlock = """
+            {"contentType": "Incomplete"}                          | instructions must not be empty
+            {"contentType": "Incomplete", "instructions": " \\n"}  | instructions must not be empty
+            {"instructions": "Incomplete"}                         | contentType must not be empty
+            {"contentType": " ", "instructions": "Incomplete"}     | contentType must not be empty
+            {"contentType": "Incomplete",                          | Failed to read request
+            null                                                   | Failed to read request
+            """)
+    @DisplayName("A request with no content type or no instructions is refused, naming the field, and saves nothing")
+    void anIncompletePromptIsRefused(String body, String detail) throws Exception {
         var before = send(request()).body();
 
-        assertIsProblem(post("application/json", body), 400);
+        assertIsProblem(post("application/json", body), 400, detail);
 
         assertThat(send(request()).body()).isEqualTo(before);
     }
@@ -154,7 +157,8 @@ class PromptsControllerTest {
     })
     @DisplayName("What a plain form on another website can send is refused, and saves nothing")
     void aFormIsRefused(String contentType, String body) throws Exception {
-        assertIsProblem(post(contentType, body), 415);
+        assertIsProblem(
+                post(contentType, body), 415, "Content-Type '" + contentType + ";charset=UTF-8' is not supported.");
 
         assertThat(prompts.versions("Forged")).isEmpty();
     }

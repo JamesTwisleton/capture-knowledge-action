@@ -27,6 +27,3 @@ foundation in [`com.cka.persistence`](../../persistence/AGENTS.md).
 - **Content types are free text, not an enum.** "Teams add their own meeting and document types
   without writing code" (PRD 7.6). The MVP exercises the mechanism with one meeting type; adding
   a type is a row, never a code change.
-- **One derived query serves everything about one content type.** A content type's history is a handful of
-  rows, so the newest version is its head and the next version number is that plus one. A second
-  query to fetch only the newest would be a second thing to keep correct for no measurable gain.

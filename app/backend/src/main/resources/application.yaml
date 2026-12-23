@@ -53,7 +53,7 @@ spring:
   mvc:
     servlet:
       load-on-startup: 1
-    # A refused request says why, as application/problem+json, which is what the front end reads.
+    # Spring answers a request it refuses with the reason, as application/problem+json.
     problemdetails:
       enabled: true
 
