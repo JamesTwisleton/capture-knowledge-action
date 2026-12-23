@@ -32,7 +32,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 
 - **Score everything, then act.** An answer that fails or is nonsense halfway through a meeting
   leaves nothing posted, and one `JUDGING_FAILED` entry saying why. So does one that takes over 25
-  minutes, because RabbitMQ hands the meeting over again after 30.
+  minutes, because RabbitMQ takes an unfinished message back after 30.
 - **One comment per ticket per meeting**, with the highest score any passage gave it and that
   passage as the excerpt.
 - **Below the mention floor is not a mention.** Without it, one question per ticket proposes a
@@ -78,9 +78,11 @@ caller builds and hands to the store. `ActionStage` calls four of them; T15's en
   when it is handed on and its note appears after summarising, so `RecaptureDeletedNotes` forgets
   only rows whose `stored_at` it has set. Reading "not written yet" as "deleted" recaptured every
   meeting on every poll.
-- **Most notes missing at once means the wrong folder, not a person deleting.** A volume that did
-  not mount reads as an empty vault. More than three missing, and more than half, and the
-  reconciler warns and forgets nothing. Deleting everything on purpose therefore does nothing.
+- **More than three notes missing means the wrong folder, not a person deleting.** A volume that
+  did not mount reads as an empty vault. The reconciler warns and forgets nothing for as long as
+  that lasts. It is a count and not a share of all notes, because a share shrinks as new notes
+  arrive and the protection would end by itself. A vault of three notes or fewer is not protected.
+- **A note must be missing twice running**, because one being saved or synced can vanish for a moment.
 - **Capture starts last.** The first poll can hand a meeting on at once, and an event published
   before Summarise is listening goes to nobody.
 - **Subscribing at startup against an unreachable broker fails, deliberately** — the question

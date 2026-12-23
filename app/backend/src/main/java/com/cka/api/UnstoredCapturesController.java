@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>Nothing retries these by itself. A timer would either recapture every meeting each hour
  * while the LLM is switched off, paying for nothing, or give up and lose them; a person knows
  * which of those they are in, so the list is shown to them and the retry is theirs.
+ *
+ * <p>A meeting is listed from the moment it is captured, so one still waiting its turn is here
+ * too, and retrying that one pays for it twice.
  */
 @RestController
 @RequestMapping("/api/captures/unstored")

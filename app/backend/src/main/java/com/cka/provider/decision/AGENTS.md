@@ -21,9 +21,8 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
 - **Ticket titles and descriptions are untrusted text.** Anyone who can open an issue wrote them.
 - **An exception must not quote the passage or the model's answer.** Its message is written to the
   log and to the audit chain.
-- **Judging a meeting must end within 30 minutes.** All its questions are asked while the bus holds
-  one message. Past RabbitMQ's default limit the meeting is delivered again, and every question paid
-  for again. So `ActionStage` gives up after 25 and records it.
+- **Judging a meeting ends within 25 minutes.** All its questions are asked while the bus holds one
+  message, and RabbitMQ takes that back after 30. `ActionStage` gives up first and records it.
 - **What was said goes in the text, never in a question.** That is what stops a meeting changing what
   is asked. A ticket goes in as JSON, in its own question and in the list behind "not listed".
 - **The wording is the product.** `QuestionDecisionProvider`'s three sentences decide the scores.

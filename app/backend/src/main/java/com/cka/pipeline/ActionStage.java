@@ -56,8 +56,8 @@ public class ActionStage {
     private final Supplier<Thresholds> thresholds;
 
     /**
-     * How long a meeting may take to judge. The broker hands an unfinished meeting over again after
-     * 30 minutes, which would ask, and pay for, every question again.
+     * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
+     * after the broker had taken its message back, and then post comments late.
      */
     private final Duration judgingLimit;
 
