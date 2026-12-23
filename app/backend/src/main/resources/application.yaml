@@ -59,7 +59,7 @@ management:
     db:
       enabled: false
 
-# Its only message is an error at every start, that Tomcat has no default host. That is deliberate:
+# Its only error, at every start, is that Tomcat has no default host. That is deliberate:
 # see AllowedHostsConfiguration.
 logging.level.org.apache.catalina.mapper.MapperListener: "off"
 
