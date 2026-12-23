@@ -8,6 +8,9 @@ back that a person chooses.
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 
+The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,
+is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
+
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
 - **Paths start `/api/`**, apart from Actuator's own `/actuator/`.

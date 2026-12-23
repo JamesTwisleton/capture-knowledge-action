@@ -12,6 +12,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `KnowledgeStage` | `ContentSummarised` | `KnowledgeProvider` | `KnowledgeStored` |
 | `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionApplied`, `ActionFailed` or `ActionProposed`; unmatched and ignored mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
+| `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 
 ## Conventions specific to this package
