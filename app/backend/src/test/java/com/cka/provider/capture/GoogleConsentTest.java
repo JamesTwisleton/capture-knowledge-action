@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -113,6 +114,21 @@ class GoogleConsentTest {
         google.pause.countDown();
         assertThat(token.get()).isEqualTo("token-for-code-1");
         assertThatThrownBy(() -> answer(request, "code", state)).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    @DisplayName("a connection left hanging does not hold up the real answer")
+    void hangingConnection() throws Exception {
+        var token = consent(Duration.ofSeconds(5));
+        var request = requestShown();
+
+        try (var hanging = new Socket(
+                "127.0.0.1", URI.create(request.getFirst("redirect_uri")).getPort())) {
+            hanging.getOutputStream().write("GET / HT".getBytes(StandardCharsets.US_ASCII));
+            Thread.sleep(200);
+            answer(request, google.approve(request), request.getFirst("state"));
+            assertThat(token.get()).isEqualTo("token-for-code-1");
+        }
     }
 
     @Test

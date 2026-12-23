@@ -14,30 +14,28 @@ cd "$(dirname "$0")/.."   # app/
 port=$((49152 + RANDOM % 16384))
 
 echo "Starting…"
+# Built separately, because building during `run` can write to standard output too.
+docker compose build -q backend
 # A container of its own beside the stack, whether or not that is running. `run` publishes only
 # this port, on this computer only, and none of the service's own. -T keeps the token, which is all
 # that reaches standard output, apart from the messages; Maven's output is sent to join those.
 # </dev/null because it would otherwise swallow answers being piped into a script that calls this.
 token=$(docker compose run --rm --no-deps -T --publish "127.0.0.1:$port:$port" backend bash -c '
-  mvn -q compile dependency:build-classpath -Dmdep.outputFile=/tmp/classpath >&2
+  mvn -q compile dependency:build-classpath -Dmdep.outputFile=/tmp/classpath >&2 &&
   exec java -cp "target/classes:$(cat /tmp/classpath)" com.cka.provider.capture.GoogleConsent "$0"' "$port" </dev/null)
 
 # Anything else would be written into .env as settings.
 [[ $token =~ ^[A-Za-z0-9/._~+-]+$ ]] || { echo "What came back is not a refresh token. app/.env is unchanged."; exit 1; }
 
-# The value is replaced where it stands. Written beside .env and moved over it, so stopping
-# half-way leaves the old file; the name is one .gitignore covers. umask makes it 0600.
+# The line is replaced where it stands, in a copy that is then moved over .env, so stopping half-way
+# leaves the old file. The copy's name is one .gitignore covers; umask makes it 0600. sed reads its
+# instruction from <(…) because a command line, unlike that, is visible to every account in `ps`.
 umask 077
-new=.env.consent.local
+env=$(realpath .env)   # the file itself, where .env is a link
+new=$env.consent.local
+rm -f "$new"
 trap 'rm -f "$new"' EXIT
-{
-  grep -q '^GOOGLE_REFRESH_TOKEN=' .env || echo "GOOGLE_REFRESH_TOKEN='$token'"
-  while IFS= read -r line || [ -n "$line" ]; do
-    case $line in
-      GOOGLE_REFRESH_TOKEN=*) echo "GOOGLE_REFRESH_TOKEN='$token'" ;;
-      *) printf '%s\n' "$line" ;;
-    esac
-  done <.env
-} >"$new"
-mv "$new" .env
+{ grep -q '^GOOGLE_REFRESH_TOKEN=' "$env" || echo 'GOOGLE_REFRESH_TOKEN='; cat "$env"; } \
+  | sed -f <(echo "s|^GOOGLE_REFRESH_TOKEN=.*|GOOGLE_REFRESH_TOKEN='$token'|") >"$new"
+mv "$new" "$env"
 echo "CKA is connected to Google Drive. The token is in app/.env."

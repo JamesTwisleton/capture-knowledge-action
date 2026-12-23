@@ -8,7 +8,14 @@ cd "$(dirname "$0")/../.."   # app/
 source scripts/tests/lib.sh
 FAILURES=0
 tmp=$(mktemp -d)
-trap 'kill "${consent:-}" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+port=
+# Killing the script does not stop its container, so an early exit removes that too.
+cleanup() {
+  kill "${consent:-}" 2>/dev/null || true
+  [ -z "$port" ] || docker ps -q --filter "publish=$port" | xargs docker rm -f >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 
 # --- A real container, stopped just short of Google by declining.
 # An invented OAuth client, laid over .env's so no real one is used.
@@ -43,24 +50,41 @@ answer() { curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/o
 wait "$consent" && fail "declining was reported as success" || pass "declining ends the script with an error"
 [ "$(cksum <.env)" = "$before" ] && pass "declining leaves .env alone" || fail "declining changed .env"
 
-# --- What the script does with the token, on a copy, with `docker` replaced by whatever $reply is.
+# --- What the script does with the token, on a copy, with a `docker` whose container answers $reply.
+# Like the real one, it builds during `run` if nothing has yet, printing as it goes, and `run` reads
+# any input it is given.
 mkdir -p "$tmp/app/scripts" "$tmp/bin"
 cp scripts/google-consent.sh "$tmp/app/scripts/"
-printf '#!/bin/sh\nprintf "%%s\\n" "$reply"\n' >"$tmp/bin/docker"
+cat >"$tmp/bin/docker" <<'SH'
+#!/bin/sh
+case "$2" in
+  build) touch "$0.built" ;;
+  run) cat >/dev/null; [ -f "$0.built" ] || echo "#1 building"; printf '%s\n' "$reply" ;;
+esac
+SH
 chmod +x "$tmp/bin/docker"
 save() { reply=$1 PATH="$tmp/bin:$PATH" "$tmp/app/scripts/google-consent.sh" 2>&1; }
 
 printf '%s\n' '# a comment' "LLM_API_KEY='a \$b \\c'" 'GOOGLE_REFRESH_TOKEN=old' 'LAST=1' >"$tmp/app/.env"
 sed "s|=old|='1//new-token_1'|" "$tmp/app/.env" >"$tmp/expected"
-shown=$(save '1//new-token_1') || true
+shown=$(echo "an answer for the caller" | { save '1//new-token_1'; cat >"$tmp/left"; }) || true
 cmp -s "$tmp/app/.env" "$tmp/expected" \
   && pass "the token replaces the old one in .env and nothing else changes" || fail ".env is not as expected"
 [[ $(ls -l "$tmp/app/.env") == -rw-------* ]] \
   && pass ".env is readable by its owner only" || fail ".env is readable by other accounts"
+[ -s "$tmp/left" ] \
+  && pass "input meant for the calling script is left to it" || fail "input meant for the calling script was swallowed"
 grep -q new-token <<<"$shown" && fail "the token was shown" || pass "the token is not shown"
 
-save $'1//x\nCKA_PROVIDER_LLM=anthropic' >/dev/null && fail "an answer that is not a token was accepted" || true
+save 'not a token' >/dev/null && fail "an answer that is not a token was accepted" || true
 cmp -s "$tmp/app/.env" "$tmp/expected" \
   && pass "an answer that is not a token leaves .env alone" || fail "an answer that is not a token was written to .env"
+
+# No line for the token, no newline at the end, and .env a link to the real file.
+printf 'LAST=1' >"$tmp/shared"
+ln -sf ../shared "$tmp/app/.env"
+save '1//new-token_1' >/dev/null || true
+[ "$(cat "$tmp/shared")" = "GOOGLE_REFRESH_TOKEN='1//new-token_1'"$'\n''LAST=1' ] \
+  && pass "a missing line is added, through a linked .env" || fail "a missing line was not added, or the link was replaced"
 
 exit $(( FAILURES > 0 ))

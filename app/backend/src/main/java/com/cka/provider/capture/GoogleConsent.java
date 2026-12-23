@@ -19,6 +19,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -74,6 +75,8 @@ public final class GoogleConsent {
 
         var answer = new CompletableFuture<String>();
         server.createContext("/", exchange -> receive(exchange, state, answer));
+        // A thread each, so that a connection left hanging cannot hold up the real answer.
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         try {
             // No extra parameters. UserAuthorizer already sets access_type=offline, which is
