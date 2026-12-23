@@ -45,6 +45,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.capture=none",
+            "cka.provider.llm=none",
+            "cka.provider.decision=none",
             "cka.provider.knowledge=none",
             "cka.provider.audit=sql",
             "cka.decision.trigger-phrase=for the rubber duck"

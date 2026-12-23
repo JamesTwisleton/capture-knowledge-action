@@ -65,6 +65,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.audit=sql",
             "cka.provider.decision=jev",
             "TYPESAFE_API_KEY=a-key",
+            "cka.jev.timeout-seconds=10",
             "cka.decision.trigger-phrase=for the rubber duck"
         })
 @Import(QuestionsToGatesTest.AnEventBusThatNeedsNoBroker.class)
