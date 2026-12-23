@@ -25,7 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
             "cka.mcp.key=" + AssistantKeyTest.KEY,
-            // Everything that handles the key, as talkative as it can be.
+            // Tomcat is left out: at TRACE it prints every header of every request.
             "logging.level.com.cka=TRACE",
             "logging.level.org.springframework.security=TRACE",
             "logging.level.org.springframework.web=TRACE",
@@ -142,7 +142,8 @@ class AssistantKeyTest {
     }
 
     @Test
-    @DisplayName("The key is never logged, whether it is right, badly formed or used on the wrong path")
+    @DisplayName(
+            "CKA, Spring and the MCP libraries never log the key, whether it is right, badly formed or used on the wrong path")
     void neverLogged(CapturedOutput log) {
         status(listTools().header("Authorization", "Bearer " + KEY));
         status(listTools().header("Authorization", "Bearer " + KEY + ".more"));

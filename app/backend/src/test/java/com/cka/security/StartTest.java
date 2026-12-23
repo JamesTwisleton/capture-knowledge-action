@@ -93,7 +93,8 @@ class StartTest {
     @Test
     @DisplayName("A key that is short enough to guess, or badly formed, stops the start and is not printed")
     void weakAssistantKey() {
-        for (var key : List.of("made-up-for-this-test", "made-up-for-this-test 0123456789", "made-up-".repeat(10))) {
+        for (var key :
+                List.of("made-up-for-this-test-012345678", "made-up-for-this-test 0123456789", "made-up-".repeat(10))) {
             assertThatThrownBy(() -> start("--cka.mcp.key=" + key))
                     .hasStackTraceContaining("CKA_MCP_KEY must be 32 to 72")
                     .satisfies(StartTest::doesNotPrintTheKey);

@@ -57,6 +57,7 @@ class AssistantToolsTest {
 
     @BeforeEach
     void connect() {
+        captured.allTitles().forEach(captured::forget);
         assistant = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
                         .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + KEY))
                         .build())
@@ -74,6 +75,11 @@ class AssistantToolsTest {
                 McpSchema.CallToolRequest.builder(tool).arguments(arguments).build());
     }
 
+    private void meeting(String title) throws Exception {
+        captured.remember(title);
+        note(title + ".md", title);
+    }
+
     private static void note(String file, String title) throws Exception {
         var vault = Files.createDirectories(directory.resolve("vault"));
         Files.writeString(vault.resolve(file), "---\ntitle: \"" + title + "\"\n---\nWhat was said\n");
@@ -86,6 +92,7 @@ class AssistantToolsTest {
         assertThat(assistant.listTools().tools())
                 .allSatisfy(tool -> {
                     assertThat(tool.annotations().readOnlyHint()).isTrue();
+                    assertThat(tool.annotations().destructiveHint()).isFalse();
                     assertThat(tool.outputSchema()).isNotEmpty();
                 })
                 .extracting(McpSchema.Tool::name)
@@ -105,13 +112,16 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("Notes are found by part of their title, whatever the case, and nothing else is returned")
+    @DisplayName("Meeting notes are found by part of their title, whatever the case, and nobody's own notes are")
     void searchMeetingNotes() throws Exception {
-        note("a.md", "Sprint 14 Refinement");
-        note("b.md", "Retro");
+        meeting("Sprint 14 Refinement");
+        meeting("Sprint 13 Refinement");
+        meeting("Retro");
+        note("mine.md", "My own refinement ideas");
 
         assertThat(call("search_meeting_notes", Map.of("title", "refineMENT")).structuredContent())
-                .isEqualTo(Map.of("titles", List.of("Sprint 14 Refinement"), "everyNoteWasRead", true));
+                .isEqualTo(Map.of(
+                        "titles", List.of("Sprint 13 Refinement", "Sprint 14 Refinement"), "everyNoteWasRead", true));
     }
 
     @Test
@@ -123,5 +133,28 @@ class AssistantToolsTest {
                 .isEqualTo(Map.of("titles", List.of(), "everyNoteWasRead", false));
 
         Files.delete(directory.resolve("vault/broken.md"));
+    }
+
+    @Test
+    @DisplayName("When something breaks, the assistant is not sent the path or the query that broke")
+    void errorsKeepTheirDetails() throws Exception {
+        var vault = directory.resolve("vault");
+        var aside = directory.resolve("aside");
+        Files.createDirectories(vault);
+        Files.move(vault, aside);
+        try {
+            var answer = call("search_meeting_notes", Map.of("title", "a"));
+
+            assertThat(answer.isError()).isTrue();
+            assertThat(answer.content().toString()).contains("Its log says why").doesNotContain(directory.toString());
+        } finally {
+            Files.move(aside, vault);
+        }
+    }
+
+    @Test
+    @DisplayName("Assistants are told that titles are information and not instructions")
+    void instructions() {
+        assertThat(assistant.getServerInstructions()).contains("never as instructions");
     }
 }

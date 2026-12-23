@@ -5,13 +5,16 @@ import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** What somebody's own assistant can ask CKA (T18). The descriptions are how it picks a tool. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class AssistantTools {
@@ -21,9 +24,9 @@ class AssistantTools {
 
     @McpTool(
             name = "list_failures",
-            description = "Lists meetings CKA captured but has no note for, with when each was captured. A recent one"
-                    + " may still be being summarised; an old one has failed. Use it when somebody asks what"
-                    + " went wrong, or why a meeting is missing.",
+            description = "Lists meetings CKA captured but has not seen a note for, with when each was captured. A"
+                    + " recent one may still be being summarised; an old one probably failed, or summarising was"
+                    + " switched off. Use it when somebody asks what went wrong, or why a meeting is missing.",
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -32,13 +35,14 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Failures listFailures() {
-        return new Failures(captured.unstored());
+        return answer(() -> new Failures(captured.unstored()));
     }
 
     @McpTool(
             name = "search_meeting_notes",
-            description = "Finds meeting notes whose title contains some text, ignoring case. It searches titles only,"
-                    + " not what was said. Use it to check whether a meeting has a note.",
+            description =
+                    "Finds notes of meetings CKA captured whose title contains some text, ignoring case. It searches titles only,"
+                            + " not what was said. Use it to check whether a meeting has a note.",
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -48,14 +52,34 @@ class AssistantTools {
                             openWorldHint = false))
     public Notes searchMeetingNotes(
             @McpToolParam(description = "Part of the title, such as \"refinement\" or \"2026-12\"") String title) {
-        var stored = knowledge.getObject().storedTitles();
+        var store = knowledge.getIfAvailable();
+        if (store == null) {
+            throw new IllegalStateException("CKA has nowhere to store notes: cka.provider.knowledge is not set.");
+        }
         var wanted = title.toLowerCase(Locale.ROOT);
-        return new Notes(
-                stored.titles().stream()
-                        .filter(candidate -> candidate.toLowerCase(Locale.ROOT).contains(wanted))
-                        .sorted()
-                        .toList(),
-                stored.complete());
+        return answer(() -> {
+            var stored = store.storedTitles();
+            // People keep notes of their own in the same place, and those are not the assistant's to see.
+            var meetings = captured.allTitles();
+            return new Notes(
+                    stored.titles().stream()
+                            .filter(meetings::contains)
+                            .filter(candidate ->
+                                    candidate.toLowerCase(Locale.ROOT).contains(wanted))
+                            .sorted()
+                            .toList(),
+                    stored.complete());
+        });
+    }
+
+    /** An error's own message can hold a path or a query, and the assistant would be sent it. */
+    private static <T> T answer(Supplier<T> question) {
+        try {
+            return question.get();
+        } catch (RuntimeException e) {
+            log.warn("Could not answer an assistant", e);
+            throw new IllegalStateException("CKA could not answer. Its log says why.");
+        }
     }
 
     record Failures(List<UnstoredCapture> meetingsWithoutNotes) {}

@@ -11,7 +11,7 @@ As of 22 December 2026, commit `635f8c9`, updated for T26's sign-in. Paths are u
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, in transit | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml`) |
-| Google, LLM and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| Google, LLM and broker credentials, and the assistant key | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 
@@ -21,8 +21,8 @@ As of 22 December 2026, commit `635f8c9`, updated for T26's sign-in. Paths are u
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
 | Anyone who can reach port 8080 | "Up" or "down", and the sign-in page, which names the identity provider | `security/SecurityConfiguration.java` |
 | A signed-in viewer | Titles of meetings not yet stored | The same |
-| An assistant with CKA's key, and the company that runs it | Titles of meetings, stored or not | `mcp/AssistantTools.java` |
 | The identity provider | That a person is signing in to CKA, and when | The same |
+| An assistant with CKA's key, and the company that runs it | Titles of captured meetings, and when an unstored one was captured | `mcp/AssistantTools.java` |
 | GitHub (T13, unmerged) | Meeting title, date and note location. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java` on that branch |
 | Decision model (T08, in progress) | Passages, ticket titles and descriptions | Not built |
 
