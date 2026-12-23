@@ -102,7 +102,7 @@ J1 is the golden path. J2 and J3 are independently valid entry points: the stage
 
    Those human decisions — on proposals and on unmatched mentions alike — are what the threshold and the floor are later calibrated against (J5).
 9. CKA posts a comment on each item at or above the threshold: "This item was discussed in [meeting] on [date] — [link to the knowledge page]". No trigger phrase is needed; commenting is a low-risk action. What was said is quoted only if a setting is turned on. CKA posts at most 10 automatic comments per meeting (configurable), highest confidence first; the rest wait in the Triage Inbox, and the audit trail records how many were held back.
-10. Where a participant used the team's trigger phrase with an explicit item ID ("For the rubber duck: please close PROJ-1234"), that segment is passed to Jev to classify whether a mutating action was requested against that item, and with what confidence. This happens for any open item scoring at or above the mention floor; it does not need an automatic comment first.
+10. Where a participant used the team's trigger phrase with an explicit item ID ("For the rubber duck: please close PROJ-1234"), that segment is passed to Jev to classify whether a mutating action was requested against that item, and with what confidence. This happens for any open item scoring 50% or more; it does not need an automatic comment first.
 11. If automatic approval has been switched on for that action type and confidence clears the threshold, the action is applied (for example, the item is transitioned to Done). Otherwise it is placed in the Triage Inbox for a human to accept or reject. The switch is off by default, so every state change goes past a human unless someone has deliberately turned it on (J5). In the MVP it does not exist yet, so every state change waits for a person. **Accepting in the Triage Inbox is the final approval — there is no second confirmation dialog after it.**
 12. Every step — capture, transcription, storage, detection (including unmatched mentions, and how many items were ignored or held back), comment, decision, approval, action — is written to the audit service, together with which provider and model performed it and which prompt version produced the summary. The full traceable record from the original recording to whatever was applied is the **action decision chain** (see [7.8](docs/prd/07-core-concepts-and-domain-model.md#78-audit-record)).
 
@@ -141,7 +141,7 @@ sequenceDiagram
   C->>C: Below the floor, ignore and count. Not listed, record an unmatched mention
   C->>W: At or above the threshold, comment with the page link, at most 10 per meeting
   C->>U: Between floor and threshold, or past the limit, propose the comment in the Triage Inbox
-  C->>J: Trigger-phrase segments naming an item at or above the floor: was an action requested?
+  C->>J: Trigger-phrase segments naming an item at 50% or above: was an action requested?
   J-->>C: Decision and confidence
   alt Automatic approval switched on and confidence clears the threshold
     C->>W: Apply the action, e.g. transition to Done
