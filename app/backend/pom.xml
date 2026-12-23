@@ -29,7 +29,7 @@
              see issue #27. -->
         <lombok.version>1.18.48</lombok.version>
         <!-- Not managed by Spring Boot's BOM, so the version lives here. -->
-        <langchain4j.version>1.8.0</langchain4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
         <google-drive.version>v3-rev20250216-2.0.0</google-drive.version>
         <google-auth.version>1.30.1</google-auth.version>
         <guava.version>33.4.8-jre</guava.version>

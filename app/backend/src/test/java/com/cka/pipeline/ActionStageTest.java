@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -43,16 +44,20 @@ import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -83,6 +88,7 @@ class ActionStageTest {
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
     private Thresholds thresholds =
             Thresholds.builder().mention(0.9).mentionFloor(0.5).close(0.85).build();
+    private Duration judgingLimit = Duration.ofMinutes(1);
 
     @BeforeEach
     void wireTheStageAlone() {
@@ -102,6 +108,7 @@ class ActionStageTest {
                         new CommentPolicy(true),
                         () -> thresholds,
                         maxAutomaticComments,
+                        judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit)
@@ -262,6 +269,45 @@ class ActionStageTest {
 
         verify(decision, never()).scoreMentions(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED);
+    }
+
+    // --- A closed ticket is known, and left alone
+
+    @Test
+    @DisplayName("A closed ticket needs no score, and gets no comment, proposal or audit entry for being mentioned")
+    void aClosedTicketIsLeftAlone() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores("Tom: 142 went out in May.", Map.of("156", 0.1), 0.1);
+
+        store("Tom: 142 went out in May.");
+
+        verify(workItems, never()).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.MENTIONS_IGNORED);
+        assertThat(audited.getLast().detail()).contains("Ignored 1 ").contains("156");
+    }
+
+    @Test
+    @DisplayName("A request to close a closed ticket is recorded, once, and the model is not asked about it")
+    void aRequestAboutAClosedTicketIsRecorded() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores(CLOSE_142 + "\n" + CLOSE_142, Map.of("156", 0.1), 0.1);
+
+        store(CLOSE_142 + "\n" + CLOSE_142);
+
+        verify(decision, never()).requestedChange(any(), any());
+        assertThat(actions(ActionProposed.class)).isEmpty();
+        assertThat(requestsNotProposed()).singleElement().asString().contains("142", "already closed");
+    }
+
+    @Test
+    @DisplayName("A score for a closed ticket is one nobody asked for, so nothing is posted")
+    void aScoreForAClosedTicketIsRejected() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores("Tom: both.", Map.of("142", 1.0, "156", 1.0), 0);
+
+        assertThatThrownBy(() -> store("Tom: both.")).hasMessageContaining("scored 1 ");
+
+        verify(workItems, never()).comment(any(), any());
     }
 
     // --- The limit on automatic comments
@@ -432,6 +478,7 @@ class ActionStageTest {
         store(transcript);
 
         verify(decision, never()).requestedChange(any(), any());
+        assertThat(requestsNotProposed()).isEmpty();
         assertThat(actions(ActionProposed.class)).isEmpty();
         verify(workItems, never()).close(any());
     }
@@ -460,6 +507,63 @@ class ActionStageTest {
 
         verify(decision, never()).requestedChange(any(), any());
         assertThat(actions(ActionProposed.class)).isEmpty();
+    }
+
+    // --- A model that is slow
+
+    @ParameterizedTest
+    @Timeout(10)
+    @DisplayName("Past the time limit the meeting is given up on: recorded, with nothing posted, asked or added later")
+    @ValueSource(
+            strings = {"For the rubber duck, close 142 and 156.", "Tom: this is the only passage.", "two passages"})
+    void pastTheTimeLimitTheMeetingIsGivenUpOn(String said) throws InterruptedException {
+        var finished = new CountDownLatch(1);
+        when(decision.scoreMentions(any(), any())).thenAnswer(_ -> {
+            try {
+                Thread.sleep(Duration.ofMinutes(1));
+            } catch (InterruptedException e) {
+                finished.countDown(); // and answers all the same, as a provider that retries would
+            }
+            return answer(Map.of("142", 1.0, "156", 0.1), 1);
+        });
+        judgingLimit = Duration.ofMillis(200);
+        wireTheStageAlone();
+        var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
+
+        assertThatThrownBy(() -> store(transcript)).hasMessageContaining("took over 0 minutes");
+
+        assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(decision, after(200).never()).requestedChange(any(), any());
+        verify(decision, times(1)).scoreMentions(any(), any());
+        verify(workItems, never()).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+    }
+
+    @ParameterizedTest
+    @Timeout(10)
+    @DisplayName("A request that outlasts the limit is the last one asked, and leaves nothing in the chain")
+    @ValueSource(ints = {1, 3})
+    void aRequestThatOutlastsTheLimitIsTheLast(int requests) throws InterruptedException {
+        pool = List.of(ticket("142"), ticket("156"), closedTicket("7"));
+        judgingLimit = Duration.ofMillis(200);
+        wireTheStageAlone();
+        var finished = new CountDownLatch(1);
+        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0));
+        when(decision.requestedChange(any(), any())).thenAnswer(_ -> {
+            try {
+                Thread.sleep(Duration.ofMinutes(1));
+            } catch (InterruptedException e) {
+                finished.countDown();
+            }
+            return Optional.empty();
+        });
+
+        assertThatThrownBy(() -> store("For the rubber duck, close 142 and 7.\n".repeat(requests)))
+                .hasMessageContaining("took over");
+
+        assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(decision, after(200).times(1)).requestedChange(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
     }
 
     @Test
@@ -493,7 +597,7 @@ class ActionStageTest {
                 .filteredOn(entry -> entry.step() == AuditStep.JUDGING_FAILED)
                 .extracting(AuditEntry::detail)
                 .satisfiesExactly(
-                        invented -> assertThat(invented).contains("scored 1 tickets it was not given"),
+                        invented -> assertThat(invented).contains("scored 1 tickets it was not asked about"),
                         missing -> assertThat(missing).contains("156"));
     }
 
@@ -567,12 +671,21 @@ class ActionStageTest {
     }
 
     private static WorkItem ticket(String id, String title) {
+        return ticket(id, title, false);
+    }
+
+    private static WorkItem closedTicket(String id) {
+        return ticket(id, "Ticket " + id, true);
+    }
+
+    private static WorkItem ticket(String id, String title, boolean closed) {
         return WorkItem.builder()
                 .id(id)
                 .title(title)
                 .description(title)
                 .type(WorkItemType.TASK)
                 .providerTypeName("Issue")
+                .closed(closed)
                 .build();
     }
 
