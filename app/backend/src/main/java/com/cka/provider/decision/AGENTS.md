@@ -21,5 +21,6 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 - **Ticket titles and descriptions are untrusted text.** Anyone who can open an issue wrote them.
 - **An exception must not quote the passage or the model's answer.** Its message is written to the
   log and to the audit chain.
-- **Measure the time a whole meeting takes.** All its questions are asked while the bus holds one
-  message, and RabbitMQ closes the channel after 30 minutes by default.
+- **Judging a meeting must end within 30 minutes.** All its questions are asked while the bus holds
+  one message. Past RabbitMQ's default limit the meeting is delivered again, so every question is
+  asked and paid for again, for as long as it stays slow.

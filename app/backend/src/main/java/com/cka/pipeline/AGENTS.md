@@ -50,9 +50,10 @@ T10 left the question open and T14 answered it: the steps with no event
 caller builds and hands to the store. `ActionStage` calls four of them; T15's endpoints call
 `accepted` and `rejected`.
 
-- **Writing the store directly was fine while an entry was three fields.** At nine, two writers
-  are two vocabularies, and the one that forgets the action type costs the trust ramp its data
-  (PRD 9.2) without anything failing. One writer, one place that decides how a step is phrased.
+- **Writing the store directly was fine while an entry was three fields.** Now that it is
+  wider, two writers are two vocabularies, and the one that forgets the action type costs the trust
+  ramp its data (PRD 9.2) without anything failing. One writer, one place that decides how a step
+  is phrased.
 - **It stays a bus sink for everything that *is* an event**, which is most of the chain. That is
   what keeps it invisible to the stages: none of them knows the chain is being written, and the
   one that calls it does so for a step the bus cannot carry.

@@ -31,9 +31,10 @@ detail of one implementation, while this package is the composition of the whole
   the absence is reported at `INFO` rather than treated as a misconfiguration.
 - **Last stage first, and Capture last.** Capture hands meetings on as soon as it starts, and an
   event nobody is subscribed to is lost.
-- **Stages start independently of each other.** Each needs the bus and its own provider: a vault with no LLM configured still stores whatever reaches the bus. That
-  is what lets half a pipeline be run and demonstrated, and it is why the absent-provider message
-  names one stage rather than refusing to start any.
+- **Stages start independently of each other.** Each needs the bus and its own provider: a vault
+  with no LLM configured still stores whatever reaches the bus. That is what lets half a pipeline
+  be run and demonstrated, and it is why the absent-provider message names one stage rather than
+  refusing to start any.
 - **The audit trail starts first**, so that what the stages publish is recorded. With
   `cka.provider.audit=none` the other stages still run, unrecorded. The Action stage
   needs an audit store as well as its two providers, and the log names whichever is missing.
