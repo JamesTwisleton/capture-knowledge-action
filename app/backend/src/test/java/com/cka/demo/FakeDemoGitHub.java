@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class FakeDemoGitHub implements AutoCloseable {
 
-    static final String REPOSITORY = "acme/demo";
+    static final String REPOSITORY = "acme/cka-demo";
 
     private static final String ROOT = "/repos/" + REPOSITORY;
     private static final int PAGE_SIZE = 15;

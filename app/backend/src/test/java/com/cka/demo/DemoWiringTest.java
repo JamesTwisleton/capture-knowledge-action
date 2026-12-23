@@ -19,7 +19,7 @@ class DemoWiringTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(GitHubWorkItemProvider.class, DemoReset.class)
             .withPropertyValues(
-                    "cka.provider.workitem=github", "GITHUB_ISSUES_REPOSITORY=acme/demo", "GITHUB_ISSUES_TOKEN=x");
+                    "cka.provider.workitem=github", "GITHUB_ISSUES_REPOSITORY=acme/cka-demo", "GITHUB_ISSUES_TOKEN=x");
 
     @Test
     @DisplayName("Reset does not exist unless demo mode is turned on")
@@ -41,8 +41,18 @@ class DemoWiringTest {
     void demoModeTurnsItOn() {
         context.withPropertyValues("CKA_DEMO_MODE=true").run(app -> {
             assertThat(app).hasSingleBean(DemoReset.class);
-            assertThatThrownBy(() -> app.getBean(DemoReset.class).reset("acme/demo"))
+            assertThatThrownBy(() -> app.getBean(DemoReset.class).reset("acme/cka-demo"))
                     .hasMessageContaining("the database and the vault");
         });
+    }
+
+    /** Refused by the next check, which sends no request, so the one before it has passed. */
+    @Test
+    @DisplayName("DB_PATH and VAULT_PATH are the two paths it checks")
+    void checksTheConfiguredPaths() {
+        context.withPropertyValues("CKA_DEMO_MODE=true", "DB_PATH=../data/demo/cka.db", "VAULT_PATH=../data/demo/vault")
+                .run(app -> assertThatThrownBy(
+                                () -> app.getBean(DemoReset.class).reset("acme/other"))
+                        .hasMessageContaining("does not name"));
     }
 }

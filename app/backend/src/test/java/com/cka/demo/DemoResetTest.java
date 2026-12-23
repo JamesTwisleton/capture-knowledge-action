@@ -54,7 +54,7 @@ class DemoResetTest {
         reset();
 
         assertThat(github.state()).hasSize(40).isEqualTo(startingState());
-        assertThat(github.writes).filteredOn(write -> write.startsWith("POST")).hasSize(40);
+        assertThat(github.writes).as("40 created and 9 closed").hasSize(49);
     }
 
     @Test
@@ -187,7 +187,7 @@ class DemoResetTest {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"", "acme/shop", "demo", "acme/demo/"})
+    @ValueSource(strings = {"", "acme/shop", "cka-demo", "acme/cka-demo/"})
     @DisplayName("A request that names another repository, or none, sends no request at all")
     void refusesARequestForAnotherRepository(String requested) {
         needsRepair();
@@ -198,7 +198,21 @@ class DemoResetTest {
         assertThat(github.writes).isEmpty();
     }
 
-    /** The control for the three tests above: with nothing wrong, the same repository is written to. */
+    /** Its other checks could all be met by a private repository that holds code and no issues. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"acme/shop", "cka-demo/shop", "acme/not-cka-demo"})
+    @DisplayName("A repository not named as a demo is refused without a request, even if it is the one configured")
+    void refusesARepositoryNotNamedAsADemo(String configured) {
+        var provider = new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic");
+
+        assertThatThrownBy(() -> new DemoReset(provider, DATABASE, VAULT).reset(configured))
+                .hasMessageContaining("is not named cka-demo");
+
+        assertThat(github.reads).isEmpty();
+        assertThat(github.writes).isEmpty();
+    }
+
+    /** The control for the four tests above: with nothing wrong, the same repository is written to. */
     @Test
     @DisplayName("The same repository with nothing wrong is written to")
     void writesWhenEveryCheckPasses() {
@@ -301,15 +315,18 @@ class DemoResetTest {
     }
 
     @Test
-    @DisplayName("Waits a second after every write, as GitHub asks")
+    @DisplayName("Waits a second after a creation, a repair and a deletion, as GitHub asks")
     void waitsAfterEveryWrite() {
         needsRepair();
-        github.issues.get(38).put("state", "closed");
+        github.issues.remove(40);
+        github.nextNumber = 40;
+        github.comments.put(1, CKAS_COMMENT);
         var started = System.nanoTime();
 
         new DemoReset(provider(), DATABASE, VAULT).reset(REPOSITORY);
 
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(2));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(3));
+        assertThat(github.writes).hasSize(3);
     }
 
     /** Seeded, then one issue closed, so that a reset has something to write. */

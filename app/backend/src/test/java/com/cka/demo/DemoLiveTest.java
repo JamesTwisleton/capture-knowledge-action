@@ -14,11 +14,11 @@ import org.springframework.web.client.RestClient;
 /**
  * Seeds or resets a real repository, which uses up its issue numbers for good. Until T19's button
  * exists this is also how the demo repository gets its issues. Skipped unless both variables are
- * set, and only a repository whose name starts with {@code cka-demo} is accepted. The steps are in {@code docs/delivery/walkthroughs/T19.md}.
+ * set; the steps are in {@code docs/delivery/walkthroughs/T19.md}.
  */
 @DisplayName("Against a real repository (opt-in)")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_TOKEN", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_REPOSITORY", matches = ".+/cka-demo.*")
+@EnabledIfEnvironmentVariable(named = "CKA_LIVE_DEMO_REPOSITORY", matches = ".+")
 class DemoLiveTest {
 
     private static final String API = "https://api.github.com";

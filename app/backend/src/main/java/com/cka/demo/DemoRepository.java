@@ -27,6 +27,8 @@ final class DemoRepository {
     /** Added on GitHub by a person. CKA's token cannot: topics need Administration access. */
     static final String TOPIC = "cka-demo-resettable";
 
+    private static final String NAME = "cka-demo";
+
     private static final String SQLITE = "jdbc:sqlite:";
 
     private final GitHubWorkItemProvider github;
@@ -47,6 +49,11 @@ final class DemoRepository {
         require(
                 github.repository().equals(requestedRepository),
                 "the request does not name " + github.repository() + ", the repository CKA is set up for");
+
+        // The only check that protects a repository with code in it but no issues.
+        require(
+                requestedRepository.matches("[^/]+/" + NAME + ".*"),
+                requestedRepository + " is not named " + NAME + ", or something starting with that");
 
         var repository = github.details(Repository.class);
         require(repository.isPrivate(), github.repository() + " is not private");
@@ -92,7 +99,8 @@ final class DemoRepository {
     /** Never suggests deleting one of the seeded numbers, because that would lose the number. */
     private static String advice(Issue issue) {
         return issue.number() > SeedIssue.all().size()
-                ? "If CKA seeded this repository and somebody added this later, delete it on GitHub and reset again"
+                ? "If CKA seeded this repository and somebody added this later, delete it on GitHub and reset again."
+                        + " A pull request cannot be deleted, so that needs a new, empty repository"
                 : "If CKA did seed it, somebody has edited its description: put back the last line, "
                         + SeedIssue.marker(issue.number()) + ". If not, seed a new, empty repository instead";
     }
@@ -144,7 +152,7 @@ final class DemoRepository {
     private record Issue(int number, String title, String body, String state, List<Label> labels) {
 
         boolean isSeeded() {
-            return body != null && body.strip().endsWith(SeedIssue.marker(number));
+            return body != null && body.strip().endsWith("\n" + SeedIssue.marker(number));
         }
 
         boolean matches(SeedIssue seed) {

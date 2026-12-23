@@ -419,7 +419,7 @@ MCP compatibility itself is a **specification/methodology**, published in the re
 - A real recording made by James: a call about a Sprint Refinement meeting, with the trigger phrase spoken and ticket numbers mentioned, including a deliberately wrong but real ticket number spoken, so mention detection matches an unrelated real issue with enough confidence to produce a misclassified proposal for the reject path (distinct from an unmatched mention, T08's case for a reference with no real match at all).
 - Seed synthetic GitHub issues in a dedicated demo repository.
 - A **reset button in the front end** calling a backend endpoint that undoes the GitHub actions taken, deletes the synthetic data, and repopulates it, so the demo can be run again from a clean slate.
-- The audit chain is what tells the reset which actions to undo.
+- The reset compares GitHub with the committed seed file, not with the audit chain, so it works even if the database was deleted ([brief](../delivery/briefs/T19.md)).
 - **Seed a decision history too**, not just issues: enough accepted mention proposals at known confidences, and enough resolved unmatched mentions, for T23's calibration to clear its minimum sample and produce a suggestion. Demo beat 9 shows that suggestion, and no single demo run can generate a fortnight of decisions — so this is seed data, and the reset has to restore it rather than leave the banner permanently armed from a previous run.
 
 **Relationship to T22:** this ticket carries two separable things — **seeding** the synthetic issues, and **making the recording**. T22 sits between them: the seed must run first so the script can name real ticket numbers, and the recording cannot happen until the script exists.

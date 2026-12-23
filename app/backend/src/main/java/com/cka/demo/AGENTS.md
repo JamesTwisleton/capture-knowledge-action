@@ -16,6 +16,8 @@ Puts the demo's GitHub issues back to their starting state (T19). It exists only
   created and never reuses a number, and the recorded meeting says the numbers aloud.
 - **Changing the marker locks out a repository that is already seeded.** Its issues would no longer
   look like CKA's.
+- **The repository's name must start with `cka-demo`.** No other check protects a repository that holds
+  code and no issues.
 - **The database and vault must be directly inside one `data/demo` directory.** Whatever sets the
   demo's paths has to keep to that: `data/demo/cka.db` and `data/demo/vault`, for example.
 - **`IllegalStateException` is a refusal or a wrong number; `GitHubException` is GitHub failing**, and
