@@ -266,7 +266,7 @@ public class FolderWatcher implements ContentListener {
      */
     private Speech speechOf(Meeting meeting) {
         if (meeting.transcript() != null) {
-            var transcript = GeminiNotes.cleaned(folder.read(meeting.transcript()));
+            var transcript = transcriptFrom(meeting);
             if (!transcript.isBlank()) {
                 // The notes parsed even here, because Gemini's document carries the transcript as
                 // a second tab — read whole, the platform's summary would be the transcript again.
@@ -280,6 +280,19 @@ public class FolderWatcher implements ContentListener {
             }
         }
         return null;
+    }
+
+    /** Empty when it cannot be read and there are notes, which may hold the transcript as well. */
+    private String transcriptFrom(Meeting meeting) {
+        try {
+            return GeminiNotes.cleaned(folder.read(meeting.transcript()));
+        } catch (RuntimeException e) {
+            if (meeting.notes() == null) {
+                throw e;
+            }
+            log.warn("Could not read the transcript of \"{}\": {}", meeting.title(), reasonFor(e));
+            return "";
+        }
     }
 
     /**

@@ -42,6 +42,7 @@ import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -159,6 +160,9 @@ class RabbitEventBusTest {
 
     @Autowired
     private TopicExchange exchange;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     /** Named by type, because a record's {@code toString} is the whole payload. */
     static Stream<Named<PipelineEvent>> everyKindOfEvent() {
@@ -359,31 +363,87 @@ class RabbitEventBusTest {
     }
 
     @Test
-    @DisplayName("Subscribers hear events again when only this end notices the connection is lost")
-    void subscribersHearEventsAgainWhenTheBrokerHasNotNoticed() throws Exception {
-        // A network change. The broker still counts the old connection as alive, so it refuses to
-        // hand over a queue that belongs to that connection alone.
-        try (var proxy = new HalfClosingProxy(BROKER.getHost(), BROKER.getAmqpPort())) {
-            var throughProxy = new CachingConnectionFactory("localhost", proxy.port());
-            throughProxy.setUsername(BROKER.getAdminUsername());
-            throughProxy.setPassword(BROKER.getAdminPassword());
-            var own = new RabbitEventBus(
-                    rabbitTemplate, new RabbitAdmin(throughProxy), throughProxy, messageConverter, exchange);
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            own.subscribe(ContentCaptured.class, inbox::add);
-            try {
-                proxy.closeClientSideOnly();
+    @DisplayName("Nothing is lost when only this end notices the connection is gone")
+    void nothingIsLostWhenTheBrokerHasNotNoticed() throws Exception {
+        // A network change. The broker still counts the old connection as alive, so it would
+        // refuse a queue belonging to that connection alone, and it hands an event to the dead
+        // consumer first, which comes back marked as redelivered though nobody has seen it.
+        try (var link = new OwnConnection()) {
+            link.proxy.closeClientSideOnly();
+            await().atMost(Duration.ofSeconds(40))
+                    .untilAsserted(() -> assertThat(link.bus.checkHealth().up()).isTrue());
 
-                ContentCaptured heard = null;
-                for (int attempt = 0; attempt < 40 && heard == null; attempt++) {
-                    bus.publish(aCapture());
-                    heard = inbox.poll(1, TimeUnit.SECONDS);
-                }
-                assertThat(heard).as("an event after the connection was lost").isNotNull();
-            } finally {
-                own.stopListening();
-                throughProxy.destroy();
+            var published =
+                    Stream.generate(RabbitEventBusTest::aCapture).limit(4).toList();
+            published.forEach(bus::publish);
+
+            var heard = new ArrayList<ContentCaptured>();
+            for (var _ : published) {
+                // What went to the dead consumer comes back only when the broker gives up on it.
+                var event = link.inbox.poll(40, TimeUnit.SECONDS);
+                assertThat(event).as("one of the four events").isNotNull();
+                heard.add(event);
             }
+            assertThat(heard).containsExactlyInAnyOrderElementsOf(published);
+        }
+    }
+
+    @Test
+    @DisplayName("Subscribers hear events again when their queue expired during a long outage")
+    void subscribersHearEventsAgainWhenTheirQueueExpired() throws Exception {
+        var before = queues();
+        try (var link = new OwnConnection()) {
+            var own = queues().stream().filter(queue -> !before.contains(queue)).toList();
+            assertThat(own).singleElement().asString().contains("x-expires");
+            link.proxy.refuse(true);
+            link.proxy.closeClientSideOnly();
+            // Stands in for thirty minutes of nobody listening.
+            assertThat(amqpAdmin.deleteQueue(own.getFirst().split("\t")[0])).isTrue();
+            link.proxy.refuse(false);
+
+            ContentCaptured heard = null;
+            for (int attempt = 0; attempt < 40 && heard == null; attempt++) {
+                bus.publish(aCapture());
+                heard = link.inbox.poll(1, TimeUnit.SECONDS);
+            }
+            assertThat(heard).as("an event after the queue was gone").isNotNull();
+        }
+    }
+
+    /** Each queue as its name, a tab, and its arguments. */
+    private static List<String> queues() throws Exception {
+        return BROKER.execInContainer("rabbitmqctl", "-q", "--no-table-headers", "list_queues", "name", "arguments")
+                .getStdout()
+                .lines()
+                .toList();
+    }
+
+    /** One subscriber whose connection a test can break without touching the shared one. */
+    private final class OwnConnection implements AutoCloseable {
+        private final HalfClosingProxy proxy = new HalfClosingProxy(BROKER.getHost(), BROKER.getAmqpPort());
+        private final CachingConnectionFactory connection = new CachingConnectionFactory("localhost", proxy.port());
+        private final BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+        private final RabbitEventBus bus;
+
+        OwnConnection() throws Exception {
+            connection.setUsername(BROKER.getAdminUsername());
+            connection.setPassword(BROKER.getAdminPassword());
+            // The broker gives up on the dead connection after two of these, not two minutes. Long
+            // enough that Spring would first give up on a queue the broker refuses, at 15 seconds.
+            connection.setRequestedHeartBeat(12);
+            // What Spring does for the bean. Without it nothing is declared again on reconnecting.
+            var admin = new RabbitAdmin(connection);
+            admin.setApplicationContext(applicationContext);
+            admin.afterPropertiesSet();
+            bus = new RabbitEventBus(new RabbitTemplate(connection), admin, connection, messageConverter, exchange);
+            bus.subscribe(ContentCaptured.class, inbox::add);
+        }
+
+        @Override
+        public void close() throws Exception {
+            bus.stopListening();
+            connection.destroy();
+            proxy.close();
         }
     }
 

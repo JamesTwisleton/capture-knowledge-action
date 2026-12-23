@@ -16,6 +16,7 @@ final class HalfClosingProxy implements AutoCloseable {
     private final ServerSocket listening;
     private final String host;
     private final int port;
+    private volatile boolean refusing;
     private final List<Socket> clientSide = new CopyOnWriteArrayList<>();
     private final List<Socket> brokerSide = new CopyOnWriteArrayList<>();
 
@@ -30,6 +31,11 @@ final class HalfClosingProxy implements AutoCloseable {
         return listening.getLocalPort();
     }
 
+    /** An outage: new connections are turned away until this is lifted. */
+    void refuse(boolean refusing) {
+        this.refusing = refusing;
+    }
+
     void closeClientSideOnly() throws IOException {
         for (var socket : clientSide) {
             socket.close();
@@ -40,6 +46,10 @@ final class HalfClosingProxy implements AutoCloseable {
         while (!listening.isClosed()) {
             try {
                 var client = listening.accept();
+                if (refusing) {
+                    client.close();
+                    continue;
+                }
                 var broker = new Socket(host, port);
                 clientSide.add(client);
                 brokerSide.add(broker);
