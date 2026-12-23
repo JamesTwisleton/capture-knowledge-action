@@ -39,7 +39,7 @@ flowchart TB
     P9["NOTIFICATION"]
   end
   CORE ==> PROV
-  P1 --> I1["Google Meet, Teams, Zoom"]
+  P1 --> I1["Google Meet, local folder,<br/>Zoom, Teams"]
   P2 --> I2["Markdown vault (Obsidian-compatible),<br/>Confluence, Notion"]
   P3 --> I3["Jira, GitHub Issues,<br/>Azure DevOps Boards"]
   P4 --> I4["Claude, Gemini, OpenAI,<br/>Ollama local models"]

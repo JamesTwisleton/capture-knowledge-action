@@ -11,7 +11,7 @@
   - A `docs/` folder explaining how the environment is put together, how to debug it, and the decisions behind it, linking to the README rather than duplicating it.
 - Terraform modules per cloud: GCP, AWS, Azure. "Does your team use GCP? Here is the Terraform." Cloud is itself a provider category.
 - **Target cloud host:** the public demo, once deployed beyond the local MVP, is hosted on **GCP**, which therefore becomes the one tested deploy path. It is one virtual machine running the same containers as a laptop, so an organisation can do the same on its own server. If the machine fails, CKA is down until it is restored.
-- **Backups** of the database and notes run nightly and are kept for 14 days. At worst a day of approvals and settings is lost, and a deleted meeting is gone from backups two weeks later.
+- **Backups:** the cloud deployment backs up the database and notes nightly and keeps each backup for 14 days. At worst a day of approvals and settings is lost, and a deleted meeting is gone from backups two weeks later.
 - **v1 honesty:** one cloud path is built, tested and hosts the public demo. The others ship as scaffolding, clearly marked UNTESTED, with simple run instructions and a contribution path. *The MVP is local only — the tested cloud deploy path follows it, and no part of it is built yet.*
 - **Design discipline:** an abstraction that only truly works on one provider is worse than none, because it hides the coupling. Provider-specific details stay behind the interface.
 

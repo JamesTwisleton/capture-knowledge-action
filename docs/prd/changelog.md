@@ -2,9 +2,9 @@
 
 ## Changelog
 
-- **v0.9.11** — The PRD now agrees with the decisions James made on 22 and 23 December 2026 while the MVP was being built. None is new here; each is in a [ticket brief](../delivery/briefs/), and decision log entries 64–77 list them. The largest changes:
+- **v0.9.11** — The PRD now agrees with the decisions James made on 22 and 23 December 2026 while the MVP was being built. None is new here; each is in [`decisions.md`](../delivery/decisions.md) or a [ticket brief](../delivery/briefs/), and decision log entries 64–77 list them. The largest changes:
   - **Mention detection** (J1, 7.5, 8.1, 8.2, 9.1): one yes/no question per open item about each passage of the transcript, never the summary. Below 50% an item is ignored and counted, so "nothing is discarded" is no longer claimed. At most 10 comments per meeting are posted automatically. A close is considered from 50% and does not need an automatic comment first.
-  - **Trust and calibration** (J5, 9.2): automatic closing is an audited switch, off by default. Calibration needs 36 decisions, and repeated rejections raise the floor rather than the threshold, which corrects v0.9.9.
+  - **Trust and calibration** (J5, 9.2): automatic closing is a switch, off by default. Calibration needs 36 decisions to suggest moving a line, and repeated rejections raise the floor rather than the threshold, which corrects v0.9.9.
   - **Triage and failures** (J5, J6): accept all covers comments only, and switch provider is offered only where it can work.
   - **New sections:** 7.10 on pipelines and 9.4 on who can do what.
   - **Smaller corrections:** what a Confluence page holds, setup, the demo reset, backups and the cloud deployment. Sections 12 and 16 are updated to match, with the questions these decisions leave open.
