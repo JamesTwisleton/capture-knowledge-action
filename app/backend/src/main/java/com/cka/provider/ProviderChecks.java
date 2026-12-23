@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -136,7 +137,7 @@ public class ProviderChecks {
 
     private static ProviderHealth check(Provider provider) {
         try {
-            return provider.checkHealth();
+            return Objects.requireNonNull(provider.checkHealth());
         } catch (RuntimeException e) {
             return ProviderHealth.down("The check failed", e);
         }

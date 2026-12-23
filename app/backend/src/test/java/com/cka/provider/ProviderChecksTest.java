@@ -143,6 +143,16 @@ class ProviderChecksTest {
     }
 
     @Test
+    @DisplayName("One that answers nothing is down")
+    void noAnswerIsDown() {
+        checks.add("llm", new Counted(false, () -> null));
+
+        checks.checkDue();
+
+        assertThat(status("llm").detail()).isEqualTo("The check failed: NullPointerException");
+    }
+
+    @Test
     @DisplayName("Before the first answer a provider is not checked yet, and one that is not configured is off")
     void beforeTheFirstAnswer() {
         checks.add("llm", new Counted(false, () -> ProviderHealth.up("fine")));
