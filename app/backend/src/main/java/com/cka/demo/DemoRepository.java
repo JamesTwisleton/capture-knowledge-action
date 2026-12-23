@@ -133,7 +133,7 @@ final class DemoRepository {
 
     void deleteCkasComments() {
         github.list("list the comments", "/issues/comments?per_page=100", Comment[].class).stream()
-                .filter(comment -> GitHubComment.isCkas(comment.body()))
+                .filter(comment -> comment.body() != null && GitHubComment.isCkas(comment.body()))
                 .forEach(comment -> write(() -> {
                     github.deleteComment(comment.id());
                     return null;

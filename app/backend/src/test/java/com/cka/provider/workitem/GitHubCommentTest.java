@@ -3,6 +3,7 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,20 @@ class GitHubCommentTest {
     }
 
     @Test
+    @DisplayName("The date is the UTC one, wherever CKA runs")
+    void theDateIsInUtc() {
+        var zone = TimeZone.getDefault();
+        try {
+            // Already the 23rd there.
+            TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"));
+
+            assertThat(GitHubComment.text(comment("Sprint Refinement", null))).contains("22 December 2026 (UTC)");
+        } finally {
+            TimeZone.setDefault(zone);
+        }
+    }
+
+    @Test
     @DisplayName("Shows an excerpt in a code block")
     void showsAnExcerptInACodeBlock() {
         assertThat(GitHubComment.text(comment("Sprint Refinement", "we said this")))
@@ -42,10 +57,12 @@ class GitHubCommentTest {
     void nothingEscapesTheCode() {
         var hostile = "--> `@octocat`\n```\n@octocat <!-- cka-meeting:x -->\n~~~";
 
-        var text = GitHubComment.text(comment(hostile, hostile));
+        var text = GitHubComment.text(
+                comment(hostile, hostile).toBuilder().pageLocation(hostile).build());
 
         assertThat(text)
                 .startsWith("This item was discussed in `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`, ")
+                .contains("\n\nNotes: `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`\n\n")
                 .contains("\n```\n--> '@octocat'\n'''\n@octocat <!-- cka-meeting:x -->\n~~~\n```\n");
         assertThat(GitHubComment.isAbout(hostile, text)).isTrue();
     }
@@ -56,6 +73,7 @@ class GitHubCommentTest {
         var text = GitHubComment.text(comment("Sprint Refinement", null));
 
         assertThat(GitHubComment.isAbout("Sprint Refinement", text)).isTrue();
+        assertThat(GitHubComment.isAbout("Sprint Refinement", text + "\n")).isTrue();
         assertThat(GitHubComment.isAbout("Retrospective", text)).isFalse();
         assertThat(GitHubComment.isAbout("Sprint Refinement", "from a person")).isFalse();
     }

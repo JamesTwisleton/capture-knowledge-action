@@ -52,7 +52,9 @@ class GitHubWorkItemProviderTest {
         IntStream.rangeClosed(1, 5).forEach(number -> github.addIssue(number, "Issue " + number));
 
         assertThat(provider.candidatePool()).extracting(WorkItem::id).containsExactly("1", "2", "3", "4", "5");
-        assertThat(github.requests.getFirst()).contains("state=all");
+        assertThat(github.requests.getFirst())
+                .isEqualTo("GET /repos/acme/shop/issues?state=all&direction=asc&per_page=100");
+        assertThat(github.apiVersions).containsOnly("2026-03-10");
         assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
     }
 
@@ -102,13 +104,14 @@ class GitHubWorkItemProviderTest {
     @DisplayName("Posts the same comment twice and leaves one, even when the first is not on the first page")
     void postingTwiceLeavesOneComment() {
         github.addIssue(1, "Discussed often");
-        github.comments.put("1", new CopyOnWriteArrayList<>(List.of("from a person", "from another")));
+        github.comments.put("1", new CopyOnWriteArrayList<>(List.of("from a person", FakeGitHub.NO_BODY)));
         var comment = commentAbout("Sprint Refinement");
 
         provider.comment("1", comment);
         provider.comment("1", comment);
 
         assertThat(github.comments.get("1")).hasSize(3).containsOnlyOnce(GitHubComment.text(comment));
+        assertThat(github.requests).contains("GET /repos/acme/shop/issues/1/comments?per_page=100");
     }
 
     /** A retry, a duplicate after a crash and a recapture all mint a new chain for the same meeting. */
@@ -176,7 +179,45 @@ class GitHubWorkItemProviderTest {
 
         provider.close("1");
 
-        assertThat(github.requests).containsExactly("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+        assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
+    }
+
+    /** GitHub serves both from the same addresses, so a pull request's number would otherwise work. */
+    @Test
+    @DisplayName("Neither comments on nor closes a pull request")
+    void neverActsOnAPullRequest() {
+        github.issues.add(Map.of("number", 2, "title", "A pull request", "pull_request", Map.of("url", "x")));
+
+        assertThatThrownBy(() -> provider.comment("2", commentAbout("Sprint Refinement")))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("pull request");
+        assertThatThrownBy(() -> provider.close("2"))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("pull request");
+
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName("A token that can read but not write fails visibly on both changes")
+    void aReadOnlyTokenFailsVisibly() {
+        github.addIssue(1, "One");
+        github.failWritesWith(403, "{\"message\":\"Resource not accessible by personal access token\"}");
+
+        assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
+        assertThatThrownBy(() -> provider.close("1"))
+                .isInstanceOfSatisfying(
+                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("A long error page is cut short")
+    void aLongErrorPageIsCutShort() {
+        github.failWith(502, "x".repeat(100_000));
+
+        assertThat(catchThrowable(provider::candidatePool).getMessage()).hasSizeLessThan(500);
     }
 
     @ParameterizedTest(name = "\"{0}\"")
@@ -207,6 +248,15 @@ class GitHubWorkItemProviderTest {
                     .hasMessageContaining(String.valueOf(status))
                     .hasMessageContaining("GitHub's reason");
         }
+    }
+
+    @Test
+    @DisplayName("A success with nothing in it is the same exception, not a null somewhere else")
+    void anEmptyAnswerIsAFailure() {
+        github.failWith(200, "");
+
+        assertThatThrownBy(provider::candidatePool).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close("1")).isInstanceOf(GitHubException.class);
     }
 
     @Test
@@ -244,10 +294,11 @@ class GitHubWorkItemProviderTest {
     }
 
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
-    @Test
-    @DisplayName("A token with a line break in it is refused at startup without being repeated")
-    void aBrokenTokenIsRefusedWithoutBeingRepeated() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_\nsecret"))
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
+    @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
+    void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }

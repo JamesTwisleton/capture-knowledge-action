@@ -23,6 +23,9 @@ class FakeGitHub implements AutoCloseable {
     private static final int PAGE_SIZE = 2;
     private static final String ISSUES = "/repos/acme/shop/issues";
 
+    /** Put among the comments, it is served as one with no body. */
+    static final String NO_BODY = "no body";
+
     final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
     final Map<String, List<String>> comments = new TreeMap<>();
 
@@ -30,6 +33,7 @@ class FakeGitHub implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<>();
 
     final List<String> authorizations = new CopyOnWriteArrayList<>();
+    final List<String> apiVersions = new CopyOnWriteArrayList<>();
 
     /** Accepts posted comments and hangs up without answering. */
     volatile boolean losePostAnswer;
@@ -37,6 +41,7 @@ class FakeGitHub implements AutoCloseable {
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
     private Integer failWith;
+    private boolean onlyWritesFail;
     private String failBody;
 
     FakeGitHub() throws IOException {
@@ -60,6 +65,12 @@ class FakeGitHub implements AutoCloseable {
         failBody = body;
     }
 
+    /** What a token that can only read gets: lists work, and every change is refused. */
+    void failWritesWith(int status, String body) {
+        onlyWritesFail = true;
+        failWith(status, body);
+    }
+
     void addIssue(int number, String title) {
         issues.add(Map.of("number", number, "title", title));
     }
@@ -70,21 +81,32 @@ class FakeGitHub implements AutoCloseable {
             var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             requests.add((exchange.getRequestMethod() + " " + exchange.getRequestURI() + " " + body).strip());
             authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
-            if (failWith != null) {
+            apiVersions.add(exchange.getRequestHeaders().getFirst("X-GitHub-Api-Version"));
+            var isWrite = !exchange.getRequestMethod().equals("GET");
+            if (failWith != null && (isWrite || !onlyWritesFail)) {
                 respond(exchange, failWith, failBody);
                 return;
             }
             var number = path.replaceAll("\\D", "");
             if (path.equals(ISSUES)) {
                 respondWithPage(exchange, issues);
-            } else if (issues.stream().noneMatch(issue -> number.equals(String.valueOf(issue.get("number"))))) {
+            } else if (issue(number) == null) {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
+            } else if (path.equals(ISSUES + "/" + number) && !isWrite) {
+                respond(exchange, 200, json.writeValueAsString(issue(number)));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
                 respond(exchange, 200, "{}");
             } else {
                 respondToComments(exchange, number, body);
             }
         }
+    }
+
+    private Map<String, Object> issue(String number) {
+        return issues.stream()
+                .filter(issue -> number.equals(String.valueOf(issue.get("number"))))
+                .findFirst()
+                .orElse(null);
     }
 
     private void respondToComments(HttpExchange exchange, String number, String body) throws IOException {
@@ -100,7 +122,10 @@ class FakeGitHub implements AutoCloseable {
         } else {
             respondWithPage(
                     exchange,
-                    onIssue.stream().map(text -> Map.of("body", (Object) text)).toList());
+                    onIssue.stream()
+                            .map(text ->
+                                    text.equals(NO_BODY) ? Map.<String, Object>of() : Map.of("body", (Object) text))
+                            .toList());
         }
     }
 

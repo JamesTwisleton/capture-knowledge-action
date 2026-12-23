@@ -13,12 +13,12 @@ import org.springframework.web.client.RestClient;
  * The same provider against GitHub itself, which is the only thing that can say
  * {@link FakeGitHub} is honest. Skipped unless all three variables are set; the steps are in
  * {@code docs/delivery/walkthroughs/T13.md}. It comments on
- * the issue it is given and closes it, so point it at a throwaway repository and never at
- * {@code cka-demo}, whose issue numbers are reserved.
+ * the issue it is given and closes it, so point it at a throwaway repository. It
+ * skips {@code cka-demo}, whose issue numbers T19 needs in order.
  */
 @DisplayName("Against a real repository (opt-in)")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_TOKEN", matches = ".+")
-@EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_REPOSITORY", matches = ".+/.+")
+@EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_REPOSITORY", matches = "(?i)(?!.*/cka-demo$).+/.+")
 @EnabledIfEnvironmentVariable(named = "CKA_LIVE_GITHUB_ISSUE", matches = "\\d+")
 class GitHubLiveTest {
 

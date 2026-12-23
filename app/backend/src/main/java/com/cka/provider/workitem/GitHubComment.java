@@ -18,8 +18,7 @@ import java.util.regex.Pattern;
  */
 public final class GitHubComment {
 
-    private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK).withZone(ZoneOffset.UTC);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK);
 
     /**
      * At the end only: one quoted further up is somebody's text, not a marker. On a line of its own,
@@ -32,15 +31,15 @@ public final class GitHubComment {
 
     static String text(MeetingComment comment) {
         return "This item was discussed in " + inline(comment.meeting()) + ", captured on "
-                + DATE.format(comment.capturedAt()) + " (UTC).\n\n"
+                + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
                 + "Notes: " + inline(comment.pageLocation()) + "\n\n"
                 + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
                 + "<!-- cka-meeting:" + hash(comment.meeting()) + " cka-chain:" + comment.chainId() + " -->";
     }
 
     /**
-     * Whether CKA wrote this text about this meeting. The chain is ignored, because capturing a
-     * meeting again starts a new one.
+     * Whether this text ends in this meeting's marker. The chain is ignored, because capturing a
+     * meeting again starts a new one. It does not prove CKA wrote it: a marker can be copied.
      */
     static boolean isAbout(String meeting, String text) {
         var marker = MARKER.matcher(text);

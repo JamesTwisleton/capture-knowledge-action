@@ -23,6 +23,8 @@ class WorkItemWiringTest {
     private static final UUID CHAIN = new UUID((1_797_931_800_000L << 16) | 0x7000, 0x8000000000000000L);
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
+            // The container gets app/.env as its environment, and these tests are about the defaults.
+            .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(GitHubWorkItemProvider.class, CommentPolicy.class);
 
@@ -39,7 +41,17 @@ class WorkItemWiringTest {
                         "cka.provider.workitem=github",
                         "GITHUB_ISSUES_REPOSITORY=acme/shop",
                         "GITHUB_ISSUES_TOKEN=synthetic")
-                .run(app -> assertThat(app).hasSingleBean(GitHubWorkItemProvider.class));
+                .run(app -> {
+                    assertThat(app).hasSingleBean(GitHubWorkItemProvider.class);
+                    // A wrong address here would send the token to somebody else.
+                    var settings = app.getEnvironment();
+                    assertThat(settings.getProperty("cka.workitem.github.api-url"))
+                            .isEqualTo("https://api.github.com");
+                    assertThat(settings.getProperty("cka.workitem.github.repository"))
+                            .isEqualTo("acme/shop");
+                    assertThat(settings.getProperty("cka.workitem.github.token"))
+                            .isEqualTo("synthetic");
+                });
     }
 
     @Test

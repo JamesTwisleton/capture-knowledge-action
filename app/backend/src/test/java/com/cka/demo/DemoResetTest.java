@@ -92,13 +92,14 @@ class DemoResetTest {
         github.writes.clear();
         IntStream.rangeClosed(1, 20).forEach(id -> github.comments.put(id, CKAS_COMMENT));
         github.comments.put(5, "From a person");
+        github.comments.put(6, null);
         github.comments.put(18, CKAS_COMMENT + "\n\nThat is what CKA wrote");
         github.comments.put(19, "> " + CKAS_COMMENT.replace("\n", "\n> "));
 
         reset();
 
-        assertThat(github.comments).containsOnlyKeys(5, 18, 19);
-        assertThat(github.writes).hasSize(17).allMatch(write -> write.startsWith("DELETE"));
+        assertThat(github.comments).containsOnlyKeys(5, 6, 18, 19);
+        assertThat(github.writes).hasSize(16).allMatch(write -> write.startsWith("DELETE"));
     }
 
     /** Each is a demo repository that has been seeded, in need of repair, with one thing wrong. */

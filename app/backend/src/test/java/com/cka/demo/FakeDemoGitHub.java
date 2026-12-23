@@ -122,10 +122,17 @@ class FakeDemoGitHub implements AutoCloseable {
                 respondWithPage(
                         exchange,
                         comments.entrySet().stream()
-                                .map(comment -> Map.of("id", comment.getKey(), "body", comment.getValue()))
+                                .map(FakeDemoGitHub::idAndBody)
                                 .toList());
             default -> respond(exchange, 404, Map.of("message", "Not Found"));
         }
+    }
+
+    /** Not {@code Map.of}, because a body can be null. */
+    private static Map<String, Object> idAndBody(Map.Entry<Integer, String> comment) {
+        var fields = new HashMap<String, Object>(Map.of("id", comment.getKey()));
+        fields.put("body", comment.getValue());
+        return fields;
     }
 
     @SuppressWarnings("unchecked")
