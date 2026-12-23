@@ -270,12 +270,7 @@ public class FolderWatcher implements ContentListener {
             if (!transcript.isBlank()) {
                 // The notes parsed even here, because Gemini's document carries the transcript as
                 // a second tab — read whole, the platform's summary would be the transcript again.
-                return new Speech(
-                        transcript,
-                        meeting.notes() == null
-                                ? null
-                                : GeminiNotes.parse(folder.read(meeting.notes()))
-                                        .summary());
+                return new Speech(transcript, summaryFrom(meeting));
             }
         }
         if (meeting.notes() != null) {
@@ -285,6 +280,23 @@ public class FolderWatcher implements ContentListener {
             }
         }
         return null;
+    }
+
+    /**
+     * The platform's summary, or null when there is none <em>or it cannot be read</em>. Both wait
+     * the same time and then go on without: notes this account may never open must not hold back
+     * a transcript it can.
+     */
+    private String summaryFrom(Meeting meeting) {
+        if (meeting.notes() == null) {
+            return null;
+        }
+        try {
+            return GeminiNotes.parse(folder.read(meeting.notes())).summary();
+        } catch (RuntimeException e) {
+            log.warn("Could not read the notes for \"{}\": {}", meeting.title(), reasonFor(e));
+            return null;
+        }
     }
 
     /**
@@ -389,19 +401,19 @@ public class FolderWatcher implements ContentListener {
         }
     }
 
-    /** One meeting's files, as far as the folder has them. */
+    /** One meeting's files, as far as the folder has them. The first of each kind listed is kept. */
     private record Meeting(String title, FolderFile transcript, FolderFile notes, FolderFile recording) {
 
         Meeting withTranscript(FolderFile file) {
-            return new Meeting(title, file, notes, recording);
+            return transcript != null ? this : new Meeting(title, file, notes, recording);
         }
 
         Meeting withNotes(FolderFile file) {
-            return new Meeting(title, transcript, file, recording);
+            return notes != null ? this : new Meeting(title, transcript, file, recording);
         }
 
         Meeting withRecording(FolderFile file) {
-            return new Meeting(title, transcript, notes, file);
+            return recording != null ? this : new Meeting(title, transcript, notes, file);
         }
 
         /** Whether there is anything here that might yield speech, before reading any of it. */

@@ -31,7 +31,9 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -260,6 +262,34 @@ class DurableSubscriptionTest {
         }
         assertThat(handled).containsExactlyElementsOf(backlog);
         assertThat(inbox.poll(4, TimeUnit.SECONDS)).as("nothing twice").isNull();
+    }
+
+    @Test
+    @DisplayName("Nothing is lost when only this end notices the connection is gone")
+    void nothingIsLostWhenTheBrokerHasNotNoticed() throws Exception {
+        // A network change. The broker goes on handing events to the old connection, and gives them
+        // out again only once it misses that connection's heartbeats: a minute or two by default.
+        try (var proxy = new HalfClosingProxy(BROKER.getHost(), BROKER.getAmqpPort())) {
+            var throughProxy = new CachingConnectionFactory("localhost", proxy.port());
+            throughProxy.setUsername(BROKER.getAdminUsername());
+            throughProxy.setPassword(BROKER.getAdminPassword());
+            throughProxy.setRequestedHeartBeat(2);
+            backend = new RabbitEventBus(
+                    rabbitTemplate, new RabbitAdmin(throughProxy), throughProxy, messageConverter, exchange);
+            backend.subscribe(name, ContentCaptured.class, inbox::add);
+            try {
+                proxy.closeClientSideOnly();
+                var sent = Stream.generate(DurableSubscriptionTest::aCapture)
+                        .limit(3)
+                        .toList();
+                sent.forEach(backend::publish);
+
+                assertThat(List.of(next(), next(), next())).containsExactlyInAnyOrderElementsOf(sent);
+            } finally {
+                backend.stopListening();
+                throughProxy.destroy();
+            }
+        }
     }
 
     @Test

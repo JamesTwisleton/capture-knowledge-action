@@ -53,18 +53,14 @@ public class RabbitEventBus implements EventBus {
     private static final String QUEUE_PREFIX = "cka.subscriber.";
     private static final String ROUTING_PREFIX = "cka.event.";
 
+    private static final int UNUSED_QUEUE_MILLIS = 1_800_000;
+
     private final RabbitTemplate rabbitTemplate;
     private final AmqpAdmin amqpAdmin;
     private final ConnectionFactory connectionFactory;
     private final MessageConverter messageConverter;
     private final TopicExchange exchange;
-    // Added by subscribe(), iterated by stopListening() on the shutdown thread. Spring's own
-    // lifecycle orders those two today, but nothing here says so: let a subscriber ever be wired
-    // lazily and a plain ArrayList's add has no happens-before edge to that iteration, leaving a
-    // container the shutdown thread never sees still consuming while the beans its listener calls
-    // into are destroyed. Writes are one per subscriber at startup against a single iteration at
-    // shutdown, so the copy per write costs nothing, and the snapshot iterator cannot throw the
-    // way a synchronizedList iterated without holding its lock can.
+    // Written at startup, read by the shutdown thread and by health checks.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
     private final Set<String> names = ConcurrentHashMap.newKeySet();
 
@@ -143,14 +139,19 @@ public class RabbitEventBus implements EventBus {
         // subscriber was free, so the knowledge provider and the audit trail would see roughly
         // half the pipeline each.
         //
-        // Randomly named, so the interface needs no subscriber identity to name one with, and
-        // exclusive, so a restart does not leave queues behind filling with events nobody will
-        // read. Not auto-deleting: that would delete the queue, and what is waiting in it, when
-        // only the subscriber's channel fails, and nothing would declare it again. The cost is
-        // that an event published while the app or the connection is down is lost, which is what
-        // the named subscribe below is for.
-        var queue = new Queue(Base64UrlNamingStrategy.DEFAULT.generateName(), false, true, false);
-        listen(queue, type, handler);
+        // Randomly named, so the interface needs no subscriber identity to name one with. It
+        // expires once nobody has listened for as long as the broker waits for one event, so a
+        // restart does not leave queues behind filling with events nobody will read. Not
+        // exclusive: when only this end notices a lost connection, the broker keeps the queue for
+        // the old one and refuses the new, and Spring then stops the subscriber for good. Not
+        // auto-deleting: a failed channel alone would delete it and what is waiting in it. Durable
+        // only because RabbitMQ 4.4 refuses a queue that is neither durable nor exclusive. An
+        // event published while the app is down is still lost, which is what the named subscribe
+        // below is for.
+        var queue = QueueBuilder.durable(Base64UrlNamingStrategy.DEFAULT.generateName())
+                .expires(UNUSED_QUEUE_MILLIS)
+                .build();
+        listen(queue, type, false, handler);
     }
 
     @Override
@@ -180,10 +181,11 @@ public class RabbitEventBus implements EventBus {
                 .withArgument("x-dead-letter-strategy", "at-least-once")
                 .overflow(QueueBuilder.Overflow.rejectPublish)
                 .build();
-        listen(queue, type, handler);
+        listen(queue, type, true, handler);
     }
 
-    private <E extends PipelineEvent> void listen(Queue queue, Class<E> type, Consumer<? super E> handler) {
+    private <E extends PipelineEvent> void listen(
+            Queue queue, Class<E> type, boolean repeatable, Consumer<? super E> handler) {
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -194,6 +196,17 @@ public class RabbitEventBus implements EventBus {
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
         container.setMessageListener(message -> {
+            // Handed out before, to a handler that outran the broker's limit or a connection that
+            // was lost. Only a named subscriber's queue counts how often, so for anyone else
+            // handling it again could pay for the same summary again, without end. Dropped, the
+            // meeting is on the unstored list for a person to retry.
+            if (!repeatable
+                    && Boolean.TRUE.equals(message.getMessageProperties().getRedelivered())) {
+                log.warn(
+                        "Dropped a {} event delivered a second time; if its meeting has no note, retry it",
+                        type.getSimpleName());
+                return;
+            }
             var event = messageConverter.fromMessage(message);
             if (type.isInstance(event)) {
                 handler.accept(type.cast(event));
