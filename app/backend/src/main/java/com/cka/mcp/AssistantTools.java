@@ -51,13 +51,16 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Notes searchMeetingNotes(
-            @McpToolParam(description = "Part of the title, such as \"refinement\" or \"2026-12\"") String title) {
+            @McpToolParam(
+                            description =
+                                    "Part of the title, such as \"refinement\". Google Meet writes dates as 2026/12/22")
+                    String title) {
         var wanted = title.toLowerCase(Locale.ROOT);
         return answer(() -> {
             // People keep notes of their own in the same place, and those are not the assistant's to see.
             var meetings = captured.allTitles();
             if (meetings.isEmpty()) {
-                // The vault does not exist before the first note, and reading it would fail.
+                // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
                 return new Notes(List.of(), true);
             }
             var stored = knowledge.getObject().storedTitles();

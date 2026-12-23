@@ -123,14 +123,39 @@ class AssistantToolsTest {
     @Test
     @DisplayName("Meeting notes are found by part of their title, whatever the case, and nobody's own notes are")
     void searchMeetingNotes() throws Exception {
-        meeting("Sprint 14 Refinement");
-        meeting("Sprint 13 Refinement");
+        for (var sprint : List.of("14", "12", "15", "13")) {
+            meeting("Sprint " + sprint + " Refinement");
+        }
         meeting("Retro");
         note("mine.md", "My own refinement ideas");
 
         assertThat(call("search_meeting_notes", Map.of("title", "refineMENT")).structuredContent())
                 .isEqualTo(Map.of(
-                        "titles", List.of("Sprint 13 Refinement", "Sprint 14 Refinement"), "everyNoteWasRead", true));
+                        "titles",
+                        List.of(
+                                "Sprint 12 Refinement",
+                                "Sprint 13 Refinement",
+                                "Sprint 14 Refinement",
+                                "Sprint 15 Refinement"),
+                        "everyNoteWasRead",
+                        true));
+    }
+
+    @Test
+    @DisplayName("The date format the search describes finds a meeting named by Google Meet")
+    void searchByDate() throws Exception {
+        captured.remember("Refinement started 2026/12/22 14:32 GMT");
+        note("refinement.md", "Refinement started 2026/12/22 14:32 GMT");
+        var search = assistant.listTools().tools().stream()
+                .filter(tool -> tool.name().equals("search_meeting_notes"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(search.inputSchema().toString()).contains("2026/12/22");
+        assertThat(call("search_meeting_notes", Map.of("title", "2026/12/22"))
+                        .structuredContent()
+                        .toString())
+                .contains("Refinement started 2026/12/22 14:32 GMT");
     }
 
     @Test
