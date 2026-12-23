@@ -18,8 +18,7 @@ import java.util.regex.Pattern;
  */
 final class GitHubComment {
 
-    private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK).withZone(ZoneOffset.UTC);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK);
 
     /** At the end only: one quoted further up is somebody's text, not a marker. */
     private static final Pattern MARKER =
@@ -29,7 +28,7 @@ final class GitHubComment {
 
     static String text(MeetingComment comment) {
         return "This item was discussed in " + inline(comment.meeting()) + ", captured on "
-                + DATE.format(comment.capturedAt()) + " (UTC).\n\n"
+                + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
                 + "Notes: " + inline(comment.pageLocation()) + "\n\n"
                 + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
                 + "<!-- cka-meeting:" + hash(comment.meeting()) + " cka-chain:" + comment.chainId() + " -->";

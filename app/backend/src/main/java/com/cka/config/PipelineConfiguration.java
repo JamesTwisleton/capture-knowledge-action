@@ -77,12 +77,12 @@ class PipelineConfiguration {
      *
      * <p><strong>A broker that is not there stops the backend starting, and should.</strong>
      * {@code EventBus.subscribe} declares its queue before attaching a listener, so a failure
-     * here leaves no queue — and the queue is anonymous and auto-delete, so nothing recreates it
-     * when the broker returns. Catching this would leave a backend that is up, reports healthy,
-     * and silently drops every captured recording; letting it fail lets Compose restart until the
-     * broker answers, which is what its healthcheck ordering is already for. This is the one
-     * place the "an unreachable dependency must not take the backend down" rule does not apply,
-     * because here the degraded state cannot recover.
+     * here leaves a stage that never subscribed, and nothing tries again. Catching this would
+     * leave a backend that is up, reports healthy, and silently drops every captured recording;
+     * letting it fail lets Compose restart until the broker answers, which is what its healthcheck
+     * ordering is already for. A connection lost later is different: the bus declares its queues
+     * again and listens on. This is the one place the "an unreachable dependency must not take the
+     * backend down" rule does not apply, because here the degraded state cannot recover.
      */
     @Bean
     ApplicationListener<ApplicationReadyEvent> pipelineStarter(
@@ -106,28 +106,18 @@ class PipelineConfiguration {
                 return;
             }
             // Before every stage, so that it is listening when they publish.
-            var store = auditStore.getIfAvailable();
-            var audit = store == null ? null : new AuditTrail(store, bus, clock);
+            var auditing = auditStore.getIfAvailable();
+            var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
             if (audit == null) {
                 log.info("Audit trail not started: no provider (cka.provider.audit)");
             } else {
                 audit.start();
                 log.info("Audit trail listening");
             }
-            // Capture first, so the log reads in the order content travels. Each stage is still
+            // Last stage first, and Capture last. It starts handing meetings on at once, and one
+            // published before the next stage is listening goes to nobody. Each stage is still
             // independent of the others: a vault with no capture configured stores whatever
             // reaches the bus, which is how half a pipeline can be run on its own.
-            start(
-                    "Capture",
-                    contentListener,
-                    "cka.provider.capture",
-                    listener -> new CaptureStage(listener, bus).start());
-            start("Summarise", llmProvider, "cka.provider.llm", llm -> new SummariseStage(llm, bus).start());
-            start(
-                    "Knowledge",
-                    knowledgeProvider,
-                    "cka.provider.knowledge",
-                    knowledge -> new KnowledgeStage(knowledge, bus).start());
             startActions(
                     decisionProvider.getIfAvailable(),
                     workItemProvider.getIfAvailable(),
@@ -135,16 +125,25 @@ class PipelineConfiguration {
                     comments,
                     thresholds,
                     bus);
+            start(
+                    "Knowledge",
+                    knowledgeProvider,
+                    "cka.provider.knowledge",
+                    vault -> new KnowledgeStage(vault, bus).start());
+            start("Summarise", llmProvider, "cka.provider.llm", llm -> new SummariseStage(llm, bus).start());
+            start(
+                    "Capture",
+                    contentListener,
+                    "cka.provider.capture",
+                    listener -> new CaptureStage(listener, bus).start());
 
             // Needs both halves, and is off if either is absent: there is nothing to reconcile
             // without something that captures and something that stores.
             var capturing = contentListener.getIfAvailable() != null;
-            var vault = knowledgeProvider.getIfAvailable();
-            if (!recaptureDeletedNotes) {
-                log.info("Deleting a note will not capture its meeting again "
-                        + "(cka.capture.recapture-deleted-notes is false)");
-            } else if (capturing && vault != null) {
-                var reconciler = new RecaptureDeletedNotes(capturedItems, vault, reconcileInterval);
+            var store = knowledgeProvider.getIfAvailable();
+            if (capturing && store != null) {
+                var reconciler =
+                        new RecaptureDeletedNotes(capturedItems, store, reconcileInterval, recaptureDeletedNotes);
                 reconciler.start();
                 // Tied to this context's close, because the reconciler is not a bean and so has
                 // no lifecycle of its own. Without it, DevTools closing a context on a class

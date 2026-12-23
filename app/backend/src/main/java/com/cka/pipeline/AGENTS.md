@@ -76,9 +76,15 @@ caller builds and hands to the store. `ActionStage` calls four of them; T15's en
   when it is handed on and its note appears after summarising, so `RecaptureDeletedNotes` forgets
   only rows whose `stored_at` it has set. Reading "not written yet" as "deleted" recaptured every
   meeting on every poll.
+- **Most notes missing at once means the wrong folder, not a person deleting.** A volume that did
+  not mount reads as an empty vault. More than three missing, and more than half, and the
+  reconciler warns and forgets nothing. Deleting everything on purpose therefore does nothing.
+- **Capture starts last.** The first poll can hand a meeting on at once, and an event published
+  before Summarise is listening goes to nobody.
 - **Subscribing at startup against an unreachable broker fails, deliberately** — the question
   this file previously left open. `EventBus.subscribe` declares its queue before attaching a
-  listener, and that queue is anonymous and auto-delete, so a caught failure leaves no queue and
-  nothing to recreate it when the broker returns: a backend that is up, healthy, and silently
-  dropping every recording. The general rule that a provider being down must not take the backend
-  down still holds everywhere the degraded state can recover; this is the one place it cannot.
+  listener, and nothing calls it a second time, so a caught failure leaves a stage that never
+  subscribed: a backend that is up, healthy, and silently dropping every recording. The general
+  rule that a provider being down must not take the backend down still holds everywhere the
+  degraded state can recover; this is the one place it cannot. A connection lost *after* startup
+  does recover, because the bus declares its queues again.

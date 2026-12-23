@@ -104,13 +104,14 @@ class GitHubWorkItemProviderTest {
     @DisplayName("Posts the same comment twice and leaves one, even when the first is not on the first page")
     void postingTwiceLeavesOneComment() {
         github.addIssue(1, "Discussed often");
-        github.comments.put("1", new CopyOnWriteArrayList<>(List.of("from a person", "from another")));
+        github.comments.put("1", new CopyOnWriteArrayList<>(List.of("from a person", FakeGitHub.NO_BODY)));
         var comment = commentAbout("Sprint Refinement");
 
         provider.comment("1", comment);
         provider.comment("1", comment);
 
         assertThat(github.comments.get("1")).hasSize(3).containsOnlyOnce(GitHubComment.text(comment));
+        assertThat(github.requests).contains("GET /repos/acme/shop/issues/1/comments?per_page=100");
     }
 
     /** A retry, a duplicate after a crash and a recapture all mint a new chain for the same meeting. */
@@ -250,6 +251,15 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName("A success with nothing in it is the same exception, not a null somewhere else")
+    void anEmptyAnswerIsAFailure() {
+        github.failWith(200, "");
+
+        assertThatThrownBy(provider::candidatePool).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close("1")).isInstanceOf(GitHubException.class);
+    }
+
+    @Test
     @DisplayName("GitHub being unreachable is the same exception, with no status")
     void unreachableHasNoStatus() {
         github.close();
@@ -284,10 +294,11 @@ class GitHubWorkItemProviderTest {
     }
 
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
-    @Test
-    @DisplayName("A token with a line break in it is refused at startup without being repeated")
-    void aBrokenTokenIsRefusedWithoutBeingRepeated() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_\nsecret"))
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
+    @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
+    void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }

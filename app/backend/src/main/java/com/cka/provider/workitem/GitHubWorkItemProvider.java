@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -99,7 +100,8 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         var doing = "comment on issue " + workItemId;
         var url = issueUrl(workItemId, doing) + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
-                .anyMatch(existing -> GitHubComment.isAbout(comment.meeting(), existing.body()))) {
+                .anyMatch(existing ->
+                        existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }
@@ -154,8 +156,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
         var url = issuesUrl + "/" + workItemId;
-        var issue = attempt(
-                doing, () -> github.get().uri(URI.create(url)).retrieve().body(GitHubIssue.class));
+        var issue = read(doing, url, GitHubIssue.class).getBody();
         if (issue.pullRequest() != null) {
             throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
         }
@@ -167,14 +168,22 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         var found = new ArrayList<T>();
         var next = firstPage;
         while (next != null) {
-            var page = URI.create(next);
-            var response =
-                    attempt(doing, () -> github.get().uri(page).retrieve().toEntity(type));
+            var response = read(doing, next, type);
             found.addAll(Arrays.asList(response.getBody()));
             var links = NEXT_PAGE.matcher(String.join(",", response.getHeaders().getOrEmpty(HttpHeaders.LINK)));
             next = links.find() ? links.group(1) : null;
         }
         return found;
+    }
+
+    /** One GET, whose answer always has a body. */
+    private <T> ResponseEntity<T> read(String doing, String url, Class<T> type) {
+        var response = attempt(
+                doing, () -> github.get().uri(URI.create(url)).retrieve().toEntity(type));
+        if (response.getBody() == null) {
+            throw new GitHubException("Could not " + doing + ": GitHub's answer was empty", null, null);
+        }
+        return response;
     }
 
     /** Runs one request, and says what was being attempted if it fails. */

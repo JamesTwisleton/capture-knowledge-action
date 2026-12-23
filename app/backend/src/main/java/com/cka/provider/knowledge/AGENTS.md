@@ -23,7 +23,9 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   reconciler compares that against the capture record, so a note whose title cannot be read back
   exactly is a note it treats as deleted. Everything else about the page serves people and their
   tools rather than the pipeline — mention detection works from the `Knowledge` on the event —
-  and is safe to change.
+  and is safe to change. Values are read as plain text, because YAML turns an unquoted `1:1` into
+  61. A note that cannot be read makes the answer incomplete, and nothing counts as deleted until
+  it is fixed.
 
 ## The Markdown vault
 

@@ -21,5 +21,11 @@ public interface KnowledgeProvider extends Provider {
      * renames a clashing note and a wiki would slugify it, and neither changes what the meeting
      * was called.
      */
-    Set<String> storedTitles();
+    StoredTitles storedTitles();
+
+    /**
+     * @param complete false if some pages could not be read, so a missing title may be on one of
+     *                 them and must not be taken for a deleted page
+     */
+    record StoredTitles(Set<String> titles, boolean complete) {}
 }
