@@ -176,13 +176,13 @@ class TriageServiceTest {
     }
 
     @Test
-    @DisplayName("CKA stopping halfway leaves a failure at the next start, tries nothing again and claims nothing")
+    @DisplayName("CKA stopping halfway leaves one failure, claims nothing, repeats nothing, and the rest still wait")
     void aCrashIsNeitherRepeatedNorCalledDone() {
         propose(ActionType.COMMENT, "149");
         propose(ActionType.COMMENT, "150");
         // An Error is not caught, so nothing after it runs, as when the process is killed.
-        doThrow(new OutOfMemoryError("killed")).when(tracker).comment(any(), any());
-        assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).isInstanceOf(OutOfMemoryError.class);
+        doThrow(new Error("killed")).when(tracker).comment(any(), any());
+        assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam")).hasMessage("killed");
         assertThat(states()).containsExactly(ActionState.PENDING, ActionState.ACCEPTED);
 
         var restarted = service(entries, tracker);
@@ -197,6 +197,26 @@ class TriageServiceTest {
         assertThat(states()).containsExactly(ActionState.PENDING, ActionState.FAILED);
         verify(tracker, times(1)).comment(any(), any());
         assertThat(steps()).containsExactly(AuditStep.ACTION_ACCEPTED, AuditStep.ACTION_FAILED);
+    }
+
+    @Test
+    @DisplayName("At startup, a failure that cannot be saved stops neither CKA nor the next one")
+    void startupSurvivesAFailedSave() {
+        propose(ActionType.COMMENT, "149");
+        propose(ActionType.COMMENT, "150");
+        jdbc.update("UPDATE action SET state = 'ACCEPTED', decided_by = 'Sam'");
+        var failing = mock(AuditStore.class);
+        doThrow(new IllegalStateException("disk full"))
+                .doNothing()
+                .when(failing)
+                .record(any());
+
+        service(failing, tracker).failInterrupted();
+        assertThat(states()).containsExactlyInAnyOrder(ActionState.ACCEPTED, ActionState.FAILED);
+
+        // With no audit store there is nowhere to write the entry, and the list still has to be true.
+        service(null, tracker).failInterrupted();
+        assertThat(states()).containsExactly(ActionState.FAILED, ActionState.FAILED);
     }
 
     @Test
@@ -274,24 +294,16 @@ class TriageServiceTest {
     }
 
     @Test
-    @DisplayName("A decision that cannot be recorded is not made, for any of them")
+    @DisplayName("A decision that cannot be recorded is not made")
     void aDecisionAndItsEntryAreSavedTogether() {
         propose(ActionType.COMMENT, "149");
-        propose(ActionType.COMMENT, "150");
         var failing = mock(AuditStore.class);
-        doAnswer(call -> {
-                    entries.record(call.getArgument(0));
-                    return null;
-                })
-                .doThrow(new IllegalStateException("disk full"))
-                .when(failing)
-                .record(any());
+        doThrow(new IllegalStateException("disk full")).when(failing).record(any());
 
-        assertThatThrownBy(() -> service(failing, tracker).accept(List.of(1L, 2L), "Sam"))
+        assertThatThrownBy(() -> service(failing, tracker).accept(List.of(1L), "Sam"))
                 .hasMessage("disk full");
 
-        assertThat(states()).containsExactly(ActionState.PENDING, ActionState.PENDING);
-        assertThat(entries.chain(chain)).isEmpty();
+        assertThat(states()).containsExactly(ActionState.PENDING);
         verifyNoInteractions(tracker);
     }
 

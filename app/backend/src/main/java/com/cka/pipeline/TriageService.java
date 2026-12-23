@@ -10,7 +10,6 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -49,8 +48,8 @@ public class TriageService {
     }
 
     /**
-     * Accepts these and carries them out, one after another. Whatever else is waiting is left alone,
-     * and so is one that somebody had already decided.
+     * Accepts these and carries them out, each one before the next is accepted. So if CKA stops, those
+     * it had not reached still wait. One that somebody had already decided is left alone.
      *
      * @return these actions as they now stand
      */
@@ -59,16 +58,20 @@ public class TriageService {
             throw new Refused(
                     Refused.Why.NOT_CONFIGURED, "Nothing can be accepted: no provider (cka.provider.workitem)");
         }
-        var wanted = ids.stream().distinct().toList();
-        decide(wanted, true, person).forEach(this::carryOut);
-        return wanted.stream().map(this::find).toList();
+        var actions = named(ids, true);
+        for (var action : actions) {
+            if (decide(action, true, person, actions.size() > 1)) {
+                carryOut(action);
+            }
+        }
+        return asTheyNowStand(actions);
     }
 
     /** As {@link #accept}, and nothing is done to any ticket. */
     public List<TriagedAction> reject(List<Long> ids, String person) {
-        var wanted = ids.stream().distinct().toList();
-        decide(wanted, false, person);
-        return wanted.stream().map(this::find).toList();
+        var actions = named(ids, false);
+        actions.forEach(action -> decide(action, false, person, actions.size() > 1));
+        return asTheyNowStand(actions);
     }
 
     /**
@@ -78,35 +81,38 @@ public class TriageService {
     public void failInterrupted() {
         for (var action : triage.actions(pipelineId, ActionState.ACCEPTED, Integer.MAX_VALUE)) {
             log.warn("{} on {} was interrupted [chain {}]", action.type(), action.workItemId(), action.chainId());
-            finish(action, INTERRUPTED, null);
+            finishOrLeave(action, INTERRUPTED, null);
         }
     }
 
-    /** All of them or, if one is refused, none. Returns those that this call decided. */
-    private List<TriagedAction> decide(List<Long> ids, boolean accept, String person) {
+    /** The actions a request names, or a refusal before anything is decided. */
+    private List<TriagedAction> named(List<Long> ids, boolean accept) {
         if (audit == null) {
             throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided: no provider (cka.provider.audit)");
         }
+        var named = ids.stream().distinct().map(this::find).toList();
+        if (accept && named.size() > 1 && named.stream().anyMatch(action -> action.type() != ActionType.COMMENT)) {
+            throw new Refused(
+                    Refused.Why.NOT_TOGETHER, "Only comments can be accepted together. Accept a close by itself");
+        }
+        return named;
+    }
+
+    /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
+    private boolean decide(TriagedAction action, boolean accept, String person, boolean inBulk) {
         return transaction.execute(_ -> {
-            var found = ids.stream().map(this::find).toList();
-            var inBulk = found.size() > 1;
-            if (accept && inBulk && found.stream().anyMatch(action -> action.type() != ActionType.COMMENT)) {
-                throw new Refused(
-                        Refused.Why.NOT_TOGETHER, "Only comments can be accepted together. Accept a close by itself");
-            }
-            var decided = new ArrayList<TriagedAction>();
-            for (var action : found) {
-                if (triage.decide(pipelineId, action.id(), accept, person, inBulk)) {
-                    if (accept) {
-                        audit.accepted(proposal(action), person);
-                    } else {
-                        audit.rejected(proposal(action), person);
-                    }
-                    decided.add(action);
-                }
+            var decided = triage.decide(pipelineId, action.id(), accept, person, inBulk);
+            if (decided && accept) {
+                audit.accepted(proposal(action), person);
+            } else if (decided) {
+                audit.rejected(proposal(action), person);
             }
             return decided;
         });
+    }
+
+    private List<TriagedAction> asTheyNowStand(List<TriagedAction> actions) {
+        return actions.stream().map(action -> find(action.id())).toList();
     }
 
     private void carryOut(TriagedAction action) {
@@ -121,10 +127,14 @@ public class TriageService {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
             error = Objects.requireNonNullElse(e.getMessage(), e.toString());
         }
+        finishOrLeave(action, error, note);
+    }
+
+    /** One that cannot be saved stays {@code ACCEPTED}, and the next start tries to save that it failed. */
+    private void finishOrLeave(TriagedAction action, String error, String note) {
         try {
             finish(action, error, note);
         } catch (RuntimeException e) {
-            // It stays ACCEPTED, and failInterrupted finds it at the next start.
             log.error(
                     "Could not save how {} on {} went [chain {}]",
                     action.type(),

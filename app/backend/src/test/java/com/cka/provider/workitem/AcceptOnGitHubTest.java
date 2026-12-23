@@ -124,10 +124,12 @@ class AcceptOnGitHubTest {
         }
 
         assertThat(github.comments.get("1")).hasSize(1);
-        assertThat(github.requests)
-                .filteredOn(request -> request.startsWith("POST"))
-                .hasSize(1);
-        assertThat(store.action("default", id).orElseThrow().state()).isEqualTo(ActionState.APPLIED);
+        var action = store.action("default", id).orElseThrow();
+        assertThat(action.state()).isEqualTo(ActionState.APPLIED);
+        // GitHub's marker alone would keep it to one comment, so this is what shows that one click decided.
+        assertThat(audit.chain(action.chainId()))
+                .extracting(AuditEntry::step)
+                .containsExactly(AuditStep.ACTION_ACCEPTED, AuditStep.ACTION_APPLIED);
     }
 
     @Test
@@ -141,7 +143,9 @@ class AcceptOnGitHubTest {
                 .singleElement()
                 .satisfies(action -> {
                     assertThat(action.state()).isEqualTo(ActionState.FAILED);
-                    assertThat(action.error()).contains("Could not comment on issue 1");
+                    assertThat(action.error())
+                            .contains("Could not comment on issue 1")
+                            .contains("It may have been done");
                 });
         // The same meeting captured again, which starts a new chain.
         github.losePostAnswer = false;

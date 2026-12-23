@@ -144,7 +144,7 @@ class ActionsControllerTest {
     }
 
     @ParameterizedTest
-    @DisplayName("Naming nothing is refused, and is never read as everything")
+    @DisplayName("Naming nothing is never read as everything, and a close is not accepted along with another")
     @ValueSource(strings = {"{}", "{\"ids\":[]}", "{\"ids\":[null]}", "{\"ids\":\"all\"}", "{\"ids\":[1,2]}", ""})
     void aRequestMustNameWhatItMeans(String body) throws Exception {
         assertThat(send(post("/api/actions/accept", body)).statusCode()).isEqualTo(400);

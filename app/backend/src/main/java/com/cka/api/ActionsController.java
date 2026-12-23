@@ -60,7 +60,7 @@ class ActionsController {
         if (userName.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
-                    "Set CKA_USER_NAME in app/.env and restart, so that the decision has a name on it");
+                    "Set CKA_USER_NAME in app/.env and run docker compose up -d, so that the decision has a name on it");
         }
         return userName.strip();
     }

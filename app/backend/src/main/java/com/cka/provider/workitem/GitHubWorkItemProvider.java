@@ -112,7 +112,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         if (CLOSED.equals(issue.state())) {
             throw new GitHubException("Could not " + doing + ": it has been closed", null, null);
         }
-        attempt(
+        change(
                 doing,
                 () -> github.post()
                         .uri(URI.create(url))
@@ -127,7 +127,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         if (CLOSED.equals(issue(workItemId, doing).state())) {
             return false;
         }
-        attempt(
+        change(
                 doing,
                 () -> github.patch()
                         .uri(URI.create(issuesUrl + "/" + workItemId))
@@ -193,6 +193,17 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
             throw new GitHubException("Could not " + doing + ": GitHub's answer was empty", null, null);
         }
         return response;
+    }
+
+    /** One request that changes something, which GitHub may have done even though its answer never came. */
+    private void change(String doing, Supplier<?> request) {
+        try {
+            attempt(doing, request);
+        } catch (GitHubException e) {
+            throw e.status() != null
+                    ? e
+                    : new GitHubException(e.getMessage() + ". It may have been done, so check the ticket", null, e);
+        }
     }
 
     /** Runs one request, and says what was being attempted if it fails. */
