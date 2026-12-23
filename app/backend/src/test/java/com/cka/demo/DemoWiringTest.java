@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,7 +51,10 @@ class DemoWiringTest {
     @Test
     @DisplayName("DB_PATH and VAULT_PATH are the two paths it checks")
     void checksTheConfiguredPaths() {
-        context.withPropertyValues("CKA_DEMO_MODE=true", "DB_PATH=../data/demo/cka.db", "VAULT_PATH=../data/demo/vault")
+        context.withPropertyValues(
+                        "CKA_DEMO_MODE=true",
+                        "DB_PATH=../data/demo/cka.db",
+                        "VAULT_PATH=" + Path.of("../data/demo/vault").toAbsolutePath())
                 .run(app -> assertThatThrownBy(
                                 () -> app.getBean(DemoReset.class).reset("acme/other"))
                         .hasMessageContaining("does not name"));

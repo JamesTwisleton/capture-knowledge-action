@@ -39,7 +39,7 @@ public class DemoReset {
      * numbers could not be repaired.
      *
      * @param repository the repository the person means to reset, as owner/name
-     * @throws IllegalStateException if a check fails, or GitHub gives an issue the wrong number
+     * @throws IllegalStateException if a check fails, or GitHub does not do what it was asked
      */
     public synchronized void reset(String repository) {
         var demo = DemoRepository.afterEveryCheck(github, pauseAfterWriteMillis, repository, databaseUrl, vault);

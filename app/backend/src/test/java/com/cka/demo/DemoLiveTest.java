@@ -28,7 +28,7 @@ class DemoLiveTest {
     void putsTheIssuesInTheirStartingState() {
         var token = System.getenv("CKA_LIVE_DEMO_TOKEN");
         var repository = System.getenv("CKA_LIVE_DEMO_REPOSITORY");
-        // The first three checks are met by construction here, so GitHub's two are the ones that count.
+        // The checks on demo mode, the paths and the request are met by construction here.
         // Nothing opens the database or the vault.
         new DemoReset(
                         new GitHubWorkItemProvider(API, repository, token),

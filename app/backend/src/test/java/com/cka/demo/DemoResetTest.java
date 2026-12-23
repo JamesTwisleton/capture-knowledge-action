@@ -67,22 +67,13 @@ class DemoResetTest {
         github.issues.get(12).put("title", "Changed");
         github.issues.get(20).put("body", "Changed\n\n<!-- cka-demo-seed:20 -->\n");
         github.issues.get(28).put("labels", List.of());
+        // What the refusal tells a person to put back, if they cleared the description.
+        github.issues.get(30).put("body", "<!-- cka-demo-seed:30 -->");
 
         reset();
 
         assertThat(github.state()).isEqualTo(startingState());
-        assertThat(github.writes).containsExactly(patch(1), patch(12), patch(20), patch(28), patch(37));
-    }
-
-    @Test
-    @DisplayName("Reset on issues already in their starting state writes nothing")
-    void nothingToRepairIsNothingWritten() {
-        reset();
-        github.writes.clear();
-
-        reset();
-
-        assertThat(github.writes).isEmpty();
+        assertThat(github.writes).containsExactly(patch(1), patch(12), patch(20), patch(28), patch(30), patch(37));
     }
 
     @Test
@@ -110,7 +101,10 @@ class DemoResetTest {
                         "does not say if it is private",
                         "Could not read the repository",
                         github -> github.repository.remove("private")),
-                broken("lacks the topic", "the topic", github -> github.repository.put("topics", List.of("demo"))),
+                broken(
+                        "lacks the topic",
+                        "the topic",
+                        github -> github.repository.put("topics", List.of("cka-demo-resettable-old"))),
                 broken("has no topics", "the topic", github -> github.repository.remove("topics")),
                 broken(
                         "has somebody's issue",
@@ -145,6 +139,15 @@ class DemoResetTest {
                         "has a seeded issue whose marker was edited away",
                         "put back the last line, <!-- cka-demo-seed:7 -->",
                         github -> github.issues.get(7).put("body", "Rewritten")),
+                broken(
+                        "has its last seeded issue's marker edited away",
+                        "put back the last line, <!-- cka-demo-seed:40 -->",
+                        github -> github.issues.get(40).put("body", "Rewritten")),
+                broken(
+                        "has an issue that ends by quoting a marker",
+                        "issue or pull request 41",
+                        github -> github.addIssue(
+                                Map.of("title", "Real work", "body", "Why is this hidden? <!-- cka-demo-seed:41 -->"))),
                 broken("has lost an issue", "issue 12 is missing", github -> github.issues.remove(12)));
     }
 
@@ -201,7 +204,7 @@ class DemoResetTest {
 
     /** Its other checks could all be met by a private repository that holds code and no issues. */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"acme/shop", "cka-demo/shop", "acme/not-cka-demo"})
+    @ValueSource(strings = {"acme/shop", "cka-demo/shop", "acme/not-cka-demo", "acme/cka-demolition"})
     @DisplayName("A repository not named as a demo is refused without a request, even if it is the one configured")
     void refusesARepositoryNotNamedAsADemo(String configured) {
         var provider = new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic");

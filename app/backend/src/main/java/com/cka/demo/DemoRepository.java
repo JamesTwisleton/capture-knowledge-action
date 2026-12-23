@@ -52,8 +52,8 @@ final class DemoRepository {
 
         // The only check that protects a repository with code in it but no issues.
         require(
-                requestedRepository.matches("[^/]+/" + NAME + ".*"),
-                requestedRepository + " is not named " + NAME + ", or something starting with that");
+                requestedRepository.matches("[^/]+/" + NAME + "(-.*)?"),
+                requestedRepository + " is not named " + NAME + ", or " + NAME + "- and something more");
 
         var repository = github.details(Repository.class);
         require(repository.isPrivate(), github.repository() + " is not private");
@@ -152,7 +152,7 @@ final class DemoRepository {
     private record Issue(int number, String title, String body, String state, List<Label> labels) {
 
         boolean isSeeded() {
-            return body != null && body.strip().endsWith("\n" + SeedIssue.marker(number));
+            return body != null && ("\n" + body.strip()).endsWith("\n" + SeedIssue.marker(number));
         }
 
         boolean matches(SeedIssue seed) {
