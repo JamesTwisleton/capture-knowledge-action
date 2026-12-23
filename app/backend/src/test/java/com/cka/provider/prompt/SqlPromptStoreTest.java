@@ -11,6 +11,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,6 +118,21 @@ class SqlPromptStoreTest {
         var firstOfAnotherType = prompts.save("Design note", "Summarise the decision.");
 
         assertThat(firstOfAnotherType.version()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Saves of one prompt at the same moment each get a version of their own")
+    void savesAtTheSameMomentEachGetAVersion() throws Exception {
+        try (var threads = Executors.newFixedThreadPool(8)) {
+            var saves = threads.invokeAll(IntStream.rangeClosed(1, 40)
+                    .mapToObj(edit -> (Callable<Prompt>) () -> prompts.save("Incident review", "Edit " + edit))
+                    .toList());
+            for (var save : saves) {
+                save.get();
+            }
+        }
+
+        assertThat(prompts.versions("Incident review")).hasSize(40);
     }
 
     @Test
