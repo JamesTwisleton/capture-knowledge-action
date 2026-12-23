@@ -91,7 +91,7 @@ class TriageRecorderTest {
 
         assertSentAs("meetings.json", triage.meetings("default", 50));
         assertSentAs("actions.json", triage.actions("default", null, 100));
-        assertSentAs("unmatched-mentions.json", triage.unmatched("default"));
+        assertSentAs("unmatched-mentions.json", triage.unmatched("default", 50));
         assertSentAs("unstored.json", List.of(new UnstoredCapture("Stand-up", Instant.parse("2026-12-22T10:05:30Z"))));
     }
 
@@ -105,7 +105,7 @@ class TriageRecorderTest {
 
         assertSentAs("meetings.json", triage.meetings("default", 50));
         assertSentAs("actions.json", triage.actions("default", null, 100));
-        assertSentAs("unmatched-mentions.json", triage.unmatched("default"));
+        assertSentAs("unmatched-mentions.json", triage.unmatched("default", 50));
     }
 
     @Test
@@ -257,8 +257,8 @@ class TriageRecorderTest {
         assertThat(triage.actions("team-b", null, 10))
                 .extracting(TriagedAction::excerpt)
                 .containsExactly("theirs");
-        assertThat(triage.unmatched("default")).isEmpty();
-        assertThat(triage.unmatched("team-b"))
+        assertThat(triage.unmatched("default", 50)).isEmpty();
+        assertThat(triage.unmatched("team-b", 50))
                 .extracting(UnmatchedMention::excerpt)
                 .containsExactly("later", unmatched().excerpt());
         assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
@@ -299,7 +299,7 @@ class TriageRecorderTest {
         assertThat(triage.actions("default", null, 10))
                 .singleElement()
                 .satisfies(action -> assertThat(action.meetingTitle()).isNull());
-        assertThat(triage.unmatched("default")).hasSize(1);
+        assertThat(triage.unmatched("default", 50)).hasSize(1);
     }
 
     /** The two meetings of the example JSON, from capture to people's decisions. */

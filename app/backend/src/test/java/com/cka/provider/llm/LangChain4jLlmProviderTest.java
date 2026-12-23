@@ -14,6 +14,7 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.exception.AuthenticationException;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -191,11 +192,12 @@ class LangChain4jLlmProviderTest {
         // Must not throw — Provider.checkHealth reports. A revoked API key is the case this
         // exists for, and it surfaces as an exception from the client, not a null answer.
         when(chat.provider()).thenReturn(ModelProvider.ANTHROPIC);
-        when(chat.chat(anyString())).thenThrow(new RuntimeException("401 authentication_error"));
+        when(chat.chat(anyString())).thenThrow(new AuthenticationException("invalid x-api-key: sk-secret"));
 
         var health = provider.checkHealth();
 
         assertThat(health.up()).isFalse();
-        assertThat(health.detail()).contains("401 authentication_error");
+        // The kind of failure and not its words, because the browser is sent this.
+        assertThat(health.detail()).isEqualTo("cannot reach anthropic: AuthenticationException");
     }
 }

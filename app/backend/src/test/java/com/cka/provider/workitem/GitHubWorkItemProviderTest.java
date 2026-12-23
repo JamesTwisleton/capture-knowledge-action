@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
+import com.cka.provider.ProviderHealth;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -352,10 +353,11 @@ class GitHubWorkItemProviderTest {
     void healthReportsRatherThanThrows() {
         assertThat(provider.checkHealth().up()).isTrue();
 
-        github.failWith(401, "{\"message\":\"Bad credentials\"}");
+        github.failWith(401, "{\"message\":\"Bad credentials: " + TOKEN + "\"}");
 
-        assertThat(provider.checkHealth().up()).isFalse();
-        assertThat(provider.checkHealth().detail()).contains("401").contains("Bad credentials");
+        // The status and not GitHub's words, because the browser is sent this.
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub answered 401"));
     }
 
     private static MeetingComment commentAbout(String meeting) {

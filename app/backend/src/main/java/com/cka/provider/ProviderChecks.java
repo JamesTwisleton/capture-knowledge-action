@@ -1,0 +1,158 @@
+package com.cka.provider;
+
+import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.ContentListener;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.WorkItemProvider;
+import jakarta.annotation.PreDestroy;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+/**
+ * Checks every provider on a timer and remembers the answers, so that asking for them never waits
+ * for a provider and never costs anything, however often the page asks.
+ */
+@Component
+public class ProviderChecks {
+
+    private static final Duration LIMIT = Duration.ofSeconds(5);
+    private static final Duration INTERVAL = Duration.ofSeconds(60);
+
+    /** Every minute would be 1,440 paid calls a day for each such provider, with nobody looking. */
+    private static final Duration PAID_INTERVAL = Duration.ofHours(1);
+
+    private static final Duration PAID_INTERVAL_WHILE_DOWN = Duration.ofMinutes(5);
+
+    public enum State {
+        UP,
+        DOWN,
+        OFF
+    }
+
+    /** @param checkedAt {@code null} if it never was */
+    public record Status(String capability, State state, String detail, Instant checkedAt) {}
+
+    private final Map<String, Provider> providers = new LinkedHashMap<>();
+    private final Clock clock;
+    private final Duration limit;
+    private final Executor worker;
+    private final Map<String, Status> latest = new LinkedHashMap<>();
+    private final Set<String> running = new HashSet<>();
+    private final ScheduledExecutorService timer =
+            Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
+
+    @Autowired
+    ProviderChecks(
+            ObjectProvider<ContentListener> capture,
+            ObjectProvider<KnowledgeProvider> knowledge,
+            ObjectProvider<LlmProvider> llm,
+            ObjectProvider<DecisionProvider> decision,
+            ObjectProvider<WorkItemProvider> workItems,
+            ObjectProvider<EventBus> eventBus,
+            ObjectProvider<AuditStore> audit,
+            Clock clock) {
+        this(clock, LIMIT, Thread.ofVirtual()::start);
+        add("capture", capture.getIfAvailable());
+        add("knowledge", knowledge.getIfAvailable());
+        add("llm", llm.getIfAvailable());
+        add("decision", decision.getIfAvailable());
+        add("workitem", workItems.getIfAvailable());
+        add("eventbus", eventBus.getIfAvailable());
+        add("audit", audit.getIfAvailable());
+    }
+
+    /** @param worker what runs a check, so that a test can run one while it waits */
+    ProviderChecks(Clock clock, Duration limit, Executor worker) {
+        this.worker = worker;
+        this.clock = clock;
+        this.limit = limit;
+    }
+
+    final void add(String capability, Provider provider) {
+        latest.put(
+                capability,
+                provider == null
+                        ? new Status(capability, State.OFF, "Not configured", null)
+                        : new Status(capability, State.DOWN, "Not checked yet", null));
+        if (provider != null) {
+            providers.put(capability, provider);
+        }
+    }
+
+    /** What each provider last answered. */
+    public synchronized List<Status> latest() {
+        return List.copyOf(latest.values());
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    void start() {
+        timer.scheduleWithFixedDelay(this::checkDue, 0, INTERVAL.toSeconds(), TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    void stop() {
+        timer.shutdownNow();
+    }
+
+    synchronized void checkDue() {
+        providers.forEach((capability, provider) -> {
+            // One that is still running is left to finish, so a hanging provider gets one call, not many.
+            if (isDue(provider, latest.get(capability)) && running.add(capability)) {
+                worker.execute(() -> finish(capability, check(provider)));
+                timer.schedule(() -> giveUp(capability), limit.toMillis(), TimeUnit.MILLISECONDS);
+            }
+        });
+    }
+
+    private boolean isDue(Provider provider, Status last) {
+        if (last.checkedAt() == null || !provider.checkIsPaid()) {
+            return true;
+        }
+        var interval = last.state() == State.UP ? PAID_INTERVAL : PAID_INTERVAL_WHILE_DOWN;
+        return !clock.instant().isBefore(last.checkedAt().plus(interval));
+    }
+
+    private static ProviderHealth check(Provider provider) {
+        try {
+            return provider.checkHealth();
+        } catch (RuntimeException e) {
+            return ProviderHealth.down("The check failed", e);
+        }
+    }
+
+    /** A late answer still counts: the provider is slow, and its next check may be an hour away. */
+    private synchronized void finish(String capability, ProviderHealth health) {
+        running.remove(capability);
+        remember(capability, health);
+    }
+
+    private synchronized void giveUp(String capability) {
+        if (running.contains(capability)) {
+            remember(capability, ProviderHealth.down("No answer in " + limit.toSeconds() + " seconds"));
+        }
+    }
+
+    private void remember(String capability, ProviderHealth health) {
+        latest.put(
+                capability,
+                new Status(capability, health.up() ? State.UP : State.DOWN, health.detail(), clock.instant()));
+    }
+}

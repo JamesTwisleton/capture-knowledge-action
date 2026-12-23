@@ -9,6 +9,7 @@ import com.cka.core.Mention;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -129,7 +130,27 @@ public class TriageStore {
                 actionId);
     }
 
-    /** Newest first. */
+    /** Where a meeting's note is, and what it must be about. */
+    public record Page(String id, String title) {}
+
+    /** Empty if there is no such meeting, or its note is not written yet. */
+    public Optional<Page> page(String pipelineId, UUID chainId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT page_id, title FROM meeting
+                        WHERE pipeline_id = ? AND chain_id = ? AND page_id IS NOT NULL""",
+                        (row, n) -> new Page(row.getString("page_id"), row.getString("title")),
+                        pipelineId,
+                        chainId.toString())
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * Newest first. A meeting captured again has a new chain, so an attempt that never got its note is
+     * left out once there is a later one: it would look stuck for ever.
+     */
     public List<TriagedMeeting> meetings(String pipelineId, int limit) {
         return jdbc.query(
                 """
@@ -140,7 +161,11 @@ public class TriageStore {
                     (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'REJECTED') AS rejected,
                     (SELECT COUNT(*) FROM unmatched_mention u WHERE u.chain_id = m.chain_id AND u.state = 'OPEN')
                         AS unmatched
-                FROM meeting m WHERE m.pipeline_id = ? ORDER BY m.chain_id DESC LIMIT ?""",
+                FROM meeting m WHERE m.pipeline_id = ?
+                    AND (m.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM meeting later
+                        WHERE later.pipeline_id = m.pipeline_id AND later.title = m.title
+                            AND later.chain_id > m.chain_id))
+                ORDER BY m.chain_id DESC LIMIT ?""",
                 (row, n) -> {
                     var chainId = UUID.fromString(row.getString("chain_id"));
                     return new TriagedMeeting(
@@ -200,11 +225,11 @@ public class TriageStore {
     }
 
     /** Newest first. */
-    public List<UnmatchedMention> unmatched(String pipelineId) {
+    public List<UnmatchedMention> unmatched(String pipelineId, int limit) {
         return jdbc.query(
                 """
                 SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
-                WHERE u.pipeline_id = ? ORDER BY u.id DESC""",
+                WHERE u.pipeline_id = ? ORDER BY u.id DESC LIMIT ?""",
                 (row, n) -> new UnmatchedMention(
                         row.getLong("id"),
                         UUID.fromString(row.getString("chain_id")),
@@ -215,7 +240,8 @@ public class TriageStore {
                         row.getString("state"),
                         row.getString("work_item_id"),
                         row.getString("decided_by")),
-                pipelineId);
+                pipelineId,
+                limit);
     }
 
     private long now() {

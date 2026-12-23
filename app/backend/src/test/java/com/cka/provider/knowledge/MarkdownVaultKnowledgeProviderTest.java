@@ -17,6 +17,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,6 +94,52 @@ class MarkdownVaultKnowledgeProviderTest {
                 .contains("Priya: #142 is merged and verified, so it can be closed.")
                 .contains("\n# Summary\n")
                 .contains("\n# Transcript\n");
+    }
+
+    @Test
+    @DisplayName("A stored note is read back as it was written, apart from its properties")
+    void aStoredNoteIsReadBack() throws IOException {
+        var page = provider().store("default", content("Refinement"), SUMMARY);
+        var written = noteAt(page.id());
+
+        var read = provider().read("default", page.id(), "Refinement").orElseThrow();
+
+        assertThat(read).startsWith("# Refinement\n").doesNotContain("cka-pipeline");
+        assertThat(written).endsWith("\n---\n\n" + read);
+    }
+
+    @Test
+    @DisplayName("Only the meeting's own note is read, though its file name now belongs to another")
+    void anotherMeetingsNoteIsNotRead() throws IOException {
+        // "Plan: A" and "Plan? A" are given the same file name, so a deleted note's can be reused.
+        var page = provider().store("default", content("Plan? A"), SUMMARY);
+
+        assertThat(provider().read("default", page.id(), "Plan: A")).isEmpty();
+        assertThat(provider().read("team-b", page.id(), "Plan? A")).isEmpty();
+        assertThat(provider().read("default", page.id(), "Plan? A")).isPresent();
+    }
+
+    @Test
+    @DisplayName("What is not a readable note is not found: a folder, a missing vault, a name no file can have")
+    void whatIsNotANoteIsNotFound() throws IOException {
+        Files.writeString(vault.resolve("broken.md"), "---\ntitle: [\n---\nText");
+        Files.writeString(vault.resolve("plain.md"), "No properties.");
+        for (var id : List.of("", ".", "broken.md", "plain.md", "plain.md/x.md", "nul\0.md")) {
+            assertThat(provider().read("default", id, "Refinement")).as(id).isEmpty();
+        }
+        assertThat(new MarkdownVaultKnowledgeProvider(vault.resolve("gone").toString(), CLOCK)
+                        .read("default", "a.md", "Refinement"))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("A vault that is itself a link can be read")
+    void aLinkedVaultIsRead() throws IOException {
+        var page = provider().store("default", content("Refinement"), SUMMARY);
+        var link = Files.createSymbolicLink(vault.resolve("link"), vault);
+
+        assertThat(new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK).read("default", page.id(), "Refinement"))
+                .isPresent();
     }
 
     @Test

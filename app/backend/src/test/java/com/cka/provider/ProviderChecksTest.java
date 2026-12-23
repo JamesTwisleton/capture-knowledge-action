@@ -1,0 +1,167 @@
+package com.cka.provider;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.cka.provider.ProviderChecks.State;
+import com.cka.provider.ProviderChecks.Status;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** The timer's own ticks are played by {@link #tickAfter}; {@code StatusControllerTest} runs the real one. */
+@DisplayName("Providers are checked in the background, and only as often as is worth paying for")
+class ProviderChecksTest {
+
+    private Instant now = Instant.parse("2026-12-22T10:05:00Z");
+    private final Clock clock = new Clock() {
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+    };
+    private ProviderChecks checks = new ProviderChecks(clock, Duration.ofMillis(200), Runnable::run);
+
+    @AfterEach
+    void stop() {
+        checks.stop();
+    }
+
+    @Test
+    @DisplayName("A free check runs every time, and a paid one an hour after it passed")
+    void aPaidCheckIsKeptForAnHour() {
+        var free = new Counted(false, () -> ProviderHealth.up("fine"));
+        var paid = new Counted(true, () -> ProviderHealth.up("fine"));
+        checks.add("audit", free);
+        checks.add("llm", paid);
+
+        tickAfter(Duration.ZERO);
+        tickAfter(Duration.ofMinutes(1));
+        tickAfter(Duration.ofMinutes(58));
+        assertThat(free.calls).hasValue(3);
+        assertThat(paid.calls).hasValue(1);
+
+        tickAfter(Duration.ofMinutes(1));
+        assertThat(paid.calls).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("A paid check that failed is tried again after five minutes")
+    void aFailedPaidCheckIsTriedSooner() {
+        var paid = new Counted(true, () -> ProviderHealth.down("broken"));
+        checks.add("llm", paid);
+
+        tickAfter(Duration.ZERO);
+        tickAfter(Duration.ofMinutes(4));
+        assertThat(paid.calls).hasValue(1);
+
+        tickAfter(Duration.ofMinutes(1));
+        assertThat(paid.calls).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("One that hangs is shown as down, is not asked again meanwhile, and its late answer counts")
+    void aHangingProviderIsAskedOnce() {
+        var answer = new CountDownLatch(1);
+        var hanging = new Counted(false, () -> {
+            try {
+                answer.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return ProviderHealth.up("at last");
+        });
+        checks = new ProviderChecks(clock, Duration.ofMillis(200), Thread.ofVirtual()::start);
+        checks.add("llm", hanging);
+        checks.add("audit", new Counted(false, () -> ProviderHealth.up("fine")));
+
+        checks.checkDue();
+        await().untilAsserted(() -> assertThat(status("audit").state()).isEqualTo(State.UP));
+        await().untilAsserted(() -> assertThat(status("llm").detail()).startsWith("No answer in"));
+        assertThat(status("llm").state()).isEqualTo(State.DOWN);
+        checks.checkDue();
+        assertThat(hanging.calls).hasValue(1);
+
+        answer.countDown();
+        await().untilAsserted(() -> assertThat(status("llm")).isEqualTo(new Status("llm", State.UP, "at last", now)));
+    }
+
+    @Test
+    @DisplayName("One that was checked in time is not called down when the limit passes")
+    void theLimitDoesNotOverwriteAnAnswer() throws InterruptedException {
+        checks.add("audit", new Counted(false, () -> ProviderHealth.up("fine")));
+
+        checks.checkDue();
+        Thread.sleep(400);
+
+        assertThat(status("audit").state()).isEqualTo(State.UP);
+    }
+
+    @Test
+    @DisplayName("One that throws is down, and what the exception says is not passed on")
+    void anExceptionIsNotQuoted() {
+        checks.add("llm", new Counted(false, () -> {
+            throw new IllegalStateException("bad key sk-secret");
+        }));
+
+        checks.checkDue();
+
+        assertThat(status("llm"))
+                .isEqualTo(new Status("llm", State.DOWN, "The check failed: IllegalStateException", now));
+    }
+
+    @Test
+    @DisplayName("Before the first answer a provider is not checked yet, and one that is not configured is off")
+    void beforeTheFirstAnswer() {
+        checks.add("llm", new Counted(false, () -> ProviderHealth.up("fine")));
+        checks.add("decision", null);
+
+        assertThat(checks.latest())
+                .containsExactly(
+                        new Status("llm", State.DOWN, "Not checked yet", null),
+                        new Status("decision", State.OFF, "Not configured", null));
+    }
+
+    private Status status(String capability) {
+        return checks.latest().stream()
+                .filter(status -> status.capability().equals(capability))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private void tickAfter(Duration passed) {
+        now = now.plus(passed);
+        checks.checkDue();
+    }
+
+    private record Counted(boolean checkIsPaid, Supplier<ProviderHealth> answer, AtomicInteger calls)
+            implements Provider {
+
+        Counted(boolean paid, Supplier<ProviderHealth> answer) {
+            this(paid, answer, new AtomicInteger());
+        }
+
+        @Override
+        public ProviderHealth checkHealth() {
+            calls.incrementAndGet();
+            return answer.get();
+        }
+    }
+}

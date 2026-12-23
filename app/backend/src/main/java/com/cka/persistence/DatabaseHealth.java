@@ -37,9 +37,14 @@ public class DatabaseHealth {
     public ProviderHealth check() {
         try {
             jdbc.queryForObject("SELECT 1", Integer.class);
-            return ProviderHealth.up("connected to " + database.getUrl());
+            return ProviderHealth.up("connected to " + name());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot query " + database.getUrl() + ": " + e.getMessage());
+            return ProviderHealth.down("cannot query " + name(), e);
         }
+    }
+
+    /** The URL without what may hold a password: the part before an @, and the options. */
+    private String name() {
+        return database.getUrl().replaceAll("//.*@", "//").replaceAll("[?;].*", "");
     }
 }

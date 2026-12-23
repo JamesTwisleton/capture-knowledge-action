@@ -148,8 +148,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                             .retrieve()
                             .toBodilessEntity());
             return ProviderHealth.up("can read issues in " + repository + "; permission to write is not checked");
+        } catch (GitHubException e) {
+            return ProviderHealth.down("cannot read issues in " + repository + ": GitHub "
+                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
         } catch (Exception e) {
-            return ProviderHealth.down(e.getMessage());
+            return ProviderHealth.down("cannot read issues in " + repository, e);
         }
     }
 
