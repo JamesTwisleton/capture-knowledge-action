@@ -21,10 +21,11 @@ cross-origin request.
 You need Docker with Compose, a DNS name pointing at the machine, and ports 80 and 443 reachable from
 the internet, which is how Let's Encrypt checks the name.
 
-1. From `app/`, `install -m 600 .env.example .env`, so that only you can read it. Set `CKA_HOSTNAME`, a `RABBITMQ_PASS` of your own, the
+1. From `app/`, copy `.env.example` to `.env`, unless you have one, and make it private
+   with `chmod 600 .env`. Set `CKA_HOSTNAME`, a `RABBITMQ_PASS` of your own, the
    providers and, for sign-in, the identity provider. Register
    `https://<CKA_HOSTNAME>/login/oauth2/code/company` with that provider. Leave `CKA_LOCAL_PASSWORD`
-   blank: production refuses to start with it.
+   blank: with PR 46, production refuses to start with it.
 2. Create the data folders. Account 1000 is the one the containers run as:
 
    ```bash
@@ -34,8 +35,11 @@ the internet, which is how Let's Encrypt checks the name.
 3. Start it. The same command applies an update or a changed setting, with a short outage:
 
    ```bash
-   docker compose -f docker-compose.production.yml up -d --build
+   docker compose -f docker-compose.production.yml up -d --build --force-recreate --wait
    ```
+
+   `--force-recreate` because Compose does not notice a changed `Caddyfile`. `--wait` fails if a
+   container is not healthy; `docker compose -f docker-compose.production.yml logs` says why.
 
 **No public name?** Let's Encrypt cannot reach a private network. Add `tls internal` inside the braces
 in `app/Caddyfile` to use Caddy's own authority, whose certificate each browser must be told to trust,
@@ -51,7 +55,8 @@ or `tls <certificate> <key>` to use yours, mounting both files into the containe
 | Events not yet processed | a Docker volume | `docker compose down -v` |
 
 Replacing or removing the containers loses none of them. Set `CKA_DATA_FOLDER` to keep the folders
-elsewhere, for example on an encrypted disk. CKA does not encrypt them itself.
+elsewhere, and never share a folder with a development stack. CKA encrypts nothing itself, so use an
+encrypted disk, for Docker's own folder too: a waiting event can hold a whole transcript.
 
 **If it says a bind source path does not exist,** step 2 was missed. It refuses because Docker would
 create the folder as root and CKA could not write to it.

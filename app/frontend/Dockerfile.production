@@ -1,5 +1,5 @@
 # The image an organisation runs. Dockerfile beside this one is for development.
-FROM node:24-alpine AS build
+FROM node:24.24.0-alpine AS build
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -9,7 +9,7 @@ COPY . .
 ENV NEXT_PUBLIC_API_URL=
 RUN npm run build
 
-FROM node:24-alpine
+FROM node:24.24.0-alpine
 WORKDIR /app
 COPY --from=build /build/.next/standalone ./
 COPY --from=build /build/.next/static ./.next/static

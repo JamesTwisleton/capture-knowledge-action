@@ -44,14 +44,27 @@ ENV
 
 # grep -q stops reading at the first match, which pipefail can report as the writer failing.
 has() { grep "$@" >/dev/null; }
+# Exported as well, because Compose prefers an exported value: without this, a CKA_DATA_FOLDER set in
+# your shell would send this check's data into your real folder.
+set -a; source "$WORK/env"; set +a
+
 compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
+# A second back end, with its own broker and a vault it cannot write to.
+cat >"$WORK/read-only.yml" <<YAML
+services: {backend: {volumes: [{type: bind, source: $WORK/read-only/vault, target: /data/vault, read_only: true}]}}
+YAML
+read_only() {
+  CKA_DATA_FOLDER="$WORK/read-only" docker compose --env-file "$WORK/env" -p cka-production-check-read-only \
+    -f docker-compose.production.yml -f "$WORK/read-only.yml" "$@"
+}
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
 
 cleanup() {
   compose down -v --rmi local >/dev/null 2>&1 || true
-  as_root 'rm -rf /work/data' || true
+  read_only down -v --rmi local >/dev/null 2>&1 || true
+  as_root 'rm -rf /work/data /work/read-only' || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -65,15 +78,22 @@ start() {
 echo "Building the production images…"
 compose build >"$WORK/build.log" 2>&1 || { tail -40 "$WORK/build.log"; fail "the images do not build"; exit 1; }
 
-# Before the folders exist, so that Docker has the chance to create one as root.
-! compose create backend >/dev/null 2>&1 && [ ! -e "$WORK/data" ] \
-  && pass "a missing data folder is refused, not created as root" \
-  || fail "a missing data folder was created, and CKA would not be able to write to it"
+for missing in db vault caddy; do
+  mkdir -p "$WORK"/without-$missing/{db,vault,caddy} && rmdir "$WORK/without-$missing/$missing"
+  ! CKA_DATA_FOLDER="$WORK/without-$missing" compose create >/dev/null 2>&1 && [ ! -e "$WORK/without-$missing/$missing" ] \
+    && pass "a missing $missing folder is refused, not created as root" \
+    || fail "a missing $missing folder was created, and CKA would not be able to write to it"
+done
+compose rm -f >/dev/null 2>&1
 
 # The two commands the documentation gives.
 as_root 'mkdir -p /work/data/db /work/data/vault /work/data/caddy && chown -R 1000:1000 /work/data'
 echo "Starting them…"
 start
+
+# Started now because it takes a while; looked at further down.
+as_root 'mkdir -p /work/read-only/db /work/read-only/vault && chown -R 1000:1000 /work/read-only'
+read_only up -d backend >/dev/null 2>&1
 
 # --- one address, over HTTPS ------------------------------------------------------------
 
@@ -114,13 +134,19 @@ for candidate in google-chrome chromium "/Applications/Google Chrome.app/Content
   command -v "$candidate" >/dev/null 2>&1 && { BROWSER="$candidate"; break; }
 done
 [ -n "$BROWSER" ] || fail "no Chrome or Chromium found"
+# Chrome prints the page and then, now and then, never exits, so wait for the page and not for Chrome.
 connected() {
+  local profile; profile=$(mktemp -d "$WORK/browser.XXXXXX")
   "$BROWSER" --headless --disable-gpu --no-sandbox --disable-dev-shm-usage --no-first-run \
-    --user-data-dir="$WORK/browser" --ignore-certificate-errors \
+    --user-data-dir="$profile" --ignore-certificate-errors \
     --host-resolver-rules="MAP $HOST:443 127.0.0.1:$HTTPS_PORT" \
-    --virtual-time-budget=4000 --dump-dom "https://$HOST/" 2>/dev/null | has 'data-connection-state="connected"'
+    --virtual-time-budget=4000 --dump-dom "https://$HOST/" >"$profile/page" 2>/dev/null &
+  for _ in {1..20}; do grep -q '</html>' "$profile/page" && break; sleep 1; done
+  pkill -9 -f "$profile" || true
+  wait $! 2>/dev/null || true
+  grep -q 'data-connection-state="connected"' "$profile/page"
 }
-wait_for 30 connected \
+wait_for 60 connected \
   && pass "in a browser, the page reaches the back end" \
   || fail "in a browser, the page cannot reach the back end"
 
@@ -132,7 +158,7 @@ found=$(inside -u 0 backend find / -xdev \( -name '*.jar' -o -name '*.java' -o -
 [ "$found" = /app/cka.jar ] \
   && pass "the back end image holds one jar: no Maven, source, compiler or debugger" \
   || fail "the back end image holds: $found"
-found=$(inside -u 0 frontend find /app \( -name '*.tsx' -o -name '*.ts' -o -name next.config.mjs \))
+found=$(inside -u 0 frontend find / -xdev -path '*/node_modules' -prune -o \( -name '*.tsx' -o -name '*.ts' -o -name next.config.mjs \) -print)
 [ -z "$found" ] && pass "the front end image holds no source" || fail "the front end image holds: $found"
 
 # Ports in state 0A (listening), in hexadecimal. 0B00007F is Docker's own name server.
@@ -154,9 +180,18 @@ published=$(docker ps --filter label=com.docker.compose.project=cka-production-c
 compose logs backend | has 'profile is active: "production"' \
   && pass "the back end uses the production profile" \
   || fail "the production profile is off, and with it T26's refusal of the local account"
-! inside frontend env | has made-up-for-this-check \
+given=$(inside frontend env)
+! has made-up-for-this-check <<<"$given" \
   && pass "the front end is given no credentials" \
   || fail "the front end was given a credential from the environment file"
+
+# On a real server this is a folder owned by the wrong account. Docker Desktop ignores ownership, so
+# it is a read-only one here. The probe runs every 10 seconds once the back end answers.
+answers() { read_only exec -T backend bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' 2>/dev/null; }
+health() { docker inspect -f '{{.State.Health.Status}}' "$(read_only ps -q backend)"; }
+wait_for 60 answers && sleep 15 && [ "$(health)" != healthy ] \
+  && pass "a back end that cannot write notes is not reported healthy" \
+  || fail "a back end that cannot write notes either never answered or is reported healthy ($(health))"
 
 # --- the data outlives the containers ---------------------------------------------------
 

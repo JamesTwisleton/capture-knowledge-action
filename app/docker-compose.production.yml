@@ -26,6 +26,13 @@ services:
           create_host_path: false
     tmpfs:
       - /config
+    # Caddy keeps restarting if it cannot write to its folder. This is what makes that visible.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
       - backend
       - frontend
@@ -58,16 +65,17 @@ services:
       event-bus:
         condition: service_healthy
     healthcheck:
-      # bash, because the image has no curl.
+      # bash, because the image has no curl. The folder is tested because CKA would otherwise look
+      # healthy while losing every note, after paying for its summary.
       test:
         - CMD
         - bash
         - -c
-        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
+        - test -w /data/vault && exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 60s
+      retries: 3
+      start_period: 120s
 
   # No env_file: it needs no credential, so it is given none.
   frontend:
