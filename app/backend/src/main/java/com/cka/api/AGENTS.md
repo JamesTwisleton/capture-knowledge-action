@@ -1,8 +1,8 @@
 # `com.cka.api` — the REST surface
 
-What the front end calls. T15 owns this package and settles its conventions; the one controller
-here arrived early, with T09, because a meeting that was captured and never stored needed a way
-back that a person chooses.
+What the front end calls. T15 owns this package and settles its conventions.
+`UnstoredCapturesController` arrived early, with T09, because a meeting that was captured and never
+stored needed a way back that a person chooses.
 
 | Controller | Serves |
 |---|---|

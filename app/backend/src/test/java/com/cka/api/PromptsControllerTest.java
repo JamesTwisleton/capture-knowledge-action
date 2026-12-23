@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Each test uses its own content type, because the class shares one database file. */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.api.allowed-origin=http://localhost:3000"})
+        properties = {"cka.provider.eventbus=none", "cka.api.allowed-origin=http://localhost:3999"})
 @DisplayName("Summary prompts can be listed and edited over HTTP")
 class PromptsControllerTest {
 
@@ -166,12 +166,12 @@ class PromptsControllerTest {
     @Test
     @DisplayName("Only the front end's own address may read or change prompts from a browser")
     void onlyTheFrontEndMayCall() throws Exception {
-        assertThat(preflightFrom("http://localhost:3000").statusCode()).isEqualTo(200);
+        assertThat(preflightFrom("http://localhost:3999").statusCode()).isEqualTo(200);
         assertThat(preflightFrom("https://elsewhere.example").statusCode()).isEqualTo(403);
-        assertThat(send(request().header("Origin", "http://localhost:3000"))
+        assertThat(send(request().header("Origin", "http://localhost:3999"))
                         .headers()
                         .firstValue("Access-Control-Allow-Origin"))
-                .contains("http://localhost:3000");
+                .contains("http://localhost:3999");
     }
 
     /** What a browser asks before sending JSON to another address. */

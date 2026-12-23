@@ -44,7 +44,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 - *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Change the prompt used for every later summary (`api/PromptsController.java`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Change the prompts used for later summaries (`api/PromptsController.java`).
 - *Stops it today:* the cross-origin rule limits other websites' scripts, not direct callers.
 - *Gap:* **T26**. T15 adds approvals to this API, so sign-in should come first.
 
