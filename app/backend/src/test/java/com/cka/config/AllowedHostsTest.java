@@ -14,14 +14,14 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * Raw sockets, because an HTTP client writes a correct {@code Host} by itself. Forwarded headers are
- * believed here, as they are behind the production proxy, since that is where one could get past.
+ * believed here, as they would be behind a proxy, since that is where one could get past.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
             // "none" was once the placeholder for "no default", so allowing it allowed every name.
-            "cka.allowed-hosts=cka.example.com, other.example.com, none",
+            "CKA_ALLOWED_HOSTS=cka.example.com, other.example.com, none",
             "server.forward-headers-strategy=native"
         })
 @DisplayName("Only requests addressed to CKA by name are answered")
