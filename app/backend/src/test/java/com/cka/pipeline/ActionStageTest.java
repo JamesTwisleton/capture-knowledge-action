@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -268,7 +269,7 @@ class ActionStageTest {
                 .extracting(Action::workItemId, Action::confidence, Action::threshold)
                 .containsExactly(tuple("1", 0.91, 0.9), tuple("3", 0.6, 0.9), tuple("5", 0.95, 0.9));
         assertThat(heldBack())
-                .containsExactly("Held back 2 comments for a person: a meeting can post at most 2 automatically");
+                .containsExactly("Comments held back for a person: 2. A meeting can post at most 2 automatically");
     }
 
     @ParameterizedTest(name = "limit {0}: {1} posted")
@@ -296,6 +297,20 @@ class ActionStageTest {
 
         verify(workItems, never()).comment(eq("156"), any());
         assertThat(actions(ActionProposed.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("Proposals are published before any comment is posted, so a restart then does not lose them")
+    void proposalsArePublishedBeforeAnyCommentIsPosted() {
+        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.7), 0);
+        var proposedByThen = new ArrayList<Action>();
+        doAnswer(_ -> proposedByThen.addAll(actions(ActionProposed.class)))
+                .when(workItems)
+                .comment(any(), any());
+
+        store("Tom: 142 and 156.");
+
+        assertThat(proposedByThen).extracting(Action::workItemId).containsExactly("156");
     }
 
     // --- Checks 2, 3 and 4: state changes. Whatever the model says, a person decides.

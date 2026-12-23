@@ -34,16 +34,18 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.PropertySourcesPropertyResolver;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** The application itself starts the stage and the audit trail, which no hand-wired test can show. */
@@ -54,7 +56,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.llm=none",
             "cka.provider.knowledge=none",
             "cka.provider.audit=sql",
-            "cka.decision.trigger-phrase=for the rubber duck"
+            "cka.decision.trigger-phrase=for the rubber duck",
+            "CKA_MAX_AUTOMATIC_COMMENTS=2"
         })
 @Import(ActionStageWiringTest.AnEventBusThatNeedsNoBroker.class)
 @DisplayName("With a decision and a work item provider, the Action stage and the audit trail start (T08)")
@@ -109,20 +112,22 @@ class ActionStageWiringTest {
     }
 
     @Test
-    @DisplayName("Ten comments a meeting is the limit that ships")
-    void tenCommentsIsTheLimitThatShips() {
-        assertThat(commentsPostedAbout(11)).isEqualTo(10);
+    @DisplayName("CKA_MAX_AUTOMATIC_COMMENTS is the most comments one meeting posts")
+    void theVariableIsTheLimit() {
+        assertThat(commentsPostedAbout(3)).isEqualTo(2);
     }
 
-    @Nested
-    @TestPropertySource(properties = "CKA_MAX_AUTOMATIC_COMMENTS=2")
-    class WithAnotherLimit {
+    @Test
+    @DisplayName("Without it the limit is ten")
+    void withoutItTheLimitIsTen() throws IOException {
+        // The file alone, because the container this may run in passes the reader's own settings.
+        var shipped = new MutablePropertySources();
+        new YamlPropertySourceLoader()
+                .load("shipped", new ClassPathResource("application.yaml"))
+                .forEach(shipped::addLast);
 
-        @Test
-        @DisplayName("CKA_MAX_AUTOMATIC_COMMENTS changes the limit")
-        void theVariableChangesTheLimit() {
-            assertThat(commentsPostedAbout(3)).isEqualTo(2);
-        }
+        assertThat(new PropertySourcesPropertyResolver(shipped).getProperty("cka.decision.max-automatic-comments"))
+                .isEqualTo("10");
     }
 
     /** The comments posted when a meeting surely mentions this many tickets. */

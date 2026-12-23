@@ -92,7 +92,7 @@ public class AuditTrail {
     /** More comments passed the threshold than one meeting may post, so the rest were proposed. */
     public void commentsHeldBack(UUID chainId, int heldBack, int limit) {
         audit.record(entry(chainId, AuditStep.COMMENTS_HELD_BACK)
-                .detail("Held back " + heldBack + " comments for a person: a meeting can post at most " + limit
+                .detail("Comments held back for a person: " + heldBack + ". A meeting can post at most " + limit
                         + " automatically")
                 .build());
     }

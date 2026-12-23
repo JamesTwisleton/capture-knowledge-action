@@ -67,7 +67,7 @@ public class ActionStage {
                 audit.judgingFailed(stored.chainId(), reason(e));
                 throw e;
             }
-            verdict.apply().forEach(action -> publish(apply(stored.chainId(), stored.knowledge(), action), action));
+            // First, so that a restart while comments are being posted does not lose them.
             verdict.propose()
                     .forEach(action -> publish(
                             ActionProposed.builder()
@@ -75,6 +75,7 @@ public class ActionStage {
                                     .action(action)
                                     .build(),
                             action));
+            verdict.apply().forEach(action -> publish(apply(stored.chainId(), stored.knowledge(), action), action));
         });
     }
 

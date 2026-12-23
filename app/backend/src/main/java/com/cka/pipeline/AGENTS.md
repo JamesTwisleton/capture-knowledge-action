@@ -30,8 +30,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 
 The decision provider answers questions; `ActionStage` makes every comparison (PRD 9.1).
 
-- **Score everything, then act.** An answer that fails or is nonsense halfway through a meeting
-  leaves nothing posted, and one `JUDGING_FAILED` entry saying why.
+- **Score everything, then propose, then post.** An answer that fails or is nonsense
+  halfway through a meeting leaves nothing posted, and one `JUDGING_FAILED` entry saying why.
 - **One comment per ticket per meeting**, with the highest score any passage gave it and that
   passage as the excerpt.
 - **At most ten automatic comments per meeting** (`CKA_MAX_AUTOMATIC_COMMENTS`), highest score first.
