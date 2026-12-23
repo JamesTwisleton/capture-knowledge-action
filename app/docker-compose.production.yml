@@ -64,13 +64,13 @@ services:
       event-bus:
         condition: service_healthy
     healthcheck:
-      # bash, because the image has no curl. The folder is tested because CKA would otherwise look
-      # healthy while losing every note, after paying for its summary.
+      # bash, because the image has no curl. The folders are tested because CKA would otherwise
+      # look healthy while losing every note, after paying for its summary.
       test:
         - CMD
         - bash
         - -c
-        - test -w /data/vault && exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
+        - test -w /data/db && test -w /data/vault && exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
       interval: 10s
       timeout: 5s
       retries: 3

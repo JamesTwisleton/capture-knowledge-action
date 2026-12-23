@@ -54,6 +54,7 @@ inside() { compose exec -T "$@"; }
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
 
 cleanup() {
+  docker rm -f ${db:-} ${vault:-} ${caddy:-} >/dev/null 2>&1 || true
   compose down -v --rmi local >/dev/null 2>&1 || true
   as_root 'rm -rf /work/data' || true
   rm -rf "$WORK"
@@ -88,7 +89,7 @@ start
 ca() { inside caddy cat /data/caddy/pki/authorities/local/root.crt; }
 ca >"$WORK/ca.crt" || fail "Caddy has no certificate authority, so it is not serving HTTPS"
 # Asks for https://cka.localhost as a browser would, on whichever port this check published.
-site() { curl -sS -m 10 --cacert "$WORK/ca.crt" --connect-to "$HOST:443:127.0.0.1:$HTTPS_PORT" "https://$HOST$1"; }
+site() { curl -sS -m 10 --cacert "$WORK/ca.crt" --connect-to "$HOST:443:127.0.0.1:$HTTPS_PORT" "https://$HOST$1" "${@:2}"; }
 
 site /actuator/health | has '"UP"' \
   && pass "the back end answers over HTTPS, with a certificate that verifies" \
@@ -106,7 +107,8 @@ redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "ht
 from_front_end() { site "$1" | has '/_next/'; }
 wrong=""
 for path in /api/captures/unstored /login /login/oauth2/code/company /logout /oauth2/authorization/company /default-ui.css; do
-  page=$(site "$path") && ! has '/_next/' <<<"$page" || wrong="$wrong $path"
+  # Caddy adds "via" to an answer it passed on, and not to one of its own.
+  page=$(site "$path" -i) && has -i '^via:' <<<"$page" && ! has '/_next/' <<<"$page" || wrong="$wrong $path"
 done
 [ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "not answered by the back end:$wrong"
 wrong=""
@@ -219,19 +221,22 @@ kept "the certificate authority" "$certificate" "$(ca || true)"
 
 # On a server they would belong to the wrong account. Docker Desktop ignores that, so they are read-only
 # here. The name is not a local one, because Caddy stops at once for those and only logs for others.
-cat >"$WORK/read-only.yml" <<YAML
-services:
-  backend: {volumes: [{type: bind, source: $WORK/data/vault, target: /data/vault, read_only: true}]}
-  caddy: {volumes: [{type: bind, source: $WORK/data/caddy, target: /data, read_only: true}]}
-YAML
-CKA_HOSTNAME=cka.invalid compose -f "$WORK/read-only.yml" up -d --no-deps backend caddy >/dev/null 2>&1
-answers() { inside backend bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' 2>/dev/null && inside caddy nc -z 127.0.0.1 443; }
-wait_for 60 answers || fail "they did not start, so the next two checks prove nothing"
+# The database is elsewhere so that the back end starts, as it does when the folder changes under it.
+unwritable() { # a folder, where it is mounted, and the service: prints the new container's id
+  CKA_HOSTNAME=cka.invalid compose run -d --no-deps -e DB_PATH=/tmp/cka.db -v "$WORK/data/$1:$2:ro" "$3" \
+    2>"$WORK/run.log" || cat "$WORK/run.log" >&2
+}
+db=$(unwritable db /data/db backend)
+vault=$(unwritable vault /data/vault backend)
+caddy=$(unwritable caddy /data caddy)
+listens() { docker exec "$1" cat /proc/net/tcp6 2>/dev/null | has ":$2 .* 0A "; }
+all_started() { listens "$db" 1F90 && listens "$vault" 1F90 && listens "$caddy" 01BB; }
+wait_for 90 all_started || fail "they did not all start, so the next checks prove nothing"
 sleep 15 # one more probe, which runs every 10 seconds
-for service in backend caddy; do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q $service)")" != healthy ] \
-    && pass "$service is not reported healthy when it cannot write" \
-    || fail "$service is reported healthy although it cannot write"
+for folder in db vault caddy; do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "${!folder}")" != healthy ] \
+    && pass "a container that cannot write to $folder is not reported healthy" \
+    || fail "a container that cannot write to $folder is reported healthy"
 done
 
 echo
