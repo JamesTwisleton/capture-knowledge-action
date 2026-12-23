@@ -12,11 +12,13 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Keeps what the pipeline announces where the screens can show it (T15). Like {@link AuditTrail} it is
  * a sink: no stage waits for it. {@link TriageStore} says why the same event may arrive twice.
  */
+@Slf4j
 @RequiredArgsConstructor
 public class TriageRecorder {
 
@@ -27,9 +29,16 @@ public class TriageRecorder {
         bus.subscribe(PipelineEvent.class, this::record);
     }
 
-    /** Has no event, for the reason {@link AuditTrail#mentionUnmatched} has none. */
+    /**
+     * Has no event, for the reason {@link AuditTrail#mentionUnmatched} has none. The Action stage calls
+     * this before it posts anything, so a failure here is logged and costs the meeting nothing else.
+     */
     public void mentionUnmatched(PipelineEvent about, Mention mention) {
-        triage.addUnmatched(about.pipelineId(), about.chainId(), mention);
+        try {
+            triage.addUnmatched(about.pipelineId(), about.chainId(), mention);
+        } catch (RuntimeException e) {
+            log.warn("Could not list an unmatched mention [chain {}]", about.chainId(), e);
+        }
     }
 
     private void record(PipelineEvent event) {

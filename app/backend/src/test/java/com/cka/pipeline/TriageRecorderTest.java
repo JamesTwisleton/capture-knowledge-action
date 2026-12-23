@@ -1,7 +1,11 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -112,30 +116,41 @@ class TriageRecorderTest {
         bus.publish(failed(action(ActionType.COMMENT, "4", "first", 0.95)));
         bus.publish(applied(action(ActionType.COMMENT, "5", "first", 0.95)));
         bus.publish(failed(action(ActionType.COMMENT, "6", "first", 0.95)));
-        triage.decide(2, false, "James", false);
-        triage.decide(3, true, "James", false);
+        triage.decide("default", 2, false, "Sam", false);
+        triage.decide("default", 3, true, "Sam", false);
         triage.finish(3, "GitHub answered 502");
 
         for (var ticket : List.of("1", "2", "3", "4", "5")) {
-            bus.publish(applied(action(ActionType.COMMENT, ticket, "second", 0.96)));
+            bus.publish(applied(Action.builder()
+                    .type(ActionType.COMMENT)
+                    .workItemId(ticket)
+                    .excerpt("second")
+                    .confidence(0.86)
+                    .threshold(0.8)
+                    .decidedBy(
+                            Provenance.builder().provider("jev").model("jev-1").build())
+                    .build()));
         }
         bus.publish(proposed(action(ActionType.COMMENT, "5", "third", 0.7)));
         bus.publish(proposed(action(ActionType.COMMENT, "6", "second", 0.7)));
 
+        var scoredFirst = "anthropic/claude-sonnet-5";
         assertThat(triage.actions("default", null, 10))
                 .extracting(
                         TriagedAction::workItemId,
                         TriagedAction::excerpt,
                         TriagedAction::confidence,
+                        TriagedAction::threshold,
+                        action -> action.provider() + "/" + action.model(),
                         TriagedAction::state,
                         TriagedAction::error)
                 .containsExactlyInAnyOrder(
-                        tuple("1", "second", 0.96, ActionState.APPLIED, null),
-                        tuple("2", "first", 0.78, ActionState.REJECTED, null),
-                        tuple("3", "first", 0.78, ActionState.FAILED, "GitHub answered 502"),
-                        tuple("4", "second", 0.96, ActionState.APPLIED, null),
-                        tuple("5", "first", 0.95, ActionState.APPLIED, null),
-                        tuple("6", "first", 0.95, ActionState.FAILED, "GitHub answered 502"));
+                        tuple("1", "second", 0.86, 0.8, "jev/jev-1", ActionState.APPLIED, null),
+                        tuple("2", "first", 0.78, 0.9, scoredFirst, ActionState.REJECTED, null),
+                        tuple("3", "first", 0.78, 0.9, scoredFirst, ActionState.FAILED, "GitHub answered 502"),
+                        tuple("4", "second", 0.86, 0.8, "jev/jev-1", ActionState.APPLIED, null),
+                        tuple("5", "first", 0.95, 0.9, scoredFirst, ActionState.APPLIED, null),
+                        tuple("6", "first", 0.95, 0.9, scoredFirst, ActionState.FAILED, "GitHub answered 502"));
     }
 
     @Test
@@ -149,8 +164,8 @@ class TriageRecorderTest {
                 .singleElement()
                 .extracting(TriagedMeeting::state)
                 .isEqualTo(TriagedMeeting.State.STORED);
-        assertThat(jdbc.queryForList("SELECT page_id FROM meeting", String.class))
-                .containsExactly("second.md");
+        assertThat(jdbc.queryForMap("SELECT page_id, page_location FROM meeting"))
+                .hasToString("{page_id=second.md, page_location=file:///second.md}");
     }
 
     @Test
@@ -160,9 +175,9 @@ class TriageRecorderTest {
         triage.finish(1, null);
         assertThat(states()).containsExactly(ActionState.PENDING);
 
-        assertThat(triage.decide(1, true, "James", false)).isTrue();
-        assertThat(triage.decide(1, false, "Priya", false)).isFalse();
-        assertThat(triage.decide(99, true, "James", false)).isFalse();
+        assertThat(triage.decide("default", 1, true, "Sam", false)).isTrue();
+        assertThat(triage.decide("default", 1, false, "Priya", false)).isFalse();
+        assertThat(triage.decide("default", 99, true, "Sam", false)).isFalse();
         assertThat(states()).containsExactly(ActionState.ACCEPTED);
 
         triage.finish(1, null);
@@ -170,7 +185,7 @@ class TriageRecorderTest {
         assertThat(triage.actions("default", null, 10)).singleElement().satisfies(action -> {
             assertThat(action.state()).isEqualTo(ActionState.APPLIED);
             assertThat(action.error()).isNull();
-            assertThat(action.decidedBy()).isEqualTo("James");
+            assertThat(action.decidedBy()).isEqualTo("Sam");
         });
     }
 
@@ -180,8 +195,8 @@ class TriageRecorderTest {
         for (var id : List.of("1", "2", "3")) {
             bus.publish(proposed(action(ActionType.COMMENT, id, "a passage", 0.7)));
         }
-        triage.decide(1, true, "James", false);
-        triage.decide(2, true, "James", true);
+        triage.decide("default", 1, true, "Sam", false);
+        triage.decide("default", 2, true, "Sam", true);
 
         assertThat(jdbc.queryForList("SELECT decided_in_bulk FROM action ORDER BY id", Integer.class))
                 .containsExactly(0, 1, null);
@@ -194,10 +209,18 @@ class TriageRecorderTest {
         bus.publish(captured(STAND_UP, "Ours, later"));
         bus.publish(proposed(action(ActionType.COMMENT, "1", "ours", 0.7)));
         bus.publish(applied(action(ActionType.COMMENT, "2", "ours", 0.95)));
-        var theirs = ChainId.next();
-        triage.addMeeting("team-b", theirs, content("Theirs"));
-        triage.addAction("team-b", theirs, action(ActionType.COMMENT, "1", "theirs", 0.7), ActionState.PENDING, null);
-        triage.addUnmatched("team-b", theirs, unmatched());
+        var theirs = ContentCaptured.builder()
+                .pipelineId("team-b")
+                .chainId(ChainId.next())
+                .content(content("Theirs"))
+                .build();
+        bus.publish(theirs);
+        bus.publish(ActionProposed.builder()
+                .pipelineId("team-b")
+                .chainId(theirs.chainId())
+                .action(action(ActionType.COMMENT, "1", "theirs", 0.7))
+                .build());
+        recorder.mentionUnmatched(theirs, unmatched());
 
         assertThat(triage.meetings("default", 1))
                 .extracting(TriagedMeeting::title)
@@ -216,6 +239,27 @@ class TriageRecorderTest {
                 .containsExactly("theirs");
         assertThat(triage.unmatched("default")).isEmpty();
         assertThat(triage.unmatched("team-b")).hasSize(1);
+        assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Who scored an unmatched mention is kept, for T23 to compare models")
+    void whoScoredAnUnmatchedMentionIsKept() {
+        recorder.mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched());
+
+        assertThat(jdbc.queryForMap("SELECT provider, model FROM unmatched_mention"))
+                .hasToString("{provider=anthropic, model=claude-sonnet-5}");
+    }
+
+    @Test
+    @DisplayName("A list that cannot be written does not stop the meeting being acted on")
+    void aMentionThatCannotBeListedIsNotAFailure() {
+        var broken = mock(TriageStore.class);
+        doThrow(new IllegalStateException("disk full")).when(broken).addUnmatched(any(), any(), any());
+
+        assertThatCode(() -> new TriageRecorder(broken, bus)
+                        .mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched()))
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -244,10 +288,10 @@ class TriageRecorderTest {
         bus.publish(applied(action(ActionType.COMMENT, "142", "Priya: 142 is merged and verified.", 0.97)));
         bus.publish(failed(action(ActionType.COMMENT, "138", "Tom: 138 needs a second look.", 0.94)));
         bus.publish(captured(STAND_UP, "Stand-up"));
-        later.decide(3, false, "James", false);
-        later.decide(4, true, "James", false);
+        later.decide("default", 3, false, "Sam", false);
+        later.decide("default", 4, true, "Sam", false);
         later.finish(4, null);
-        later.decide(5, true, "James", false);
+        later.decide("default", 5, true, "Sam", false);
         later.finish(5, "GitHub answered 502");
     }
 
@@ -291,7 +335,10 @@ class TriageRecorderTest {
                 .pipelineId("default")
                 .chainId(chain)
                 .knowledge(Knowledge.builder()
-                        .page(PageReference.builder().id(page).location(page).build())
+                        .page(PageReference.builder()
+                                .id(page)
+                                .location("file:///" + page)
+                                .build())
                         .content(content(title))
                         .summary(Summary.builder()
                                 .text("Hello.")

@@ -16,15 +16,20 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `work-items.json` | `GET /api/work-items` | T15 B |
 | `unmatched-mentions.json` | `GET /api/unmatched-mentions` | T15 C |
 | `link-request.json` | `POST /api/unmatched-mentions/{id}/link` | T23 |
-| `trust.json`, `suggestions.json` | `GET /api/trust`, `GET /api/suggestions` | T23 |
+| `trust.json` | `GET /api/trust` | T15 C |
+| `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
-| `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D |
+| `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `not-found.json` | Every error, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions covering every state a person sees.
   Identifiers, titles and times agree across files, so a page can follow one to the next.
+  `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
+  down, so that it shows all three states.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
-  A proposal whose `confidence` is at or above its `threshold` was held back, because its meeting had
-  used up its automatic comments.
+  A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
+  had used up its automatic comments. A close always waits, however high its score.
+- **An error has this body only if the controller throws `ResponseStatusException`.**
+  `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

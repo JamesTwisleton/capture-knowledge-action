@@ -46,8 +46,9 @@ public class TriageStore {
         addMeeting(pipelineId, chainId, knowledge.content());
         // The latest, because a repeated step writes a second note and announces that one.
         jdbc.update(
-                "UPDATE meeting SET page_id = ? WHERE chain_id = ?",
+                "UPDATE meeting SET page_id = ?, page_location = ? WHERE chain_id = ?",
                 knowledge.page().id(),
+                knowledge.page().location(),
                 chainId.toString());
     }
 
@@ -99,15 +100,16 @@ public class TriageStore {
      * @param inBulk whether one click decided this and others. T23 learns from single decisions only
      * @return whether this call decided it. If not, somebody already had, or there is no such action
      */
-    public boolean decide(long actionId, boolean accept, String person, boolean inBulk) {
+    public boolean decide(String pipelineId, long actionId, boolean accept, String person, boolean inBulk) {
         return jdbc.update(
                         """
                         UPDATE action SET state = ?, decided_by = ?, decided_at = ?, decided_in_bulk = ?
-                        WHERE id = ? AND state = 'PENDING'""",
+                        WHERE pipeline_id = ? AND id = ? AND state = 'PENDING'""",
                         (accept ? ActionState.ACCEPTED : ActionState.REJECTED).name(),
                         person,
                         now(),
                         inBulk ? 1 : 0,
+                        pipelineId,
                         actionId)
                 > 0;
     }

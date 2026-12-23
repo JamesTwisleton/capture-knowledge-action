@@ -19,4 +19,6 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks
   it, because the two stored numbers say so.
 - **`decided_in_bulk` is stored and not sent.** T23 reads it.
-- **`page_id` is stored and not sent either.** A browser names a meeting, never a path.
+- **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a
+  path. Part C reads the note by the first, and an accepted comment needs the second.
+- **A meeting's note is the latest one announced**, because a repeated step writes the note again.

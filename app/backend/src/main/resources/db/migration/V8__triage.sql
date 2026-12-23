@@ -8,8 +8,10 @@ CREATE TABLE meeting (
     title        TEXT NOT NULL,
     content_type TEXT NOT NULL,
     source_uri   TEXT NOT NULL,
-    -- The knowledge provider's own identifier. Null until the note is written.
-    page_id      TEXT
+    -- Where its note is: the knowledge provider's own identifier, to read it again, and what a comment
+    -- tells people. Both null until the note is written.
+    page_id       TEXT,
+    page_location TEXT
 );
 
 -- Everything proposed, applied or failed. There is no foreign key to meeting, because the same event
@@ -23,7 +25,7 @@ CREATE TABLE action (
     type            TEXT    NOT NULL,
     excerpt         TEXT    NOT NULL,
     confidence      REAL    NOT NULL,
-    -- At or below the confidence of a proposed comment: the meeting had used up its automatic ones.
+    -- At or below the confidence of a comment that waits: the meeting had used up its automatic ones.
     threshold       REAL    NOT NULL,
     provider        TEXT    NOT NULL,
     model           TEXT    NOT NULL,

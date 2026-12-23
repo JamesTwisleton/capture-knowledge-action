@@ -26,7 +26,7 @@
   {
     "step": "KNOWLEDGE_STORED",
     "recordedAt": "2026-12-22T09:41:51Z",
-    "detail": "Stored at /data/vault/Sprint 14 refinement.md",
+    "detail": "Stored at file:///data/vault/Sprint%2014%20refinement.md",
     "actionType": null,
     "provider": null,
     "model": null,
@@ -56,7 +56,7 @@
     "model": "claude-sonnet-5",
     "confidence": 0.61,
     "threshold": 0.9,
-    "decidedBy": "James",
+    "decidedBy": "Sam",
     "promptVersion": null
   }
 ]
