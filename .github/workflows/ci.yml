@@ -39,12 +39,12 @@ jobs:
           java-version: "25"
           distribution: temurin
       # Not setup-java's own cache: every job would share its one key, the formatting job finishes
-      # first, and its few files are then all that is ever saved.
+      # first, and its few files are then all that is ever saved. No fallback to an older pom's cache:
+      # its old jars would end up in the backend image, and the scan would report them for ever.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ hashFiles('app/backend/pom.xml') }}
-          restore-keys: maven-
+          key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
       # go-offline only so that the saved cache also holds what the backend image's build downloads.
       - run: mvn -B dependency:go-offline test
         working-directory: app/backend
@@ -95,8 +95,7 @@ jobs:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
-          key: maven-${{ hashFiles('app/backend/pom.xml') }}
-          restore-keys: maven-
+          key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
       - run: mkdir -p ~/.m2/repository && ./app/scripts/verify-acceptance.sh
         env:
           COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
