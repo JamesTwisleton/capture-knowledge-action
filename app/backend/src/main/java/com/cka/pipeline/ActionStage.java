@@ -67,7 +67,7 @@ public class ActionStage {
                 audit.judgingFailed(stored.chainId(), reason(e));
                 throw e;
             }
-            // First, so that a restart while comments are being posted does not lose them.
+            // First, so that a meeting cut off twice while posting comments still has its proposals.
             var unpublished = new ArrayList<RuntimeException>();
             verdict.propose()
                     .forEach(action -> publish(

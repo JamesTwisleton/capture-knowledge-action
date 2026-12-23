@@ -73,10 +73,13 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   broker comes back empty. The queue must
   not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
   queue for the old connection and refuses the new one, with the same result.
-- **One run of the application begins an event once.** If the connection is lost, or a handler takes over
+- **One run of the application handles an event once.** If the connection is lost, or a handler takes over
   30 minutes, its answer is lost too, and the broker gives the event out again afterwards. The bus
-  remembers how the first ended and gives the same answer. Without that, a meeting that is slow to
-  judge was judged twice, and paid for twice.
+  remembers what it has handled. Without that, a meeting that is slow to judge was judged twice, and
+  paid for twice. It does not remember failures: the handler may have failed only because the broker was
+  away, so that event gets its second start.
+- **A handler's exception is always wrapped.** Spring ends the process when a handler throws an `Error`,
+  and the event, still waiting, would end the next one too.
 - **Subscribers stop before the connection closes**, all at once, with five seconds to finish (none, if
   the connection was already lost). Spring's
   own order closed the connection first, so a note just written could not be announced and was written

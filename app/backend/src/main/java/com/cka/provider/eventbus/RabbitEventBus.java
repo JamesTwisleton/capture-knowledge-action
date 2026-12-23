@@ -5,7 +5,6 @@ import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -31,8 +30,6 @@ import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
@@ -188,54 +185,46 @@ public class RabbitEventBus implements EventBus {
         // if the consumer is still attaching — without which subscribe() would be racy and every
         // test using it intermittently flaky.
         var container = new SimpleMessageListenerContainer(connectionFactory);
-        // Why each event handled since this process started failed, or empty, by message ID. Spring
-        // gives this container its next event only once the handler has returned.
-        var outcomes = new ConcurrentHashMap<String, Optional<Throwable>>();
+        // Since this process started, by message ID.
+        Set<String> handled = ConcurrentHashMap.newKeySet();
         container.setQueues(queue);
         container.setMessageListener(message -> {
+            // One published from outside CKA may have no ID, and there is no telling it from another.
             var id = message.getMessageProperties().getMessageId();
-            if (id == null) {
-                // Published from outside CKA, so there is no telling one from another.
-                handle(message, type, handler);
-                return;
-            }
-            var earlier = outcomes.get(id);
-            if (earlier != null) {
-                // A copy, given out because the connection was lost, or the handler took longer than
-                // the broker's 30 minutes, before it could say how the first ended.
-                earlier.ifPresent(failure -> {
-                    throw new AmqpRejectAndDontRequeueException("Failed the first time", failure);
-                });
-                return;
-            }
-            // One cut off by a restart is given out again, and handling it without end could pay for
-            // the same summary each time. RabbitMQ's "redelivered" flag and delivery count cannot
-            // tell: both also cover events sent to a connection that nobody was reading.
-            if (!mayStart(name, id)) {
-                throw new AmqpRejectAndDontRequeueException(
-                        "A " + type.getSimpleName() + " was cut off too often to try again");
+            if (id != null) {
+                if (handled.contains(id)) {
+                    // The broker never heard that it was, because the connection was lost or the handler
+                    // took longer than its 30 minutes.
+                    return;
+                }
+                // One cut off part-way is given out again, and handling it without end could pay for
+                // the same summary each time. RabbitMQ's "redelivered" flag and delivery count cannot
+                // tell: both also cover events sent to a connection that nobody was reading.
+                if (!mayStart(name, id)) {
+                    throw new AmqpRejectAndDontRequeueException(
+                            "A " + type.getSimpleName() + " was cut off too often to try again");
+                }
             }
             try {
                 handle(message, type, handler);
-                outcomes.put(id, Optional.empty());
             } catch (Throwable e) {
                 if (stopping) {
                     // Spring interrupts a handler that outlasts the shutdown, so this is most likely an
                     // event cut off, and not one that failed.
                     throw new ImmediateRequeueAmqpException("Cut off as CKA stopped", e);
                 }
-                outcomes.put(id, Optional.of(e));
-                throw e;
+                // To the failed queue. Put back, it would be given out again at once: a failing summarise
+                // was once retried back to back, a paid LLM call each time. Not thrown as it is, because
+                // Spring ends the whole process when a handler throws an Error.
+                throw new AmqpRejectAndDontRequeueException("Could not handle a " + type.getSimpleName(), e);
+            }
+            if (id != null) {
+                handled.add(id);
             }
         });
         // One at a time. The default hands over 250 at once, and each that waits longer than the
         // broker's 30 minutes is taken back. After 20 times it is set aside, never having been begun.
         container.setPrefetchCount(1);
-        // A handler that throws has its event sent to the failed queue, not put back. The
-        // container's default is to requeue, and the broker redelivers at once, so a failing
-        // summarise was retried back to back — a paid LLM call each time, for as long as the
-        // failure lasted.
-        container.setDefaultRequeueRejected(false);
         // start() runs afterPropertiesSet() itself if it has not already run, so there is no
         // manual initialisation to make here.
         container.start();
@@ -295,7 +284,6 @@ public class RabbitEventBus implements EventBus {
      * the process after ten.
      */
     @EventListener(ContextClosedEvent.class)
-    @Order(Ordered.HIGHEST_PRECEDENCE)
     void stopListening() {
         stopping = true;
         try (var together = Executors.newVirtualThreadPerTaskExecutor()) {

@@ -184,7 +184,8 @@ class DurableSubscriptionTest {
         assertThat(next()).isEqualTo(interrupted);
 
         var stopping = CompletableFuture.runAsync(backend::stopListening);
-        Thread.sleep(500);
+        // Well inside the five seconds a handler is given.
+        Thread.sleep(2_000);
         finish.release();
         stopping.get(WAIT_SECONDS, TimeUnit.SECONDS);
         backend = newBackend();
@@ -260,22 +261,44 @@ class DurableSubscriptionTest {
     }
 
     @Test
-    @DisplayName("An event that fails after the connection was lost is set aside, and not begun again")
-    void anEventThatFailsAfterTheConnectionWasLostIsSetAside() throws Exception {
+    @DisplayName("An event is begun again when the broker was away as its handler finished, and what it did was lost")
+    void anEventIsBegunAgainWhenTheBrokerWasAwayAsItFinished() throws Exception {
         backend.subscribe(name, ContentCaptured.class, event -> {
             inbox.add(event);
             finish.acquireUninterruptibly();
-            throw new IllegalStateException("the LLM is down");
+            // As every stage does with its result.
+            rabbitTemplate.execute(channel -> channel.isOpen());
         });
-        var failed = aCapture();
-        backend.publish(failed);
-        assertThat(next()).isEqualTo(failed);
+        var interrupted = aCapture();
+        backend.publish(interrupted);
+        assertThat(next()).isEqualTo(interrupted);
 
-        Interruption.CONNECTION_LOST.happen();
-        finish.release();
+        broker("rabbitmqctl", "stop_app");
+        finish.release(100);
+        Thread.sleep(2_000);
+        broker("rabbitmqctl", "start_app");
 
-        assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(failed);
-        assertThat(inbox).as("a repeat").isEmpty();
+        assertThat(next()).isEqualTo(interrupted);
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("A handler that throws an Error costs its own event, and not the whole process")
+    void anErrorCostsOnlyItsOwnEvent() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            if (inbox.isEmpty()) {
+                inbox.add(event);
+                throw new NoClassDefFoundError("something");
+            }
+            inbox.add(event);
+        });
+        var first = aCapture();
+        var second = aCapture();
+        backend.publish(first);
+        backend.publish(second);
+
+        assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(first);
+        assertThat(List.of(next(), next())).containsExactly(first, second);
     }
 
     @Test
