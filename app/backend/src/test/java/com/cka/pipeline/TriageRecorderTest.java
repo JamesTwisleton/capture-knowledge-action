@@ -100,7 +100,7 @@ class TriageRecorderTest {
     void aRepeatChangesNothing() throws IOException {
         tellTheStory();
 
-        bus.published().stream().toList().forEach(bus::publish);
+        bus.published().forEach(bus::publish);
         recorder.mentionUnmatched(captured(REFINEMENT, "Sprint 14 refinement"), unmatched());
 
         assertSentAs("meetings.json", triage.meetings("default", 50));
@@ -120,7 +120,7 @@ class TriageRecorderTest {
         bus.publish(failed(action(ActionType.COMMENT, "6", "first", 0.95)));
         triage.decide("default", 2, false, "Sam", false);
         triage.decide("default", 3, true, "Sam", false);
-        triage.finish(3, "GitHub answered 502");
+        triage.finish("default", 3, "GitHub answered 502");
 
         for (var ticket : List.of("1", "2", "3", "4", "5")) {
             bus.publish(applied(Action.builder()
@@ -178,7 +178,7 @@ class TriageRecorderTest {
     void aProposalIsDecidedOnce() {
         bus.publish(captured(REFINEMENT, "Refinement"));
         bus.publish(proposed(action(ActionType.CLOSE, "142", "close it", 0.93)));
-        triage.finish(1, null);
+        triage.finish("default", 1, null);
         assertThat(states()).containsExactly(ActionState.PENDING);
 
         assertThat(triage.decide("default", 1, true, "Sam", false)).isTrue();
@@ -189,8 +189,9 @@ class TriageRecorderTest {
                 .extracting(TriagedMeeting::actions)
                 .containsExactly(new TriagedMeeting.Counts(0, 0, 0, 0));
 
-        triage.finish(1, null);
-        triage.finish(1, "too late");
+        triage.finish("team-b", 1, "somebody else's");
+        triage.finish("default", 1, null);
+        triage.finish("default", 1, "too late");
         assertThat(triage.actions("default", null, 10)).singleElement().satisfies(action -> {
             assertThat(action.state()).isEqualTo(ActionState.APPLIED);
             assertThat(action.error()).isNull();
@@ -317,9 +318,9 @@ class TriageRecorderTest {
         bus.publish(captured(STAND_UP, "Stand-up"));
         later.decide("default", 3, false, "Sam", false);
         later.decide("default", 4, true, "Sam", false);
-        later.finish(4, null);
+        later.finish("default", 4, null);
         later.decide("default", 5, true, "Sam", false);
-        later.finish(5, "GitHub answered 502");
+        later.finish("default", 5, "GitHub answered 502");
     }
 
     private void assertSentAs(String example, Object reply) throws IOException {

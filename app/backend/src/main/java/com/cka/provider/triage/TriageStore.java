@@ -120,11 +120,12 @@ public class TriageStore {
      *
      * @param error what went wrong, or {@code null} if it was applied
      */
-    public void finish(long actionId, String error) {
+    public void finish(String pipelineId, long actionId, String error) {
         jdbc.update(
-                "UPDATE action SET state = ?, error = ? WHERE id = ? AND state = 'ACCEPTED'",
+                "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
                 (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
                 error,
+                pipelineId,
                 actionId);
     }
 

@@ -33,6 +33,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
-- **An error has this body only if the controller throws `ResponseStatusException`.**
+- **An error has this body only if the controller throws `ResponseStatusException`** and
+  `spring.mvc.problemdetails.enabled` is on. T15 D switches that on; if part B is built first, it must.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

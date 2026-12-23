@@ -15,8 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Keeps what the pipeline announces where the screens can show it (T15). Like {@link AuditTrail} it is
- * a sink: no stage waits for it. {@link TriageStore} says why the same event may arrive twice.
+ * Keeps what the pipeline announces where the screens can show it (T15). {@link TriageStore} says why
+ * the same event may arrive twice.
  */
 @Slf4j
 @RequiredArgsConstructor
