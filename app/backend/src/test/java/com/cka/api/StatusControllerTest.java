@@ -3,6 +3,8 @@ package com.cka.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cka.provider.ProviderChecks;
@@ -10,6 +12,7 @@ import com.cka.provider.ProviderChecks.State;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.capture.PollingStatus;
+import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.LlmProvider;
 import java.io.IOException;
 import java.net.URI;
@@ -44,13 +47,16 @@ class StatusControllerTest {
     /** The model never answers, as an unresponsive vendor does not for minutes. */
     private static final CountDownLatch NEVER = new CountDownLatch(1);
 
-    private static final AtomicInteger PAID_CALLS = new AtomicInteger();
+    private static final AtomicInteger CALLS = new AtomicInteger();
 
     @LocalServerPort
     private int port;
 
     @Autowired
     private JsonMapper json;
+
+    @Autowired
+    private DecisionProvider decisions;
 
     @DynamicPropertySource
     static void ownFiles(DynamicPropertyRegistry registry) throws IOException {
@@ -65,20 +71,26 @@ class StatusControllerTest {
         @Bean
         LlmProvider hangingModel() {
             var model = mock(LlmProvider.class);
-            when(model.checkIsPaid()).thenReturn(true);
             when(model.checkHealth()).thenAnswer(_ -> {
-                PAID_CALLS.incrementAndGet();
+                CALLS.incrementAndGet();
                 NEVER.await();
                 return ProviderHealth.up("unreachable");
             });
             return model;
         }
+
+        @Bean
+        DecisionProvider paidDecisions() {
+            var decisions = mock(DecisionProvider.class);
+            when(decisions.checkIsPaid()).thenReturn(true);
+            return decisions;
+        }
     }
 
     @Test
-    @DisplayName("While a paid provider hangs, a hundred requests are all answered, and it is asked once")
+    @DisplayName("While a provider hangs, a hundred requests are all answered, and cost no call to any provider")
     void aHangingProviderHoldsNobodyUp() throws Exception {
-        await().untilAsserted(() -> assertThat(PAID_CALLS).hasValue(1));
+        await().untilAsserted(() -> assertThat(CALLS).hasValue(1));
         for (var i = 0; i < 100; i++) {
             assertThat(ask().statusCode()).isEqualTo(200);
         }
@@ -88,11 +100,14 @@ class StatusControllerTest {
                         .contains("\"capability\":\"llm\",\"state\":\"DOWN\",\"detail\":\"No answer in 5 seconds\""));
         assertThat(ask().body())
                 .contains("\"capability\":\"knowledge\",\"state\":\"UP\"")
-                .contains("\"capability\":\"decision\",\"state\":\"OFF\"")
+                .contains(
+                        "\"capability\":\"decision\",\"state\":\"DOWN\",\"detail\":\"Not checked yet\",\"checkedAt\":null")
+                .contains("\"capability\":\"workitem\",\"state\":\"OFF\"")
                 .contains("\"polling\":null")
                 .doesNotContain("pipeline");
         assertThat(ask().headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3999");
-        assertThat(PAID_CALLS).hasValue(1);
+        assertThat(CALLS).hasValue(1);
+        verify(decisions, never()).checkHealth();
     }
 
     @Test

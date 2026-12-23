@@ -6,7 +6,7 @@ Tests for [`main/.../api`](../../../../../main/java/com/cka/api/AGENTS.md).
 |---|---|
 | `UnstoredCapturesControllerTest` | listing and retrying unstored meetings over HTTP, and the CORS header the front end needs |
 | `MeetingsControllerTest` | meetings, notes, chains, unmatched mentions and trust over HTTP; that no page ID or request reads a file outside the vault |
-| `StatusControllerTest` | that a hanging paid provider holds no request up and is asked once, with the real timer |
+| `StatusControllerTest` | with the real timer: a hanging provider holds no request up and is asked once, and requests cost no paid check |
 | `PromptsControllerTest` | listing and saving prompts, the shape of a refusal, and what another website may not do |
 
 - **A real port and a database file of its own**, as `SqlCapturedItemsTest` has: what is being

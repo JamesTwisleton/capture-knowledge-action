@@ -39,7 +39,8 @@ public class ProviderChecks {
     /** Every minute would be 1,440 paid calls a day for each such provider, with nobody looking. */
     private static final Duration PAID_INTERVAL = Duration.ofHours(1);
 
-    private static final Duration PAID_INTERVAL_WHILE_DOWN = Duration.ofMinutes(5);
+    /** Also the wait after a start, or every restart of a development server would pay for a check. */
+    private static final Duration SHORTEST_PAID_INTERVAL = Duration.ofMinutes(5);
 
     public enum State {
         UP,
@@ -52,6 +53,7 @@ public class ProviderChecks {
 
     private final Map<String, Provider> providers = new LinkedHashMap<>();
     private final Clock clock;
+    private final Instant startedAt;
     private final Duration limit;
     private final Executor worker;
     private final Map<String, Status> latest = new LinkedHashMap<>();
@@ -83,6 +85,7 @@ public class ProviderChecks {
     ProviderChecks(Clock clock, Duration limit, Executor worker) {
         this.worker = worker;
         this.clock = clock;
+        this.startedAt = clock.instant();
         this.limit = limit;
     }
 
@@ -123,11 +126,12 @@ public class ProviderChecks {
     }
 
     private boolean isDue(Provider provider, Status last) {
-        if (last.checkedAt() == null || !provider.checkIsPaid()) {
+        if (!provider.checkIsPaid()) {
             return true;
         }
-        var interval = last.state() == State.UP ? PAID_INTERVAL : PAID_INTERVAL_WHILE_DOWN;
-        return !clock.instant().isBefore(last.checkedAt().plus(interval));
+        var since = last.checkedAt() == null ? startedAt : last.checkedAt();
+        var interval = last.state() == State.UP ? PAID_INTERVAL : SHORTEST_PAID_INTERVAL;
+        return !clock.instant().isBefore(since.plus(interval));
     }
 
     private static ProviderHealth check(Provider provider) {

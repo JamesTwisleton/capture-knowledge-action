@@ -52,7 +52,7 @@ class ProviderChecksTest {
         checks.add("audit", free);
         checks.add("llm", paid);
 
-        tickAfter(Duration.ZERO);
+        tickAfter(Duration.ofMinutes(5));
         tickAfter(Duration.ofMinutes(1));
         tickAfter(Duration.ofMinutes(58));
         assertThat(free.calls).hasValue(3);
@@ -68,12 +68,27 @@ class ProviderChecksTest {
         var paid = new Counted(true, () -> ProviderHealth.down("broken"));
         checks.add("llm", paid);
 
-        tickAfter(Duration.ZERO);
+        tickAfter(Duration.ofMinutes(5));
         tickAfter(Duration.ofMinutes(4));
         assertThat(paid.calls).hasValue(1);
 
         tickAfter(Duration.ofMinutes(1));
         assertThat(paid.calls).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("A paid check waits five minutes after a start, so restarting often costs nothing")
+    void aRestartIsNotPaidFor() {
+        var paid = new Counted(true, () -> ProviderHealth.up("fine"));
+        checks.add("llm", paid);
+
+        tickAfter(Duration.ZERO);
+        tickAfter(Duration.ofMinutes(4));
+        assertThat(paid.calls).hasValue(0);
+        assertThat(status("llm").detail()).isEqualTo("Not checked yet");
+
+        tickAfter(Duration.ofMinutes(1));
+        assertThat(paid.calls).hasValue(1);
     }
 
     @Test
