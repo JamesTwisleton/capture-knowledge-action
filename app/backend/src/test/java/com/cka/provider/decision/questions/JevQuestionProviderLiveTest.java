@@ -1,17 +1,16 @@
 package com.cka.provider.decision.questions;
 
-import java.time.Duration;
+import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.core.env.StandardEnvironment;
 
-/** The version CKA ships with, on the real API. */
+/** Built from {@code application.yaml}, so this is the URL, version and timeout CKA ships with. */
 class JevQuestionProviderLiveTest extends LiveQuestions {
 
     @Override
     QuestionProvider provider() {
-        return new JevQuestionProvider(
-                "https://api.typesafe.ai",
-                key("TYPESAFE_API_KEY"),
-                "jev-1.16.0",
-                Duration.ofSeconds(10),
-                Duration.ofMillis(500));
+        key("TYPESAFE_API_KEY");
+        var shipped = new StandardEnvironment();
+        ConfigDataEnvironmentPostProcessor.applyTo(shipped);
+        return new JevQuestionProvider(shipped);
     }
 }

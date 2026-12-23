@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import dev.langchain4j.model.chat.ChatModel;
+import java.io.IOException;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -46,10 +48,37 @@ class QuestionProviderWiringTest {
     }
 
     @Test
-    @DisplayName("Jev as shipped is one version, not a name that moves")
-    void jevIsPinned() {
+    @DisplayName("Jev as shipped is TypeSafe's own server, and one version, not a name that moves")
+    void jevAsShipped() {
+        context.run(
+                it -> assertThat(it.getEnvironment().getProperty("cka.jev.url")).isEqualTo("https://api.typesafe.ai"));
         context.run(it ->
                 assertThat(it.getEnvironment().getProperty("cka.jev.model")).matches("jev-\\d+\\.\\d+\\.\\d+"));
+    }
+
+    @Test
+    @DisplayName("Jev is called at the configured address, with the configured timeout")
+    void jevUsesItsSettings() throws IOException {
+        try (var server = new FakeModelServer()) {
+            server.delay = Duration.ofSeconds(2);
+            server.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 1}}}");
+            var startedAt = System.nanoTime();
+
+            context.withPropertyValues(
+                            "cka.provider.decision=jev",
+                            "TYPESAFE_API_KEY=a-key",
+                            "JEV_TIMEOUT_SECONDS=1",
+                            "cka.jev.url=" + server.url())
+                    .run(it -> assertThat(it.getBean(QuestionProvider.class)
+                                    .checkHealth()
+                                    .detail())
+                            .contains("HttpTimeoutException"));
+
+            assertThat(server.requests).hasSize(3);
+            assertThat(Duration.ofNanos(System.nanoTime() - startedAt))
+                    .as("three timeouts, and waits of 0.5 and 1 second")
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(4500));
+        }
     }
 
     @Test

@@ -25,8 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
  * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
  * the questions go in one request: Jev reads the text once and judges each on its own.
  *
- * <p>Which failures are retried, and how often, follows their {@code typesafe-sdk-python}. A wrong
- * answer is not one of them: Jev holds no conversation, so there is nobody to correct.
+ * <p>Which failures are retried, and how often, follows their {@code typesafe-sdk-python}, except
+ * that a {@code Retry-After} CKA cannot read or will not wait for ends the call. A wrong answer is
+ * never retried: Jev holds no conversation, so there is nobody to correct.
  */
 @Component
 @ConditionalOnProperty(prefix = "cka.provider", name = "decision", havingValue = "jev")
@@ -44,7 +45,7 @@ class JevQuestionProvider implements QuestionProvider {
     @Autowired
     JevQuestionProvider(Environment settings) {
         this(
-                "https://api.typesafe.ai",
+                settings.getRequiredProperty("cka.jev.url"),
                 settings.getProperty("cka.jev.api-key", ""),
                 settings.getRequiredProperty("cka.jev.model"),
                 Duration.ofSeconds(settings.getRequiredProperty("cka.jev.timeout-seconds", Long.class)),

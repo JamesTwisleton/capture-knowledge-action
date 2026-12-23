@@ -2,6 +2,7 @@ package com.cka.provider.decision.questions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -39,7 +40,7 @@ class JevQuestionProviderTest {
     @BeforeEach
     void startServer() throws IOException {
         server = new FakeModelServer();
-        provider = jev(KEY);
+        provider = jev(KEY, Duration.ofSeconds(5));
     }
 
     @AfterEach
@@ -47,8 +48,8 @@ class JevQuestionProviderTest {
         server.close();
     }
 
-    private JevQuestionProvider jev(String key) {
-        return new JevQuestionProvider(server.url(), key, "jev-1.16.0", Duration.ofMillis(400), Duration.ofMillis(100));
+    private JevQuestionProvider jev(String key, Duration timeout) {
+        return new JevQuestionProvider(server.url(), key, "jev-1.16.0", timeout, Duration.ofMillis(100));
     }
 
     @Test
@@ -108,7 +109,7 @@ class JevQuestionProviderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {408, 429, 500, 503, 529})
+    @ValueSource(ints = {408, 429, 500, 502, 504, 529})
     @DisplayName("A status that may pass is tried again")
     void retriesWhatMayPass(int status) {
         server.willReturn(status, "{}");
@@ -170,6 +171,18 @@ class JevQuestionProviderTest {
                 .isGreaterThanOrEqualTo(Duration.ofSeconds(1));
     }
 
+    @Test
+    @DisplayName("Told to wait for 30 seconds, it does")
+    void waitsForUpToThirtySeconds() throws InterruptedException {
+        server.willReturn(429, "{}", Map.of("Retry-After", "30"));
+
+        var call = Thread.startVirtualThread(() -> catchThrowable(() -> provider.answer("It broke.", TWO_QUESTIONS)));
+
+        assertThat(call.join(Duration.ofSeconds(1))).as("given up").isFalse();
+        call.interrupt();
+        assertThat(server.requests).hasSize(1);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"31", "9999999999", "Wed, 23 Dec 2026 07:28:00 GMT"})
     @DisplayName("Told to wait for over 30 seconds, or for a time it cannot read, it fails now")
@@ -184,6 +197,7 @@ class JevQuestionProviderTest {
     @Test
     @DisplayName("A response that never starts, or stops halfway, is cut off and tried again")
     void timesOut() {
+        provider = jev(KEY, Duration.ofMillis(400));
         server.willReturn(200, GOOD);
         server.delay = Duration.ofSeconds(5);
         assertThatThrownBy(() -> provider.answer("Login is broken.", TWO_QUESTIONS))
@@ -282,7 +296,7 @@ class JevQuestionProviderTest {
     @ValueSource(strings = {"", "sec ret", "secret\nsecret", "secrét"})
     @DisplayName("A missing or mangled key stops it starting, and is not repeated")
     void refusesABadKey(String key) {
-        assertThatThrownBy(() -> jev(key))
+        assertThatThrownBy(() -> jev(key, Duration.ofSeconds(5)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TYPESAFE_API_KEY")
                 .hasMessageNotContainingAny("sec", "ret");
