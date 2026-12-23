@@ -105,9 +105,10 @@ public class RabbitEventBus implements EventBus {
         // restart does not leave queues behind filling with events nobody will read. Not
         // exclusive: when only this end notices a lost connection, the broker keeps the queue for
         // the old one and refuses the new, and Spring then stops the subscriber for good. Not
-        // auto-deleting: a failed channel alone would delete it and what is waiting in it. An
+        // auto-deleting: a failed channel alone would delete it and what is waiting in it. Durable
+        // only because RabbitMQ 4.4 refuses a queue that is neither durable nor exclusive. An
         // event published while the app is down is still lost; see AGENTS.md.
-        var queue = QueueBuilder.nonDurable(Base64UrlNamingStrategy.DEFAULT.generateName())
+        var queue = QueueBuilder.durable(Base64UrlNamingStrategy.DEFAULT.generateName())
                 .expires(UNUSED_QUEUE_MILLIS)
                 .build();
         amqpAdmin.declareQueue(queue);
