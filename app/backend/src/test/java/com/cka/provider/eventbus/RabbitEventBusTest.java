@@ -68,7 +68,13 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
 // whenever delivery wins the race. The providers that start stages are switched off by name
 // rather than relying on their shipped defaults, so a ticket that turns another one on by
 // default does not quietly reintroduce it.
-@SpringBootTest(properties = {"cka.provider.knowledge=none", "cka.provider.llm=none"})
+@SpringBootTest(
+        properties = {
+            "cka.provider.capture=none",
+            "cka.provider.knowledge=none",
+            "cka.provider.llm=none",
+            "cka.provider.audit=none"
+        })
 @Testcontainers
 @DisplayName("Events reach their subscribers through a real broker")
 class RabbitEventBusTest {
@@ -107,6 +113,7 @@ class RabbitEventBusTest {
             .workItemId("CKA-42")
             .excerpt("We agreed the login bug is a duplicate.")
             .confidence(0.92)
+            .threshold(0.9)
             .decidedBy(LLM)
             .build();
 

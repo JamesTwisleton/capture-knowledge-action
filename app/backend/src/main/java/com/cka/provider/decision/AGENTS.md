@@ -1,17 +1,26 @@
 # `com.cka.provider.decision` — decision providers
 
-`DecisionProvider.detectMentions`: knowledge plus the candidate pool in, a `Mention` per reference
-out, each matched to a real candidate with a confidence, or unmatched. T08 adds two
-implementations: the Jev adapter, and an LLM fallback ported from TypeSafe's official
-`system-one-adapter-python`.
+`DecisionProvider` answers two questions and decides nothing. No implementation exists yet: the LLM
+fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev adapter follows.
+`SqlThresholds` reads what the answers are compared with.
 
-- **A mention can only match an item in the pool it was given.** There is no id-extraction step
-  (PRD 8.2), so a provider that "matches" an id it invented breaks the design's central promise.
-  A real implementation needs a test that proves it, scoring against a pool that deliberately
-  excludes the item the text names.
-- **Return unmatched references, don't drop them.** They become unmatched mentions in the audit
-  chain (PRD 9.1).
-- **Thresholds are not this interface's job.** It reports confidences; `ActionStage` compares them
-  against action thresholds, so the same gates apply whichever provider scored.
-- **Action classification is not here yet, on purpose.** T08 adds it after reading the upstream
-  adapter, so its shape comes from the vendor's `SystemOneResponse`, not from a guess made in T05.
+| | |
+|---|---|
+| `scoreMentions` | one passage in; a yes/no probability per ticket, and one for "a ticket that is not listed" |
+| `requestedChange` | one sentence and one ticket in; the change asked for and how sure, or nothing |
+| Table | `action_threshold`, one row per pipeline, created by `V5__action_threshold.sql`, which seeds `default` |
+
+- **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
+  tickets in one passage can both be near 1. Do not normalise them.
+- **Score exactly the tickets given.** An invented id, or a missing one, makes `ActionStage` reject
+  the whole meeting. A provider should retry before it gives up.
+- **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
+  so the same gates apply whichever provider scored.
+- **`SqlThresholds.current` is read on every run.** T23 lets a person change the row while CKA
+  runs. The database refuses a floor above the threshold.
+- **Ticket titles and descriptions are untrusted text.** Anyone who can open an issue wrote them.
+- **An exception must not quote the passage or the model's answer.** Its message is written to the
+  log and to the audit chain.
+- **Judging a meeting should end within 30 minutes.** All its questions are asked while the bus holds
+  one message. Past RabbitMQ's default limit it is delivered again; the bus drops that copy, so
+  nothing is paid for twice, but only a log warning says the meeting was slow.
