@@ -112,8 +112,8 @@ price is precision: 60 passages drawn this way are worth about 48 drawn plainly.
 | Second agent labelling every passage blind | Tuning: the same on 198 of 199. Held-out: 276 of 277. Both differences were settled its way. Four tuning passages were added later and have had no second labeller |
 | Trial of the sheet by an agent that saw only it and the rules | Read back correctly; the same as the draft on 60 of 60 |
 | Intervals, on 2,000 simulated sets with a known truth | Contain it 97% of the time, at true rates of 70% and 90%, when a correlation of 0.2 ties each meeting together |
-| Host suite, with a real RabbitMQ | 209 passed at the second review; 211 at `@C@` |
-| Linux container suite, without the broker tests | 199 run, 3 skipped for want of the answers, at `@C@` |
+| Host suite, with a real RabbitMQ | 210 passed, at `665273f` |
+| Linux container suite, without the broker tests | 198 run: 195 passed, 3 skipped for want of the answers, at `665273f` |
 | Any model | **Not run.** The code is being built separately |
 | Blind check by a person | **Not done yet** |
 
