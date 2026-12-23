@@ -1,5 +1,6 @@
 # Exceptions to scan.yml, only where no fix can be installed. Each needs a reason and an
-# `expires:` date, after which the scan fails until someone looks again.
+# `expires:` date, after which the scan fails until someone looks again. Keep to this layout: the
+# check reads lines, not YAML.
 ignore:
   # Test-only. The newest docker-java-transport-zerodep (3.7.1) has httpclient5 5.5.1 built in. The
   # flaw is a missing check of a server's hostname, and the tests use it to reach the local Docker.
