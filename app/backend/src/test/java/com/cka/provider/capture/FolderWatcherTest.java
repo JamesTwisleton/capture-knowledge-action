@@ -596,7 +596,25 @@ class FolderWatcherTest {
     }
 
     @Test
-    @DisplayName("When the transcript cannot be read, the copy inside the notes is used")
+    @DisplayName("One failed read does not settle for the copy inside the notes")
+    void oneFailedReadDoesNotSettleForTheNotesCopy() {
+        folder.put("Retro - Transcript", "Priya: the whole meeting.");
+        folder.put("Retro - Notes by Gemini", "Agreed.\nNov 8, 2026\nRetro - Transcript\n00:00:00\nPriya: part of it.");
+        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+
+        folder.unreadable = "Retro - Transcript";
+        patient.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        folder.unreadable = null;
+        patient.pollOnce(captured::add);
+        assertThat(captured)
+                .singleElement()
+                .satisfies(content -> assertThat(content.transcript()).contains("the whole meeting"));
+    }
+
+    @Test
+    @DisplayName("When the transcript stays unreadable, the copy inside the notes is used")
     void whenTheTranscriptCannotBeReadTheNotesCopyIsUsed() {
         folder.put("Retro - Transcript", "");
         folder.put(

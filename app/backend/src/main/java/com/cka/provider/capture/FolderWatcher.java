@@ -209,7 +209,7 @@ public class FolderWatcher implements ContentListener {
                     // the next poll tries again.
                     continue;
                 }
-                if (speech.summary() == null && stillWaitingForNotes(meeting.title())) {
+                if (speech.summary() == null && stillWaiting(meeting.title())) {
                     continue;
                 }
                 if (handOn(contentFor(meeting, speech), onContent)) {
@@ -247,7 +247,7 @@ public class FolderWatcher implements ContentListener {
         return true;
     }
 
-    private boolean stillWaitingForNotes(String title) {
+    private boolean stillWaiting(String title) {
         var since = waitingSince.computeIfAbsent(title, _ -> Instant.now());
         return Instant.now().isBefore(since.plus(notesWait));
     }
@@ -294,7 +294,8 @@ public class FolderWatcher implements ContentListener {
         try {
             return GeminiNotes.cleaned(folder.read(meeting.transcript()));
         } catch (RuntimeException e) {
-            if (meeting.notes() == null) {
+            // Waited for first: one passing error would otherwise settle for the notes for good.
+            if (meeting.notes() == null || stillWaiting(meeting.title())) {
                 throw e;
             }
             log.warn("Could not read the transcript of \"{}\": {}", meeting.title(), reasonFor(e));
