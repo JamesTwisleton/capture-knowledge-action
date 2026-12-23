@@ -79,7 +79,7 @@ Ticket numbers are stable identifiers, not positions: **T22 is built between T19
 - **Google OAuth app** (client ID and secret), published (not left in "Testing"), so refresh tokens don't hit the 7-day test-mode expiry. James's own app for the demo; anyone running it themselves creates and publishes their own.
 - **GitHub personal access token** with scopes to read, comment on and close issues.
 - **LLM provider API key** (for summarising meetings, and as the decision fallback).
-- **Jev (TypeSafe) API key**, optional. If absent, the decision provider falls back to the LLM provider.
+- **Jev (TypeSafe) API key**, optional. Without one, set `CKA_PROVIDER_DECISION=langchain4j` to use the LLM provider instead.
 - **Trigger phrase** (the team's wake word for actions), set in `.env`.
 - Vault location, watched Drive folder, and other provider settings as env vars.
 

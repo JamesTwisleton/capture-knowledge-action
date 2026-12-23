@@ -113,7 +113,8 @@ cka:
     # turns summarising on once LLM_API_KEY is set — which is what T20's ./setup.sh will write.
     llm: none
     # T08. Who answers the yes/no questions behind each decision: `langchain4j` asks the model
-    # above, so it needs that provider on too. Off by default for the same reason.
+    # above, so it needs that provider on too, and `jev` asks TypeSafe's Jev. Off by default for the
+    # same reason.
     decision: none
 
   # The origin the front end is served from, which is what the browser sends when it calls
@@ -170,3 +171,13 @@ cka:
     max-tokens: ${LLM_MAX_TOKENS:8192}
     # A 40-minute transcript is not a quick call; the SDK default is far shorter than this.
     timeout-seconds: ${LLM_TIMEOUT_SECONDS:180}
+
+  # TypeSafe's Jev, which only answers yes/no questions (T08).
+  jev:
+    url: https://api.typesafe.ai
+    api-key: ${TYPESAFE_API_KEY:}
+    # A version and not `jev-latest`, which moves: a threshold is tuned for the version it was
+    # measured on.
+    model: ${JEV_MODEL:jev-1.16.0}
+    # For one attempt, of three at most. It normally answers in under a second.
+    timeout-seconds: ${JEV_TIMEOUT_SECONDS:10}

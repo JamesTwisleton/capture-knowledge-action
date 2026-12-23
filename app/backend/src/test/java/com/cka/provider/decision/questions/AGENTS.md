@@ -8,4 +8,5 @@
 
   ```sh
   CKA_LIVE_TESTS=true LLM_API_KEY=… ./mvnw test -Dtest=LlmQuestionProviderLiveTest
+  CKA_LIVE_TESTS=true TYPESAFE_API_KEY=… ./mvnw test -Dtest=JevQuestionProviderLiveTest
   ```

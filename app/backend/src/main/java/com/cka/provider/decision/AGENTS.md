@@ -15,5 +15,5 @@ implementations: the Jev adapter, and an LLM fallback ported from TypeSafe's off
   against action thresholds, so the same gates apply whichever provider scored.
 - **Action classification is not here yet, on purpose.** T08 adds it after reading the upstream
   adapter, so its shape comes from the vendor's `SystemOneResponse`, not from a guess made in T05.
-- **Models are reached through [`questions`](questions/AGENTS.md)**, where the LLM fallback lives and
-  Jev's adapter will. A `DecisionProvider` words the questions and never calls a model itself.
+- **Models are reached through [`questions`](questions/AGENTS.md)**, where Jev's adapter and the LLM
+  fallback live. A `DecisionProvider` words the questions and never calls a model itself.
