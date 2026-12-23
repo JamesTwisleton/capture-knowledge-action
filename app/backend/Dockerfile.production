@@ -1,0 +1,19 @@
+# The image an organisation runs. Dockerfile beside this one is for development.
+FROM maven:3.9.16-eclipse-temurin-25-noble AS build
+WORKDIR /build
+COPY .mvn .mvn
+COPY pom.xml .
+COPY src ./src
+# CI's own job runs the tests. The cache mount keeps downloads between builds and out of the image.
+RUN --mount=type=cache,target=/root/.m2 mvn -B package -Dmaven.test.skip=true
+
+FROM eclipse-temurin:25.0.5.1_2-jre-noble
+COPY --from=build /build/target/cka-backend-*.jar /app/cka.jar
+# The Java runtime ships its remote debugger, and one environment variable would switch it on.
+RUN rm "$JAVA_HOME/lib/libjdwp.so"
+# A number, not a name: it is the account that owns the notes on the host.
+USER 1000:1000
+WORKDIR /app
+EXPOSE 8080
+# The flag is explained in Dockerfile: SQLite's driver loads a native library.
+ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "cka.jar"]

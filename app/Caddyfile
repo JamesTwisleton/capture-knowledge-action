@@ -1,0 +1,11 @@
+# The one public address. Caddy obtains and renews the certificate for it by itself: from Let's
+# Encrypt for a public name, from its own local authority for localhost and *.localhost.
+{$CKA_HOSTNAME} {
+	# The back end's public paths. Everything else is the front end's, so another Actuator endpoint
+	# is not public unless it is added here. The /login, /logout, /oauth2 and default-ui.css paths
+	# are Spring Security's sign-in pages.
+	@backend path /api/* /actuator/health /login /login/* /logout /oauth2/* /default-ui.css
+	reverse_proxy @backend backend:8080
+
+	reverse_proxy frontend:3000
+}

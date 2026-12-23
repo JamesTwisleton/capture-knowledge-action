@@ -1,0 +1,102 @@
+# CKA for an organisation, on one machine. docker-compose.yml is for development.
+# How to run it: docs/production-environment.md
+
+# Without a name of its own this would share development's project, and replace its containers.
+name: cka-production
+
+services:
+  # The only service that publishes ports.
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "${CKA_HTTP_PORT:-80}:80" # redirects to HTTPS, and answers Let's Encrypt
+      - "${CKA_HTTPS_PORT:-443}:443"
+    environment:
+      - CKA_HOSTNAME=${CKA_HOSTNAME:?set it to the name people will open, for example cka.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Kept because Let's Encrypt limits how often it issues the same one.
+      - type: bind
+        source: ${CKA_DATA_FOLDER:-./data}/caddy
+        target: /data
+        bind: &must-exist
+          # Docker would otherwise create a missing folder as root, and CKA could not write to it.
+          create_host_path: false
+    tmpfs:
+      - /config
+    depends_on:
+      - backend
+      - frontend
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    env_file:
+      - ${CKA_ENV_FILE:-.env}
+    environment:
+      - SPRING_PROFILES_ACTIVE=production
+      - EVENT_BUS_HOST=event-bus
+      - EVENT_BUS_PORT=5672
+      # Fixed, so that .env cannot move the data off the folders mounted below.
+      - DB_PATH=/data/db/cka.db
+      - VAULT_PATH=/data/vault
+      - CKA_API_ALLOWED_ORIGIN=https://${CKA_HOSTNAME}
+    volumes:
+      - type: bind
+        source: ${CKA_DATA_FOLDER:-./data}/db
+        target: /data/db
+        bind: *must-exist
+      - type: bind
+        source: ${CKA_DATA_FOLDER:-./data}/vault
+        target: /data/vault
+        bind: *must-exist
+    depends_on:
+      event-bus:
+        condition: service_healthy
+    healthcheck:
+      # bash, because the image has no curl.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  # No env_file: it needs no credential, so it is given none.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  event-bus:
+    image: rabbitmq:4.4.2-alpine
+    restart: unless-stopped
+    # RabbitMQ files its data under its hostname, so a replaced container needs the same one.
+    hostname: event-bus
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:?set it in .env}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS:?set it in .env}
+    volumes:
+      - event-bus-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  event-bus-data:
