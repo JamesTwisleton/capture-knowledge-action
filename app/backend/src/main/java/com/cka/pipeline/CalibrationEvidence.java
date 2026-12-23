@@ -33,6 +33,7 @@ record CalibrationEvidence(
      *                 used up its automatic comments, so a person was asked
      * @param inBulk   one click decided several, as "accept all" does. Unmatched mentions are resolved
      *                 one at a time
+     * @param decidedAt never later than the time suggestions are asked for, which nothing here checks
      * @param scoredBy the decision provider and model behind the score
      */
     @Builder(toBuilder = true)

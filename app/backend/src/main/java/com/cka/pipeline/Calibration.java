@@ -118,8 +118,8 @@ record Calibration(int minimumDecisions, Duration window) {
     }
 
     /**
-     * Same provider and model, inside the window, and made since the line last moved. A comment held
-     * back by the limit on each meeting says nothing about scores below the line, so it is left out.
+     * Same provider and model, inside the window, and made since the line last moved. Comments held
+     * back by the limit on each meeting are left out by choice: question 2 in the T23 walkthrough.
      */
     private List<Decision> comparable(List<Decision> decisions, Line line, CalibrationEvidence evidence, Instant now) {
         return decisions.stream()

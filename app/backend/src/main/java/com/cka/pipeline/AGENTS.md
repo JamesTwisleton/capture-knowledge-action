@@ -51,8 +51,8 @@ The rules and who chose them are in the [T23 brief](../../../../../../../../docs
 - **It suggests; it never moves a line.** Keep anything that writes out of it (PRD 9.2).
 - **Lines are whole percents until the last moment.** `0.9 - 0.05` is not `0.85`, and one decision on
   the wrong side of a line changes the answer.
-- **Where a rule is missing it suggests nothing.** The open ones are in the
-  [walkthrough](../../../../../../../../docs/delivery/walkthroughs/T23.md).
+- **Where a rule is missing it suggests nothing**, except where the
+  [walkthrough](../../../../../../../../docs/delivery/walkthroughs/T23.md) says otherwise (questions 1 and 2).
 
 ## Gotchas
 

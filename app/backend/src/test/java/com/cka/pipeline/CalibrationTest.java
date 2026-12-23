@@ -297,6 +297,13 @@ class CalibrationTest {
         assertThatThrownBy(() -> decision(score, false)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(doubles = {0, 1})
+    @DisplayName("A score of exactly 0 or 1 is allowed")
+    void extremeScore(double score) {
+        assertThat(decision(score, false).score()).isEqualTo(score);
+    }
+
     // ---- Unmatched mentions ----
 
     @ParameterizedTest(name = "{0} of {1}: {2}")
