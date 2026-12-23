@@ -21,7 +21,7 @@ without tests.
 | T15 D | Prompts endpoint | T30's decision on prompts | 120 |
 | T19-1 | Guard, seed and repair the demo issues | T13. Settle T22's issue list before seeding. In review: [PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50) | 500 |
 | T19-2 | Demo database and vault, local wipe, seeded history, endpoint | T19-1, T15 A, T23-3 | 400 |
-| T23-1 | The arithmetic: one pipeline's decisions in, suggestions out | Nothing | 200 |
+| T23-1 | The arithmetic: one pipeline's decisions in, suggestions out | Nothing. In review: [PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58) | 200 |
 | T23-2 | Link and dismiss unmatched mentions | T15 B, T13 | 400 |
 | T23-3 | Suggestions endpoint, changing a line | T23-1, T23-2, T08 part 1 | 350 |
 | T17-1 | Failed state, retry, dismiss (T15 B does the restart recovery) | T15 B, T13 | 500 |
@@ -44,11 +44,14 @@ without tests.
 | T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1 | 30 |
 | T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
 | T27 PR 4 | Production images | Nothing; must fit T26 PR 2. In review: [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) | 300 |
-| PRD corrections | One PR and one version bump for the decisions the PRD contradicts | James's answers on PR 47; PR 48, which takes v0.9.10 | docs |
+| PRD corrections | One PR and one version bump for the decisions the PRD contradicts | [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48), which takes v0.9.10. In review: [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57), v0.9.11 | docs |
 
 **Rules for builders**
 
 - [PR 53](https://github.com/JamesTwisleton/capture-knowledge-action/pull/53) merges into [PR 54](https://github.com/JamesTwisleton/capture-knowledge-action/pull/54) only after James's blind sheet is finished and committed.
+- Whichever of [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) and [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) merges second adds the production images to the scan, and gives the
+  backend one the cached downloads.
+- [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) must pin its `setup-node` action once [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) has merged.
 - T17-1 and T23-2 edit the same files. Run them one after the other.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
 - Once T26 PR 2 merges, every new endpoint must be listed with its role in the same PR, or it is
