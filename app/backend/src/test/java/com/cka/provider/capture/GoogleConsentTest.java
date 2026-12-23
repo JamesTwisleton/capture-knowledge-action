@@ -89,7 +89,7 @@ class GoogleConsentTest {
     @Test
     @DisplayName("a code issued for another request is refused by Google, even with the right state")
     void codeFromAnotherRequest() throws Exception {
-        var other = consent(Duration.ofSeconds(10));
+        consent(Duration.ofSeconds(10));
         var otherRequest = requestShown();
         shown.reset();
         var token = consent(Duration.ofSeconds(10));
@@ -99,7 +99,6 @@ class GoogleConsentTest {
         answer(request, google.approve(otherRequest), request.getFirst("state"));
 
         assertThatThrownBy(token::get).hasMessageContaining("invalid_grant");
-        other.cancel(true);
     }
 
     @Test

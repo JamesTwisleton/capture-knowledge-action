@@ -32,11 +32,10 @@ token=$(docker compose run --rm --no-deps -T --publish "127.0.0.1:$port:$port" b
 # line, unlike that, is visible to every account in `ps`.
 umask 077
 export LC_ALL=C        # so that sed accepts any bytes in the rest of the file
-# Every way of writing the line that Compose accepts: the last one wins, so none may be left behind.
-line='^[[:space:]]*(export[[:space:]]+)?GOOGLE_REFRESH_TOKEN[[:space:]]*='
+# The ways a person might write the line that Compose accepts. The last one wins, so replace them all.
+line='^[[:space:]]*(export[[:space:]]+)?GOOGLE_REFRESH_TOKEN[[:space:]]*[=:]'
 env=$(realpath .env)   # the file itself, where .env is a link
 new=$env.consent.local
-rm -f "$new"
 trap 'rm -f "$new"' EXIT
 { grep -Eq "$line" "$env" || echo 'GOOGLE_REFRESH_TOKEN='; cat "$env"; } \
   | sed -E -f <(echo "s#$line.*#GOOGLE_REFRESH_TOKEN='$token'#") >"$new"

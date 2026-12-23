@@ -9,7 +9,7 @@ source scripts/tests/lib.sh
 FAILURES=0
 tmp=$(mktemp -d)
 port=
-# Killing the script does not stop its container, so an early exit removes that too.
+# Killing the script does not stop its container, so once its port is known an early exit removes that too.
 cleanup() {
   kill "${consent:-}" 2>/dev/null || true
   [ -z "$port" ] || docker ps -q --filter "publish=$port" | xargs docker rm -f >/dev/null 2>&1 || true
@@ -68,7 +68,7 @@ save() { reply=$1 PATH="$tmp/bin:$PATH" "$tmp/app/scripts/google-consent.sh" 2>&
 # Awkward on purpose: a byte that is not UTF-8, a value the shell would expand, and the token's line
 # written twice, once as Compose also accepts it.
 env_with() { printf '%s\n' $'# caf\xe9' "LLM_API_KEY='a \$b \\c'" "GOOGLE_REFRESH_TOKEN=$1" "$2" 'LAST=1'; }
-env_with old ' export GOOGLE_REFRESH_TOKEN = old' >"$tmp/app/.env"
+env_with old ' export GOOGLE_REFRESH_TOKEN : old' >"$tmp/app/.env"
 env_with "'1//new-token_1'" "GOOGLE_REFRESH_TOKEN='1//new-token_1'" >"$tmp/expected"
 shown=$(echo "an answer for the caller" | { save '1//new-token_1'; cat >"$tmp/left"; }) || true
 cmp -s "$tmp/app/.env" "$tmp/expected" \
