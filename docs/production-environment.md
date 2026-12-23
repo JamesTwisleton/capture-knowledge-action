@@ -21,7 +21,7 @@ cross-origin request.
 You need Docker with Compose, a DNS name pointing at the machine, and ports 80 and 443 reachable from
 the internet, which is how Let's Encrypt checks the name.
 
-1. From `app/`, `cp .env.example .env`. Set `CKA_HOSTNAME`, a `RABBITMQ_PASS` of your own, the
+1. From `app/`, `install -m 600 .env.example .env`, so that only you can read it. Set `CKA_HOSTNAME`, a `RABBITMQ_PASS` of your own, the
    providers and, for sign-in, the identity provider. Register
    `https://<CKA_HOSTNAME>/login/oauth2/code/company` with that provider. Leave `CKA_LOCAL_PASSWORD`
    blank: production refuses to start with it.

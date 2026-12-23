@@ -143,7 +143,7 @@ listening() { inside "$1" cat /proc/net/tcp /proc/net/tcp6 | awk '$4 == "0A" && 
 
 for service in caddy backend frontend event-bus; do
   uid=$(inside "$service" awk '/^Uid:/ {print $3}' /proc/1/status)
-  [ "$uid" != 0 ] && pass "$service runs as user $uid, not root" || fail "$service runs as root"
+  [ "${uid:-0}" -gt 0 ] && pass "$service runs as user $uid, not root" || fail "$service runs as root"
 done
 
 published=$(docker ps --filter label=com.docker.compose.project=cka-production-check --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -e '->' || true)
@@ -190,11 +190,11 @@ certificate=$(ca || true)
 echo "Replacing every container…"
 compose down >/dev/null 2>&1
 start
-note_readable && pass "the note is still there" || fail "the note is gone"
-kept() { [ -n "$2" ] && [ "$2" = "$3" ] && pass "$1" || fail "not $1: before '$2', after '$3'"; }
-kept "the database is the same one" "$database" "$(created)"
-kept "the event nobody had read is still waiting" "$event" "$(waiting)"
-kept "Caddy kept its certificates" "$certificate" "$(ca || true)"
+note_readable && pass "the note survived" || fail "the note did not survive"
+kept() { [ -n "$2" ] && [ "$2" = "$3" ] && pass "$1 survived" || fail "$1 did not survive"; }
+kept "the database" "$database" "$(created)"
+kept "the event nobody had read" "$event" "$(waiting)"
+kept "the certificate authority" "$certificate" "$(ca || true)"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "Production images verified."; exit 0; }
