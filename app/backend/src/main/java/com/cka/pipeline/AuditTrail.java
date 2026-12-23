@@ -107,6 +107,25 @@ public class AuditTrail {
         audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", human));
     }
 
+    /**
+     * CKA carried out what a person accepted. Written directly and not from an {@link ActionApplied},
+     * so that it is saved with the action's new state, or not at all.
+     *
+     * @param note anything worth adding, or {@code null}
+     */
+    public void applied(ActionProposed accepted, String note) {
+        audit.record(about(accepted, AuditStep.ACTION_APPLIED, accepted.action())
+                .detail(describe("Applied", accepted.action()) + (note == null ? "" : ": " + note))
+                .build());
+    }
+
+    /** As {@link #applied}, when it could not be carried out. */
+    public void failed(ActionProposed accepted, String error) {
+        audit.record(about(accepted, AuditStep.ACTION_FAILED, accepted.action())
+                .detail(describe("Failed", accepted.action()) + ": " + error)
+                .build());
+    }
+
     private AuditEntry entryFor(PipelineEvent event) {
         return switch (event) {
             case ContentCaptured e ->

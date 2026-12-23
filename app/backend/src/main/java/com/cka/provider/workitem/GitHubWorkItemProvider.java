@@ -122,9 +122,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public void close(String workItemId) {
+    public boolean close(String workItemId) {
         var doing = "close issue " + workItemId;
-        issue(workItemId, doing);
+        if (CLOSED.equals(issue(workItemId, doing).state())) {
+            return false;
+        }
         attempt(
                 doing,
                 () -> github.patch()
@@ -132,6 +134,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                         .body(Map.of("state", CLOSED))
                         .retrieve()
                         .toBodilessEntity());
+        return true;
     }
 
     /**

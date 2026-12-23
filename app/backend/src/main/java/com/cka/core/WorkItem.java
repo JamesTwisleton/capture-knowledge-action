@@ -18,6 +18,7 @@ import lombok.NonNull;
  *                         hierarchy, GitHub sub-issues)
  * @param closed           whether the tracker said it was finished when it was read. A closed item
  *                         is not scored
+ * @param url              where a person can open it, or {@code null}
  */
 @Builder
 public record WorkItem(
@@ -27,4 +28,5 @@ public record WorkItem(
         @NonNull WorkItemType type,
         @NonNull String providerTypeName,
         String parentId,
-        boolean closed) {}
+        boolean closed,
+        String url) {}

@@ -22,5 +22,10 @@ public interface WorkItemProvider extends Provider {
      */
     void comment(String workItemId, MeetingComment comment);
 
-    void close(String workItemId);
+    /**
+     * Closes an item, and leaves one that is already closed alone.
+     *
+     * @return whether this call closed it
+     */
+    boolean close(String workItemId);
 }

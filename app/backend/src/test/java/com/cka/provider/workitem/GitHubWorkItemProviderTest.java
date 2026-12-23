@@ -212,7 +212,7 @@ class GitHubWorkItemProviderTest {
     void closesAnIssue() {
         github.addIssue(1, "Done");
 
-        provider.close("1");
+        assertThat(provider.close("1")).isTrue();
 
         assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
     }

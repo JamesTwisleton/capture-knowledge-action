@@ -27,6 +27,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
   down, so that it shows all three states.
+- **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
+  and decides nothing. Rejecting has no such rule.
 - **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
   `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
 - **A field is always present**, and `null` when it does not apply.
@@ -34,6 +36,6 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
 - **An error has this body only if the controller throws `ResponseStatusException`** and
-  `spring.mvc.problemdetails.enabled` is on. T15 D switches that on; if part B is built first, it must.
+  `spring.mvc.problemdetails.enabled` is on, which it is.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

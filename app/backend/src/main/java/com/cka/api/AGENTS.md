@@ -7,12 +7,16 @@ back that a person chooses.
 | Controller | Serves |
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
+| `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
+| `WorkItemsController` | `GET /api/work-items` |
 
 The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,
 is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
+- **The name on a decision never comes from the request.** `ActionsController.person()` is the one place
+  that knows it: `CKA_USER_NAME` until T26's sign-in, then `Principal.getName()`.
 - **Paths start `/api/`**, apart from Actuator's own `/actuator/`.
 - **The browser calls this cross-origin** (port 3000 to 8080), so each controller carries
   `@CrossOrigin(origins = "${cka.api.allowed-origin}")`. Without it the response is opaque to

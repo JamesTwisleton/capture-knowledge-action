@@ -53,6 +53,9 @@ spring:
   mvc:
     servlet:
       load-on-startup: 1
+    # Spring answers a request it refuses with the reason, as application/problem+json.
+    problemdetails:
+      enabled: true
 
   # Colour even though the container's output is a pipe rather than a terminal. Boot detects
   # ANSI support from the console it is attached to and finds none, so without this the colour
@@ -123,6 +126,9 @@ cka:
   # /api/ from another port. Compose derives it from FRONTEND_PORT.
   api:
     allowed-origin: ${CKA_API_ALLOWED_ORIGIN:http://localhost:3000}
+
+  # The name on every accept and reject, until sign-in supplies a verified one (T26). Blank refuses them.
+  user-name: ${CKA_USER_NAME:}
 
   # Where the Markdown vault writes (T06). Relative by default, for the same reason the
   # datasource URL above is: ../data/vault from the backend's working directory is app/data/vault,

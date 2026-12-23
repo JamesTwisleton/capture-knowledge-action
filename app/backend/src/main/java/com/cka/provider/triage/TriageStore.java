@@ -6,9 +6,13 @@ import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -119,14 +123,25 @@ public class TriageStore {
      * Records how an accepted action went. Nothing happens to one that was not waiting for that.
      *
      * @param error what went wrong, or {@code null} if it was applied
+     * @return whether it was waiting for that
      */
-    public void finish(String pipelineId, long actionId, String error) {
-        jdbc.update(
-                "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
-                (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
-                error,
-                pipelineId,
-                actionId);
+    public boolean finish(String pipelineId, long actionId, String error) {
+        return jdbc.update(
+                        "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
+                        (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
+                        error,
+                        pipelineId,
+                        actionId)
+                > 0;
+    }
+
+    /** Where this meeting's notes are, or empty if CKA could not record it. */
+    public Optional<String> pageLocation(UUID chainId) {
+        return jdbc
+                .queryForList("SELECT page_location FROM meeting WHERE chain_id = ?", String.class, chainId.toString())
+                .stream()
+                .filter(Objects::nonNull)
+                .findFirst();
     }
 
     /** Newest first. */
@@ -170,33 +185,36 @@ public class TriageStore {
      */
     public List<TriagedAction> actions(String pipelineId, ActionState state, int limit) {
         var wanted = state == null ? null : state.name();
-        return jdbc.query(
-                """
+        return jdbc.query("""
                 SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
-                WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""",
-                (row, n) -> {
-                    var decidedBy = row.getString("decided_by");
-                    return new TriagedAction(
-                            row.getLong("id"),
-                            UUID.fromString(row.getString("chain_id")),
-                            row.getString("title"),
-                            ActionType.valueOf(row.getString("type")),
-                            row.getString("work_item_id"),
-                            row.getString("excerpt"),
-                            row.getDouble("confidence"),
-                            row.getDouble("threshold"),
-                            row.getString("provider"),
-                            row.getString("model"),
-                            Instant.ofEpochMilli(row.getLong("created_at")),
-                            ActionState.valueOf(row.getString("state")),
-                            row.getString("error"),
-                            decidedBy,
-                            decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
-                },
-                pipelineId,
-                wanted,
-                wanted,
-                limit);
+                WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""", TriageStore::toAction, pipelineId, wanted, wanted, limit);
+    }
+
+    public Optional<TriagedAction> action(String pipelineId, long actionId) {
+        return jdbc.query("""
+                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                        WHERE a.pipeline_id = ? AND a.id = ?""", TriageStore::toAction, pipelineId, actionId).stream()
+                .findFirst();
+    }
+
+    private static TriagedAction toAction(ResultSet row, int n) throws SQLException {
+        var decidedBy = row.getString("decided_by");
+        return new TriagedAction(
+                row.getLong("id"),
+                UUID.fromString(row.getString("chain_id")),
+                row.getString("title"),
+                ActionType.valueOf(row.getString("type")),
+                row.getString("work_item_id"),
+                row.getString("excerpt"),
+                row.getDouble("confidence"),
+                row.getDouble("threshold"),
+                row.getString("provider"),
+                row.getString("model"),
+                Instant.ofEpochMilli(row.getLong("created_at")),
+                ActionState.valueOf(row.getString("state")),
+                row.getString("error"),
+                decidedBy,
+                decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
     }
 
     /** Newest first. */
