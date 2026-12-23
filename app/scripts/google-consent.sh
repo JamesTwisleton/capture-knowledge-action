@@ -1,25 +1,43 @@
 #!/usr/bin/env bash
-# Runs T09's one-time Google consent flow and prints the refresh token to add to app/.env.
+# Runs T09's one-time Google consent flow and puts the refresh token in app/.env, without showing
+# it. Needs Docker and a browser on this computer. T20's ./setup.sh will call this.
 #
 # Once, per machine, per Google account. A refresh token is what lets CKA keep reading the
-# recordings folder with nobody present; access tokens last an hour and are renewed from it
-# silently. T20's ./setup.sh will call this as part of the wizard.
-#
-# Not run inside the backend container: it has to open a browser on your machine and catch the
-# redirect on a loopback port, neither of which a container can do.
+# recordings folder with nobody present; access tokens last an hour and are renewed from it silently.
 set -euo pipefail
 cd "$(dirname "$0")/.."   # app/
 
 [ -f .env ] || { echo "No app/.env — copy .env.example to .env and fill in the Google client id and secret."; exit 1; }
 
-# set -a exports everything sourced, which is how the client id and secret reach the JVM without
-# appearing on a command line, where `ps` would show them to every other process on the machine.
-set -a
-# shellcheck disable=SC1091
-. ./.env
-set +a
+# Google sends the browser back to this port. Any will do: a Desktop-app OAuth client accepts every
+# loopback port. Docker stops with an error if this one is taken; run the script again.
+port=$((49152 + RANDOM % 16384))
 
-cd backend
-./mvnw -q compile
-CLASSPATH=$(./mvnw -q dependency:build-classpath -Dmdep.outputFile=/dev/stdout 2>/dev/null | tail -1)
-exec java -cp "target/classes:${CLASSPATH}" com.cka.provider.capture.GoogleConsent
+echo "Starting…"
+# A container of its own beside the stack, whether or not that is running. `run` publishes only
+# this port, on this computer only, and none of the service's own. -T keeps the token, which is all
+# that reaches standard output, apart from the messages; Maven's output is sent to join those.
+# </dev/null because it would otherwise swallow answers being piped into a script that calls this.
+token=$(docker compose run --rm --no-deps -T --publish "127.0.0.1:$port:$port" backend bash -c '
+  mvn -q compile dependency:build-classpath -Dmdep.outputFile=/tmp/classpath >&2
+  exec java -cp "target/classes:$(cat /tmp/classpath)" com.cka.provider.capture.GoogleConsent "$0"' "$port" </dev/null)
+
+# Anything else would be written into .env as settings.
+[[ $token =~ ^[A-Za-z0-9/._~+-]+$ ]] || { echo "What came back is not a refresh token. app/.env is unchanged."; exit 1; }
+
+# The value is replaced where it stands. Written beside .env and moved over it, so stopping
+# half-way leaves the old file; the name is one .gitignore covers. umask makes it 0600.
+umask 077
+new=.env.consent.local
+trap 'rm -f "$new"' EXIT
+{
+  grep -q '^GOOGLE_REFRESH_TOKEN=' .env || echo "GOOGLE_REFRESH_TOKEN='$token'"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      GOOGLE_REFRESH_TOKEN=*) echo "GOOGLE_REFRESH_TOKEN='$token'" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <.env
+} >"$new"
+mv "$new" .env
+echo "CKA is connected to Google Drive. The token is in app/.env."

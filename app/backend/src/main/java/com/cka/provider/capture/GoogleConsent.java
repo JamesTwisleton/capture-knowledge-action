@@ -1,29 +1,40 @@
 package com.cka.provider.capture;
 
 import com.google.auth.oauth2.ClientId;
+import com.google.auth.oauth2.PKCEProvider;
 import com.google.auth.oauth2.UserAuthorizer;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * The one-time consent flow (T09): run it once, approve in a browser, and it prints the refresh
- * token the backend then uses forever. Run it through {@code app/scripts/google-consent.sh};
- * T20's {@code ./setup.sh} will call that.
+ * The one-time consent flow (T09): approve in a browser, and CKA gets the refresh token it then
+ * uses to read Drive with nobody present. Run it through {@code app/scripts/google-consent.sh},
+ * which starts it in the backend's image and puts the token in {@code app/.env}.
  *
- * <p>A refresh token is what lets CKA keep working without anybody present. Access tokens last an
- * hour; this is exchanged for a fresh one silently, which is why consent happens once rather than
- * every morning.
+ * <p>The refresh token is the only thing written to standard output, so the script can capture it
+ * without showing it. Everything for the person goes to standard error.
  *
- * <p><strong>Nothing here is printed except the refresh token itself.</strong> The client secret
- * is read from the environment and never echoed, and the token is printed because there is
- * nowhere else to put it — it has to reach {@code app/.env}, which is gitignored, and writing to
- * that file on somebody's behalf would mean parsing and rewriting a file they own.
+ * <p>Any page open in the browser can send a request to the callback, and so can another container.
+ * An unchecked one could connect CKA to a stranger's Drive, whose "meetings" it would then trust.
+ * So the callback acts only on the answer to this run's own request, once: {@code state} is random
+ * and must come back unchanged, and PKCE makes Google refuse a code issued for any other request.
  */
 public final class GoogleConsent {
 
@@ -36,94 +47,128 @@ public final class GoogleConsent {
 
     private GoogleConsent() {}
 
+    /** Takes the port to listen on, which the script publishes under the same number. */
     public static void main(String[] args) throws Exception {
-        var clientId = required("GOOGLE_CLIENT_ID");
-        var clientSecret = required("GOOGLE_CLIENT_SECRET");
+        var port = Integer.parseInt(args[0]);
+        try {
+            var google = UserAuthorizer.newBuilder()
+                    .setClientId(ClientId.of(required("GOOGLE_CLIENT_ID"), required("GOOGLE_CLIENT_SECRET")));
+            // Every interface of the container, because Docker's published port arrives on its
+            // network one. What the host exposes is the script's --publish, on 127.0.0.1.
+            var server = HttpServer.create(new InetSocketAddress(port), 0);
+            System.out.println(refreshToken(google, server, System.err, Duration.ofMinutes(5)));
+        } catch (IllegalStateException | IOException e) {
+            System.err.println("\n" + e.getMessage());
+            System.exit(1);
+        }
+    }
 
-        // Port 0: the OS picks a free one. A fixed port would collide with whatever else is
-        // listening, and a Desktop-app OAuth client accepts any loopback port, so there is
-        // nothing to register.
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    static String refreshToken(UserAuthorizer.Builder google, HttpServer server, PrintStream person, Duration patience)
+            throws IOException, InterruptedException {
         var callback = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-
-        var authorizer = UserAuthorizer.newBuilder()
-                .setClientId(ClientId.of(clientId, clientSecret))
-                .setScopes(SCOPES)
+        var state = random();
+        var authorizer = google.setScopes(SCOPES)
                 .setCallbackUri(callback)
+                .setPKCEProvider(new Pkce(random()))
                 .build();
 
-        BlockingQueue<String> codes = new ArrayBlockingQueue<>(1);
-        server.createContext("/", exchange -> {
-            var query = exchange.getRequestURI().getQuery();
-            var code = valueOf(query, "code");
-            var reply = code != null
-                    ? "CKA is connected to Google Drive. You can close this tab."
-                    : "No authorisation code came back: " + query;
-            var bytes = reply.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
-            exchange.sendResponseHeaders(code != null ? 200 : 400, bytes.length);
-            try (var out = exchange.getResponseBody()) {
-                out.write(bytes);
-            }
-            if (code != null) {
-                codes.offer(code);
-            }
-        });
+        var answer = new CompletableFuture<String>();
+        server.createContext("/", exchange -> receive(exchange, state, answer));
         server.start();
-
         try {
-            System.out.println("Open this in a browser and approve:\n");
             // No extra parameters. UserAuthorizer already sets access_type=offline, which is
             // what asks for a refresh token at all, and approval_prompt=force, which makes
             // Google issue a new one even for an account that has approved before. Adding
             // prompt=consent for that second job is both redundant and rejected: Google returns
             // "Conflict params: approval_prompt and prompt".
-            System.out.println(authorizer.getAuthorizationUrl(null, null, callback));
-            System.out.println("\nWaiting for the redirect…");
+            person.println("Open this in a browser on this computer and approve:\n\n"
+                    + authorizer.getAuthorizationUrl(null, state, callback)
+                    + "\n\nWaiting for Google to send you back…");
 
-            var code = codes.poll(5, TimeUnit.MINUTES);
-            if (code == null) {
-                System.err.println("Nothing came back within five minutes. Nothing has changed; run it again.");
-                System.exit(1);
-            }
-
-            var refreshToken = authorizer.getCredentialsFromCode(code, callback).getRefreshToken();
-            if (refreshToken == null) {
+            var code = answer.get(patience.toMillis(), TimeUnit.MILLISECONDS);
+            var token = authorizer.getCredentialsFromCode(code, callback).getRefreshToken();
+            if (token == null) {
                 // Google can still withhold one for an account that has approved before — worth
                 // saying, because the flow otherwise looks successful.
-                System.err.println("Google returned no refresh token. Remove CKA from "
+                throw new IllegalStateException("Google returned no refresh token. Remove CKA from "
                         + "myaccount.google.com/permissions and run this again.");
-                System.exit(1);
             }
-            System.out.println("\nAdd this line to app/.env:\n");
-            System.out.println("GOOGLE_REFRESH_TOKEN=" + refreshToken);
+            return token;
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("Nothing came back in time. Nothing has changed; run it again.");
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e.getCause().getMessage());
         } finally {
-            server.stop(0);
+            // Up to a second, so that the browser gets the reply it is still being sent.
+            server.stop(1);
         }
+    }
+
+    private static void receive(HttpExchange exchange, String state, CompletableFuture<String> answer)
+            throws IOException {
+        var query =
+                UriComponentsBuilder.fromUri(exchange.getRequestURI()).build().getQueryParams();
+        var code = query.getFirst("code");
+        var ours = MessageDigest.isEqual(bytes(state), bytes(query.getFirst("state")));
+
+        // A request that is not ours is refused and the wait goes on, so that it cannot end the flow.
+        var accepted = ours
+                && (code != null
+                        ? answer.complete(URLDecoder.decode(code, StandardCharsets.UTF_8))
+                        : answer.completeExceptionally(
+                                new IllegalStateException("Google access was not approved. Nothing has changed.")));
+        var reply = bytes(
+                accepted
+                        ? "CKA has Google's answer. Close this tab and go back to the terminal."
+                        : "This is not the answer CKA is waiting for.");
+        exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
+        exchange.sendResponseHeaders(accepted ? 200 : 400, reply.length);
+        try (var out = exchange.getResponseBody()) {
+            out.write(reply);
+        }
+    }
+
+    private static String random() {
+        var random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        return base64(random);
+    }
+
+    private static String base64(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * Not the library's {@code DefaultPKCEProvider}: its verifier is 172 characters and ends in
+     * {@code ==}, where RFC 7636 allows at most 128 and no {@code =}.
+     */
+    private record Pkce(String getCodeVerifier) implements PKCEProvider {
+
+        @Override
+        public String getCodeChallengeMethod() {
+            return "S256";
+        }
+
+        @Override
+        public String getCodeChallenge() {
+            try {
+                return base64(MessageDigest.getInstance("SHA-256").digest(bytes(getCodeVerifier)));
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private static byte[] bytes(String text) {
+        return text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
     }
 
     private static String required(String variable) {
         var value = System.getenv(variable);
         if (value == null || value.isBlank()) {
-            System.err.println(variable + " is not set. Put the Desktop-app OAuth client's id and "
-                    + "secret in app/.env, then run this with those variables exported — "
-                    + "`set -a; . app/.env; set +a` does it.");
-            System.exit(1);
+            throw new IllegalStateException(variable + " is not set. Put the Desktop-app OAuth client's id and "
+                    + "secret in app/.env and run this again.");
         }
         return value;
-    }
-
-    /** The one query parameter this needs, without pulling in a URL-parsing dependency for it. */
-    private static String valueOf(String query, String name) {
-        if (query == null) {
-            return null;
-        }
-        for (var pair : query.split("&")) {
-            var eq = pair.indexOf('=');
-            if (eq > 0 && pair.substring(0, eq).equals(name)) {
-                return java.net.URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
-            }
-        }
-        return null;
     }
 }

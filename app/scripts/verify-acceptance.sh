@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Proves the acceptance criteria for T01–T10 and T14 against a real running stack.
+# Proves the acceptance criteria for T01–T10, T14 and T20 against a real running stack.
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
 #
 # Each criterion is its own file under scripts/tests/, named to match — find out why
 # one failed by opening one short file, not searching one long one. Once the stack is
-# healthy most of them don't depend on each other, so they run in three phases (read-only
+# healthy most of them don't depend on each other, so they run in phases (read-only
 # checks together, then the two that force a recompile — see run_phase below for why
 # those are split — then t04 alone, because it stops the backend): the checks were never
 # what made this slow, the cold Docker build and Maven resolve were.
@@ -192,6 +192,9 @@ run_phase scripts/tests/t01_environment.test.sh scripts/tests/t01_debugger.test.
 # CI's weaker CPU — genuine contention, not flakiness to hide behind a longer timeout.
 # They don't touch each other's files or services, so they still run together.
 run_phase scripts/tests/t01_hot_reload_backend.test.sh scripts/tests/t03_hot_reload_frontend.test.sh
+
+# On its own because it compiles into the same target/ as phase 2's backend check.
+run_phase scripts/tests/t20_google_consent.test.sh
 
 # Phase 3: destructive, and therefore alone and last. t04 stops the backend container to
 # prove the page goes red, which would fail every other check in the suite if it ran
