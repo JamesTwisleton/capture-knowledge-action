@@ -60,7 +60,7 @@ owned by account 1000.
 
 Replacing or removing the containers keeps the folders. Until
 [PR 52](https://github.com/JamesTwisleton/capture-knowledge-action/pull/52) and the one after it merge, a
-meeting being processed during a restart is lost, so update when nothing is waiting. Set `CKA_DATA_FOLDER` to keep the folders
+meeting being processed during a restart is lost. Set `CKA_DATA_FOLDER` to keep the folders
 elsewhere, but not on a development stack's folders. CKA encrypts nothing itself, so use an
 encrypted disk, for Docker's own folder too: a waiting event can hold a whole transcript.
 

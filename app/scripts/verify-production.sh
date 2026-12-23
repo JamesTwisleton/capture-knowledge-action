@@ -54,7 +54,7 @@ inside() { compose exec -T "$@"; }
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
 
 cleanup() {
-  docker rm -f ${db:-} ${vault:-} ${caddy:-} >/dev/null 2>&1 || true
+  docker rm -f ${db_folder:-} ${db_file:-} ${vault:-} ${caddy:-} >/dev/null 2>&1 || true
   compose down -v --rmi local >/dev/null 2>&1 || true
   as_root 'rm -rf /work/data' || true
   rm -rf "$WORK"
@@ -103,15 +103,20 @@ redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "ht
   && pass "plain HTTP is sent to HTTPS" \
   || fail "plain HTTP went to '$redirect'"
 
-# Only the front end's pages, its 404 included, load anything from /_next/.
-from_front_end() { site "$1" | has '/_next/'; }
+# What only the back end sends: its 404 names the path it was asked for, and once T26's sign-in is merged
+# its answers vary by origin. The two paths that start a sign-in must then also be right, not just answered.
 wrong=""
-for path in /api/captures/unstored /login /login/oauth2/code/company /logout /oauth2/authorization/company /default-ui.css; do
-  # Caddy adds "via" to an answer it passed on, and not to one of its own.
-  page=$(site "$path" -i) && has -i '^via:' <<<"$page" && ! has '/_next/' <<<"$page" || wrong="$wrong $path"
-done
+reaches() { # path, what the back end answers once sign-in is merged, curl options
+  site "$1" -i "${@:3}" | has -iE "\"path\":\"$1\"|$2" || wrong="$wrong $1"
+}
+reaches /login 'href="/oauth2/authorization/company"'
+reaches /oauth2/authorization/company "^location:.*redirect_uri=https://$HOST/login/oauth2/code/company"
+for path in /api/captures/unstored /login/oauth2/code/company /logout /default-ui.css; do reaches "$path" '^vary: origin'; done
+reaches /logout '^vary: origin' -X POST
 [ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "not answered by the back end:$wrong"
 wrong=""
+# Only the front end's pages, its 404 included, load anything from /_next/.
+from_front_end() { site "$1" | has '/_next/'; }
 for path in /actuator /actuator/flyway; do
   from_front_end "$path" || wrong="$wrong $path"
 done
@@ -223,21 +228,24 @@ kept "the certificate authority" "$certificate" "$(ca || true)"
 # On a server they would belong to the wrong account. Docker Desktop ignores that, so they are read-only
 # here. The name is not a local one, because Caddy stops at once for those and only logs for others.
 # The database is elsewhere so that the back end starts, as it does when the folder changes under it.
-unwritable() { # a folder, where it is mounted, and the service: prints the new container's id
-  CKA_HOSTNAME=cka.invalid compose run -d --no-deps -e DB_PATH=/tmp/cka.db -v "$WORK/data/$1:$2:ro" "$3" \
-    2>"$WORK/run.log" || cat "$WORK/run.log" >&2
+unwritable() { # a service and docker's options for mounting something read-only: prints the new container's id
+  CKA_HOSTNAME=cka.invalid compose run -d --no-deps -e DB_PATH=/tmp/cka.db "${@:2}" "$1" 2>"$WORK/run.log" || cat "$WORK/run.log" >&2
 }
-db=$(unwritable db /data/db backend)
-vault=$(unwritable vault /data/vault backend)
-caddy=$(unwritable caddy /data caddy)
+data=$WORK/data
+db_folder=$(unwritable backend -v "$data/db:/data/db:ro" -v "$data/db/cka.db:/data/db/cka.db")
+db_file=$(unwritable backend -v "$data/db/cka.db:/data/db/cka.db:ro")
+vault=$(unwritable backend -v "$data/vault:/data/vault:ro")
+caddy=$(unwritable caddy -v "$data/caddy:/data:ro")
 listens() { docker exec "$1" cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | has ":$2 .* 0A "; }
-all_started() { listens "$db" 1F90 && listens "$vault" 1F90 && listens "$caddy" 01BB; }
+all_started() { listens "$db_folder" 1F90 && listens "$db_file" 1F90 && listens "$vault" 1F90 && listens "$caddy" 01BB; }
 wait_for 90 all_started || fail "they did not all start, so the next checks prove nothing"
 sleep 15 # one more probe, which runs every 10 seconds
-for folder in db vault caddy; do
-  [ "$(docker inspect -f '{{.State.Health.Status}}' "${!folder}")" != healthy ] \
-    && pass "a container that cannot write to $folder is not reported healthy" \
-    || fail "a container that cannot write to $folder is reported healthy"
+for what in db_folder db_file vault caddy; do
+  # The last probe's own answer: "not healthy yet" could also mean that the probe was too slow.
+  probes=$(docker inspect -f '{{range .State.Health.Log}} {{.ExitCode}}{{end}}' "${!what}")
+  [ "${probes##* }" = 1 ] \
+    && pass "a container that cannot write to its $what is not reported healthy" \
+    || fail "a container that cannot write to its $what is reported healthy (probes:$probes)"
 done
 
 echo
