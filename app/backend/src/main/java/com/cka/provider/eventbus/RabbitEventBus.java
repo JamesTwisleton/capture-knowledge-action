@@ -128,7 +128,9 @@ public class RabbitEventBus implements EventBus {
             // pay for the same summary again, without end. Its own "redelivered" flag cannot tell:
             // that is also set on events sent to a connection nobody was reading, and on
             // everything still waiting after the broker crashes.
-            if (!started.add(message.getMessageProperties().getMessageId())) {
+            // One published from outside CKA may have no ID, and is handled.
+            var id = message.getMessageProperties().getMessageId();
+            if (id != null && !started.add(id)) {
                 log.warn(
                         "Dropped a {} event delivered a second time; if its meeting has no note, retry it",
                         type.getSimpleName());
