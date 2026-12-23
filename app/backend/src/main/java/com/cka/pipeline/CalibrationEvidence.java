@@ -1,0 +1,42 @@
+package com.cka.pipeline;
+
+import com.cka.core.Provenance;
+import java.time.Instant;
+import java.util.List;
+import lombok.Builder;
+import lombok.NonNull;
+
+/**
+ * What {@link Calibration} argues from: one pipeline's lines, and what people decided there.
+ *
+ * @param automatic at or above it, CKA comments without asking
+ * @param floor     below it, a mention is ignored
+ * @param current   the decision provider and model in use now
+ * @param comments  accepted and rejected proposals to comment. Closings do not belong here
+ * @param unmatched unmatched mentions that a person linked to a ticket or dismissed
+ */
+@Builder
+record CalibrationEvidence(
+        @NonNull Line automatic,
+        @NonNull Line floor,
+        @NonNull Provenance current,
+        @NonNull List<Decision> comments,
+        @NonNull List<Decision> unmatched) {
+
+    /** @param movedAt when a person last changed it, or {@link Instant#EPOCH} if nobody has */
+    record Line(double value, @NonNull Instant movedAt) {}
+
+    /**
+     * @param score    the confidence the person was shown, from 0 to 1
+     * @param real     the person said the ticket was meant: accepted, or linked
+     * @param inBulk   one click decided several, as "accept all" does
+     * @param scoredBy the decision provider and model behind the score
+     */
+    @Builder(toBuilder = true)
+    record Decision(
+            double score,
+            boolean real,
+            boolean inBulk,
+            @NonNull Instant decidedAt,
+            @NonNull Provenance scoredBy) {}
+}

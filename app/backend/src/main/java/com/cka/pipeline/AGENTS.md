@@ -13,6 +13,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionProposed`; unmatched mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
+| `Calibration` | nothing yet; T23-3 will call it | nothing | nothing; returns suggestions for moving the mention lines |
 
 ## Conventions specific to this package
 
@@ -41,6 +42,17 @@ call `accepted` and `rejected`.
   one that calls it does so for a step the bus cannot carry.
 - **It takes a `Clock`.** Every entry is stamped by the service, not by the database, so a test
   can pin a whole chain to one instant — and the trust window has a column it can trust.
+
+## `Calibration` is arithmetic only
+
+No clock, database or bus: everything it needs is passed in, so every rule is tested at its edge.
+The rules and who chose them are in the [T23 brief](../../../../../../../../docs/delivery/briefs/T23.md).
+
+- **It suggests; it never moves a line.** Keep anything that writes out of it (PRD 9.2).
+- **Lines are whole percents until the last moment.** `0.9 - 0.05` is not `0.85`, and one decision on
+  the wrong side of a line changes the answer.
+- **Where a rule is missing it suggests nothing.** The open ones are in the
+  [walkthrough](../../../../../../../../docs/delivery/walkthroughs/T23.md).
 
 ## Gotchas
 
