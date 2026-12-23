@@ -35,7 +35,16 @@ record Calibration(int minimumDecisions, Duration window) {
     private static final int MINIMUM_UNMATCHED = 10;
 
     List<CalibrationSuggestion> suggest(CalibrationEvidence evidence, Instant now) {
-        return Stream.of(lowerThreshold(evidence, now), raiseFloor(evidence, now), changeModel(evidence, now))
+        var lower = lowerThreshold(evidence, now);
+        var raise = raiseFloor(evidence, now);
+        if (lower.isPresent()
+                && raise.isPresent()
+                && lower.get().to().equals(raise.get().to())) {
+            // Taking both would leave nothing to review. Which one to offer is for a person to decide.
+            lower = Optional.empty();
+            raise = Optional.empty();
+        }
+        return Stream.of(lower, raise, changeModel(evidence, now))
                 .flatMap(Optional::stream)
                 .toList();
     }
@@ -45,7 +54,7 @@ record Calibration(int minimumDecisions, Duration window) {
         var line = evidence.automatic();
         var decisions = comparable(evidence.comments(), line, evidence, now);
         return IntStream.iterate(STEP, percent -> percent < 100, percent -> percent + STEP)
-                .filter(percent -> score(percent) > evidence.floor().value() && score(percent) < line.value())
+                .filter(percent -> score(percent) > evidence.floor().value())
                 .filter(percent -> decisions.stream().noneMatch(d -> !d.real() && d.score() >= score(percent)))
                 .mapToObj(percent -> move(
                         Kind.LOWER_THRESHOLD,
@@ -63,8 +72,7 @@ record Calibration(int minimumDecisions, Duration window) {
         var line = evidence.floor();
         var decisions = comparable(evidence.comments(), line, evidence, now);
         return IntStream.iterate(100 - STEP, percent -> percent > 0, percent -> percent - STEP)
-                .filter(percent -> score(percent) > line.value()
-                        && score(percent) < evidence.automatic().value())
+                .filter(percent -> score(percent) < evidence.automatic().value())
                 .filter(percent -> decisions.stream().noneMatch(d -> d.real() && d.score() < score(percent)))
                 .mapToObj(percent -> move(
                         Kind.RAISE_FLOOR,
@@ -78,6 +86,7 @@ record Calibration(int minimumDecisions, Duration window) {
 
     private Optional<CalibrationSuggestion> move(
             Kind kind, Line line, int percent, Stream<Decision> inRange, Predicate<Decision> nextToTheLine) {
+        // One click on a list is one judgement, so it cannot support a move. It can still object to one.
         var supporting = inRange.filter(d -> !d.inBulk()).toList();
         if (supporting.size() < minimumDecisions
                 || supporting.stream().filter(nextToTheLine).count() < NEXT_TO_THE_LINE) {
@@ -111,8 +120,6 @@ record Calibration(int minimumDecisions, Duration window) {
     /** Same provider and model, inside the window, and made since the line last moved. */
     private List<Decision> comparable(List<Decision> decisions, Line line, CalibrationEvidence evidence, Instant now) {
         return decisions.stream()
-                // Accepting a list is one judgement, not one per item. Rejecting one still objects.
-                .filter(d -> !(d.real() && d.inBulk()))
                 .filter(d -> d.scoredBy().equals(evidence.current()))
                 .filter(d -> !d.decidedAt().isBefore(now.minus(window)))
                 .filter(d -> !d.decidedAt().isBefore(line.movedAt()))

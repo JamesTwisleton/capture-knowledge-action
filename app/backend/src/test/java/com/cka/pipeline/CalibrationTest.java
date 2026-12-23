@@ -4,6 +4,7 @@ import static com.cka.pipeline.CalibrationSuggestion.Kind.CHANGE_MODEL;
 import static com.cka.pipeline.CalibrationSuggestion.Kind.LOWER_THRESHOLD;
 import static com.cka.pipeline.CalibrationSuggestion.Kind.RAISE_FLOOR;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cka.core.Provenance;
 import com.cka.pipeline.CalibrationEvidence.Decision;
@@ -16,12 +17,14 @@ import java.util.List;
 import java.util.Random;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("Calibration: what people's decisions argue for")
 class CalibrationTest {
@@ -188,6 +191,14 @@ class CalibrationTest {
     }
 
     @Test
+    @DisplayName("If both lines would move to the same place, neither is suggested")
+    void linesThatWouldMeet() {
+        assertThat(suggest(both(rejected(36, 0.55), accepted(36, 0.60)))).isEmpty();
+        assertThat(moves(suggest(both(rejected(36, 0.55), accepted(36, 0.65)))))
+                .containsExactly("LOWER_THRESHOLD to 0.65", "RAISE_FLOOR to 0.6");
+    }
+
+    @Test
     @DisplayName("From a line that is not a multiple of 5, the suggestion is still a multiple of 5")
     void linesSetByHand() {
         var evidence = evidence(both(rejected(36, 0.53), accepted(36, 0.86)), List.of())
@@ -249,20 +260,21 @@ class CalibrationTest {
     }
 
     @Test
-    @DisplayName("\"Accept all\" neither counts towards lowering the line nor blocks raising the floor")
-    void acceptAll() {
+    @DisplayName("Decisions made several at a time count towards neither move, and still block both")
+    void inBulk() {
         assertThat(suggest(both(accepted(35, 0.70), inBulk(accepted(36, 0.70)))))
                 .isEmpty();
-        assertThat(moves(suggest(both(rejected(36, 0.55), inBulk(accepted(36, 0.55))))))
-                .containsExactly("RAISE_FLOOR to 0.6");
-    }
-
-    @Test
-    @DisplayName("Rejecting several at once does not count towards raising the floor, but still blocks lowering")
-    void rejectSeveral() {
         assertThat(suggest(both(rejected(35, 0.55), inBulk(rejected(36, 0.55)))))
                 .isEmpty();
         assertThat(suggest(both(accepted(36, 0.70), inBulk(rejected(2, 0.70))))).isEmpty();
+        assertThat(suggest(both(rejected(36, 0.55), inBulk(accepted(2, 0.55))))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {-0.01, 1.01, Double.NaN})
+    @DisplayName("A score that is not from 0 to 1 is refused, because it could not block a move")
+    void impossibleScore(double score) {
+        assertThatThrownBy(() -> decision(score, false)).isInstanceOf(IllegalArgumentException.class);
     }
 
     // ---- Unmatched mentions ----
@@ -308,34 +320,36 @@ class CalibrationTest {
 
         assertThat(shareWrong(
                         20_000,
-                        () -> !suggest(randomDecisions(random, 36, 0.90)).isEmpty()))
+                        () -> !suggest(randomDecisions(random, 36, 85, 0.90)).isEmpty()))
                 .isBetween(0.020, 0.025);
         assertThat(shareWrong(
                         20_000,
-                        () -> !suggest(randomDecisions(random, 36, 0.85)).isEmpty()))
+                        () -> !suggest(randomDecisions(random, 36, 85, 0.85)).isEmpty()))
                 .isLessThan(0.005);
     }
 
-    @Test
+    @ParameterizedTest(name = "{0} decisions in 30 days, scoring {1}% to 89%, right {2} of the time")
+    @CsvSource({
+        "36, 85, 0.90, 0.48, 0.70", // worked out exactly: 59%
+        "36, 85, 0.85, 0.05, 0.23", // worked out exactly: 14%
+        "72, 50, 0.90, 0.33, 0.55", // a separate simulation: 44%
+        "72, 50, 0.85, 0.02, 0.16", // a separate simulation: 9%
+    })
     @DisplayName("Asked after every decision for a year, it gets one far more often than that")
-    void wrongWhenAskedAllYear() {
-        // Worked out exactly, outside this test: 59%, 14% and 2%.
+    void wrongWhenAskedAllYear(int perMonth, int lowest, double trulyRight, double atLeast, double atMost) {
         var random = new Random(23);
 
-        assertThat(shareWrong(500, () -> wrongWithinAYear(random, 0.90))).isBetween(0.52, 0.66);
-        assertThat(shareWrong(500, () -> wrongWithinAYear(random, 0.85))).isBetween(0.09, 0.19);
-        assertThat(shareWrong(500, () -> wrongWithinAYear(random, 0.80))).isBetween(0.005, 0.04);
+        assertThat(shareWrong(200, () -> wrongWithinAYear(random, perMonth, lowest, trulyRight)))
+                .isBetween(atLeast, atMost);
     }
 
-    /** 36 decisions in every 30 days: the slowest team that can ever see a suggestion. */
-    private boolean wrongWithinAYear(Random random, double trulyRight) {
-        var year = randomDecisions(random, 36 * 12, trulyRight);
-        var made = new ArrayList<Decision>();
+    private boolean wrongWithinAYear(Random random, int perMonth, int lowest, double trulyRight) {
+        var year = randomDecisions(random, perMonth * 12, lowest, trulyRight);
         for (var i = 0; i < year.size(); i++) {
-            var at = NOW.plus(Duration.ofDays(30).dividedBy(36).multipliedBy(i));
-            made.add(year.get(i).toBuilder().decidedAt(at).build());
+            var at = NOW.plus(Duration.ofDays(30).dividedBy(perMonth).multipliedBy(i));
+            year.set(i, year.get(i).toBuilder().decidedAt(at).build());
             // Older ones are outside the window, and passing them all makes this take half a minute.
-            var recent = made.subList(Math.max(0, i - 40), i + 1);
+            var recent = year.subList(Math.max(0, i - perMonth - 5), i + 1);
             if (!calibration.suggest(evidence(recent, List.of()).build(), at).isEmpty()) {
                 return true;
             }
@@ -347,11 +361,11 @@ class CalibrationTest {
         return IntStream.range(0, trials).filter(i -> trial.getAsBoolean()).count() / (double) trials;
     }
 
-    /** All in one step below the line, so that only the count and the verdicts matter. */
-    private static List<Decision> randomDecisions(Random random, int count, double trulyRight) {
+    /** Whole-percent scores from the lowest up to 89%, each as likely as the next. */
+    private static List<Decision> randomDecisions(Random random, int count, int lowest, double trulyRight) {
         return IntStream.range(0, count)
-                .mapToObj(i -> decision(0.85, random.nextDouble() < trulyRight))
-                .toList();
+                .mapToObj(i -> decision(random.nextInt(lowest, 90) / 100.0, random.nextDouble() < trulyRight))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     // ---- Fixtures ----

@@ -29,7 +29,8 @@ record CalibrationEvidence(
     /**
      * @param score    the confidence the person was shown, from 0 to 1
      * @param real     the person said the ticket was meant: accepted, or linked
-     * @param inBulk   one click decided several, as "accept all" does
+     * @param inBulk   one click decided several, as "accept all" does. Unmatched mentions are resolved
+     *                 one at a time
      * @param scoredBy the decision provider and model behind the score
      */
     @Builder(toBuilder = true)
@@ -38,5 +39,13 @@ record CalibrationEvidence(
             boolean real,
             boolean inBulk,
             @NonNull Instant decidedAt,
-            @NonNull Provenance scoredBy) {}
+            @NonNull Provenance scoredBy) {
+
+        Decision {
+            // Written this way round so that NaN, which would never block a move, is refused too.
+            if (!(score >= 0 && score <= 1)) {
+                throw new IllegalArgumentException("a score must be from 0 to 1, but was " + score);
+            }
+        }
+    }
 }
