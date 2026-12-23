@@ -56,7 +56,7 @@ public class TriageService {
     public List<TriagedAction> accept(List<Long> ids, String person) {
         if (workItems == null) {
             throw new Refused(
-                    Refused.Why.NOT_CONFIGURED, "Nothing can be accepted: no provider (cka.provider.workitem)");
+                    Refused.Why.NOT_CONFIGURED, "Nothing can be accepted while CKA_PROVIDER_WORKITEM is none");
         }
         var actions = named(ids, true);
         for (var action : actions) {
@@ -88,7 +88,7 @@ public class TriageService {
     /** The actions a request names, or a refusal before anything is decided. */
     private List<TriagedAction> named(List<Long> ids, boolean accept) {
         if (audit == null) {
-            throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided: no provider (cka.provider.audit)");
+            throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided while CKA_PROVIDER_AUDIT is none");
         }
         var named = ids.stream().distinct().map(this::find).toList();
         if (accept && named.size() > 1 && named.stream().anyMatch(action -> action.type() != ActionType.COMMENT)) {

@@ -2,6 +2,7 @@ package com.cka.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,6 +15,7 @@ import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService;
+import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -31,7 +33,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -134,6 +139,29 @@ class ActionsControllerTest {
     }
 
     @Test
+    @DisplayName("Nobody is named unless somebody sets the name")
+    void nobodyIsNamedByDefault() {
+        new ApplicationContextRunner()
+                .withInitializer(
+                        app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .run(app -> assertThat(app.getEnvironment().getProperty("cka.user-name"))
+                        .isEmpty());
+    }
+
+    @Test
+    @DisplayName("Without a tracker there are no tickets to list, and accepting is a 503")
+    void withoutATracker() {
+        var none = new StaticListableBeanFactory().getBeanProvider(WorkItemProvider.class);
+        assertThat(new WorkItemsController(none).list()).isEmpty();
+
+        var controller = new ActionsController(new TriageService("default", store, null, null, null, null), "Sam");
+        var refused = catchThrowableOfType(
+                Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L))));
+        assertThat(controller.refused(refused).getStatus()).isEqualTo(503);
+    }
+
+    @Test
     @DisplayName("An unknown number is the agreed 404, and nothing is decided")
     void anUnknownNumberIsNotFound() throws Exception {
         var response = send(post("/api/actions/accept", "{\"ids\":[99]}"));
@@ -179,7 +207,10 @@ class ActionsControllerTest {
                 .thenReturn(List.of(
                         ticket(expected.get(0), false), ticket(expected.get(1), false), ticket(expected.get(1), true)));
 
-        assertThat(JSON.readTree(send(get("/api/work-items")).body())).isEqualTo(expected);
+        var response = send(get("/api/work-items").header("Origin", "http://localhost:3000"));
+
+        assertThat(JSON.readTree(response.body())).isEqualTo(expected);
+        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
     }
 
     @Test

@@ -35,8 +35,8 @@ class FakeGitHub implements AutoCloseable {
     final List<String> authorizations = new CopyOnWriteArrayList<>();
     final List<String> apiVersions = new CopyOnWriteArrayList<>();
 
-    /** Accepts posted comments and hangs up without answering. */
-    volatile boolean losePostAnswer;
+    /** Makes each change it is asked for, and hangs up without answering. */
+    volatile boolean loseAnswers;
 
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
@@ -95,7 +95,9 @@ class FakeGitHub implements AutoCloseable {
             } else if (path.equals(ISSUES + "/" + number) && !isWrite) {
                 respond(exchange, 200, json.writeValueAsString(issue(number)));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
-                respond(exchange, 200, "{}");
+                if (!loseAnswers) {
+                    respond(exchange, 200, "{}");
+                }
             } else {
                 respondToComments(exchange, number, body);
             }
@@ -116,7 +118,7 @@ class FakeGitHub implements AutoCloseable {
         }
         if (exchange.getRequestMethod().equals("POST")) {
             onIssue.add((String) json.readValue(body, Map.class).get("body"));
-            if (!losePostAnswer) {
+            if (!loseAnswers) {
                 respond(exchange, 201, "{}");
             }
         } else {

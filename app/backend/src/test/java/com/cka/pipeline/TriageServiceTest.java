@@ -232,6 +232,9 @@ class TriageServiceTest {
         verify(tracker, never()).comment(eq("151"), any());
         assertThat(jdbc.queryForList("SELECT decided_in_bulk FROM action ORDER BY id", Integer.class))
                 .containsExactly(1, 1, null);
+        triage.accept(List.of(3L), "Sam");
+        assertThat(jdbc.queryForObject("SELECT decided_in_bulk FROM action WHERE id = 3", Integer.class))
+                .isZero();
     }
 
     @Test
@@ -252,6 +255,17 @@ class TriageServiceTest {
         assertThat(entries.chain(chain))
                 .extracting(AuditEntry::detail)
                 .contains("Failed COMMENT on 149: Could not comment on issue 149: it has been closed");
+    }
+
+    @Test
+    @DisplayName("A failure with no message is still a failure")
+    void aFailureWithoutAMessageIsNotASuccess() {
+        propose(ActionType.COMMENT, "149");
+        doThrow(new NullPointerException()).when(tracker).comment(any(), any());
+
+        assertThat(triage.accept(List.of(1L), "Sam"))
+                .extracting(TriagedAction::state, TriagedAction::error)
+                .containsExactly(tuple(ActionState.FAILED, "java.lang.NullPointerException"));
     }
 
     @Test
@@ -340,9 +354,9 @@ class TriageServiceTest {
         propose(ActionType.COMMENT, "149");
 
         assertThatThrownBy(() -> service(entries, null).accept(List.of(1L), "Sam"))
-                .hasMessageContaining("cka.provider.workitem");
+                .hasMessageContaining("CKA_PROVIDER_WORKITEM");
         assertThatThrownBy(() -> service(null, tracker).reject(List.of(1L), "Sam"))
-                .hasMessageContaining("cka.provider.audit");
+                .hasMessageContaining("CKA_PROVIDER_AUDIT");
 
         assertThat(states()).containsExactly(ActionState.PENDING);
         assertThat(service(entries, null).reject(List.of(1L), "Sam"))

@@ -57,8 +57,10 @@ class AcceptOnGitHubTest {
     private static final UUID INTERRUPTED = ChainId.next();
     private static FakeGitHub github;
 
-    /** What the list said when the web server came up. */
+    /** What the list said, and what GitHub had been asked, when the web server came up. */
     private static List<ActionState> whenRequestsBegan;
+
+    private static List<String> askedBefore;
 
     @Autowired
     private TriageService triage;
@@ -81,6 +83,10 @@ class AcceptOnGitHubTest {
                 .migrate();
         try (var connection = DriverManager.getConnection(url);
                 var statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "INSERT INTO meeting (pipeline_id, chain_id, title, content_type, source_uri, page_id,"
+                            + " page_location) VALUES ('default', '" + INTERRUPTED
+                            + "', 'Stand-up', 'Unknown', 'x', 'a.md', 'a')");
             statement.executeUpdate("INSERT INTO action (pipeline_id, chain_id, type, work_item_id, excerpt,"
                     + " confidence, threshold, provider, model, created_at, state, decided_by, decided_at)"
                     + " VALUES ('default', '" + INTERRUPTED + "', 'COMMENT', '1', 'about 1', 0.7, 0.9, 'anthropic',"
@@ -99,7 +105,7 @@ class AcceptOnGitHubTest {
     void anEmptyRepository() {
         github.issues.clear();
         github.comments.clear();
-        github.losePostAnswer = false;
+        github.loseAnswers = false;
         github.requests.clear();
     }
 
@@ -108,7 +114,7 @@ class AcceptOnGitHubTest {
     void anInterruptedActionIsFailedAtStartup() {
         assertThat(whenRequestsBegan).containsExactly(ActionState.FAILED);
         assertThat(audit.chain(INTERRUPTED)).extracting(AuditEntry::step).containsExactly(AuditStep.ACTION_FAILED);
-        assertThat(github.requests).isEmpty();
+        assertThat(askedBefore).noneMatch(request -> request.contains("/issues/1"));
     }
 
     @Test
@@ -137,7 +143,7 @@ class AcceptOnGitHubTest {
             "When GitHub's answer is lost nothing is claimed, and accepting the meeting's next proposal posts no second one")
     void aLostAnswerIsNotClaimed() {
         github.addIssue(1, "Flaky test");
-        github.losePostAnswer = true;
+        github.loseAnswers = true;
 
         assertThat(triage.accept(List.of(propose(ActionType.COMMENT)), "Sam"))
                 .singleElement()
@@ -148,7 +154,7 @@ class AcceptOnGitHubTest {
                             .contains("It may have been done");
                 });
         // The same meeting captured again, which starts a new chain.
-        github.losePostAnswer = false;
+        github.loseAnswers = false;
         triage.accept(List.of(propose(ActionType.COMMENT)), "Sam");
 
         assertThat(github.comments.get("1")).hasSize(1);
@@ -221,6 +227,7 @@ class AcceptOnGitHubTest {
             return new ApplicationListener<>() {
                 @Override
                 public void onApplicationEvent(WebServerInitializedEvent started) {
+                    askedBefore = List.copyOf(github.requests);
                     whenRequestsBegan = jdbc.query(
                             "SELECT state FROM action", (row, n) -> ActionState.valueOf(row.getString("state")));
                 }

@@ -195,14 +195,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         return response;
     }
 
-    /** One request that changes something, which GitHub may have done even though its answer never came. */
+    /** One request that changes something. GitHub may have done it although its answer was lost, or was a 5xx. */
     private void change(String doing, Supplier<?> request) {
         try {
             attempt(doing, request);
         } catch (GitHubException e) {
-            throw e.status() != null
+            throw e.status() != null && e.status() < 500
                     ? e
-                    : new GitHubException(e.getMessage() + ". It may have been done, so check the ticket", null, e);
+                    : new GitHubException(
+                            e.getMessage() + ". It may have been done, so check the ticket", e.status(), e);
         }
     }
 
