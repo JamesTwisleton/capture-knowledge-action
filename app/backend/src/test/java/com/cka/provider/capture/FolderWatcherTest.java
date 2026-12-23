@@ -596,11 +596,26 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("When the transcript cannot be read, the copy inside the notes is used")
+    void whenTheTranscriptCannotBeReadTheNotesCopyIsUsed() {
+        folder.put("Retro - Transcript", "");
+        folder.put(
+                "Retro - Notes by Gemini",
+                "Agreed.\nNov 8, 2026\nRetro - Transcript\n00:00:00\nPriya: #142 is merged.");
+        folder.unreadable = "Retro - Transcript";
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+        assertThat(captured.getFirst().transcript()).contains("#142 is merged");
+    }
+
+    @Test
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("A failed read logs the reason underneath, not only the wrapper")
     void aFailedReadLogsTheReasonUnderneath(CapturedOutput output) {
         // An expired Google token shows up only in the cause.
-        aMeetingCalled("Retro");
+        folder.put("Retro - Transcript", "Priya: done.");
         folder.unreadable = "Retro - Transcript";
 
         watcher.pollOnce(captured::add);

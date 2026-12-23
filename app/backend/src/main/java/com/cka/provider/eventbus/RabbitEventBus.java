@@ -13,7 +13,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
@@ -59,6 +61,7 @@ public class RabbitEventBus implements EventBus {
     private final ConnectionFactory connectionFactory;
     private final MessageConverter messageConverter;
     private final TopicExchange exchange;
+    private final StartedEvents startedEvents;
     // Written at startup, read by the shutdown thread and by health checks.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
     private final Set<String> names = ConcurrentHashMap.newKeySet();
@@ -68,14 +71,17 @@ public class RabbitEventBus implements EventBus {
             AmqpAdmin amqpAdmin,
             ConnectionFactory connectionFactory,
             MessageConverter messageConverter,
-            TopicExchange exchange) {
+            TopicExchange exchange,
+            StartedEvents startedEvents) {
         this.rabbitTemplate = rabbitTemplate;
         this.amqpAdmin = amqpAdmin;
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
-        // For queues that are really gone, as when the broker comes back empty. Without this every
-        // subscriber stayed deaf until the backend restarted, while publishing went on working.
+        this.startedEvents = startedEvents;
+        // A queue is gone after an outage longer than its expiry, or if the broker comes back empty.
+        // Without this every subscriber then stayed deaf until the backend restarted, while
+        // publishing went on working.
         if (amqpAdmin instanceof RabbitAdmin admin) {
             admin.setRedeclareManualDeclarations(true);
         }
@@ -152,7 +158,9 @@ public class RabbitEventBus implements EventBus {
         var queue = QueueBuilder.durable(Base64UrlNamingStrategy.DEFAULT.generateName())
                 .expires(UNUSED_QUEUE_MILLIS)
                 .build();
-        listen(queue, type, false, handler);
+        // In memory is enough: the queue is new at every start, so nothing older arrives on it.
+        Set<String> started = ConcurrentHashMap.newKeySet();
+        listen(queue, type, started::add, handler);
     }
 
     @Override
@@ -164,9 +172,8 @@ public class RabbitEventBus implements EventBus {
         amqpAdmin.declareQueue(QueueBuilder.durable(FAILED_QUEUE)
                 .ttl((int) FAILED_EVENTS_KEPT.toMillis())
                 .build());
-        // Quorum, because only that type counts deliveries. A limit of 1 means one repeat: an
-        // event cut off twice, by anything from a lost connection to a killed broker, is moved to
-        // the failed queue instead of being paid for a third time.
+        // Quorum, so that an event sent again and again to connections that die is set aside in the
+        // end: RabbitMQ allows 20. How often one is *started* is counted in the database.
         //
         // The last two settings go together. They keep an event here until the failed queue has
         // confirmed it; by default the broker deletes it first and hopes.
@@ -175,17 +182,17 @@ public class RabbitEventBus implements EventBus {
         // these needs the old queues drained and deleted first.
         var queue = QueueBuilder.durable(QUEUE_PREFIX + name)
                 .quorum()
-                .deliveryLimit(1)
                 .deadLetterExchange("")
                 .deadLetterRoutingKey(FAILED_QUEUE)
                 .withArgument("x-dead-letter-strategy", "at-least-once")
                 .overflow(QueueBuilder.Overflow.rejectPublish)
                 .build();
-        listen(queue, type, true, handler);
+        startedEvents.forgetOld();
+        listen(queue, type, messageId -> startedEvents.mayStart(name, messageId), handler);
     }
 
     private <E extends PipelineEvent> void listen(
-            Queue queue, Class<E> type, boolean repeatable, Consumer<? super E> handler) {
+            Queue queue, Class<E> type, Predicate<String> mayStart, Consumer<? super E> handler) {
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -196,15 +203,12 @@ public class RabbitEventBus implements EventBus {
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
         container.setMessageListener(message -> {
-            // Handed out before, on a connection that was lost. Only a named subscriber's queue
-            // counts how often, so for anyone else handling it again could pay for the same summary
-            // again, without end. Dropped, the meeting is on the unstored list to be retried.
-            if (!repeatable
-                    && Boolean.TRUE.equals(message.getMessageProperties().getRedelivered())) {
-                log.warn(
-                        "Dropped a {} event delivered a second time; if its meeting has no note, retry it",
-                        type.getSimpleName());
-                return;
+            // An event cut off part-way is given out again, and handling it without end could pay
+            // for the same summary each time. RabbitMQ's "redelivered" flag and delivery count
+            // cannot tell: both also cover events sent to a connection that nobody was reading.
+            if (!mayStart.test(message.getMessageProperties().getMessageId())) {
+                throw new AmqpRejectAndDontRequeueException(
+                        "A " + type.getSimpleName() + " was cut off too often to try again");
             }
             var event = messageConverter.fromMessage(message);
             if (type.isInstance(event)) {

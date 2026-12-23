@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -200,52 +201,54 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         var titles = new HashSet<String>();
         var unreadable = new HashSet<Path>();
         try {
-            // The real path, because a walk does not enter a vault that is itself a link.
-            var root = vault.toRealPath();
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
-                    return isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
-                        try {
-                            var title = titleOf(file);
-                            if (title != null) {
-                                titles.add(title);
-                            }
-                        } catch (IOException | YAMLException e) {
-                            couldNotRead(file, e);
+            // Links followed, because a vault or a folder in it may be one, and a note filed into
+            // a folder that is not entered would read as deleted.
+            Files.walkFileTree(
+                    vault, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
+                            return isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                         }
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
 
-                @Override
-                public FileVisitResult visitFileFailed(Path path, IOException e) throws IOException {
-                    if (path.equals(root)) {
-                        throw e;
-                    }
-                    if (!isHidden(path)) {
-                        couldNotRead(path, e);
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
+                        @Override
+                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                            if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
+                                try {
+                                    var title = titleOf(file);
+                                    if (title != null) {
+                                        titles.add(title);
+                                    }
+                                } catch (IOException | YAMLException e) {
+                                    couldNotRead(file, e);
+                                }
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
 
-                private boolean isHidden(Path path) {
-                    return !path.equals(root) && path.getFileName().toString().startsWith(".");
-                }
+                        @Override
+                        public FileVisitResult visitFileFailed(Path path, IOException e) throws IOException {
+                            if (path.equals(vault)) {
+                                throw e;
+                            }
+                            if (!isHidden(path)) {
+                                couldNotRead(path, e);
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
 
-                private void couldNotRead(Path path, Exception e) {
-                    unreadable.add(path);
-                    log.warn(
-                            "Could not read {}, so deleted notes go unnoticed until it is fixed: {}",
-                            root.relativize(path),
-                            e.getMessage());
-                }
-            });
+                        private boolean isHidden(Path path) {
+                            return !path.equals(vault)
+                                    && path.getFileName().toString().startsWith(".");
+                        }
+
+                        private void couldNotRead(Path path, Exception e) {
+                            unreadable.add(path);
+                            log.warn(
+                                    "Could not read {}, so deleted notes go unnoticed until it is fixed: {}",
+                                    vault.relativize(path),
+                                    e.getMessage());
+                        }
+                    });
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the vault at " + vault, e);
         }

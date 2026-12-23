@@ -30,9 +30,12 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   stays bound, filling with events nobody reads, until someone deletes it. The broker also refuses
   to redeclare a queue with different settings, so changing them stops the backend starting.
 - **A failed event is not retried.** It moves to `cka.failed` with its body unchanged, and the
-  broker's `x-first-death-queue` and `x-first-death-reason` headers say who failed and how:
-  `rejected` means the handler threw, `delivery_limit` that it was cut off twice. Why it threw is
-  only in the log.
+  broker's `x-first-death-queue` header saying whose it was. Why it failed is only in the log.
+- **Starts are counted in the database (`StartedEvents`), not by the broker**, so an event cut off is
+  repeated once. The broker's delivery count and its "redelivered" flag also cover events sent to a
+  connection that had died, and with a limit of one those were set aside with nobody having seen them.
+- **Retrying from `cka.failed` needs a new message ID.** Under the old one both starts are used up, and
+  it goes straight back.
 - **`publish` throws `UnconfirmedException` if the broker has not confirmed within ten seconds.** The
   event may still have arrived, so publishing it again can repeat paid work. Any other exception
   means it was not sent.
@@ -66,9 +69,9 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   broker comes back empty. The queue must
   not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
   queue for the old connection and refuses the new one, with the same result.
-- **An unnamed subscriber drops an event delivered a second time.** It was already handed to a handler
-  that lost its connection, and nothing counts the repeats, so it could pay for a summary for ever. A
-  named one must not drop it: that second delivery is its one repeat.
+- **An event a handler has already started is not handled again**, because one that outruns the
+  broker's limit would be repeated, and paid for, for ever. Told by the event's own message ID and
+  never by the broker's "redelivered" flag, which is also set on events no handler ever saw.
 - **Don't add broker-side retries without a limit and a delay.** The broker redelivers at once, and a
   failing summarise was once retried back to back, a paid LLM call each time.
 - **Boot's RabbitMQ health indicator is off**, by way of `management.health.rabbit.enabled:

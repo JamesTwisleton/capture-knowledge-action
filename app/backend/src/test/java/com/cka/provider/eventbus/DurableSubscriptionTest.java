@@ -11,7 +11,10 @@ import com.cka.core.event.ContentCaptured;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +43,7 @@ import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -76,6 +80,12 @@ class DurableSubscriptionTest {
 
     @Autowired
     private TopicExchange exchange;
+
+    @Autowired
+    private StartedEvents startedEvents;
+
+    @Autowired
+    private JdbcOperations jdbc;
 
     private final String name = "test-" + UUID.randomUUID();
     private final BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
@@ -114,8 +124,7 @@ class DurableSubscriptionTest {
         Thread.sleep(3_000);
 
         if (outage == Outage.KILLED) {
-            docker().killContainerCmd(BROKER.getContainerId()).exec();
-            docker().startContainerCmd(BROKER.getContainerId()).exec();
+            killBroker();
         } else {
             restartBroker();
         }
@@ -165,9 +174,50 @@ class DurableSubscriptionTest {
 
         var setAside = nextFailed();
         assertThat(messageConverter.fromMessage(setAside)).isEqualTo(cutOff);
-        assertThat(setAside.getMessageProperties().<String>getHeader("x-first-death-reason"))
-                .isEqualTo("delivery_limit");
         assertThat(inbox).as("a third delivery").isEmpty();
+    }
+
+    @Test
+    @DisplayName("Events still waiting when the broker crashes are all handled, not set aside")
+    void eventsWaitingWhenTheBrokerCrashesAreAllHandled() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var sent = Stream.generate(DurableSubscriptionTest::aCapture).limit(5).toList();
+        sent.forEach(backend::publish);
+        assertThat(next()).isEqualTo(sent.getFirst());
+        Thread.sleep(3_000);
+
+        killBroker();
+        finish.release(100);
+
+        // The first was started, so it comes twice. Nobody had seen the other four.
+        var handled = new ArrayList<ContentCaptured>();
+        for (var _ : sent) {
+            handled.add(next());
+        }
+        assertThat(handled).containsExactlyInAnyOrderElementsOf(sent);
+        assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("a repeat").isNull();
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("An event sent only to connections that had died is still handled")
+    void anEventSentOnlyToDeadConnectionsIsStillHandled() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+        backend.stopListening();
+        var unseen = aCapture();
+        backend.publish(unseen);
+        // More often than a started event may be repeated.
+        for (int i = 0; i < 3; i++) {
+            takeWithoutHandling();
+        }
+
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(next()).isEqualTo(unseen);
     }
 
     @Test
@@ -280,7 +330,12 @@ class DurableSubscriptionTest {
             throughProxy.setPassword(BROKER.getAdminPassword());
             throughProxy.setRequestedHeartBeat(2);
             backend = new RabbitEventBus(
-                    rabbitTemplate, new RabbitAdmin(throughProxy), throughProxy, messageConverter, exchange);
+                    rabbitTemplate,
+                    new RabbitAdmin(throughProxy),
+                    throughProxy,
+                    messageConverter,
+                    exchange,
+                    startedEvents);
             backend.subscribe(name, ContentCaptured.class, inbox::add);
             try {
                 proxy.closeClientSideOnly();
@@ -343,6 +398,22 @@ class DurableSubscriptionTest {
     }
 
     @Test
+    @DisplayName("Old records of what was started are deleted, and recent ones kept")
+    void oldRecordsOfWhatWasStartedAreDeleted() {
+        var now = Instant.now();
+        for (var age : List.of(31, 29)) {
+            var then = new StartedEvents(jdbc, Clock.fixed(now.minus(Duration.ofDays(age)), ZoneOffset.UTC));
+            then.mayStart(name, "from " + age + " days ago");
+            then.mayStart(name, "from " + age + " days ago");
+        }
+
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(startedEvents.mayStart(name, "from 31 days ago")).isTrue();
+        assertThat(startedEvents.mayStart(name, "from 29 days ago")).isFalse();
+    }
+
+    @Test
     @DisplayName("Two subscribers cannot share a name")
     void twoSubscribersCannotShareAName() {
         backend.subscribe(name, ContentCaptured.class, inbox::add);
@@ -353,7 +424,8 @@ class DurableSubscriptionTest {
     }
 
     private RabbitEventBus newBackend() {
-        return new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
+        return new RabbitEventBus(
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
     }
 
     private void fail(ContentCaptured event) {
@@ -396,6 +468,24 @@ class DurableSubscriptionTest {
                 "rabbitmqctl",
                 "eval",
                 "application:set_env(rabbit, dead_letter_worker_publisher_confirm_timeout, " + millis + ").");
+    }
+
+    /** The broker hands the next event over, and the connection goes before anything reads it. */
+    private void takeWithoutHandling() throws Exception {
+        var dying = new CachingConnectionFactory(BROKER.getHost(), BROKER.getAmqpPort());
+        dying.setUsername(BROKER.getAdminUsername());
+        dying.setPassword(BROKER.getAdminPassword());
+        try (var channel = dying.createConnection().createChannel(false)) {
+            await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                    .until(() -> channel.basicGet("cka.subscriber." + name, false) != null);
+        } finally {
+            dying.destroy();
+        }
+    }
+
+    private void killBroker() {
+        docker().killContainerCmd(BROKER.getContainerId()).exec();
+        docker().startContainerCmd(BROKER.getContainerId()).exec();
     }
 
     private void restartBroker() {
