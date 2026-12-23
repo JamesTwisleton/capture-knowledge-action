@@ -49,7 +49,8 @@ class ActionStageProvidersTest {
                 .withPropertyValues(
                         "cka.capture.recapture-deleted-notes=false",
                         "cka.capture.poll-interval=60s",
-                        "cka.decision.trigger-phrase=")
+                        "cka.decision.trigger-phrase=",
+                        "cka.decision.max-automatic-comments=10")
                 .withBean(EventBus.class, () -> bus)
                 .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))

@@ -228,6 +228,7 @@ class PipelineWiringTest {
                         .mentionFloor(0.5)
                         .close(0.9)
                         .build(),
+                10,
                 new TriggerPhrase("for the rubber duck"),
                 bus,
                 auditTrail());

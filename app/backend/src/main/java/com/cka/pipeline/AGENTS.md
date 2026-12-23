@@ -34,6 +34,9 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   leaves nothing posted, and one `JUDGING_FAILED` entry saying why.
 - **One comment per ticket per meeting**, with the highest score any passage gave it and that
   passage as the excerpt.
+- **At most ten automatic comments per meeting** (`CKA_MAX_AUTOMATIC_COMMENTS`), highest score first.
+  The rest are proposed, and one `COMMENTS_HELD_BACK` entry says how many. A comment that fails still
+  uses its place, because it may have been posted before the error.
 - **Below the mention floor is not a mention.** Without it, one question per ticket proposes a
   comment on every ticket in the repository. What was ignored is one audit entry per meeting.
 - **Check 2 is code.** `TriggerPhrase` finds the phrase and the id in one sentence before a model is
@@ -47,7 +50,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 
 T10 left the question open and T14 answered it: the steps with no event
 ([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
-caller builds and hands to the store. `ActionStage` calls four of them; T15's endpoints call
+caller builds and hands to the store. `ActionStage` calls five of them; T15's endpoints call
 `accepted` and `rejected`.
 
 - **Writing the store directly was fine while an entry was three fields.** Now that it is

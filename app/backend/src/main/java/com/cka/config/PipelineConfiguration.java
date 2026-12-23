@@ -57,6 +57,10 @@ class PipelineConfiguration {
     @Value("${cka.decision.trigger-phrase}")
     private String triggerPhrase;
 
+    /** Past this many, one meeting's comments wait for a person. */
+    @Value("${cka.decision.max-automatic-comments}")
+    private int maxAutomaticComments;
+
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
      * as beans conditional on their providers.
@@ -201,7 +205,15 @@ class PipelineConfiguration {
             return;
         }
         var phrase = new TriggerPhrase(triggerPhrase);
-        new ActionStage(decision, workItems, comments, () -> thresholds.current(PIPELINE_ID), phrase, bus, audit)
+        new ActionStage(
+                        decision,
+                        workItems,
+                        comments,
+                        () -> thresholds.current(PIPELINE_ID),
+                        maxAutomaticComments,
+                        phrase,
+                        bus,
+                        audit)
                 .start();
         log.info("Action stage listening");
         if (!phrase.isSet()) {
