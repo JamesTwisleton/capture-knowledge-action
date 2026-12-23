@@ -329,6 +329,19 @@ class GitHubWorkItemProviderTest {
         assertThat(thrown.toString()).contains("Bad credentials").doesNotContain(TOKEN);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 290})
+    @DisplayName("An answer that repeats the token is kept without it, even where the answer is cut short")
+    void anEchoedTokenIsRemoved(int before) {
+        github.failWith(502, "x".repeat(before) + " sent " + TOKEN + " to the proxy");
+
+        assertThatThrownBy(provider::candidatePool)
+                .hasMessageContaining("GitHub answered 502")
+                .extracting(Throwable::getMessage)
+                .asString()
+                .doesNotContain("github_pat");
+    }
+
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
     @ParameterizedTest(name = "{index}")
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})

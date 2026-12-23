@@ -65,7 +65,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
                 // one would otherwise be lost and look posted.
                 .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
-                    var reason = new String(response.getBody().readNBytes(MAX_REASON), StandardCharsets.UTF_8);
+                    // The reason is stored and shown, and GitHub, or a proxy before it, may repeat the
+                    // token. Reading that much more keeps one from being cut in half and missed.
+                    var answer = response.getBody().readNBytes(MAX_REASON + token.length());
+                    var said = new String(answer, StandardCharsets.UTF_8).replace(token, "[token]");
+                    var reason = said.substring(0, Math.min(said.length(), MAX_REASON));
                     var status = response.getStatusCode().value();
                     throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
                 })
