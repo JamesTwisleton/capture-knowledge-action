@@ -53,9 +53,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * T08's acceptance criterion: a fake {@code KnowledgeStored} event with stubbed tickets produces a
@@ -63,6 +66,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * whatever the model says.
  */
 @DisplayName("The gates between stored knowledge and an action (T08)")
+@ExtendWith(OutputCaptureExtension.class)
 class ActionStageTest {
 
     private static final Provenance MODEL =
@@ -105,7 +109,8 @@ class ActionStageTest {
     }
 
     @AfterEach
-    void everythingStaysInThePipelineItCameFrom() {
+    void everythingStaysInThePipelineItCameFromAndNoLogLineShowsIt(CapturedOutput output) {
+        assertThat(output).doesNotContain("team-b");
         assertThat(bus.published()).allMatch(event -> event.pipelineId().equals("team-b"));
         assertThat(audited).allMatch(entry -> entry.pipelineId().equals("team-b"));
     }

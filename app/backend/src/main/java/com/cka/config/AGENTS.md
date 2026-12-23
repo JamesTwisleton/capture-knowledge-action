@@ -13,10 +13,9 @@ detail of one implementation, while this package is the composition of the whole
 
 ## Conventions specific to this package
 
-- **The pipeline's ID is named here and nowhere else.** `PipelineConfiguration.PIPELINE_ID` goes to
-  the capture stage, and every later stage copies it from the event it received. Nothing a person
-  sees mentions it while there is one pipeline. The one other `default` in the code says whose the
-  notes from before the ID are, as `V7__pipeline_id.sql` does for rows.
+- **The running pipeline's ID is `PipelineConfiguration.PIPELINE_ID`.** The capture stage puts it on
+  the first event, and every later stage copies it from the event it received. The application's
+  own messages do not mention it while there is one pipeline.
 - **Stages are constructed here, not annotated there.** `com.cka.pipeline` classes carry no
   Spring annotations at all, which is what lets `PipelineWiringTest` assemble the entire chain
   from mocks with no container. Adding `@Component` to a stage would take that away for nothing.

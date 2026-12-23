@@ -100,9 +100,9 @@ class PipelineIdTest {
         assertThat(audit.decisions("default", ActionType.CLOSE, Instant.EPOCH)).containsExactly(decision);
 
         assertThat(captured.allTitles()).contains("Stored", "Never stored");
-        // The time itself, because the other test would confirm a meeting that had lost it.
-        assertThat(jdbc.queryForObject("SELECT stored_at FROM captured_item WHERE title = 'Stored'", Long.class))
-                .isEqualTo(2000);
+        // The times themselves, because the other test would confirm a meeting that had lost its own.
+        assertThat(jdbc.queryForMap("SELECT captured_at, stored_at FROM captured_item WHERE title = 'Stored'"))
+                .hasToString("{captured_at=1000, stored_at=2000}");
         assertThat(captured.unstored()).contains(new UnstoredCapture("Never stored", Instant.ofEpochMilli(3000)));
         assertThat(vault.storedTitles("default").titles()).contains("Stored");
     }

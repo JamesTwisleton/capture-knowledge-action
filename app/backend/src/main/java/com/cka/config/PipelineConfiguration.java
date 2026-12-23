@@ -42,7 +42,7 @@ import org.springframework.context.event.ContextClosedEvent;
 @Configuration
 class PipelineConfiguration {
 
-    /** The only pipeline there is, and the only place that names it. T30 part 2 replaces this. */
+    /** The only pipeline there is. T30 part 2 replaces this. */
     static final String PIPELINE_ID = "default";
 
     /** Whether deleting a page asks for its meeting again — see application.yaml for why. */
