@@ -31,7 +31,7 @@ without tests.
 | T18-2 | The published spec, covering every tool | T18-4 | 400 |
 | T18-3 | Read tools | T15, T18-1 | 300 |
 | T18-4 | Acting tools, assistant test | T17, T23, T18-3 | 350 |
-| T20-2 | Google consent in a container | PR 41, T26 PR 1 | 150 |
+| T20-2 | Google consent in a container | PR 41, T26 PR 1. In review: [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59) | 150 |
 | T20-3 | `setup.sh`, `start.sh`, acceptance check | T20-2, T13, T18-1, T26 PR 2, and the setting names from T08 parts 2 and 3 | 400 |
 | T20-4 | Setup guide | T20-3 | 250 |
 | T24 | A second provider per stage | T25-1, T30 part 1 | see brief |
@@ -41,7 +41,7 @@ without tests.
 | T25-4 | Setup and approval page | T25-3, T16, T20 | 600 |
 | T25-5 | MCP setup tools | T25-3, T18; T24 for Confluence | 300 |
 | T27 PR 1 | Durable queues, not yet used by the pipeline | PR 41. In review: [PR 52](https://github.com/JamesTwisleton/capture-knowledge-action/pull/52) | 250 |
-| T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1 | 30 |
+| T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1. In review: [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61) | 30 |
 | T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
 | T27 PR 4 | Production images | Nothing; must fit T26 PR 2. In review: [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) | 300 |
 | PRD corrections | One PR and one version bump for the decisions the PRD contradicts | [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48), which takes v0.9.10. In review: [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57), v0.9.11 | docs |
@@ -52,6 +52,8 @@ without tests.
 - Whichever of [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) and [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) merges second adds the production images to the scan, and gives the
   backend one the cached downloads.
 - [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) must pin its `setup-node` action once [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) has merged.
+- [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) (T30 part 1) merges after PRs 47, 53 and 52. T15 A stacks on it and takes migration V8.
+- T25-1 waits for T15 A and T27 PR 2, because all three change how the pipeline is wired.
 - T17-1 and T23-2 edit the same files. Run them one after the other.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
 - Once T26 PR 2 merges, every new endpoint must be listed with its role in the same PR, or it is
