@@ -3,6 +3,9 @@ package com.cka.evals;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.evals.EvalSet.Passage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +45,18 @@ final class SmallSet {
             key.put("p" + i + ".1", entry(answers.apply(i), kind));
         }
         return new BlindCheck(new EvalSet("held-out", tickets, passages), new Key(key), size);
+    }
+
+    static Run run(Contender contender, EvalSet set) {
+        try {
+            var unfinished = Files.createTempDirectory("evals").resolve("unfinished.jsonl");
+            var run = Run.of(contender, set, "abc", unfinished);
+            Files.delete(unfinished);
+            Files.delete(unfinished.getParent());
+            return run;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     static WorkItem ticket(String id, String title) {

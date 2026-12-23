@@ -6,10 +6,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
@@ -37,10 +41,43 @@ record Run(
     /** @param tickets only those that scored above 0, to keep the file readable */
     record Answer(String passage, Map<String, Double> tickets, double unlisted, double costInUsd, double seconds) {}
 
-    static Run of(Contender contender, EvalSet set, String commit) {
-        var answers = set.passages().stream()
-                .map(passage -> ask(contender, set, passage))
-                .toList();
+    /**
+     * @param unfinished where each answer is kept as it comes, so that a run that breaks off halfway
+     *                   goes on from there when it is started again
+     */
+    static Run of(Contender contender, EvalSet set, String commit, Path unfinished) throws IOException {
+        var kept = new HashMap<String, Answer>();
+        if (Files.exists(unfinished)) {
+            var lines = Files.readAllLines(unfinished);
+            if (!lines.getFirst().equals(commit)) {
+                throw new IllegalStateException(
+                        "%s was started at commit %s. Go back to that commit, or delete the file"
+                                .formatted(unfinished, lines.getFirst()));
+            }
+            for (var line : lines.subList(1, lines.size())) {
+                var answer = JSON.readValue(line, Answer.class);
+                kept.put(answer.passage(), answer);
+            }
+        }
+        if (kept.isEmpty()) {
+            Files.writeString(unfinished, commit + "\n");
+        }
+        var answers = new ArrayList<Answer>();
+        for (var passage : set.passages()) {
+            var answer = kept.get(passage.id());
+            if (answer == null) {
+                answer = ask(contender, set, passage);
+                Files.writeString(unfinished, JSON.writeValueAsString(answer) + "\n", StandardOpenOption.APPEND);
+            }
+            answers.add(answer);
+            if (answers.size() % 25 == 0) {
+                System.out.printf(
+                        "%d of %d passages, $%.2f so far%n",
+                        answers.size(),
+                        set.passages().size(),
+                        answers.stream().mapToDouble(Answer::costInUsd).sum());
+            }
+        }
         var now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         return new Run(
                 contender.name(),
@@ -76,7 +113,8 @@ record Run(
     }
 
     static String fingerprint(EvalSet set) {
-        var tickets = set.tickets().stream().map(t -> t.id() + "\t" + t.title() + "\t" + t.description() + "\n");
+        var tickets = set.tickets().stream()
+                .map(t -> t.id() + "\t" + t.title() + "\t" + Objects.toString(t.description(), "") + "\n");
         var passages = set.passages().stream().map(p -> p.id() + "\t" + p.text() + "\n");
         var asked = tickets.collect(Collectors.joining()) + passages.collect(Collectors.joining());
         return Key.sha256(asked.getBytes(StandardCharsets.UTF_8));

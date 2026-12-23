@@ -7,24 +7,49 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /** The command line. {@code evals/AGENTS.md} lists the commands. */
 public final class Evals {
 
-    /** Add a contender here, and nowhere else. A supplier, so that only the one asked for needs its key. */
-    private static final Map<String, Supplier<Contender>> CONTENDERS =
-            Map.of("ticket-numbers", TicketNumberMatch::new, "title-words", TitleWords::new);
+    interface Maker {
+        Contender make() throws IOException;
+    }
 
-    private static final Path RESULTS = EvalSet.FOLDER.resolve("results");
+    /** James's keys. Read only by a contender that needs one, and only when it is asked for. */
+    private static final Path ENV = Path.of("../.env");
+
+    /** Add a contender here, and nowhere else. */
+    private static final Map<String, Maker> CONTENDERS = Map.of(
+            "ticket-numbers",
+            TicketNumberMatch::new,
+            "title-words",
+            TitleWords::new,
+            "jev",
+            () -> ProductionQuestions.jev(ENV),
+            "llm",
+            () -> ProductionQuestions.llm(ENV));
+
+    private static final Path BACKEND = Path.of(".");
     private static final Path BLIND_CHECK = EvalSet.FOLDER.resolve("blind-check");
 
     private Evals() {}
 
     public static void main(String[] args) throws IOException, InterruptedException {
         switch (args.length == 0 ? "" : args[0]) {
-            case "run" -> run(args[1], EvalSet.load(args[2]));
-            case "report" -> report(Path.of(args[1]));
+            case "run" -> {
+                if (!CONTENDERS.containsKey(args[1])) {
+                    throw new IllegalArgumentException(
+                            "No contender \"" + args[1] + "\": there is " + CONTENDERS.keySet());
+                }
+                // Loaded before anything is paid for.
+                var set = EvalSet.load(args[2]);
+                var key = Key.load();
+                run(BACKEND, args[1], CONTENDERS.get(args[1]).make(), set, key);
+            }
+            case "report" -> {
+                var file = Path.of(args[1]);
+                report(file, EvalSet.load(Run.read(file).half()), Key.load());
+            }
             case "sheet" ->
                 sheet(
                         BLIND_CHECK,
@@ -36,17 +61,28 @@ public final class Evals {
         }
     }
 
-    private static void run(String name, EvalSet set) throws IOException, InterruptedException {
-        if (!CONTENDERS.containsKey(name)) {
-            throw new IllegalArgumentException("No contender \"" + name + "\": there is " + CONTENDERS.keySet());
+    static void run(Path backend, String name, Contender contender, EvalSet set, Key key)
+            throws IOException, InterruptedException {
+        var evals = backend.resolve(EvalSet.FOLDER);
+        var results = evals.resolve("results");
+        // compare refuses an unfinished or uncommitted sheet, so its report shows that the sheet is done.
+        if (set.half().equals(EvalSet.HELD_OUT) && !Files.exists(evals.resolve("blind-check/agreement.md"))) {
+            throw new IllegalStateException(
+                    "The blind check comes first: a good model's scores on the held-out half are nearly its answers");
         }
-        var contender = CONTENDERS.get(name).get();
-        var uncommitted = hasUncommitted(Path.of("."), ".", ":!" + RESULTS);
-        var file = resultsFile(RESULTS, name, contender.version(), set.half(), uncommitted);
-        Files.createDirectories(RESULTS);
-        Run.of(contender, set, git("rev-parse", "--short=12", "HEAD") + (uncommitted ? "-dirty" : ""))
-                .write(file);
-        report(file);
+        var uncommitted = hasUncommitted(backend, ".", ":!evals/results");
+        var file = resultsFile(results, name, contender.version(), set.half(), uncommitted);
+        var commit = git("-C", backend.toString(), "rev-parse", "--short=12", "HEAD") + (uncommitted ? "-dirty" : "");
+        Files.createDirectories(results);
+        var unfinished = results.resolve("unfinished-%s-%s-%s-%s.jsonl"
+                .formatted(
+                        set.half(),
+                        name,
+                        contender.version(),
+                        Run.fingerprint(set).substring(0, 8)));
+        Run.of(contender, set, commit, unfinished).write(file);
+        Files.delete(unfinished);
+        report(file, set, key);
     }
 
     /**
@@ -68,13 +104,15 @@ public final class Evals {
                 }
             }
         }
-        return folder.resolve(LocalDate.now() + ending);
+        var file = folder.resolve(LocalDate.now() + ending);
+        if (Files.exists(file)) {
+            throw new IllegalStateException(file + " exists, and may have been paid for. Delete it to run again");
+        }
+        return file;
     }
 
-    private static void report(Path results) throws IOException {
-        var run = Run.read(results);
-        var report = new Report(run, EvalSet.load(run.half()), Key.load()).markdown();
-        write(Path.of(results.toString().replace(".json", ".md")), report);
+    private static void report(Path results, EvalSet set, Key key) throws IOException {
+        write(Path.of(results.toString().replace(".json", ".md")), new Report(Run.read(results), set, key).markdown());
     }
 
     private static EvalSet heldOut() {

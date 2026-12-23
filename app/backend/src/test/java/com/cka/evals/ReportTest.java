@@ -140,7 +140,7 @@ class ReportTest {
     @Test
     @DisplayName("Does not judge a baseline's levels as if they were probabilities")
     void baselinesAreNotCalibrated() {
-        var report = new Report(Run.of(new TitleWords(), SmallSet.SET, "abc"), SmallSet.SET, SmallSet.KEY).markdown();
+        var report = new Report(SmallSet.run(new TitleWords(), SmallSet.SET), SmallSet.SET, SmallSet.KEY).markdown();
 
         assertThat(report).contains("Not judged").doesNotContain("It said");
     }
@@ -183,6 +183,17 @@ class ReportTest {
     }
 
     @Test
+    @DisplayName("Committed results still belong to the tickets and passages as they are now")
+    void committedResultsAreCurrent() throws IOException {
+        try (var files = Files.list(EvalSet.FOLDER.resolve("results"))) {
+            for (var file : files.filter(f -> f.toString().endsWith(".json")).toList()) {
+                var run = Run.read(file);
+                assertThat(run.asked()).as("%s", file).isEqualTo(Run.fingerprint(EvalSet.load(run.half())));
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Every committed report is exactly what its results file and the answer key produce")
     void committedReportsAreGenerated() throws IOException {
         assumeTrue(Key.available(), "the answers are not in the repository until the blind check is done");
@@ -209,7 +220,7 @@ class ReportTest {
             key.put(i + ".1", SmallSet.KEY.of(i < discussed ? "a.1" : "a.2"));
         }
         var contender = answering(text -> new Scores(Map.of("1", Double.valueOf(text)), 0, 0));
-        return new Report(Run.of(contender, set, "abc"), set, new Key(key)).markdown();
+        return new Report(SmallSet.run(contender, set), set, new Key(key)).markdown();
     }
 
     /** The same run, but its first answer took this much longer. */
@@ -243,7 +254,7 @@ class ReportTest {
         var set = new EvalSet("held-out", SmallSet.SET.tickets(), passages);
         var key = passages.stream().collect(Collectors.toMap(EvalSet.Passage::id, p -> SmallSet.KEY.of("a.2")));
         var contender = answering(text -> new Scores(Map.of("1", text.equals("wrong") ? 1.0 : 0, "2", 0.0), 0, 0));
-        return new Report(Run.of(contender, set, "abc"), set, new Key(key)).markdown();
+        return new Report(SmallSet.run(contender, set), set, new Key(key)).markdown();
     }
 
     private static String withInterval(String format, List<Tally> meetings) {
@@ -256,7 +267,7 @@ class ReportTest {
     }
 
     private static Run run(Function<String, Scores> answers) {
-        return Run.of(answering(answers), SmallSet.SET, "abc");
+        return SmallSet.run(answering(answers), SmallSet.SET);
     }
 
     private static String line(String report, String start) {

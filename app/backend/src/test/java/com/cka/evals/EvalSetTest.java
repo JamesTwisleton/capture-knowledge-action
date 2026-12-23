@@ -46,6 +46,15 @@ class EvalSetTest {
     }
 
     @Test
+    @DisplayName("A ticket without a description has none, as from GitHub, and not an empty one")
+    void missingDescriptions() {
+        assertThat(heldOut.tickets())
+                .extracting(WorkItem::description)
+                .containsNull()
+                .doesNotContain("");
+    }
+
+    @Test
     @DisplayName("No passage is longer than the thousand characters production sends at once")
     void passagesAreProductionSized() {
         assertThat(both()).allMatch(p -> p.text().length() <= 1000);

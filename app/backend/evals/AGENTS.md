@@ -23,21 +23,29 @@ The code is in [`src/test/java/com/cka/evals`](../src/test/java/com/cka/evals/AG
 
 ## Commands
 
-Run from `app/backend`. None of them starts the application.
+Run from `app/backend`. None of them starts the application. **`run jev` and `run llm` cost money**: the
+[walkthrough](../../../docs/delivery/walkthroughs/T08-5.md#what-a-run-costs) says how much.
 
 | | |
 |---|---|
 | Write the blind-check sheet | `./mvnw -q test-compile exec:java -Dexec.args="sheet"`, or `"sheet 150"` |
 | Compare a finished, committed sheet | `./mvnw -q test-compile exec:java -Dexec.args="compare"` |
 | Run a contender on one half | `./mvnw -q test-compile exec:java -Dexec.args="run title-words tuning"` |
+| Measure Jev, or the LLM, asked production's own questions | `./mvnw -q test-compile exec:java -Dexec.args="run jev tuning"`, or `"run llm tuning"` |
 | Write a report again, after the key was corrected | `./mvnw -q test-compile exec:java -Dexec.args="report evals/results/<file>.json"` |
 
 `sheet`, `compare`, `run` and `report` all need the answers, so for now they work only on that machine.
+`jev` and `llm` also read `TYPESAFE_API_KEY` or `LLM_API_KEY` from `app/.env`. Write them without quotes.
+A run that breaks off keeps its answers, and the same command goes on from there, at the same commit. Only
+the passage it broke on is asked again. (On `tuning`, uncommitted changes outside the question code are not
+noticed.) If it says an unfinished file cannot be read, delete that file's last line.
 
 ## Rules
 
 - **Tune on `tuning` only.** Do not read `held-out/`, or a contender's mistakes on it, while working on
   a prompt. A version gets one held-out run, from committed code, and its results are committed.
+- **Nothing runs on `held-out` until the blind check is done**, because a good model's scores there are
+  nearly its answers. The command looks for `blind-check/agreement.md`.
 - **Never edit a report.** A test compares each one with its results file and the key.
 - **Changing a ticket or passage makes old results meaningless**, and the report command refuses them.
   Correcting the key does not: write the new fingerprint to `answers.sha256` and the reports again.

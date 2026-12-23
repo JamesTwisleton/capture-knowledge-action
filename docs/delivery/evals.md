@@ -42,6 +42,7 @@ tickets in one breath, near misses, instructions planted in talk and in tickets,
   speaker or setting, so nothing learned from one gives the other away.
 - **The held-out half is run once for each version**, from committed code, and the results file is
   committed. The command refuses a second run. Trying until the number is good would make it a tuning half.
+- **No held-out run before the blind check is done.** A good model's scores there are nearly its answers.
 - **301 tickets, because mistakes grow with tickets times passages.** At one mistake in 1,000 questions,
   300 tickets and 50 passages give 15 per meeting. The report measures wrong comments at 301 tickets, and
   multiplies to give a rough figure for 30, 100, 300 and 1,000.

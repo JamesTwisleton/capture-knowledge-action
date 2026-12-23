@@ -28,7 +28,7 @@ record EvalSet(String half, List<WorkItem> tickets, List<Passage> passages) {
                 .map(row -> WorkItem.builder()
                         .id(row[0])
                         .title(row[1])
-                        .description(row[2])
+                        .description(row[2].isEmpty() ? null : row[2]) // as GitHub sends an issue without one
                         .type(WorkItemType.TASK)
                         .providerTypeName("Issue")
                         .build())
