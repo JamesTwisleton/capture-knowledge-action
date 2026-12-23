@@ -3,24 +3,22 @@ package com.cka.provider.eventbus;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
-import org.springframework.amqp.core.Base64UrlNamingStrategy;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -30,6 +28,10 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
@@ -57,8 +59,6 @@ public class RabbitEventBus implements EventBus {
     private static final String QUEUE_PREFIX = "cka.subscriber.";
     private static final String ROUTING_PREFIX = "cka.event.";
 
-    private static final int UNUSED_QUEUE_MILLIS = 1_800_000;
-
     private final RabbitTemplate rabbitTemplate;
     private final AmqpAdmin amqpAdmin;
     private final ConnectionFactory connectionFactory;
@@ -68,6 +68,7 @@ public class RabbitEventBus implements EventBus {
     // Written at startup, read by the shutdown thread and by health checks.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
     private final Set<String> names = ConcurrentHashMap.newKeySet();
+    private volatile boolean stopping;
 
     RabbitEventBus(
             RabbitTemplate rabbitTemplate,
@@ -89,7 +90,8 @@ public class RabbitEventBus implements EventBus {
             admin.setRedeclareManualDeclarations(true);
         }
         // When its disk or memory runs low, the broker stops reading any connection that publishes.
-        // On a shared one it would not read that an event was handled either, and would repeat it.
+        // On a shared one it would not read that an event was handled either, and would give it out
+        // again after a restart.
         rabbitTemplate.setUsePublisherConnection(true);
     }
 
@@ -143,30 +145,6 @@ public class RabbitEventBus implements EventBus {
     }
 
     @Override
-    public <E extends PipelineEvent> void subscribe(Class<E> type, Consumer<? super E> handler) {
-        // Each subscriber gets its own queue, which is what makes this publish/subscribe rather
-        // than a work queue: sharing one would have the broker hand each event to whichever
-        // subscriber was free, so the knowledge provider and the audit trail would see roughly
-        // half the pipeline each.
-        //
-        // Randomly named, so the interface needs no subscriber identity to name one with. It
-        // expires once nobody has listened for as long as the broker waits for one event, so a
-        // restart does not leave queues behind filling with events nobody will read. Not
-        // exclusive: when only this end notices a lost connection, the broker keeps the queue for
-        // the old one and refuses the new, and Spring then stops the subscriber for good. Not
-        // auto-deleting: a failed channel alone would delete it and what is waiting in it. Durable
-        // only because RabbitMQ 4.4 refuses a queue that is neither durable nor exclusive. An
-        // event published while the app is down is still lost, which is what the named subscribe
-        // below is for.
-        var queue = QueueBuilder.durable(Base64UrlNamingStrategy.DEFAULT.generateName())
-                .expires(UNUSED_QUEUE_MILLIS)
-                .build();
-        // In memory is enough: the queue is new at every start, so nothing older arrives on it.
-        Set<String> started = ConcurrentHashMap.newKeySet();
-        listen(queue, type, started::add, handler);
-    }
-
-    @Override
     public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
         if (!names.add(name)) {
             throw new IllegalArgumentException(
@@ -175,6 +153,11 @@ public class RabbitEventBus implements EventBus {
         amqpAdmin.declareQueue(QueueBuilder.durable(FAILED_QUEUE)
                 .ttl((int) FAILED_EVENTS_KEPT.toMillis())
                 .build());
+        // Each subscriber gets its own queue, which is what makes this publish/subscribe rather
+        // than a work queue: sharing one would have the broker hand each event to whichever
+        // subscriber was free, so the knowledge provider and the audit trail would see roughly
+        // half the pipeline each.
+        //
         // Quorum, so that an event sent again and again to connections that die is set aside in the
         // end: RabbitMQ allows 20. How often one is *started* is counted in the database.
         //
@@ -196,7 +179,76 @@ public class RabbitEventBus implements EventBus {
             // Only tidying, and the next start does it again. Not worth stopping the backend for.
             log.warn("Could not delete old records of started events: {}", e.getMessage());
         }
-        listen(queue, type, messageId -> mayStart(name, messageId), handler);
+        amqpAdmin.declareQueue(queue);
+        amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
+
+        // Declared and bound before the listener starts, deliberately. The binding is what makes
+        // the broker keep an event, so anything published from here on is held in the queue even
+        // if the consumer is still attaching — without which subscribe() would be racy and every
+        // test using it intermittently flaky.
+        var container = new SimpleMessageListenerContainer(connectionFactory);
+        // Of every event begun since this process started, by message ID.
+        var outcomes = new ConcurrentHashMap<String, CompletableFuture<Void>>();
+        container.setQueues(queue);
+        container.setMessageListener(message -> {
+            var id = message.getMessageProperties().getMessageId();
+            if (id == null) {
+                // Published from outside CKA, so there is no telling one from another.
+                handle(message, type, handler);
+                return;
+            }
+            var earlier = outcomes.get(id);
+            if (earlier != null) {
+                // A copy, given out because the connection was lost or the handler took longer than
+                // the broker's 30 minutes. It ends as the first did, once that has finished.
+                earlier.join();
+                return;
+            }
+            // One cut off by a restart is given out again, and handling it without end could pay for
+            // the same summary each time. RabbitMQ's "redelivered" flag and delivery count cannot
+            // tell: both also cover events sent to a connection that nobody was reading.
+            if (!mayStart(name, id)) {
+                throw new AmqpRejectAndDontRequeueException(
+                        "A " + type.getSimpleName() + " was cut off too often to try again");
+            }
+            var outcome = new CompletableFuture<Void>();
+            outcomes.put(id, outcome);
+            try {
+                handle(message, type, handler);
+                outcome.complete(null);
+            } catch (Throwable e) {
+                if (stopping) {
+                    // Spring interrupts a handler that outlasts the shutdown, so this is most likely an
+                    // event cut off, and not one that failed.
+                    var cutOff = new ImmediateRequeueAmqpException("Cut off as CKA stopped", e);
+                    outcome.completeExceptionally(cutOff);
+                    throw cutOff;
+                }
+                outcome.completeExceptionally(e);
+                throw e;
+            }
+        });
+        // One at a time. The default hands over 250 at once, and each that waits longer than the
+        // broker's 30 minutes is taken back. After 20 times it is set aside, never having been begun.
+        container.setPrefetchCount(1);
+        // A handler that throws has its event sent to the failed queue, not put back. The
+        // container's default is to requeue, and the broker redelivers at once, so a failing
+        // summarise was retried back to back — a paid LLM call each time, for as long as the
+        // failure lasted.
+        container.setDefaultRequeueRejected(false);
+        // start() runs afterPropertiesSet() itself if it has not already run, so there is no
+        // manual initialisation to make here.
+        container.start();
+        containers.add(container);
+    }
+
+    private <E extends PipelineEvent> void handle(Message message, Class<E> type, Consumer<? super E> handler) {
+        var event = messageConverter.fromMessage(message);
+        if (type.isInstance(event)) {
+            handler.accept(type.cast(event));
+        } else {
+            log.warn("Ignoring {} delivered to a {} subscriber", event.getClass(), type);
+        }
     }
 
     /** Puts the event back if the database cannot be written: nobody has begun it, so it has not failed. */
@@ -213,50 +265,6 @@ public class RabbitEventBus implements EventBus {
             throw new ImmediateRequeueAmqpException(
                     "Could not record that " + name + " is starting an event, so it waits", e);
         }
-    }
-
-    private <E extends PipelineEvent> void listen(
-            Queue queue, Class<E> type, Predicate<String> mayStart, Consumer<? super E> handler) {
-        amqpAdmin.declareQueue(queue);
-        amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
-
-        // Declared and bound before the listener starts, deliberately. The binding is what makes
-        // the broker keep an event, so anything published from here on is held in the queue even
-        // if the consumer is still attaching — without which subscribe() would be racy and every
-        // test using it intermittently flaky.
-        var container = new SimpleMessageListenerContainer(connectionFactory);
-        container.setQueues(queue);
-        container.setMessageListener(message -> {
-            // An event cut off part-way is given out again, and handling it without end could pay
-            // for the same summary each time. RabbitMQ's "redelivered" flag and delivery count
-            // cannot tell: both also cover events sent to a connection that nobody was reading.
-            // One published from outside CKA may have no ID, and is handled.
-            var id = message.getMessageProperties().getMessageId();
-            if (id != null && !mayStart.test(id)) {
-                throw new AmqpRejectAndDontRequeueException(
-                        "A " + type.getSimpleName() + " was cut off too often to try again");
-            }
-            var event = messageConverter.fromMessage(message);
-            if (type.isInstance(event)) {
-                handler.accept(type.cast(event));
-            } else {
-                log.warn("Ignoring {} delivered to a {} subscriber", event.getClass(), type);
-            }
-        });
-        // One at a time. The default hands over 250 at once and each waits unacknowledged behind
-        // the ones before it, so a named subscriber's backlog taking longer than the broker's
-        // 30-minute limit has events taken back while they wait, then handled twice.
-        container.setPrefetchCount(1);
-        // A handler that throws has its event rejected, not put back. The container's default is
-        // to requeue, and the broker redelivers at once, so a failing summarise was retried back
-        // to back — a paid LLM call each time, for as long as the failure lasted. A named
-        // subscriber's event goes to the failed queue. Anyone else's is dropped: the meeting
-        // stays captured and never stored, where a person can see it and retry it.
-        container.setDefaultRequeueRejected(false);
-        // start() runs afterPropertiesSet() itself if it has not already run, so there is no
-        // manual initialisation to make here.
-        container.start();
-        containers.add(container);
     }
 
     /** Down when a subscriber has stopped, too: publishing can work while nobody is listening. */
@@ -281,9 +289,16 @@ public class RabbitEventBus implements EventBus {
         }
     }
 
-    @PreDestroy
+    /**
+     * Before the connection closes, or work that finishes during a shutdown cannot be handed on and
+     * is done again. Each waits five seconds for its handler, and all at once, because Docker kills
+     * the process after ten.
+     */
+    @EventListener(ContextClosedEvent.class)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     void stopListening() {
-        containers.forEach(SimpleMessageListenerContainer::stop);
+        stopping = true;
+        containers.parallelStream().forEach(SimpleMessageListenerContainer::stop);
     }
 
     private String describeBroker() {

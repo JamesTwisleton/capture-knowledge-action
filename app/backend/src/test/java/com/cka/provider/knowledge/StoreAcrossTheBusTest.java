@@ -45,7 +45,7 @@ class StoreAcrossTheBusTest {
     @DisplayName("Publishing content summarised writes the note and publishes knowledge stored")
     void publishingContentSummarisedWritesTheNoteAndAnnouncesIt() throws IOException {
         var stored = new ArrayList<KnowledgeStored>();
-        bus.subscribe(KnowledgeStored.class, stored::add);
+        bus.subscribe("test", KnowledgeStored.class, stored::add);
         new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
 
         var chainId = UUID.randomUUID();
@@ -95,7 +95,7 @@ class StoreAcrossTheBusTest {
         // Counted, because an assertion that only runs inside a subscriber proves nothing if the
         // subscriber is never called: the test would pass for a stage that published nothing.
         var delivered = new ArrayList<KnowledgeStored>();
-        bus.subscribe(KnowledgeStored.class, event -> {
+        bus.subscribe("test", KnowledgeStored.class, event -> {
             assertThat(vault.resolve(event.knowledge().page().id()))
                     .as("the note, at the moment the event is delivered")
                     .isRegularFile();

@@ -43,6 +43,9 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   asked about a change. Keep it that way: it is what "ignore your instructions" cannot get past.
 - **Only the transcript is read, never the summary.** A model wrote the summary, and nobody said it.
 - **No state change is applied here.** `ActionType.automatic()` is false for `CLOSE`.
+- **A result that cannot be published fails the event, after every other ticket has had its turn.** Only
+  logged, a proposal could be lost with the meeting counted as done. Judging the meeting again is safe:
+  a ticket with this meeting's comment does not get another.
 - **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
   cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
 
@@ -86,7 +89,10 @@ caller builds and hands to the store. `ActionStage` calls five of them; T15's en
   arrive and the protection would end by itself. A vault of three notes or fewer is not protected.
 - **A note must be missing twice running**, because one being saved or synced can vanish for a moment.
 - **Capture starts last.** The first poll can hand a meeting on at once, and an event published
-  before Summarise is listening goes to nobody.
+  before Summarise has ever listened goes to nobody.
+- **A stage's name in `subscribe` is permanent.** It is how its waiting events are found after a restart.
+- **A stage can run twice for one event**, when a restart cuts it off. So the work it does must be safe to
+  repeat, or cheap: a comment is checked for first, and a summary or a note may be made twice.
 - **Subscribing at startup against an unreachable broker fails, deliberately** — the question
   this file previously left open. `EventBus.subscribe` declares its queue before attaching a
   listener, and nothing calls it a second time, so a caught failure leaves a stage that never

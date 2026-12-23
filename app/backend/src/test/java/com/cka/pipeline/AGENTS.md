@@ -27,6 +27,8 @@ with Mockito mocks for the providers and the real in-memory bus from
   whatever the model says, so they belong here. The list of fields sent out comes with a provider.
 - **`ActionStageWiringTest` proves the application starts the stage and the audit trail.** Every
   other test here wires them by hand, which is how the trail came to be tested and never started.
+- **`PipelineRestartTest` starts and stops the real application**, cutting it off inside each stage. It
+  needs Docker. A new stage gets a new `Moment` there.
 - **Every stage gets a "runs alone" test**: publish its input event by hand, with nothing upstream
   wired, and assert on what it publishes. It is the cheapest proof that the stages are decoupled
   the way PRD 7.1 claims.

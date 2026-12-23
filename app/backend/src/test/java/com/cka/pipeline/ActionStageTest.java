@@ -387,17 +387,20 @@ class ActionStageTest {
     }
 
     @Test
-    @DisplayName("An event that cannot be published does not stop the next ticket")
-    void anEventThatCannotBePublishedDoesNotStopTheNextTicket() {
+    @DisplayName(
+            "A result that cannot be published does not stop the next ticket, and the event is not counted as handled")
+    void aResultThatCannotBePublishedDoesNotStopTheNextTicket() {
         scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.95), 0);
         var broken = new AtomicBoolean(true);
-        bus.subscribe(ActionApplied.class, _ -> {
+        bus.subscribe("test", ActionApplied.class, _ -> {
             if (broken.getAndSet(false)) {
                 throw new IllegalStateException("broker gone");
             }
         });
 
-        store("Tom: 142 and 156.");
+        assertThatThrownBy(() -> store("Tom: 142 and 156."))
+                .hasMessageContaining("1 of the meeting's results")
+                .hasRootCauseMessage("broker gone");
 
         verify(workItems).comment(eq("156"), any());
     }

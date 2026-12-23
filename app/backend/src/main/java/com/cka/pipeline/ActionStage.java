@@ -56,26 +56,37 @@ public class ActionStage {
     private final AuditTrail audit;
 
     public void start() {
-        bus.subscribe(KnowledgeStored.class, stored -> {
+        bus.subscribe("action", KnowledgeStored.class, stored -> {
             Verdict verdict;
             try {
                 verdict = judge(stored);
             } catch (RuntimeException e) {
-                // The bus drops the event, so without this entry the chain would simply stop. Logged
+                // The bus sets the event aside, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
                 log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
                 audit.judgingFailed(stored.chainId(), reason(e));
                 throw e;
             }
             // First, so that a restart while comments are being posted does not lose them.
+            var unpublished = new ArrayList<RuntimeException>();
             verdict.propose()
                     .forEach(action -> publish(
                             ActionProposed.builder()
                                     .chainId(stored.chainId())
                                     .action(action)
                                     .build(),
-                            action));
-            verdict.apply().forEach(action -> publish(apply(stored.chainId(), stored.knowledge(), action), action));
+                            action,
+                            unpublished));
+            verdict.apply()
+                    .forEach(action ->
+                            publish(apply(stored.chainId(), stored.knowledge(), action), action, unpublished));
+            if (!unpublished.isEmpty()) {
+                // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again is
+                // safe, because a ticket that has this meeting's comment does not get another.
+                throw new IllegalStateException(
+                        unpublished.size() + " of the meeting's results could not be published",
+                        unpublished.getFirst());
+            }
         });
     }
 
@@ -247,11 +258,12 @@ public class ActionStage {
     }
 
     /** One that cannot be published does not cost the other tickets their turn. */
-    private void publish(PipelineEvent event, Action action) {
+    private void publish(PipelineEvent event, Action action, List<RuntimeException> unpublished) {
         try {
             bus.publish(event);
         } catch (RuntimeException e) {
             log.error("Could not publish what happened to {} [chain {}]", action.workItemId(), event.chainId(), e);
+            unpublished.add(e);
         }
     }
 

@@ -22,5 +22,5 @@ fallback is ported next from TypeSafe's `system-one-adapter-python`, and the Jev
 - **An exception must not quote the passage or the model's answer.** Its message is written to the
   log and to the audit chain.
 - **Judging a meeting should end within 30 minutes.** All its questions are asked while the bus holds
-  one message. Past RabbitMQ's default limit it is delivered again; the bus drops that copy, so
-  nothing is paid for twice, but only a log warning says the meeting was slow.
+  one message. Past RabbitMQ's default limit it is delivered again; the bus makes that copy
+  wait for the first, so nothing is paid for twice, but nothing says the meeting was slow.

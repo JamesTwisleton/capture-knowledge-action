@@ -64,7 +64,7 @@ class ActionStageProvidersTest {
 
         runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
-        verify(bus, never()).subscribe(eq(KnowledgeStored.class), any());
+        verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
         assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
     }
 
