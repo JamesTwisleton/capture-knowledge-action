@@ -102,16 +102,21 @@ class QuestionsToGatesTest {
     }
 
     @BeforeEach
-    void oneTicket() {
+    void oneOpenTicketAndOneClosed() {
         JEV.requests.clear();
         JEV.delay = Duration.ZERO;
         when(workItems.candidatePool())
-                .thenReturn(List.of(WorkItem.builder()
-                        .id("142")
-                        .title("Login bug")
-                        .type(WorkItemType.BUG)
-                        .providerTypeName("Issue")
-                        .build()));
+                .thenReturn(List.of(ticket("142", "Login bug", false), ticket("7", "Dark mode", true)));
+    }
+
+    private static WorkItem ticket(String id, String title, boolean closed) {
+        return WorkItem.builder()
+                .id(id)
+                .title(title)
+                .type(WorkItemType.BUG)
+                .providerTypeName("Issue")
+                .closed(closed)
+                .build();
     }
 
     @Test
@@ -132,6 +137,23 @@ class QuestionsToGatesTest {
         assertThat(JEV.requests)
                 .extracting(request -> request.body().path("state").asString())
                 .containsOnly("Tom: for the rubber duck, close 142.");
+    }
+
+    @Test
+    @DisplayName("A closed ticket that is mentioned gets no comment, and is not recorded as one that does not exist")
+    void aClosedTicketIsKnownAndLeftAlone() {
+        JEV.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 0.02}, \"q2\": {\"noul\": 0.03}}}");
+
+        var chain = store("Tom: for the rubber duck, close 7, dark mode.");
+
+        verify(workItems, never()).comment(any(), any());
+        assertThat(audit.chain(chain))
+                .extracting(AuditEntry::step)
+                .containsExactly(
+                        AuditStep.KNOWLEDGE_STORED, AuditStep.REQUEST_NOT_PROPOSED, AuditStep.MENTIONS_IGNORED);
+        assertThat(JEV.requests)
+                .singleElement()
+                .satisfies(request -> assertThat(request.body().toString()).containsOnlyOnce("Dark mode"));
     }
 
     @Test

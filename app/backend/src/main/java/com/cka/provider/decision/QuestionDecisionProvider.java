@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class QuestionDecisionProvider implements DecisionProvider {
 
-    /** Enough to say what a ticket is about. Every passage sends every ticket, so length costs. */
+    /** Enough to say what a ticket is about. Every passage sends every open ticket, so length costs. */
     static final int DESCRIPTION_LENGTH = 300;
 
     private static final JsonMapper JSON = new JsonMapper();
@@ -52,8 +52,10 @@ public class QuestionDecisionProvider implements DecisionProvider {
 
     @Override
     public MentionScores scoreMentions(String passage, List<WorkItem> candidatePool) {
+        var open = candidatePool.stream().filter(item -> !item.closed()).toList();
         var asked = new LinkedHashMap<String, String>();
-        candidatePool.forEach(item -> asked.put(item.id(), DISCUSSED.formatted(described(item))));
+        open.forEach(item -> asked.put(item.id(), DISCUSSED.formatted(described(item))));
+        // Closed tickets too, or a mention of one would pass for a ticket that does not exist.
         asked.put(
                 "not listed",
                 NOT_LISTED.formatted(JSON.writeValueAsString(candidatePool.stream()
@@ -63,8 +65,8 @@ public class QuestionDecisionProvider implements DecisionProvider {
         var answers = questions.answer(passage, asked);
         var probabilities = answers.probabilities();
         return MentionScores.builder()
-                .byWorkItemId(candidatePool.stream()
-                        .collect(Collectors.toMap(WorkItem::id, item -> probabilities.get(item.id()))))
+                .byWorkItemId(
+                        open.stream().collect(Collectors.toMap(WorkItem::id, item -> probabilities.get(item.id()))))
                 .notListed(probabilities.get("not listed"))
                 .scoredBy(answers.answeredBy())
                 .build();

@@ -14,9 +14,10 @@ import java.util.Optional;
 public interface DecisionProvider extends Provider {
 
     /**
-     * Asks, about one passage, a yes/no question per candidate ("this passage discusses this
-     * ticket") and one more: "this passage refers to a ticket that is not listed". Every
-     * candidate gets a score, and nothing else does; {@code ActionStage} rejects any other answer.
+     * Asks, about one passage, a yes/no question per open candidate ("this passage discusses this
+     * ticket") and one more: "this passage refers to a ticket that is not listed". Closed
+     * candidates count as listed. Every open candidate gets a score, and nothing else does;
+     * {@code ActionStage} rejects any other answer.
      */
     MentionScores scoreMentions(String passage, List<WorkItem> candidatePool);
 

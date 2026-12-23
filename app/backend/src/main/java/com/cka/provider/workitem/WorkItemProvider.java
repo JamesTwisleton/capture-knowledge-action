@@ -10,7 +10,10 @@ import java.util.List;
  */
 public interface WorkItemProvider extends Provider {
 
-    /** The work items mention detection classifies against (PRD 7.5). */
+    /**
+     * The work items mention detection classifies against (PRD 7.5), and the closed ones, which are
+     * known but not scored.
+     */
     List<WorkItem> candidatePool();
 
     /**

@@ -132,7 +132,8 @@ public class ActionStage {
     /** Asks every question about a meeting. Nothing has been posted or recorded when it returns. */
     private Judged judge(KnowledgeStored stored, long deadline) {
         var limits = thresholds.get();
-        var pool = workItems.candidatePool();
+        var tickets = workItems.candidatePool();
+        var pool = tickets.stream().filter(item -> !item.closed()).toList();
         var transcript = stored.knowledge().content().transcript();
 
         // One mention per ticket, so a ticket discussed all meeting gets one comment.
@@ -140,7 +141,7 @@ public class ActionStage {
         var notListed = new ArrayList<Mention>();
         for (var passage : Transcript.passages(transcript)) {
             requireTimeLeft(deadline);
-            var scores = decision.scoreMentions(passage, pool);
+            var scores = decision.scoreMentions(passage, tickets);
             requireOneScorePerTicket(scores, pool);
             scores.byWorkItemId()
                     .forEach((id, score) ->
@@ -175,6 +176,11 @@ public class ActionStage {
             }
         }
 
+        tickets.stream()
+                .filter(WorkItem::closed)
+                .filter(item -> sentences.stream().anyMatch(said -> triggerPhrase.isSaidWith(item.id(), said)))
+                .forEach(item -> entries.add(
+                        () -> audit.requestNotProposed(stored.chainId(), item.id(), "it is already closed")));
         notListed.forEach(
                 mention -> entries.add(() -> audit.mentionUnmatched(stored.chainId(), mention, limits.mentionFloor())));
         ignored.stream()

@@ -25,6 +25,7 @@ class GitHubIssueMapper implements WorkItemMapper<GitHubIssue> {
                 .type(genericType(typeName))
                 .providerTypeName(typeName)
                 .parentId(parentId(issue.parentIssueUrl()))
+                .closed("closed".equals(issue.state()))
                 .build();
     }
 
@@ -34,6 +35,7 @@ class GitHubIssueMapper implements WorkItemMapper<GitHubIssue> {
                 Integer.parseInt(item.id()),
                 item.title(),
                 item.description(),
+                item.closed() ? "closed" : "open",
                 UNTYPED.equals(item.providerTypeName()) ? null : new GitHubIssue.Type(item.providerTypeName()),
                 item.parentId() == null ? null : issuesUrl + item.parentId(),
                 null);

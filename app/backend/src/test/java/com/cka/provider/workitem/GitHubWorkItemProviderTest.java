@@ -3,6 +3,7 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
 import java.io.PrintWriter;
@@ -56,6 +57,17 @@ class GitHubWorkItemProviderTest {
                 .isEqualTo("GET /repos/acme/shop/issues?state=all&direction=asc&per_page=100");
         assertThat(github.apiVersions).containsOnly("2026-03-10");
         assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
+    }
+
+    @Test
+    @DisplayName("Says which issues are closed")
+    void saysWhichIssuesAreClosed() {
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+        github.issues.add(Map.of("number", 2, "title", "To do", "state", "open"));
+
+        assertThat(provider.candidatePool())
+                .extracting(WorkItem::id, WorkItem::closed)
+                .containsExactly(tuple("1", true), tuple("2", false));
     }
 
     @Test

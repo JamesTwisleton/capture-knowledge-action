@@ -251,6 +251,45 @@ class ActionStageTest {
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED);
     }
 
+    // --- A closed ticket is known, and left alone
+
+    @Test
+    @DisplayName("A closed ticket needs no score, and gets no comment, proposal or audit entry for being mentioned")
+    void aClosedTicketIsLeftAlone() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores("Tom: 142 went out in May.", Map.of("156", 0.1), 0.1);
+
+        store("Tom: 142 went out in May.");
+
+        verify(workItems, never()).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.MENTIONS_IGNORED);
+        assertThat(audited.getLast().detail()).contains("Ignored 1 ").contains("156");
+    }
+
+    @Test
+    @DisplayName("A request to close a closed ticket is recorded, once, and the model is not asked about it")
+    void aRequestAboutAClosedTicketIsRecorded() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores(CLOSE_142 + "\n" + CLOSE_142, Map.of("156", 0.1), 0.1);
+
+        store(CLOSE_142 + "\n" + CLOSE_142);
+
+        verify(decision, never()).requestedChange(any(), any());
+        assertThat(actions(ActionProposed.class)).isEmpty();
+        assertThat(requestsNotProposed()).singleElement().asString().contains("142", "already closed");
+    }
+
+    @Test
+    @DisplayName("A score for a closed ticket is one nobody asked for, so nothing is posted")
+    void aScoreForAClosedTicketIsRejected() {
+        pool = List.of(closedTicket("142"), ticket("156"));
+        scores("Tom: both.", Map.of("142", 1.0, "156", 1.0), 0);
+
+        assertThatThrownBy(() -> store("Tom: both.")).hasMessageContaining("scored 1 ");
+
+        verify(workItems, never()).comment(any(), any());
+    }
+
     // --- Checks 2, 3 and 4: state changes. Whatever the model says, a person decides.
 
     @ParameterizedTest
@@ -538,12 +577,21 @@ class ActionStageTest {
     }
 
     private static WorkItem ticket(String id, String title) {
+        return ticket(id, title, false);
+    }
+
+    private static WorkItem closedTicket(String id) {
+        return ticket(id, "Ticket " + id, true);
+    }
+
+    private static WorkItem ticket(String id, String title, boolean closed) {
         return WorkItem.builder()
                 .id(id)
                 .title(title)
                 .description(title)
                 .type(WorkItemType.TASK)
                 .providerTypeName("Issue")
+                .closed(closed)
                 .build();
     }
 

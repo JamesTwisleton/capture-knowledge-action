@@ -77,7 +77,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    /** Open and closed, because a closed issue still gets discussed. */
+    /** Open and closed: without the closed ones, a mention of one would look like a ticket that does not exist. */
     @Override
     public List<WorkItem> candidatePool() {
         // Oldest first, so an issue opened while the pages are read lands at the end.

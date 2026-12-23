@@ -6,13 +6,13 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
 
 | | |
 |---|---|
-| `scoreMentions` | one passage in; a yes/no probability per ticket, and one for "a ticket that is not listed" |
+| `scoreMentions` | one passage in; a yes/no probability per open ticket, and one for "a ticket that is not listed" |
 | `requestedChange` | one sentence and one ticket in; the change asked for and how sure, or nothing |
 | Table | `action_threshold`, one row per pipeline, created by `V5__action_threshold.sql`, which seeds `default` |
 
 - **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
   tickets in one passage can both be near 1. Do not normalise them.
-- **Score exactly the tickets given.** An invented id, or a missing one, makes `ActionStage` reject
+- **Score exactly the open tickets given.** An invented id, a closed ticket's, or a missing one, makes `ActionStage` reject
   the whole meeting.
 - **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
   so the same gates apply whichever provider scored.
@@ -31,4 +31,6 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
   The stored close threshold is only recorded for now, because every close waits for a person.
 - **A startup error about a missing `QuestionProvider` bean means `CKA_PROVIDER_DECISION` is
   misspelt.** It is `none`, `langchain4j` or `jev`.
-- **A ticket's description is cut at 300 characters**, because every passage sends every ticket.
+- **A ticket's description is cut at 300 characters**, because every passage sends every open ticket.
+- **Closed tickets go only in the list behind "not listed".** Leave them out and a mention of one is
+  recorded as a ticket that does not exist.
