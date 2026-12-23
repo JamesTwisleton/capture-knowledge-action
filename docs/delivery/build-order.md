@@ -53,6 +53,8 @@ without tests.
   backend one the cached downloads.
 - [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) must pin its `setup-node` action once [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) has merged.
 - [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) (T30 part 1) merges after PRs 47, 53 and 52. T15 A stacks on it and takes migration V8.
+- [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) (sign-in) merges before [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) (production images). Without it, anyone who can
+  open the production address can read meeting titles.
 - T25-1 waits for T15 A and T27 PR 2, because all three change how the pipeline is wired.
 - T17-1 and T23-2 edit the same files. Run them one after the other.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
