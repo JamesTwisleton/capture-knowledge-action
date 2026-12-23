@@ -82,6 +82,18 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName("A closed issue that already has this meeting's comment is not a failure")
+    void aClosedIssueWithThisMeetingsCommentIsNotAFailure() {
+        var comment = commentAbout("Sprint Refinement");
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+        github.comments.put("1", new CopyOnWriteArrayList<>(List.of(GitHubComment.text(comment))));
+
+        provider.comment("1", comment);
+
+        assertThat(github.comments.get("1")).hasSize(1);
+    }
+
+    @Test
     @DisplayName("Leaves out pull requests, which GitHub lists as issues")
     void leavesOutPullRequests() {
         github.addIssue(1, "A real issue");

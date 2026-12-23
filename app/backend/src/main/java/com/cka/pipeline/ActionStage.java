@@ -224,7 +224,7 @@ public class ActionStage {
         missing.removeAll(scores.byWorkItemId().keySet());
         if (!invented.isEmpty() || !missing.isEmpty()) {
             throw new IllegalStateException("the decision provider scored " + invented.size()
-                    + " tickets it was not given, and left out " + missing);
+                    + " tickets it was not asked about, and left out " + missing);
         }
     }
 

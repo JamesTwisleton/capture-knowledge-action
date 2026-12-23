@@ -532,6 +532,7 @@ class ActionStageTest {
     @DisplayName("A request that outlasts the limit is the last one asked, and leaves nothing in the chain")
     @ValueSource(ints = {1, 3})
     void aRequestThatOutlastsTheLimitIsTheLast(int requests) throws InterruptedException {
+        pool = List.of(ticket("142"), ticket("156"), closedTicket("7"));
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var finished = new CountDownLatch(1);
@@ -545,7 +546,8 @@ class ActionStageTest {
             return Optional.empty();
         });
 
-        assertThatThrownBy(() -> store((CLOSE_142 + "\n").repeat(requests))).hasMessageContaining("took over");
+        assertThatThrownBy(() -> store("For the rubber duck, close 142 and 7.\n".repeat(requests)))
+                .hasMessageContaining("took over");
 
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
@@ -583,7 +585,7 @@ class ActionStageTest {
                 .filteredOn(entry -> entry.step() == AuditStep.JUDGING_FAILED)
                 .extracting(AuditEntry::detail)
                 .satisfiesExactly(
-                        invented -> assertThat(invented).contains("scored 1 tickets it was not given"),
+                        invented -> assertThat(invented).contains("scored 1 tickets it was not asked about"),
                         missing -> assertThat(missing).contains("156"));
     }
 

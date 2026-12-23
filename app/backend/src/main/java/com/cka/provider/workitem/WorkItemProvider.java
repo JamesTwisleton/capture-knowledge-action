@@ -18,7 +18,7 @@ public interface WorkItemProvider extends Provider {
 
     /**
      * Comments on an item, formatted as the tracker needs, and does nothing if the item already
-     * has a comment about the same meeting. Fails if the item has been closed.
+     * has a comment about the same meeting. Otherwise it fails if the item has been closed.
      */
     void comment(String workItemId, MeetingComment comment);
 
