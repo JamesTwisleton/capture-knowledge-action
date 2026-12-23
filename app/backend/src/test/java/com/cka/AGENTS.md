@@ -54,7 +54,9 @@ adding anything to it.
   name (`cka.provider.knowledge=none`), or point the vault at a temp directory, as
   `RabbitEventBusTest` and `LlmProviderWiringTest` do respectively. **Name the property rather
   than relying on a shipped default**, so the next ticket to turn a provider on by default does
-  not silently re-break the test.
+  not silently re-break the test. The backend container also passes real settings to `mvn test`, so
+  a context with an event bus that leaves `capture` or `llm` unnamed reads the real Drive folder,
+  or pays for real summaries.
 
 - **Spring Boot 4 rearranged the test-autoconfigure modules.** Several `@...Test` slice annotations
   moved or changed artifact. `HealthEndpointTest` deliberately avoids them and makes a plain HTTP
