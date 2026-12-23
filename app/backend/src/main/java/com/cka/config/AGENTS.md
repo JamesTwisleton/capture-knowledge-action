@@ -7,7 +7,7 @@ detail of one implementation, while this package is the composition of the whole
 
 | | |
 |---|---|
-| `PipelineConfiguration` | Builds the pipeline stages and starts them listening (T12, T06) |
+| `PipelineConfiguration` | Builds the pipeline stages and the reconciler and starts them (T09, T12, T06) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 
 ## Conventions specific to this package
@@ -40,8 +40,7 @@ detail of one implementation, while this package is the composition of the whole
 ## Gotchas
 
 - **One exception to "a provider being down must not take the backend down":** a failed
-  `subscribe()` at startup. The queue is declared before the listener attaches and is anonymous
-  and auto-delete, so a caught failure leaves no queue and nothing recreates it when the broker
-  comes back — the backend would run healthy and silently drop every recording. Compose already
+  `subscribe()` at startup. Nothing calls it again, so a caught failure leaves a stage that
+  never subscribed — the backend would run healthy and silently drop every recording. Compose already
   orders startup behind the broker's healthcheck, so failing lets it restart until the broker
   answers. See [`../pipeline/AGENTS.md`](../pipeline/AGENTS.md).

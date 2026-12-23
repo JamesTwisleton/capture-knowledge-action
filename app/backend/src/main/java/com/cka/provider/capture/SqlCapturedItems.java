@@ -1,0 +1,80 @@
+package com.cka.provider.capture;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.stereotype.Component;
+
+/**
+ * What has been captured, on the shared SQL layer from T10 — so it survives the restart that
+ * Spring DevTools performs on every class change, which is what made an in-memory set useless.
+ *
+ * <p>Plain SQL rather than Spring Data JDBC, unlike the audit and prompt stores. Those map rows
+ * to records a consumer reads back; this one answers one question and writes one row, and a
+ * repository, an entity and an {@code @Id} to express that would be three files saying what two
+ * statements say.
+ */
+@Component
+@RequiredArgsConstructor
+public class SqlCapturedItems implements CapturedItems {
+
+    private final JdbcOperations jdbc;
+    private final Clock clock;
+
+    @Override
+    public Set<String> allTitles() {
+        return Set.copyOf(jdbc.queryForList("SELECT title FROM captured_item", String.class));
+    }
+
+    /** Only the first sighting is kept, so {@code stored_at} says when the note appeared. */
+    @Override
+    public void confirmStored(String title) {
+        jdbc.update(
+                "UPDATE captured_item SET stored_at = ? WHERE title = ? AND stored_at IS NULL",
+                Instant.now(clock).toEpochMilli(),
+                title);
+    }
+
+    @Override
+    public Set<String> confirmedStored() {
+        return Set.copyOf(
+                jdbc.queryForList("SELECT title FROM captured_item WHERE stored_at IS NOT NULL", String.class));
+    }
+
+    @Override
+    public List<UnstoredCapture> unstored() {
+        return jdbc.query(
+                "SELECT title, captured_at FROM captured_item WHERE stored_at IS NULL",
+                (row, n) ->
+                        new UnstoredCapture(row.getString("title"), Instant.ofEpochMilli(row.getLong("captured_at"))));
+    }
+
+    @Override
+    public boolean retry(String title) {
+        return jdbc.update("DELETE FROM captured_item WHERE title = ? AND stored_at IS NULL", title) > 0;
+    }
+
+    @Override
+    public void forget(String title) {
+        jdbc.update("DELETE FROM captured_item WHERE title = ?", title);
+    }
+
+    @Override
+    public boolean alreadyCaptured(String title) {
+        var count = jdbc.queryForObject("SELECT COUNT(*) FROM captured_item WHERE title = ?", Integer.class, title);
+        return count != null && count > 0;
+    }
+
+    /** The primary key decides between two polls that both read a title as new. */
+    @Override
+    public boolean remember(String title) {
+        return jdbc.update(
+                        "INSERT INTO captured_item (title, captured_at) VALUES (?, ?) ON CONFLICT (title) DO NOTHING",
+                        title,
+                        Instant.now(clock).toEpochMilli())
+                > 0;
+    }
+}
