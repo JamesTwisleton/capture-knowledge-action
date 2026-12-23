@@ -10,7 +10,7 @@
 #
 # It is its own Compose project with its own folder and loopback ports, and removes all of it. It
 # reads neither .env nor data/. New to bash? scripts/tests/lib.sh explains the idioms.
-set -euo pipefail
+set -Eeuo pipefail   # -E: the ERR trap below also covers functions
 cd "$(dirname "$0")/.."   # app/
 source scripts/tests/lib.sh
 FAILURES=0
@@ -204,7 +204,8 @@ waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep "^w
 database=$(created)
 event=$(waiting)
 certificate=$(ca || true)
-for service in caddy backend frontend event-bus; do inside "$service" kill 1; done
+# "|| true" because the command can die with its container.
+for service in caddy backend frontend event-bus; do inside "$service" kill 1 || true; done
 restarted() { [ "$(docker inspect -f '{{gt .RestartCount 0}}' $(compose ps -aq) | sort -u)" = true ]; }
 wait_for 60 restarted && pass "a container that stops by itself is started again" || fail "a stopped container stayed stopped"
 
