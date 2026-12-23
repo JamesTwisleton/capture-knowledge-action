@@ -5,8 +5,11 @@ Tests for [`main/.../api`](../../../../../main/java/com/cka/api/AGENTS.md).
 | Class | Covers |
 |---|---|
 | `UnstoredCapturesControllerTest` | listing and retrying unstored meetings over HTTP, and the CORS header the front end needs |
+| `PromptsControllerTest` | listing and saving prompts, the shape of a refusal, and what another website may not do |
 
 - **A real port and a database file of its own**, as `SqlCapturedItemsTest` has: what is being
   tested is the JSON a browser receives, which a call to the controller method would not show.
+- **`prompts.json` and `prompt-request.json` in `resources/api/` are the contract**, for the front end's
+  mock as well. The test sends one and compares the reply with the other.
 - **Retry is tested here and not in `SqlCapturedItemsTest`.** These calls reach the real table,
   so one pair of tests proves the SQL and the status codes together.

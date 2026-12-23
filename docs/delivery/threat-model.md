@@ -19,7 +19,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 |---|---|---|
 | Anthropic | Title, Google's own summary, full transcript, prompt | `provider/llm/LangChain4jLlmProvider.java` |
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
-| Anyone who can reach port 8080 | Titles of meetings not yet stored; migration history | `api/UnstoredCapturesController.java`; `application.yaml` |
+| Anyone who can reach port 8080 | Titles of meetings not yet stored; summary prompts; migration history | `api/UnstoredCapturesController.java`; `api/PromptsController.java`; `application.yaml` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
 | Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08) | Every passage; with each, every ticket's number and title, closed tickets included, and the first 300 characters of each open one's description | `provider/decision/QuestionDecisionProvider.java` |
 
@@ -44,7 +44,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 - *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Change the prompts used for later summaries (`api/PromptsController.java`).
 - *Stops it today:* the cross-origin rule limits other websites' scripts, not direct callers.
 - *Gap:* **T26**. T15 adds approvals to this API, so sign-in should come first.
 
