@@ -141,6 +141,15 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("A note filed into a folder that is a link is still found")
+    void aNoteFiledIntoALinkedFolderIsFound(@TempDir Path elsewhere) throws IOException {
+        Files.writeString(elsewhere.resolve("Filed.md"), "---\ntitle: Retro\n---\n");
+        Files.createSymbolicLink(vault.resolve("Archive"), elsewhere);
+
+        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+    }
+
+    @Test
     @DisplayName("A vault reached through a link is read like any other")
     void aVaultReachedThroughALinkIsRead() throws IOException {
         Files.createDirectories(vault.resolve("real"));

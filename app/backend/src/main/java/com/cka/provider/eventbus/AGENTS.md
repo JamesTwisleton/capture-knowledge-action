@@ -48,8 +48,9 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   listeners stopped for good while publishing worked, so meetings went to nobody. The queue must
   not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
   queue for the old connection and refuses the new one, with the same result.
-- **An event delivered a second time is dropped.** It was already handed to a handler that outran
-  the broker's limit or lost its connection, and repeating it could pay for a summary for ever.
+- **An event a handler has already started is not handled again**, because one that outruns the
+  broker's limit would be repeated, and paid for, for ever. Told by the event's own message ID and
+  never by the broker's "redelivered" flag, which is also set on events no handler ever saw.
 - **One event at a time (`setPrefetchCount(1)`).** The broker closes a channel holding an event
   unacknowledged for 30 minutes. The default hands over 250, so a folder of old meetings waiting
   behind slow summaries reached that and was dropped.

@@ -5,6 +5,8 @@ import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
@@ -59,9 +61,8 @@ public class RabbitEventBus implements EventBus {
         this.connectionFactory = connectionFactory;
         this.messageConverter = messageConverter;
         this.exchange = exchange;
-        // Queues die with the connection. Without this a broker restart, or a laptop asleep long
-        // enough to drop it, left every subscriber deaf until the backend restarted, while the
-        // watcher went on publishing meetings to nobody.
+        // A queue is gone after an outage longer than its expiry. Without this every subscriber
+        // then stayed deaf until the backend restarted, while the watcher went on publishing.
         if (amqpAdmin instanceof RabbitAdmin admin) {
             admin.setRedeclareManualDeclarations(true);
         }
@@ -120,11 +121,14 @@ public class RabbitEventBus implements EventBus {
         // test using it intermittently flaky.
         var container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueues(queue);
+        // In memory is enough: the queue is new at every start, so nothing older arrives on it.
+        Set<String> started = ConcurrentHashMap.newKeySet();
         container.setMessageListener(message -> {
-            // Handed out before, to a handler that outran the broker's limit or a connection that
-            // was lost. Handling it again could pay for the same summary again, without end.
-            // Dropped, the meeting is on the unstored list for a person to retry.
-            if (Boolean.TRUE.equals(message.getMessageProperties().getRedelivered())) {
+            // The broker repeats an event whose handler outran its limit. Handling it again could
+            // pay for the same summary again, without end. Its own "redelivered" flag cannot tell:
+            // that is also set on events sent to a connection nobody was reading, and on
+            // everything still waiting after the broker crashes.
+            if (!started.add(message.getMessageProperties().getMessageId())) {
                 log.warn(
                         "Dropped a {} event delivered a second time; if its meeting has no note, retry it",
                         type.getSimpleName());

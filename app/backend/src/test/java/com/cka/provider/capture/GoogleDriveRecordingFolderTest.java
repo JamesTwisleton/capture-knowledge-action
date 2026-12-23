@@ -128,6 +128,8 @@ class GoogleDriveRecordingFolderTest {
     @DisplayName("Shortcuts are listed after real files, so a dead one does not hide the file")
     void shortcutsAreListedLast() {
         answer("'google-meet' in parents", """
+                {'files': [{'id': 'retro', 'mimeType': 'application/vnd.google-apps.folder'}]}""");
+        answer("'retro' in parents", """
                 {'files': [{'id': 's', 'name': 'Retro - Transcript',
                             'shortcutDetails': {'targetId': 'dead', 'targetMimeType': '%s'}},
                            {'id': 'real', 'name': 'Retro - Transcript'}]}""".formatted(MEET_DOC));
