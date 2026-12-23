@@ -99,7 +99,7 @@ A configurable, canonical team phrase that marks a spoken instruction as deliber
 
 ### 7.5 Candidate pool
 
-The set of work items Jev classifies against. Each open item is one yes/no question per passage of the transcript, judged on its own, so the pool is scoped *before* classification to keep the number of questions manageable (a few hundred to around a thousand items). **Only open items are scored.** A closed item is never commented on or proposed for closing. Its number and title are still listed when Jev is asked about "an item not listed", so that a mention of it is not recorded as an item that does not exist. Options: current sprint; items on the team's board modified within N days; open items in a project; optionally including To Do. Configurable per team. Items outside the pool will not be detected — a deliberate trade for precision and cost, and one the wizard and documentation state plainly.
+The set of work items Jev classifies against. Each open item is one yes/no question per passage of the transcript, judged on its own, so the pool is scoped *before* classification to keep the number of questions manageable (a few hundred to around a thousand items). **Only open items are scored.** A closed item is never commented on or proposed for closing. Its number and title are still listed when Jev is asked about "an item not listed", so that a mention of it is not recorded as an item that does not exist. Options: current sprint; items on the team's board modified within N days; open items in a project; optionally including To Do. Configurable per team. Items outside the pool are not scored, and a mention of one can appear only as an unmatched mention — a deliberate trade for precision and cost, and one the wizard and documentation state plainly.
 
 Depending on its score, a candidate is commented on, proposed as a comment, or ignored (see [9.1](09-trust-safety-and-audit.md#91-the-gate-model)). A reference to an item that is not listed is recorded as an **unmatched mention** — no proposal, but written to the action decision chain and surfaced in the front end rather than dropped without trace.
 
@@ -151,7 +151,7 @@ The core has its own generic work item, and no provider's concept reaches past t
 
 ### 7.10 Pipelines
 
-A **pipeline** is one route from a meeting source, through a knowledge store, to a work item tracker. One installation can run several: engineering's meetings into Confluence and Jira, say, and sales' into Notion.
+A **pipeline** is one route from a capture source to a knowledge store and, if configured, on to a work item tracker. One installation can run several: engineering's meetings into Confluence and Jira, say, and sales' into Notion.
 
 - Every event and every stored row carries a pipeline ID from the start, so meetings, thresholds and trust history never mix. Summary prompts are the exception: they are shared.
 - **While there is one pipeline, nothing mentions pipelines** — no picker, no name to invent, no ID to pass, on any screen, script or assistant tool. Names and a filter appear when a second is added, and go when it is removed.

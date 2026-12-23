@@ -74,7 +74,7 @@ flowchart TB
 
   **Discoverability is a requirement, not an aspiration.** Tool names, descriptions and parameter schemas are held to a bar: a generic MCP client with no CKA-specific knowledge must be able to map an ordinary natural-language request onto the right tool calls from the exposed schema alone, with no bespoke integration. For the MVP, CKA's own reference implementation covers the core capabilities only, built on the official Spring AI MCP Server Boot Starter. Provider-side MCP implementations are specified but not built.
 
-  **An assistant cannot do everything a person can.** It can approve comments only. Any state change, such as closing, needs a person on CKA's own page. See [9.4](09-trust-safety-and-audit.md#94-who-can-do-what).
+  **An assistant cannot do everything a person can.** It can approve comments only, never a state change such as closing; a person does that on CKA's own page. See [9.4](09-trust-safety-and-audit.md#94-who-can-do-what).
 - **Secrets and tokens:** OAuth tokens and provider credentials are held in a secrets provider (local encrypted store by default; cloud secret managers via Terraform). No provider-specific claim, key format or error type may leak into the domain layer. *In the MVP there is no secrets provider: credentials and the Google refresh token live in the `.env` file written by `./setup.sh`. A secrets provider abstraction is deferred and remains an open question ([Section 16](16-17-open-questions-and-next-steps.md#16-open-questions)).*
 
 ### 8.2 The LLM's actual jobs
