@@ -229,7 +229,7 @@ unwritable() { # a folder, where it is mounted, and the service: prints the new 
 db=$(unwritable db /data/db backend)
 vault=$(unwritable vault /data/vault backend)
 caddy=$(unwritable caddy /data caddy)
-listens() { docker exec "$1" cat /proc/net/tcp6 2>/dev/null | has ":$2 .* 0A "; }
+listens() { docker exec "$1" cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | has ":$2 .* 0A "; }
 all_started() { listens "$db" 1F90 && listens "$vault" 1F90 && listens "$caddy" 01BB; }
 wait_for 90 all_started || fail "they did not all start, so the next checks prove nothing"
 sleep 15 # one more probe, which runs every 10 seconds
