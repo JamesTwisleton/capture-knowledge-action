@@ -89,6 +89,14 @@ public class AuditTrail {
                 .build());
     }
 
+    /** More comments passed the threshold than one meeting may post, so the rest were proposed. */
+    public void commentsHeldBack(UUID chainId, int heldBack, int limit) {
+        audit.record(entry(chainId, AuditStep.COMMENTS_HELD_BACK)
+                .detail("Comments held back for a person: " + heldBack + ". A meeting can post at most " + limit
+                        + " automatically")
+                .build());
+    }
+
     /** A human accepting a proposal in triage, which is the final approval (PRD 9.1). */
     public void accepted(UUID chainId, Action action, String human) {
         audit.record(decision(chainId, AuditStep.ACTION_ACCEPTED, "Accepted", action, human));

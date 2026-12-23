@@ -143,7 +143,8 @@ class PipelineConfigurationTest {
                 .withPropertyValues(
                         "cka.capture.recapture-deleted-notes=" + recapture,
                         "cka.capture.poll-interval=20ms",
-                        "cka.decision.trigger-phrase=")
+                        "cka.decision.trigger-phrase=",
+                        "cka.decision.max-automatic-comments=10")
                 .withBean(EventBus.class, InMemoryEventBus::new)
                 .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)

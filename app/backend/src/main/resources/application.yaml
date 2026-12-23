@@ -190,10 +190,12 @@ cka:
   comment:
     include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
 
-  # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
-  # Blank leaves state changes off: tickets are still commented on.
   decision:
+    # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
+    # Blank leaves state changes off: tickets are still commented on.
     trigger-phrase: ${CKA_TRIGGER_PHRASE:}
+    # The most comments one meeting can post without a person. The rest go to triage.
+    max-automatic-comments: ${CKA_MAX_AUTOMATIC_COMMENTS:10}
 
   # TypeSafe's Jev, which only answers yes/no questions (T08).
   jev:

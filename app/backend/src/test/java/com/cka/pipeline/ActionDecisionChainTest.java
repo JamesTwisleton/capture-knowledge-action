@@ -134,6 +134,7 @@ class ActionDecisionChainTest {
                         workItems,
                         new CommentPolicy(false),
                         () -> thresholds.current("default"),
+                        10,
                         Duration.ofMinutes(1),
                         new TriggerPhrase("for the rubber duck"),
                         bus,

@@ -150,6 +150,31 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("A linked folder that is out of reach makes the answer incomplete, not empty")
+    void aLinkThatLeadsNowhereMakesTheAnswerIncomplete() throws IOException {
+        Files.createSymbolicLink(vault.resolve("Archive"), vault.resolve("unmounted"));
+
+        assertThat(provider().storedTitles().complete()).isFalse();
+    }
+
+    @Test
+    @DisplayName("A vault that is a link leading nowhere is an error, not an empty vault")
+    void aVaultThatLeadsNowhereIsAnError() throws IOException {
+        var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("unmounted"));
+        var provider = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
+
+        assertThatThrownBy(provider::storedTitles).isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
+    @DisplayName("A link back to a folder already being read does not stop the check")
+    void aLinkLoopDoesNotMakeTheAnswerIncomplete() throws IOException {
+        Files.createSymbolicLink(vault.resolve("Loop"), vault);
+
+        assertThat(provider().storedTitles().complete()).isTrue();
+    }
+
+    @Test
     @DisplayName("A vault reached through a link is read like any other")
     void aVaultReachedThroughALinkIsRead() throws IOException {
         Files.createDirectories(vault.resolve("real"));

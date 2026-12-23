@@ -8,12 +8,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.Action;
@@ -72,7 +74,7 @@ class ActionStageTest {
     private static final UUID CHAIN = ChainId.next();
     private static final String CLOSE_142 = "For the rubber duck, close 142.";
 
-    private InMemoryEventBus bus = new InMemoryEventBus();
+    private InMemoryEventBus bus;
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
@@ -85,6 +87,11 @@ class ActionStageTest {
 
     @BeforeEach
     void wireTheStageAlone() {
+        wireWithLimit(10);
+    }
+
+    private void wireWithLimit(int maxAutomaticComments) {
+        bus = new InMemoryEventBus();
         lenient().when(workItems.candidatePool()).thenAnswer(_ -> pool);
         lenient().when(decision.requestedChange(anyString(), any())).thenReturn(Optional.empty());
         lenient().doAnswer(call -> audited.add(call.getArgument(0))).when(store).record(any());
@@ -95,6 +102,7 @@ class ActionStageTest {
                         workItems,
                         new CommentPolicy(true),
                         () -> thresholds,
+                        maxAutomaticComments,
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
@@ -290,6 +298,67 @@ class ActionStageTest {
         verify(workItems, never()).comment(any(), any());
     }
 
+    // --- The limit on automatic comments
+
+    @Test
+    @DisplayName("Past the limit, the highest scores are posted, highest first, and the rest wait for a person")
+    void pastTheLimitTheRestWaitForAPerson() {
+        wireWithLimit(2);
+        pool = List.of(ticket("1"), ticket("2"), ticket("3"), ticket("4"), ticket("5"));
+        scores("Tom: all of them.", Map.of("1", 0.91, "2", 0.95, "3", 0.6, "4", 0.99, "5", 0.95), 0);
+
+        store("Tom: all of them.");
+
+        assertThat(actions(ActionApplied.class)).extracting(Action::workItemId).containsExactly("4", "2");
+        verify(workItems, times(2)).comment(any(), any());
+        assertThat(actions(ActionProposed.class))
+                .extracting(Action::workItemId, Action::confidence, Action::threshold)
+                .containsExactly(tuple("1", 0.91, 0.9), tuple("3", 0.6, 0.9), tuple("5", 0.95, 0.9));
+        assertThat(heldBack())
+                .containsExactly("Comments held back for a person: 2. A meeting can post at most 2 automatically");
+    }
+
+    @ParameterizedTest(name = "limit {0}: {1} posted")
+    @DisplayName("Exactly the limit holds nothing back, and a limit of nought or less posts nothing")
+    @CsvSource({"3, 2, false", "2, 2, false", "1, 1, true", "0, 0, true", "-1, 0, true"})
+    void theLimitAtItsEdges(int limit, int posted, boolean recorded) {
+        wireWithLimit(limit);
+        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.95), 0);
+
+        store("Tom: 142 and 156.");
+
+        assertThat(actions(ActionApplied.class)).hasSize(posted);
+        assertThat(actions(ActionProposed.class)).hasSize(2 - posted);
+        assertThat(heldBack()).hasSize(recorded ? 1 : 0);
+    }
+
+    @Test
+    @DisplayName("A comment that fails still uses its place")
+    void aCommentThatFailsStillUsesItsPlace() {
+        wireWithLimit(1);
+        scores("Tom: 142 and 156.", Map.of("142", 0.99, "156", 0.95), 0);
+        doThrow(new IllegalStateException("timed out")).when(workItems).comment(eq("142"), any());
+
+        store("Tom: 142 and 156.");
+
+        verify(workItems, never()).comment(eq("156"), any());
+        assertThat(actions(ActionProposed.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("Proposals are published before any comment is posted, so a restart then does not lose them")
+    void proposalsArePublishedBeforeAnyCommentIsPosted() {
+        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.7), 0);
+        var proposedByThen = new ArrayList<Action>();
+        doAnswer(_ -> proposedByThen.addAll(actions(ActionProposed.class)))
+                .when(workItems)
+                .comment(any(), any());
+
+        store("Tom: 142 and 156.");
+
+        assertThat(proposedByThen).extracting(Action::workItemId).containsExactly("156");
+    }
+
     // --- Checks 2, 3 and 4: state changes. Whatever the model says, a person decides.
 
     @ParameterizedTest
@@ -314,9 +383,9 @@ class ActionStageTest {
     }
 
     @Test
-    @DisplayName("A close is still proposed when the mention itself was only proposed")
+    @DisplayName("A close is proposed from the floor up, when the comment itself is only proposed")
     void aCloseIsProposedForAnUncertainMention() {
-        scores(CLOSE_142, Map.of("142", 0.6, "156", 0.0), 0);
+        scores(CLOSE_142, Map.of("142", 0.5, "156", 0.0), 0);
         asksToClose(CLOSE_142, "142", 0.95);
 
         store(CLOSE_142);
@@ -445,7 +514,6 @@ class ActionStageTest {
             }
             return answer(Map.of("142", 1.0, "156", 0.1), 1);
         });
-        bus = new InMemoryEventBus();
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
@@ -464,7 +532,6 @@ class ActionStageTest {
     @DisplayName("A request that outlasts the limit is the last one asked, and leaves nothing in the chain")
     @ValueSource(ints = {1, 3})
     void aRequestThatOutlastsTheLimitIsTheLast(int requests) throws InterruptedException {
-        bus = new InMemoryEventBus();
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var finished = new CountDownLatch(1);
@@ -483,6 +550,18 @@ class ActionStageTest {
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+    }
+
+    @Test
+    @DisplayName("Only the transcript is judged: a request in the summary is never read")
+    void onlyTheTranscriptIsJudged() {
+        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.95), 0);
+
+        // Every summary here says "For the rubber duck, close 156."
+        store("Tom: 142 and 156.");
+
+        verify(decision).scoreMentions("Tom: 142 and 156.", pool);
+        verifyNoMoreInteractions(decision);
     }
 
     // --- Nonsense from the model
@@ -598,6 +677,13 @@ class ActionStageTest {
     private List<String> requestsNotProposed() {
         return audited.stream()
                 .filter(entry -> entry.step() == AuditStep.REQUEST_NOT_PROPOSED)
+                .map(AuditEntry::detail)
+                .toList();
+    }
+
+    private List<String> heldBack() {
+        return audited.stream()
+                .filter(entry -> entry.step() == AuditStep.COMMENTS_HELD_BACK)
                 .map(AuditEntry::detail)
                 .toList();
     }

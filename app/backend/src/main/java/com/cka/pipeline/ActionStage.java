@@ -12,6 +12,7 @@ import com.cka.core.event.ActionApplied;
 import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
@@ -55,6 +56,9 @@ public class ActionStage {
     /** Asked on every run, because a person can change the thresholds while CKA runs (T23). */
     private final Supplier<Thresholds> thresholds;
 
+    /** The most comments one meeting can post without a person. The rest wait in triage. */
+    private final int maxAutomaticComments;
+
     /**
      * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
      * after the broker had taken its message back, then post late. After about an hour the meetings
@@ -68,11 +72,11 @@ public class ActionStage {
 
     public void start() {
         bus.subscribe(KnowledgeStored.class, stored -> {
-            List<Action> actions;
+            Verdict verdict;
             try {
                 var judged = judgeInTime(stored);
                 judged.auditEntries().forEach(Runnable::run);
-                actions = judged.actions();
+                verdict = judged.verdict();
             } catch (RuntimeException e) {
                 // The bus drops the event, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
@@ -80,26 +84,26 @@ public class ActionStage {
                 audit.judgingFailed(stored.chainId(), reason(e));
                 throw e;
             }
-            for (var action : actions) {
-                try {
-                    settle(stored.chainId(), stored.knowledge(), action);
-                } catch (RuntimeException e) {
-                    // Only the bus can fail here. The other tickets still get their turn.
-                    log.error(
-                            "Could not publish what happened to {} [chain {}]",
-                            action.workItemId(),
-                            stored.chainId(),
-                            e);
-                }
-            }
+            // First, so that a restart while comments are being posted does not lose them.
+            verdict.propose()
+                    .forEach(action -> publish(
+                            ActionProposed.builder()
+                                    .chainId(stored.chainId())
+                                    .action(action)
+                                    .build(),
+                            action));
+            verdict.apply().forEach(action -> publish(apply(stored.chainId(), stored.knowledge(), action), action));
         });
     }
 
+    /** What to do about a meeting: what goes ahead now, highest score first, and what waits for a person. */
+    private record Verdict(List<Action> apply, List<Action> propose) {}
+
     /**
-     * @param auditEntries what is written to the chain besides the actions. Not written while judging,
+     * @param auditEntries what is written to the chain besides the verdict. Not written while judging,
      *                     so that a meeting given up on cannot add to its chain afterwards
      */
-    private record Judged(List<Action> actions, List<Runnable> auditEntries) {}
+    private record Judged(Verdict verdict, List<Runnable> auditEntries) {}
 
     /** Judges on another thread, because a question already asked can outlast the limit by itself. */
     private Judged judgeInTime(KnowledgeStored stored) {
@@ -189,7 +193,27 @@ public class ActionStage {
                         () -> audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor())));
         // requestedChange records running out of time as one ticket's failure. It is the meeting's.
         requireTimeLeft(deadline);
-        return new Judged(actions, entries);
+        return new Judged(cap(stored.chainId(), actions, entries), entries);
+    }
+
+    /**
+     * Checks 1, 3 and 4, then the limit on automatic comments. The limit is on attempts: one that
+     * fails still uses its place, because it may have been posted before the error.
+     */
+    private Verdict cap(UUID chainId, List<Action> actions, List<Runnable> entries) {
+        // Only comments, while no other type is automatic.
+        var automatic = actions.stream()
+                .filter(action -> action.confidence() >= action.threshold()
+                        && action.type().automatic())
+                .sorted(Comparator.comparingDouble(Action::confidence).reversed())
+                .toList();
+        var apply = automatic.stream().limit(Math.max(0, maxAutomaticComments)).toList();
+        if (apply.size() < automatic.size()) {
+            entries.add(() -> audit.commentsHeldBack(chainId, automatic.size() - apply.size(), apply.size()));
+        }
+        return new Verdict(
+                apply,
+                actions.stream().filter(action -> !apply.contains(action)).toList());
     }
 
     /** A ticket the model invented, or one it left out, means the answer cannot be trusted. */
@@ -273,12 +297,8 @@ public class ActionStage {
         }
     }
 
-    /** Checks 1, 3 and 4: confident enough, and of a type trusted to go ahead without a person. */
-    private void settle(UUID chainId, Knowledge knowledge, Action action) {
-        if (action.confidence() < action.threshold() || !action.type().automatic()) {
-            bus.publish(ActionProposed.builder().chainId(chainId).action(action).build());
-            return;
-        }
+    /** Does it, and says how that went. */
+    private PipelineEvent apply(UUID chainId, Knowledge knowledge, Action action) {
         try {
             switch (action.type()) {
                 case COMMENT ->
@@ -288,14 +308,22 @@ public class ActionStage {
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), chainId, e);
-            bus.publish(ActionFailed.builder()
+            return ActionFailed.builder()
                     .chainId(chainId)
                     .action(action)
                     .error(reason(e))
-                    .build());
-            return;
+                    .build();
         }
-        bus.publish(ActionApplied.builder().chainId(chainId).action(action).build());
+        return ActionApplied.builder().chainId(chainId).action(action).build();
+    }
+
+    /** One that cannot be published does not cost the other tickets their turn. */
+    private void publish(PipelineEvent event, Action action) {
+        try {
+            bus.publish(event);
+        } catch (RuntimeException e) {
+            log.error("Could not publish what happened to {} [chain {}]", action.workItemId(), event.chainId(), e);
+        }
     }
 
     private static String reason(RuntimeException e) {

@@ -66,7 +66,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.decision=jev",
             "TYPESAFE_API_KEY=a-key",
             "cka.jev.timeout-seconds=10",
-            "cka.decision.trigger-phrase=for the rubber duck"
+            "cka.decision.trigger-phrase=for the rubber duck",
+            "cka.decision.max-automatic-comments=10"
         })
 @Import(QuestionsToGatesTest.AnEventBusThatNeedsNoBroker.class)
 @DisplayName("With a question provider chosen, a stored meeting is scored and acted on (T08)")
@@ -132,8 +133,8 @@ class QuestionsToGatesTest {
                 .extracting(AuditEntry::step, AuditEntry::actionType, AuditEntry::confidence)
                 .containsExactly(
                         tuple(AuditStep.KNOWLEDGE_STORED, null, null),
-                        tuple(AuditStep.ACTION_APPLIED, ActionType.COMMENT, 0.97),
-                        tuple(AuditStep.ACTION_PROPOSED, ActionType.CLOSE, 0.88));
+                        tuple(AuditStep.ACTION_PROPOSED, ActionType.CLOSE, 0.88),
+                        tuple(AuditStep.ACTION_APPLIED, ActionType.COMMENT, 0.97));
         assertThat(JEV.requests)
                 .extracting(request -> request.body().path("state").asString())
                 .containsOnly("Tom: for the rubber duck, close 142.");
@@ -184,6 +185,7 @@ class QuestionsToGatesTest {
                         workItems,
                         new CommentPolicy(false),
                         () -> thresholds.current("default"),
+                        10,
                         Duration.ofSeconds(1),
                         new TriggerPhrase("for the rubber duck"),
                         hurried,

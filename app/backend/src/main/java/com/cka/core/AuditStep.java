@@ -26,6 +26,8 @@ public enum AuditStep {
     JUDGING_FAILED,
     /** Somebody used the trigger phrase about a ticket, and nothing was proposed. */
     REQUEST_NOT_PROPOSED,
+    /** One per meeting: how many comments passed the threshold and wait for a person anyway. */
+    COMMENTS_HELD_BACK,
     ACTION_PROPOSED,
     ACTION_ACCEPTED,
     ACTION_REJECTED,

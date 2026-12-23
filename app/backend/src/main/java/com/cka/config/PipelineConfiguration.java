@@ -60,6 +60,10 @@ class PipelineConfiguration {
     @Value("${cka.decision.trigger-phrase}")
     private String triggerPhrase;
 
+    /** Past this many, one meeting's comments wait for a person. */
+    @Value("${cka.decision.max-automatic-comments}")
+    private int maxAutomaticComments;
+
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
      * as beans conditional on their providers.
@@ -209,6 +213,7 @@ class PipelineConfiguration {
                         workItems,
                         comments,
                         () -> thresholds.current(PIPELINE_ID),
+                        maxAutomaticComments,
                         JUDGING_LIMIT,
                         phrase,
                         bus,
