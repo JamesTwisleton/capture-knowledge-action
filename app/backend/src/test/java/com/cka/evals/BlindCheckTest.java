@@ -129,7 +129,11 @@ class BlindCheckTest {
     void unclearSheets() {
         var done = small.sheet().replace("Answer: ", "Answer: none");
 
-        assertRefused(small.sheet(), "1: no answer yet", "4: no answer yet");
+        assertRefused(small.sheet(), "4 of 4 have no answer yet. The first is 1");
+        assertRefused(
+                small.sheet().replaceFirst("Answer: ", "Answer: none").replaceFirst("Answer: \n", "Answer: 3\n"),
+                "2: \"3\" is not a listed ticket",
+                "2 of 4 have no answer yet. The first is 3");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 3"), "1: \"3\" is not a listed ticket");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1,"), "1: ");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1 2"), "1: ");
@@ -141,6 +145,7 @@ class BlindCheckTest {
                 done.replaceFirst("Text of", "Text off"))) {
             assertRefused(changed, "Something other than the answers has changed");
         }
+        assertRefused(done.replaceFirst("Text of", "Text off"), "The first difference is at: Text off");
     }
 
     @Test

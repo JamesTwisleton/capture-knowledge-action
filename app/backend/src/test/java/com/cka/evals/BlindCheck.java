@@ -111,21 +111,37 @@ record BlindCheck(EvalSet set, Key key, int size) {
     /** Refuses anything it would have to guess at: a person's hour of work must not be misread. */
     Map<Item, Set<String>> read(String sheet) {
         // The draw depends on the passages and the key. If either changed, answers would shift silently.
-        if (!withoutAnswers(sheet).equals(withoutAnswers(sheet()))) {
+        var now = withoutAnswers(sheet);
+        var drawn = withoutAnswers(sheet());
+        if (!now.equals(drawn)) {
+            var same = 0;
+            while (same < Math.min(now.size(), drawn.size()) && now.get(same).equals(drawn.get(same))) {
+                same++;
+            }
             throw new IllegalArgumentException("Something other than the answers has changed since the sheet was"
-                    + " written: either its text, or the passages, tickets or key it was drawn from");
+                    + " written: either its text, or the passages, tickets or key it was drawn from. The first"
+                    + " difference is at: " + (same < now.size() ? now.get(same) : "the end"));
         }
         var written = lines(sheet).filter(line -> line.startsWith(ANSWER)).toList();
         var answers = new LinkedHashMap<Item, Set<String>>();
         var problems = new ArrayList<String>();
+        var blank = new ArrayList<Integer>();
         for (var item : draw()) {
-            var number = answers.size() + problems.size() + 1;
+            var number = answers.size() + problems.size() + blank.size() + 1;
             var answer = written.get(number - 1).substring(ANSWER.length());
+            if (answer.isBlank()) {
+                blank.add(number);
+                continue;
+            }
             try {
                 answers.put(item, Key.answer(answer, set.ticketIds()));
             } catch (IllegalArgumentException e) {
-                problems.add(number + ": " + (answer.isBlank() ? "no answer yet" : e.getMessage()));
+                problems.add(number + ": " + e.getMessage());
             }
+        }
+        if (!blank.isEmpty()) {
+            problems.add("%d of %d have no answer yet. The first is %d"
+                    .formatted(blank.size(), written.size(), blank.getFirst()));
         }
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("The sheet is not finished:\n" + String.join("\n", problems));
