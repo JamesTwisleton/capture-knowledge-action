@@ -29,6 +29,11 @@ CKA has no sign-in and a debugger lets whoever attaches run code. Give any port 
 [older releases](https://docs.docker.com/engine/network/port-publishing/), another machine on the
 same network segment can reach ports published this way.
 
+**The back end answers only to its own names:** `localhost`, `127.0.0.1`, `[::1]` and any listed in
+`CKA_ALLOWED_HOSTS`. Any other gets an empty 404. Without this, a hostile website could point its own
+name at `127.0.0.1` and use CKA through your browser (DNS rebinding). RabbitMQ's management page has
+no such check, so only its password protects it from the same trick. The default, `guest`, does not.
+
 ## Changing code
 
 **Backend:** `./refresh-backend.sh` from `app/`. It compiles inside the container; DevTools

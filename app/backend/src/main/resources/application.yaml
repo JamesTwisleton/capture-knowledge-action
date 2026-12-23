@@ -76,6 +76,10 @@ cka:
     # turns summarising on once LLM_API_KEY is set — which is what T20's ./setup.sh will write.
     llm: none
 
+  # The names CKA answers to besides localhost, 127.0.0.1 and [::1], separated by commas. A
+  # request for any other is refused: see AllowedHostsConfiguration.
+  allowed-hosts: ${CKA_ALLOWED_HOSTS:}
+
   # Where the Markdown vault writes (T06). Relative by default, for the same reason the
   # datasource URL above is: ../data/vault from the backend's working directory is app/data/vault,
   # the directory the repository reserves for runtime data and the same one Compose mounts at
@@ -97,3 +101,7 @@ cka:
     max-tokens: ${LLM_MAX_TOKENS:8192}
     # A 40-minute transcript is not a quick call; the SDK default is far shorter than this.
     timeout-seconds: ${LLM_TIMEOUT_SECONDS:180}
+
+# Its only message is an error at every start, that Tomcat has no default host. That is deliberate:
+# see AllowedHostsConfiguration.
+logging.level.org.apache.catalina.mapper.MapperListener: "off"

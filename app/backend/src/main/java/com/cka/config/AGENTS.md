@@ -8,6 +8,7 @@ detail of one implementation, while this package is the composition of the whole
 | | |
 |---|---|
 | `PipelineConfiguration` | Builds the pipeline stages and starts them listening (T12, T06) |
+| `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 
 ## Conventions specific to this package
