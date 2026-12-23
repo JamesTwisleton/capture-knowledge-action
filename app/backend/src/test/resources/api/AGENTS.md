@@ -20,7 +20,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| `not-found.json` | Every error, as `application/problem+json` | T15 B |
+| `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions covering every state a person sees.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`

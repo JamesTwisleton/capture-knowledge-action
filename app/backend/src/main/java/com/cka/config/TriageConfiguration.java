@@ -3,7 +3,6 @@ package com.cka.config;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -25,7 +24,6 @@ class TriageConfiguration {
     TriageService triageService(
             TriageStore triage,
             ObjectProvider<AuditStore> auditStore,
-            ObjectProvider<EventBus> bus,
             ObjectProvider<WorkItemProvider> workItems,
             CommentPolicy comments,
             Clock clock,
@@ -34,8 +32,8 @@ class TriageConfiguration {
         return new TriageService(
                 PipelineConfiguration.PIPELINE_ID,
                 triage,
-                // Not started: this one only writes the entries a person's decision needs.
-                auditing == null ? null : new AuditTrail(auditing, bus.getIfAvailable(), clock),
+                // Never started, so it needs no bus: it only writes the entries a decision needs.
+                auditing == null ? null : new AuditTrail(auditing, null, clock),
                 workItems.getIfAvailable(),
                 comments,
                 transaction);

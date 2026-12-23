@@ -303,6 +303,10 @@ class TriageServiceTest {
 
         assertThatThrownBy(() -> triage.accept(List.of(1L, 99L), "Sam")).hasMessage("There is no action 99");
 
+        // Another pipeline's action is as unknown as one that does not exist.
+        jdbc.update("UPDATE action SET pipeline_id = 'team-b'");
+        assertThatThrownBy(() -> triage.reject(List.of(1L), "Sam")).hasMessage("There is no action 1");
+        jdbc.update("UPDATE action SET pipeline_id = 'default'");
         assertThat(states()).containsExactly(ActionState.PENDING);
         assertThat(entries.chain(chain)).isEmpty();
     }
