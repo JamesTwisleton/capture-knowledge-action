@@ -39,6 +39,8 @@ jobs:
       # pom.xml names only direct dependencies. The jars are what Maven really resolved.
       - run: mvn -B dependency:copy-dependencies
         working-directory: app/backend
+      - name: No exception has expired
+        run: awk -v today="$(date +%F)" '/# expires:/ && $NF < today { print; bad = 1 } END { exit bad }' .github/grype.yaml
       # The whole repository: those jars, the front end's lockfile and the actions used above.
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
@@ -46,6 +48,7 @@ jobs:
           severity-cutoff: critical
           only-fixed: true
           output-format: table
+          config: .github/grype.yaml
 
   images:
     name: Scan ${{ matrix.image }} image
@@ -63,3 +66,4 @@ jobs:
           severity-cutoff: critical
           only-fixed: true
           output-format: table
+          config: .github/grype.yaml
