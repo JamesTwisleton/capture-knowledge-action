@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -51,12 +52,16 @@ record Run(
             var lines = Files.readAllLines(unfinished);
             if (!lines.getFirst().equals(commit)) {
                 throw new IllegalStateException(
-                        "%s was started at commit %s. Go back to that commit, or delete the file"
+                        "%s was started at commit %s. Go back to that commit. Deleting the file loses its answers"
                                 .formatted(unfinished, lines.getFirst()));
             }
             for (var line : lines.subList(1, lines.size())) {
-                var answer = JSON.readValue(line, Answer.class);
-                kept.put(answer.passage(), answer);
+                try {
+                    var answer = JSON.readValue(line, Answer.class);
+                    kept.put(answer.passage(), answer);
+                } catch (JacksonException e) {
+                    throw new IllegalStateException("Delete the damaged line " + line + " from " + unfinished, e);
+                }
             }
         }
         if (kept.isEmpty()) {

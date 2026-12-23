@@ -48,7 +48,7 @@ final class ProductionQuestions implements Contender {
         this.wording = wording;
         this.price = PRICES.get(model);
         if (price == null) {
-            throw new IllegalArgumentException("Add the price of " + model + " to ProductionQuestions first");
+            throw new IllegalArgumentException("Add the price of \"" + model + "\" to ProductionQuestions first");
         }
         this.decisions = new QuestionDecisionProvider((state, asked) -> latest = questions.answer(state, asked));
     }

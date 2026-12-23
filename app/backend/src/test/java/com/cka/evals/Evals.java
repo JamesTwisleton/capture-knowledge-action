@@ -19,15 +19,17 @@ public final class Evals {
     private static final Path ENV = Path.of("../.env");
 
     /** Add a contender here, and nowhere else. */
-    private static final Map<String, Maker> CONTENDERS = Map.of(
-            "ticket-numbers",
-            TicketNumberMatch::new,
-            "title-words",
-            TitleWords::new,
-            "jev",
-            () -> ProductionQuestions.jev(ENV),
-            "llm",
-            () -> ProductionQuestions.llm(ENV));
+    static Map<String, Maker> contenders(Path env) {
+        return Map.of(
+                "ticket-numbers",
+                TicketNumberMatch::new,
+                "title-words",
+                TitleWords::new,
+                "jev",
+                () -> ProductionQuestions.jev(env),
+                "llm",
+                () -> ProductionQuestions.llm(env));
+    }
 
     private static final Path BACKEND = Path.of(".");
     private static final Path BLIND_CHECK = EvalSet.FOLDER.resolve("blind-check");
@@ -37,14 +39,15 @@ public final class Evals {
     public static void main(String[] args) throws IOException, InterruptedException {
         switch (args.length == 0 ? "" : args[0]) {
             case "run" -> {
-                if (!CONTENDERS.containsKey(args[1])) {
+                var contenders = contenders(ENV);
+                if (!contenders.containsKey(args[1])) {
                     throw new IllegalArgumentException(
-                            "No contender \"" + args[1] + "\": there is " + CONTENDERS.keySet());
+                            "No contender \"" + args[1] + "\": there is " + contenders.keySet());
                 }
                 // Loaded before anything is paid for.
                 var set = EvalSet.load(args[2]);
                 var key = Key.load();
-                run(BACKEND, args[1], CONTENDERS.get(args[1]).make(), set, key);
+                run(BACKEND, args[1], contenders.get(args[1]).make(), set, key);
             }
             case "report" -> {
                 var file = Path.of(args[1]);

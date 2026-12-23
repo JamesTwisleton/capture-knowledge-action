@@ -36,9 +36,9 @@ Run from `app/backend`. None of them starts the application. **`run jev` and `ru
 
 `sheet`, `compare`, `run` and `report` all need the answers, so for now they work only on that machine.
 `jev` and `llm` also read `TYPESAFE_API_KEY` or `LLM_API_KEY` from `app/.env`. Write them without quotes.
-A run that breaks off keeps its answers, and the same command goes on from there, at the same commit. Only
-the passage it broke on is asked again. (On `tuning`, uncommitted changes outside the question code are not
-noticed.) If it says an unfinished file cannot be read, delete that file's last line.
+A run that breaks off keeps its answers, and the same command goes on from there. Only the passage it broke
+on is asked again. **Commit nothing in between**: it goes on only at the commit it began on. (On `tuning`,
+uncommitted changes outside the question code are not noticed.)
 
 ## Rules
 

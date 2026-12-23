@@ -2,11 +2,14 @@ package com.cka.evals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +144,16 @@ class EvalsTest {
         assertThatThrownBy(() -> Evals.run(folder, "model", again, SmallSet.SET, SmallSet.KEY))
                 .hasMessageContaining("was started at commit");
         Evals.git("-C", folder.toString(), "checkout", "HEAD~1");
+        var unfinished = results().stream()
+                .filter(it -> it.toString().contains("-1-"))
+                .filter(it -> lines(it).size() == 3)
+                .findFirst()
+                .orElseThrow();
+        var whole = Files.readString(unfinished);
+        Files.writeString(unfinished, "{\"passage\":", StandardOpenOption.APPEND);
+        assertThatThrownBy(() -> Evals.run(folder, "model", again, SmallSet.SET, SmallSet.KEY))
+                .hasMessage("Delete the damaged line {\"passage\": from " + unfinished);
+        Files.writeString(unfinished, whole);
         Evals.run(folder, "model", again, SmallSet.SET, SmallSet.KEY);
 
         assertThat(again.asked).containsExactly("Text of b.1", "Text of b.2");
@@ -150,11 +163,20 @@ class EvalsTest {
         var file =
                 results().stream().filter(it -> it.toString().endsWith(".json")).findFirst();
         assertThat(Run.read(file.orElseThrow()).answers())
-                .extracting(Run.Answer::passage)
-                .containsExactly("a.1", "a.2", "b.1", "b.2");
+                .as("with what the first two cost")
+                .extracting(Run.Answer::passage, Run.Answer::costInUsd)
+                .containsExactly(tuple("a.1", 0.01), tuple("a.2", 0.01), tuple("b.1", 0.01), tuple("b.2", 0.01));
         assertThatThrownBy(() -> Evals.run(folder, "model", again, SmallSet.SET, SmallSet.KEY))
                 .hasMessageContaining("one held-out run");
         assertThat(again.asked).hasSize(2);
+    }
+
+    private static List<String> lines(Path file) {
+        try {
+            return Files.readAllLines(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private List<Path> results() throws IOException {

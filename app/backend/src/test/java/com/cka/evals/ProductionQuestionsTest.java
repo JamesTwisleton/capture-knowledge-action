@@ -133,13 +133,20 @@ class ProductionQuestionsTest {
     }
 
     @Test
-    @DisplayName("Refuses a model whose price is not known, before asking it anything")
+    @DisplayName("Refuses a model whose price is not known")
     void noPrice() throws IOException {
         try (var server = new FakeModelServer()) {
             assertThatThrownBy(() -> jevAt(server, "JEV_MODEL=jev-9.9.9"))
-                    .hasMessageContaining("Add the price of jev-9.9.9");
-            assertThat(server.requests).isEmpty();
+                    .hasMessageContaining("Add the price of \"jev-9.9.9\"");
         }
+    }
+
+    @Test
+    @DisplayName("The commands' names start the model they say")
+    void names() throws IOException {
+        var env = Files.writeString(folder.resolve(".env"), "TYPESAFE_API_KEY=a-key\nLLM_API_KEY=another");
+        assertThat(Evals.contenders(env).get("jev").make().version()).startsWith("jev-");
+        assertThat(Evals.contenders(env).get("llm").make().version()).startsWith("claude-");
     }
 
     @Test

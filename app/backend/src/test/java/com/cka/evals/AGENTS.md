@@ -16,7 +16,7 @@ by hand; the `*Test` classes beside them are ordinary tests that CI runs, and no
 | `BlindCheck` | The sheet, and agreement with it |
 | `TicketNumberMatch`, `TitleWords` | The two baselines without AI |
 
-- **Adding a contender is one class and one line in `Evals.CONTENDERS`.** Call the production
+- **Adding a contender is one class and one line in `Evals.contenders`.** Call the production
   provider, so that what is measured is what runs. Its `version` names the model *and* the prompt:
   a version gets one held-out run. `calibrated()` is true if its scores claim to be probabilities.
 - **`ProductionQuestions` holds no wording, and never may.** Whoever edits evals has seen the answers. The
