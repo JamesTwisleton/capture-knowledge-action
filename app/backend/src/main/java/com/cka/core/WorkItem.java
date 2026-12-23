@@ -16,8 +16,8 @@ import lombok.NonNull;
  * @param parentId         the id of the parent item, or {@code null} for a top-level item;
  *                         this is what makes work items nestable (Jira epics, Azure DevOps
  *                         hierarchy, GitHub sub-issues)
- * @param closed           whether the tracker says it is finished. A closed item is never scored,
- *                         commented on or changed
+ * @param closed           whether the tracker said it was finished when it was read. A closed item
+ *                         is not scored
  */
 @Builder
 public record WorkItem(

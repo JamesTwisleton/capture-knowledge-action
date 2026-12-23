@@ -71,6 +71,17 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName("An issue closed since it was listed gets no comment, and the failure says why")
+    void anIssueClosedSinceGetsNoComment() {
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+
+        assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("it has been closed");
+        assertThat(github.requests).noneMatch(request -> request.startsWith("POST"));
+    }
+
+    @Test
     @DisplayName("Leaves out pull requests, which GitHub lists as issues")
     void leavesOutPullRequests() {
         github.addIssue(1, "A real issue");

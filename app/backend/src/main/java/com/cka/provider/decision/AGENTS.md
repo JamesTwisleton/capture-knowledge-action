@@ -12,8 +12,8 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
 
 - **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
   tickets in one passage can both be near 1. Do not normalise them.
-- **Score exactly the open tickets given.** An invented id, a closed ticket's, or a missing one, makes `ActionStage` reject
-  the whole meeting.
+- **Score exactly the open tickets given.** An invented id, a closed ticket's, or a missing one, makes
+  `ActionStage` reject the whole meeting.
 - **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
   so the same gates apply whichever provider scored.
 - **`SqlThresholds.current` is read on every run.** T23 lets a person change the row while CKA

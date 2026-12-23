@@ -43,7 +43,7 @@ without tests.
 | T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1 | 30 |
 | T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing | 120 |
 | T27 PR 4 | Production images | Nothing; must fit T26 PR 2 | 300 |
-| PRD corrections | One PR and one version bump for the decisions the PRD contradicts | James's answers on PR 47; section 7.5, which says every issue is scored and PR 53 scores only open ones; PR 48, which takes v0.9.10 | docs |
+| PRD corrections | One PR and one version bump for the decisions the PRD contradicts | James's answers on PR 47; section 7.5, which says every issue is scored and nothing is discarded silently (PR 53 scores only open ones, and a closed one that is mentioned leaves no entry); PR 48, which takes v0.9.10 | docs |
 
 **Rules for builders**
 

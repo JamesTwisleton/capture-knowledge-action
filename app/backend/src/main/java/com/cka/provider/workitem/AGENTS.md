@@ -20,7 +20,8 @@ converts the provider's native items to and from the core `WorkItem`.
   tracker's own label in `providerTypeName`. When nothing fits, `OTHER` plus the label — never a
   false equivalence like "milestone is an epic".
 - **Return closed items too, marked `closed`.** They are never scored or commented on, but the decision
-  provider has to know they exist.
+  provider has to know they exist. `comment` checks again and fails, because a ticket can be closed
+  while the meeting is judged.
 - **Nesting is by `parentId`.** Set it from the tracker's own hierarchy (GitHub sub-issues, Jira
   epic links).
 - **One method per operation** (PRD 10), so a team can override how comments are posted without

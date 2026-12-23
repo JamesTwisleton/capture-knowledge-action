@@ -1,5 +1,7 @@
 package com.cka.provider.workitem;
 
+import static com.cka.provider.workitem.GitHubIssue.CLOSED;
+
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import java.net.URI;
@@ -98,12 +100,17 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
-        var url = issueUrl(workItemId, doing) + "/comments";
+        var issue = issue(workItemId, doing);
+        var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
                 .anyMatch(existing ->
                         existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
+        }
+        // It was open when the meeting was judged, which can be a while ago.
+        if (CLOSED.equals(issue.state())) {
+            throw new GitHubException("Could not " + doing + ": it has been closed", null, null);
         }
         attempt(
                 doing,
@@ -117,12 +124,12 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public void close(String workItemId) {
         var doing = "close issue " + workItemId;
-        var url = issueUrl(workItemId, doing);
+        issue(workItemId, doing);
         attempt(
                 doing,
                 () -> github.patch()
-                        .uri(URI.create(url))
-                        .body(Map.of("state", "closed"))
+                        .uri(URI.create(issuesUrl + "/" + workItemId))
+                        .body(Map.of("state", CLOSED))
                         .retrieve()
                         .toBodilessEntity());
     }
@@ -147,20 +154,19 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     /**
-     * The address of an issue that is about to be changed. The identifier may come from a model or
+     * Reads an issue that is about to be changed. The identifier may come from a model or
      * a person, so it must be a number, and must not be a pull request's: GitHub numbers the two
      * together and would accept either.
      */
-    private String issueUrl(String workItemId, String doing) {
+    private GitHubIssue issue(String workItemId, String doing) {
         if (!workItemId.matches("[0-9]+")) {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
-        var url = issuesUrl + "/" + workItemId;
-        var issue = read(doing, url, GitHubIssue.class).getBody();
+        var issue = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class).getBody();
         if (issue.pullRequest() != null) {
             throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
         }
-        return url;
+        return issue;
     }
 
     /** Follows GitHub's own link to each next page, as its documentation asks. */
