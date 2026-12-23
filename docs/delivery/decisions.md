@@ -2,9 +2,16 @@
 
 Open, as of 22 December 2026:
 
-- **[T30](briefs/T30.md), several pipelines:** three questions. They hold up T15.
+- **[T30](briefs/T30.md), several pipelines:** three questions. The one about prompts holds up T15; the other two affect only the later part.
 - **[PR 47](https://github.com/JamesTwisleton/capture-knowledge-action/pull/47), T08's gates:** a cap on
   automatic comments, when to suggest a close, and whether to read the summary as well.
+- **[PR 43](https://github.com/JamesTwisleton/capture-knowledge-action/pull/43), GitHub comments:** whether the full path to the note may appear on a ticket, and whether
+  "captured on" is acceptable as the date.
+- **[PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46), sign-in:** Microsoft accounts are refused, because Microsoft does not say whether an
+  address is verified. Is that acceptable?
+- **[PR 49](https://github.com/JamesTwisleton/capture-knowledge-action/pull/49), evals:** how many passages to label (60 recommended), and when to relabel everything.
+- **[PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50), demo reset:** an added check that the repository is named `cka-demo` or starts with
+  `cka-demo-`.
 
 Every other answer is recorded in its [brief](briefs/).
 
@@ -13,5 +20,4 @@ and a switch for automatic closing, off by default ([T16](briefs/T16.md)).
 
 Expected later:
 
-- How many passages the blind check covers, once the evals builder reports what each size proves.
 - Whether access is per pipeline, before a second team's meetings go in ([T26](briefs/T26.md)).

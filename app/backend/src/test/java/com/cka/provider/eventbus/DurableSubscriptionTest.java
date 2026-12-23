@@ -214,15 +214,16 @@ class DurableSubscriptionTest {
     @Test
     @DisplayName("Publishing fails when the broker takes an event and never confirms it")
     void publishingFailsWhenTheBrokerNeverConfirms() {
+        // Closes the channels earlier tests left open, so that the publish below leaves exactly one:
+        // enough for the first frozen publish to be sent, and none for the second.
+        ((CachingConnectionFactory) connectionFactory.getPublisherConnectionFactory()).resetConnection();
         backend.subscribe(name, ContentCaptured.class, inbox::add);
-        // Leaves an open channel behind, so that the next publish gets as far as sending.
         backend.publish(aCapture());
 
         // Frozen, not stopped: the connection stays up and accepts what is written to it.
         docker().pauseContainerCmd(BROKER.getContainerId()).exec();
         try {
             // The limit is ten seconds. Without a ceiling here, one that took two minutes passed.
-            // Twice, because the first keeps the open channel and the second has to ask for another.
             assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
                 assertThatThrownBy(() -> backend.publish(aCapture())).isInstanceOf(EventBus.UnconfirmedException.class);
                 // Known not to have been sent, so whoever publishes can safely try again.
