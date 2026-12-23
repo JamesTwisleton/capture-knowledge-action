@@ -21,7 +21,7 @@ As of 22 December 2026, commit `635f8c9`. Paths are under `app/`; Java paths are
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
 | Anyone who can reach port 8080 | Titles of meetings not yet stored; migration history | `api/UnstoredCapturesController.java`; `application.yaml` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
-| Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08) | Every passage; every open ticket's number, title and first 300 characters of description | `provider/decision/QuestionDecisionProvider.java` |
+| Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08) | Every passage; with each, every ticket's number, title and first 300 characters of description, closed tickets included | `provider/decision/QuestionDecisionProvider.java` |
 
 ## Trust boundaries
 

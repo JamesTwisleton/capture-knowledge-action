@@ -390,31 +390,30 @@ class ActionStageTest {
 
     // --- A model that is slow
 
-    @Test
+    @ParameterizedTest
     @Timeout(10)
     @DisplayName("Past the time limit the meeting is given up on: recorded, with nothing posted, asked or added later")
-    void pastTheTimeLimitTheMeetingIsGivenUpOn() throws InterruptedException {
-        var first = "a".repeat(Transcript.PASSAGE_LENGTH);
-        var interrupted = new CountDownLatch(1);
+    @ValueSource(strings = {CLOSE_142, "Tom: this is the only passage.", "two passages"})
+    void pastTheTimeLimitTheMeetingIsGivenUpOn(String said) throws InterruptedException {
         var finished = new CountDownLatch(1);
-        when(decision.scoreMentions(first, pool)).thenAnswer(_ -> {
+        when(decision.scoreMentions(any(), any())).thenAnswer(_ -> {
             try {
                 Thread.sleep(Duration.ofMinutes(1));
             } catch (InterruptedException e) {
-                interrupted.countDown(); // and carries on, as a provider that retries would
+                finished.countDown(); // and answers all the same, as a provider that retries would
             }
-            finished.countDown();
             return answer(Map.of("142", 1.0, "156", 1.0), 1);
         });
         bus = new InMemoryEventBus();
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
+        var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
 
-        assertThatThrownBy(() -> store(first + "\nsecond")).hasMessageContaining("took over 0 minutes");
+        assertThatThrownBy(() -> store(transcript)).hasMessageContaining("took over 0 minutes");
 
-        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
-        verify(decision, after(200).never()).scoreMentions("second", pool);
+        verify(decision, after(200).never()).requestedChange(any(), any());
+        verify(decision, times(1)).scoreMentions(any(), any());
         verify(workItems, never()).comment(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
     }
