@@ -51,6 +51,8 @@ services:
       - DB_PATH=/data/db/cka.db
       - VAULT_PATH=/data/vault
       - CKA_API_ALLOWED_ORIGIN=https://${CKA_HOSTNAME}
+      # The name Caddy passes on. The back end refuses any other (PR 65).
+      - CKA_ALLOWED_HOSTS=${CKA_HOSTNAME}
     volumes:
       - type: bind
         source: ${CKA_DATA_FOLDER:-./data/production}/db
@@ -70,7 +72,7 @@ services:
         - CMD
         - bash
         - -c
-        - test -w /data/db && test -w /data/db/cka.db && test -w /data/vault && exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
+        - test -w /data/db && test -w /data/db/cka.db && test -w /data/vault && exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\nHost:localhost\r\n\r\n' >&3 && grep -q '"UP"' <&3
       interval: 10s
       timeout: 5s
       retries: 3
