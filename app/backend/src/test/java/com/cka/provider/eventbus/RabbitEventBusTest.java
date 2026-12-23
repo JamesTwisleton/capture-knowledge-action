@@ -282,15 +282,16 @@ class RabbitEventBusTest {
     void anEventWithNoIdIsStillHandled() throws Exception {
         // RabbitMQ's own console sends one like this, and so does the vault's acceptance check.
         var inbox = subscribeTo(ContentCaptured.class);
-        var published = aCapture();
+        // Two, because the first would be handled even if every missing ID counted as the same one.
+        for (var published : List.of(aCapture(), aCapture())) {
+            rabbitTemplate.convertAndSend(
+                    exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), published, message -> {
+                        message.getMessageProperties().setMessageId(null);
+                        return message;
+                    });
 
-        rabbitTemplate.convertAndSend(
-                exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), published, message -> {
-                    message.getMessageProperties().setMessageId(null);
-                    return message;
-                });
-
-        assertThat(next(inbox)).isEqualTo(published);
+            assertThat(next(inbox)).isEqualTo(published);
+        }
     }
 
     @Test

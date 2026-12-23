@@ -9,9 +9,11 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemLoopException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -211,7 +213,12 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                         }
 
                         @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                            // Links are followed, so one that still looks like a link leads nowhere. What
+                            // was behind it may be only out of reach, so it must not read as deleted.
+                            if (attributes.isSymbolicLink()) {
+                                return visitFileFailed(file, new NoSuchFileException(file + " leads nowhere"));
+                            }
                             if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
                                 try {
                                     var title = titleOf(file);
@@ -230,7 +237,8 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                             if (path.equals(vault)) {
                                 throw e;
                             }
-                            if (!isHidden(path)) {
+                            // A link back to a folder already being read hides nothing.
+                            if (!isHidden(path) && !(e instanceof FileSystemLoopException)) {
                                 couldNotRead(path, e);
                             }
                             return FileVisitResult.CONTINUE;
