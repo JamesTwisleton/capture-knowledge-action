@@ -11,7 +11,8 @@ without tests.
 | T08 part 2 | An LLM answering yes/no questions | Nothing. In review: [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48) | 600 |
 | T08 part 3 | Jev answering the same questions | T08 part 2. In review: [PR 51](https://github.com/JamesTwisleton/capture-knowledge-action/pull/51) | see PR |
 | T08 evals | Invented meetings with known answers, and the scoring | Nothing. In review: [PR 49](https://github.com/JamesTwisleton/capture-knowledge-action/pull/49) | see PR |
-| **T08 part 4** | Words the questions about tickets, and connects parts 2 and 3 to the gates. **Until it lands, CKA scores nothing** | T08 parts 1 and 2 | not estimated |
+| T08 evals, real questions | The evals ask what the pipeline asks | T08 part 4 and the evals. In review: [PR 54](https://github.com/JamesTwisleton/capture-knowledge-action/pull/54) | see PR |
+| **T08 part 4** | Words the questions about tickets, and connects parts 2 and 3 to the gates. **Until it lands, CKA scores nothing** | T08 parts 1 to 3. In review: [PR 53](https://github.com/JamesTwisleton/capture-knowledge-action/pull/53) | see PR |
 | T22 | Meeting script and the 40 demo issues | Nothing. In review: [PR 44](https://github.com/JamesTwisleton/capture-knowledge-action/pull/44) | see PR |
 | **T30 part 1** | A pipeline ID on every event and stored row ([brief](briefs/T30.md)) | T08 part 1, and its own decisions | 300 |
 | T15 A | Stored proposals, and the API contract | T30 part 1 | 450 |
