@@ -129,13 +129,30 @@ class BlindCheckTest {
     void unclearSheets() {
         var done = small.sheet().replace("Answer: ", "Answer: none");
 
-        assertRefused(small.sheet(), "1: ", "4: ");
+        assertRefused(small.sheet(), "1: no answer yet", "4: no answer yet");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 3"), "1: \"3\" is not a listed ticket");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1,"), "1: ");
         assertRefused(done.replaceFirst("Answer: none", "Answer: 1 2"), "1: ");
         assertRefused(done.replaceFirst("Answer: none", "Answer: none, 1"), "1: ");
-        assertRefused(done.replaceFirst("Answer: none", ""), "1: no answer line");
-        assertRefused(done.replaceFirst("## 2", "2"), "1: answered twice", "2: no answer line");
+        for (var changed : List.of(
+                done.replaceFirst("Answer: none", ""),
+                done.replaceFirst("Answer: none", "Answer: none\nAnswer: 1"),
+                done.replaceFirst("## 2", "2"),
+                done.replaceFirst("Text of", "Text off"))) {
+            assertRefused(changed, "Something other than the answers has changed");
+        }
+    }
+
+    @Test
+    @DisplayName("Refuses a sheet drawn before the key or a passage changed, which would shift its answers")
+    void aSheetFromAnotherDraw() {
+        var before = SmallSet.larger(20, i -> Set.of());
+        var done = before.sheet().replace("Answer: ", "Answer: none");
+        assertThat(before.read(done)).hasSize(20);
+        var entries = new HashMap<>(before.key().entries());
+        entries.put("p39.1", entries.get("p0.1")); // its kind is now another
+        var after = new BlindCheck(before.set(), new Key(entries), 20);
+        assertThatThrownBy(() -> after.read(done)).hasMessageContaining("has changed");
     }
 
     @Test

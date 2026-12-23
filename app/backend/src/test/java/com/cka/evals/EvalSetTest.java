@@ -86,12 +86,12 @@ class EvalSetTest {
     @DisplayName("Answers that were changed after their fingerprint was committed are refused")
     void changedAnswers() throws IOException {
         var answers = Files.writeString(folder.resolve("key.tsv"), "abc");
-
         // The published SHA-256 of "abc" (FIPS 180-2).
-        var published = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        Key.requireFingerprint(answers, published + "\n");
+        var published = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n";
+        var fingerprint = Files.writeString(folder.resolve("answers.sha256"), published);
+        assertThat(Key.load(answers, fingerprint).entries()).isEmpty();
         Files.writeString(answers, "abd");
-        assertThatThrownBy(() -> Key.requireFingerprint(answers, published)).hasMessageContaining("not the file");
+        assertThatThrownBy(() -> Key.load(answers, fingerprint)).hasMessageContaining("not the file");
     }
 
     @Test

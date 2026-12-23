@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Writes a sheet of passages without their answers, and compares a completed one with the key.
@@ -35,7 +36,6 @@ record BlindCheck(EvalSet set, Key key, int size) {
     static final int CHOICES = 8;
 
     private static final Pattern TITLE = Pattern.compile("# Blind check: (\\d+) passages");
-    private static final Pattern HEADING = Pattern.compile("## (\\d+)");
     private static final String ANSWER = "Answer:";
 
     /** One passage on the sheet, and the tickets offered with it. */
@@ -110,34 +110,35 @@ record BlindCheck(EvalSet set, Key key, int size) {
 
     /** Refuses anything it would have to guess at: a person's hour of work must not be misread. */
     Map<Item, Set<String>> read(String sheet) {
-        var drawn = draw();
+        // The draw depends on the passages and the key. If either changed, answers would shift silently.
+        if (!withoutAnswers(sheet).equals(withoutAnswers(sheet()))) {
+            throw new IllegalArgumentException("Something other than the answers has changed since the sheet was"
+                    + " written: either its text, or the passages, tickets or key it was drawn from");
+        }
+        var written = lines(sheet).filter(line -> line.startsWith(ANSWER)).toList();
         var answers = new LinkedHashMap<Item, Set<String>>();
         var problems = new ArrayList<String>();
-        var number = 0;
-        for (var line : sheet.lines().map(String::strip).toList()) {
-            var heading = HEADING.matcher(line);
-            if (heading.matches()) {
-                number = Integer.parseInt(heading.group(1));
-            } else if (line.startsWith(ANSWER) && number >= 1 && number <= drawn.size()) {
-                try {
-                    var answer = Key.answer(line.substring(ANSWER.length()), set.ticketIds());
-                    if (answers.put(drawn.get(number - 1), answer) != null) {
-                        problems.add(number + ": answered twice");
-                    }
-                } catch (IllegalArgumentException e) {
-                    problems.add(number + ": " + e.getMessage());
-                }
-            }
-        }
-        for (var i = 0; i < drawn.size(); i++) {
-            if (!answers.containsKey(drawn.get(i)) && problems.stream().noneMatch((i + 1 + ": ")::startsWith)) {
-                problems.add(i + 1 + ": no answer line");
+        for (var item : draw()) {
+            var number = answers.size() + problems.size() + 1;
+            var answer = written.get(number - 1).substring(ANSWER.length());
+            try {
+                answers.put(item, Key.answer(answer, set.ticketIds()));
+            } catch (IllegalArgumentException e) {
+                problems.add(number + ": " + (answer.isBlank() ? "no answer yet" : e.getMessage()));
             }
         }
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException("The sheet is not finished:\n" + String.join("\n", problems));
         }
         return answers;
+    }
+
+    private static List<String> withoutAnswers(String sheet) {
+        return lines(sheet).map(line -> line.startsWith(ANSWER) ? ANSWER : line).toList();
+    }
+
+    private static Stream<String> lines(String sheet) {
+        return sheet.lines().map(String::strip).filter(line -> !line.isEmpty());
     }
 
     /**

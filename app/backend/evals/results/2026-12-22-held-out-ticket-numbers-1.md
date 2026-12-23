@@ -25,12 +25,12 @@ If one bad meeting can bring many mistakes at once, the true rate may be higher 
 Every ticket is another chance to be wrong in every passage. Roughly, by multiplication and not
 measured, wrong comments per 100 meetings would be:
 
-| Tickets | Meetings like these, 5 passages | An hour, 50 passages |
-|---|---|---|
-| 30 | 0 | 2 |
-| 100 | 1 | 6 |
-| 300 | 2 | 18 |
-| 1000 | 7 | 60 |
+| Tickets | In an hour, 50 passages |
+|---|---|
+| 30 | 2 |
+| 100 | 6 |
+| 300 | 18 |
+| 1000 | 60 |
 
 ## Where it goes wrong
 

@@ -38,18 +38,16 @@ record Key(Map<String, Entry> entries) {
     }
 
     static Key load() throws IOException {
-        if (Files.exists(COMMITTED)) {
-            return read(COMMITTED);
-        }
-        requireFingerprint(UNCOMMITTED, Files.readString(FINGERPRINT));
-        return read(UNCOMMITTED);
+        return load(Files.exists(COMMITTED) ? COMMITTED : UNCOMMITTED, FINGERPRINT);
     }
 
-    /** Proves that the answers are the ones drafted before anybody filled in a sheet. */
-    static void requireFingerprint(Path answers, String expected) throws IOException {
-        if (!sha256(Files.readAllBytes(answers)).equals(expected.strip())) {
+    /** The fingerprint proves that the answers are the ones drafted before anybody filled in a sheet. */
+    static Key load(Path answers, Path fingerprint) throws IOException {
+        if (!sha256(Files.readAllBytes(answers))
+                .equals(Files.readString(fingerprint).strip())) {
             throw new IllegalStateException(answers + " is not the file whose fingerprint was committed");
         }
+        return read(answers);
     }
 
     static String sha256(byte[] bytes) {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.cka.core.WorkItem;
+import com.cka.core.WorkItemType;
 import com.cka.evals.Contender.Scores;
 import com.cka.evals.Interval.Tally;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,8 @@ class ReportTest {
         var file = folder.resolve("run.json");
         run(MIXED::get).write(file);
 
-        var report = new Report(Run.read(file), SmallSet.SET, SmallSet.KEY).markdown();
+        var run = Run.read(file);
+        var report = new Report(run, SmallSet.SET, SmallSet.KEY).markdown();
 
         assertThat(line(report, "| Precision")).matches(".*50% \\(.*\\), 1 of 2 \\| 67% \\(.*\\), 2 of 3 \\|");
         assertThat(line(report, "| Recall")).matches(".*50% \\(.*\\), 1 of 2 \\| 100% \\(.*\\), 2 of 2 \\|");
@@ -52,6 +55,8 @@ class ReportTest {
                 .endsWith("| too few to read |");
         assertThat(line(report, "| common")).isEqualTo("| common | 3 | 2 | 1 | 2 | 1 | 1 |");
         assertThat(line(report, "- $")).isEqualTo("- $0.0300 per meeting, $0.06 in all.");
+        var seconds = run.answers().stream().mapToDouble(Run.Answer::seconds).sum();
+        assertThat(slower(run, 6 - seconds)).contains("- 3.00 s per meeting");
     }
 
     @Test
@@ -113,9 +118,11 @@ class ReportTest {
         // One wrong in 2 meetings of 2 passages and 2 tickets is 50 per 100 meetings.
         var report = report(MIXED::get);
         assertThat(report).contains("Wrong: 1, which is 50 (");
-        // 30 tickets are 15 times as many, and 50 passages 25 times as many again: 18,750. But thirty
+        // 50 passages are 25 times as many, and 30 tickets 15 times as many again: 18,750. But thirty
         // tickets can get at most thirty comments a meeting.
-        assertThat(line(report, "| 30 |")).isEqualTo("| 30 | 750 | 3000 |");
+        assertThat(line(report, "| 30 |")).isEqualTo("| 30 | 3000 |");
+        // One wrong in 2 meetings of 50 passages and 2 tickets: 50 per 100 meetings, or 750 for 30 tickets.
+        assertThat(line(oneWrongInLongMeetings(), "| 30 |")).isEqualTo("| 30 | 750 |");
     }
 
     @Test
@@ -157,10 +164,20 @@ class ReportTest {
         var passages = new ArrayList<>(SmallSet.SET.passages());
         passages.set(0, new EvalSet.Passage("a.1", "a", "Something else"));
         var tickets = List.of(SmallSet.ticket("1", "Window cleaning"), SmallSet.ticket("2", "New title"));
+        var described = List.of(
+                WorkItem.builder()
+                        .id("1")
+                        .title("Window cleaning")
+                        .description("New")
+                        .type(WorkItemType.TASK)
+                        .providerTypeName("Issue")
+                        .build(),
+                SmallSet.ticket("2", "Broken chairs"));
 
         for (var changed : List.of(
                 new EvalSet("held-out", SmallSet.SET.tickets(), passages),
-                new EvalSet("held-out", tickets, SmallSet.SET.passages()))) {
+                new EvalSet("held-out", tickets, SmallSet.SET.passages()),
+                new EvalSet("held-out", described, SmallSet.SET.passages()))) {
             assertThatThrownBy(() -> new Report(run, changed, SmallSet.KEY)).hasMessageContaining("have changed");
         }
     }
@@ -192,6 +209,40 @@ class ReportTest {
             key.put(i + ".1", SmallSet.KEY.of(i < discussed ? "a.1" : "a.2"));
         }
         var contender = answering(text -> new Scores(Map.of("1", Double.valueOf(text)), 0, 0));
+        return new Report(Run.of(contender, set, "abc"), set, new Key(key)).markdown();
+    }
+
+    /** The same run, but its first answer took this much longer. */
+    private static String slower(Run run, double extra) {
+        var answers = new ArrayList<>(run.answers());
+        var first = answers.getFirst();
+        answers.set(
+                0,
+                new Run.Answer(
+                        first.passage(),
+                        first.tickets(),
+                        first.unlisted(),
+                        first.costInUsd(),
+                        first.seconds() + extra));
+        var slower = new Run(
+                run.contender(),
+                run.version(),
+                run.calibrated(),
+                run.half(),
+                run.at(),
+                run.commit(),
+                run.asked(),
+                answers);
+        return new Report(slower, SmallSet.SET, SmallSet.KEY).markdown();
+    }
+
+    private static String oneWrongInLongMeetings() {
+        var passages = IntStream.range(0, 100)
+                .mapToObj(i -> new EvalSet.Passage("" + i, i < 50 ? "a" : "b", i == 0 ? "wrong" : "quiet"))
+                .toList();
+        var set = new EvalSet("held-out", SmallSet.SET.tickets(), passages);
+        var key = passages.stream().collect(Collectors.toMap(EvalSet.Passage::id, p -> SmallSet.KEY.of("a.2")));
+        var contender = answering(text -> new Scores(Map.of("1", text.equals("wrong") ? 1.0 : 0, "2", 0.0), 0, 0));
         return new Report(Run.of(contender, set, "abc"), set, new Key(key)).markdown();
     }
 

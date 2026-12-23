@@ -164,20 +164,11 @@ final class Report {
                 measured, wrong comments per 100 meetings would be:
 
                 """);
-        text.append("| Tickets | Meetings like these, %.0f passages | An hour, %d passages |\n|---|---|---|\n"
-                .formatted(passages, PASSAGES_IN_AN_HOUR));
+        text.append("| Tickets | In an hour, %d passages |\n|---|---|\n".formatted(PASSAGES_IN_AN_HOUR));
         for (var tickets : TICKET_COUNTS) {
-            var here = 100.0
-                    * wrong.size()
-                    / meetings.size()
-                    * tickets
-                    / set.tickets().size();
+            var each = 100.0 * wrong.size() / meetings.size() / set.tickets().size() * PASSAGES_IN_AN_HOUR / passages;
             // A ticket gets one comment per meeting at the most.
-            text.append("| %d | %.0f | %.0f |\n"
-                    .formatted(
-                            tickets,
-                            Math.min(here, 100 * tickets),
-                            Math.min(here * PASSAGES_IN_AN_HOUR / passages, 100 * tickets)));
+            text.append("| %d | %.0f |\n".formatted(tickets, Math.min(each, 100) * tickets));
         }
         return text.toString();
     }

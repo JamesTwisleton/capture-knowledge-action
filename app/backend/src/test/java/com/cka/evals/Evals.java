@@ -17,7 +17,7 @@ public final class Evals {
             Map.of("ticket-numbers", TicketNumberMatch::new, "title-words", TitleWords::new);
 
     private static final Path RESULTS = EvalSet.FOLDER.resolve("results");
-    private static final Path SHEET = EvalSet.FOLDER.resolve("blind-check/sheet.md");
+    private static final Path BLIND_CHECK = EvalSet.FOLDER.resolve("blind-check");
 
     private Evals() {}
 
@@ -25,8 +25,13 @@ public final class Evals {
         switch (args.length == 0 ? "" : args[0]) {
             case "run" -> run(args[1], EvalSet.load(args[2]));
             case "report" -> report(Path.of(args[1]));
-            case "sheet" -> sheet(args.length > 1 ? Integer.parseInt(args[1]) : BlindCheck.DEFAULT_SIZE);
-            case "compare" -> compare();
+            case "sheet" ->
+                sheet(
+                        BLIND_CHECK,
+                        heldOut(),
+                        Key.load(),
+                        args.length > 1 ? Integer.parseInt(args[1]) : BlindCheck.DEFAULT_SIZE);
+            case "compare" -> compare(BLIND_CHECK, heldOut(), Key.load());
             default -> throw new IllegalArgumentException("Say run, report, sheet or compare: see evals/AGENTS.md");
         }
     }
@@ -72,26 +77,30 @@ public final class Evals {
         write(Path.of(results.toString().replace(".json", ".md")), report);
     }
 
-    private static void sheet(int size) throws IOException {
-        requireNew(SHEET);
-        write(SHEET, new BlindCheck(EvalSet.load(EvalSet.HELD_OUT), Key.load(), size).sheet());
+    private static EvalSet heldOut() {
+        return EvalSet.load(EvalSet.HELD_OUT);
     }
 
-    private static void compare() throws IOException, InterruptedException {
-        var agreement = SHEET.resolveSibling("agreement.md");
+    static void sheet(Path folder, EvalSet set, Key key, int size) throws IOException {
+        var sheet = folder.resolve("sheet.md");
+        requireNew(sheet);
+        write(sheet, new BlindCheck(set, key, size).sheet());
+    }
+
+    static void compare(Path folder, EvalSet set, Key key) throws IOException, InterruptedException {
+        var agreement = folder.resolve("agreement.md");
         requireNew(agreement);
-        var sheet = Files.readString(SHEET);
-        var check = new BlindCheck(EvalSet.load(EvalSet.HELD_OUT), Key.load(), BlindCheck.sizeOf(sheet));
+        var sheet = Files.readString(folder.resolve("sheet.md"));
+        var check = new BlindCheck(set, key, BlindCheck.sizeOf(sheet));
         var theirs = check.read(sheet);
-        if (hasUncommitted(Path.of("."), SHEET.toString())) {
-            throw new IllegalStateException(
-                    "Commit " + SHEET + " first, so Git shows it was finished before comparing");
+        if (hasUncommitted(folder, "sheet.md")) {
+            throw new IllegalStateException("Commit the sheet first, so Git shows it was finished before comparing");
         }
         write(agreement, check.agreement(theirs));
     }
 
     /** Both files are written on by hand afterwards. */
-    static void requireNew(Path file) {
+    private static void requireNew(Path file) {
         if (Files.exists(file)) {
             throw new IllegalStateException(file + " exists, and may have your answers in it. Move it away first.");
         }

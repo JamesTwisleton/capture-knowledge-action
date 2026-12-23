@@ -75,7 +75,8 @@ It answers "who says these answers are right?" before anyone has to ask.
 5. The report gives the agreement rate, agreement corrected for chance (Cohen's kappa, over each passage
    and ticket offered), and every disagreement. Rare kinds are over-represented on the sheet, so it gives
    the plain figure and one weighted back to the whole half. The weighted one is the one to quote.
-6. The person settles each disagreement, with the reason. Then the answers are committed too.
+6. The person settles each disagreement, with the reason. The answers are committed as drafted, and
+   then corrected in a second commit, so that anyone can check the fingerprint against the draft.
 
 **The size is James's choice.** What the interval would be if 90% of answers agree:
 
@@ -94,7 +95,8 @@ the time. A second bar, kappa below 0.8, was tried and never decided anything, s
 
 **Its limits.** One labeller, invented meetings, a sample. Offering eight tickets, always including the
 drafted answer, makes missing one less likely than it would be with all 301, so agreement is on the
-generous side.
+generous side. Tickets that look like many passages are offered often and are seldom the answer, which
+an alert reader may notice.
 
 A trial run of the sheet, filled in by an agent that saw only the sheet and the labelling rules, could be
 answered from the titles alone and read back correctly. It agreed with the draft on all 60.
@@ -117,8 +119,8 @@ right, because it is the same model as the author. With the trial above, it is a
   about 1%. The structural safety tests below are what make it zero.
 - **Whether 90% means 90% is decided by an interval, not by a count.** The report takes the answers between
   85% and 95% and says "supported" if the interval is within 5 points of what was claimed, "contradicted"
-  if it leaves the claim out, and otherwise "not proven". Support takes about 140 independent answers, and
-  200 or more in practice, because passages of one meeting are alike. A band with under 30 is marked too
+  if it leaves the claim out, and otherwise "not proven". Support takes about 200 independent answers,
+  and more in practice, because passages of one meeting are alike. A band with under 30 is marked too
   few to read. If a model puts too few there, we report "not proven" and do not go looking for more
   held-out answers. The shadow trial is where they come from.
 - **Passages of one meeting are alike**, so intervals count meetings, not only passages. (Not the blind

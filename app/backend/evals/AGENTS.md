@@ -40,10 +40,15 @@ Run from `app/backend`. None of them starts the application.
   a prompt. A version gets one held-out run, from committed code, and its results are committed.
 - **Never edit a report.** A test compares each one with its results file and the key.
 - **Changing a ticket or passage makes old results meaningless**, and the report command refuses them.
-  Correcting the key does not: update `answers.sha256` and write the reports again.
+  Correcting the key does not: write the new fingerprint to `answers.sha256` and the reports again.
 - **Everything is invented.** No real person, company, product or meeting goes in here.
 
 ## After the blind check
 
-Commit the sheet, run `compare`, settle each disagreement in `agreement.md`, then copy `key.tsv` to
-`answers/key.tsv` and commit both. From then on the three tests that need the answers run in CI too.
+1. Commit the sheet and run `compare`. It refuses a sheet if a passage, ticket or the key has changed since.
+2. Settle each disagreement in `agreement.md`. Copy `key.tsv` to `answers/key.tsv` **unchanged**, and commit
+   both: that commit is the proof that the draft matches the fingerprint. The three tests that need the
+   answers now run in CI too.
+3. Correct the key in a second commit, with the new fingerprint and the reports written again.
+
+Until `agreement.md` is committed, a held-out run refuses to start, as it does for any uncommitted file.

@@ -39,26 +39,42 @@ class EvalsTest {
     }
 
     @Test
-    @DisplayName("Never writes over a sheet or an agreement that a person has written on")
-    void handWrittenFilesAreSafe() throws IOException {
-        var sheet = Files.createFile(folder.resolve("sheet.md"));
+    @DisplayName("Compares only a committed sheet, and never writes over what a person has written on")
+    void theBlindCheck() throws IOException, InterruptedException {
+        Evals.git("-C", folder.toString(), "init");
+        Evals.sheet(folder, SmallSet.SET, SmallSet.KEY, 60);
+        assertThatThrownBy(() -> Evals.sheet(folder, SmallSet.SET, SmallSet.KEY, 60))
+                .hasMessageContaining("may have your answers");
 
-        assertThatThrownBy(() -> Evals.requireNew(sheet)).hasMessageContaining("may have your answers");
-        Evals.requireNew(folder.resolve("other.md"));
+        var sheet = folder.resolve("sheet.md");
+        Files.writeString(sheet, Files.readString(sheet).replace("Answer: ", "Answer: none"));
+        assertThatThrownBy(() -> Evals.compare(folder, SmallSet.SET, SmallSet.KEY))
+                .hasMessageContaining("Commit the sheet first");
+        assertThat(folder.resolve("agreement.md")).doesNotExist();
+
+        commit();
+        Evals.compare(folder, SmallSet.SET, SmallSet.KEY);
+        assertThat(folder.resolve("agreement.md")).content().contains("4 passages compared, 3 answered differently");
+        assertThatThrownBy(() -> Evals.compare(folder, SmallSet.SET, SmallSet.KEY))
+                .hasMessageContaining("may have your answers");
     }
 
     @Test
     @DisplayName("Knows a new, changed or committed file apart, in Git itself")
     void uncommittedFiles() throws IOException, InterruptedException {
-        var repository = folder.toString();
-        Evals.git("-C", repository, "init");
+        Evals.git("-C", folder.toString(), "init");
         var sheet = Files.writeString(folder.resolve("sheet.md"), "Answer: ");
         assertThat(Evals.hasUncommitted(folder, "sheet.md")).isTrue();
         assertThat(Evals.hasUncommitted(folder, ".", ":!sheet.md")).isFalse();
-        Evals.git("-C", repository, "add", ".");
-        Evals.git("-C", repository, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-m", "Sheet");
+        commit();
         assertThat(Evals.hasUncommitted(folder, "sheet.md")).isFalse();
         Files.writeString(sheet, "Answer: 1");
         assertThat(Evals.hasUncommitted(folder, "sheet.md")).isTrue();
+    }
+
+    private void commit() throws IOException, InterruptedException {
+        var repository = folder.toString();
+        Evals.git("-C", repository, "add", ".");
+        Evals.git("-C", repository, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-m", "Sheet");
     }
 }
