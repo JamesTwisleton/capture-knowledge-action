@@ -1,0 +1,176 @@
+package com.cka.provider.decision.questions;
+
+import com.cka.core.Provenance;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
+ * the questions go in one request: TypeSafe says each is judged on its own.
+ *
+ * <p>The statuses that are retried, and how many times, follow their {@code typesafe-sdk-python}.
+ * The waits do not: a {@code Retry-After} that is unreadable or too long ends the call. A wrong
+ * answer is never retried, because Jev holds no conversation and there is nobody to correct.
+ */
+@Component
+@ConditionalOnProperty(prefix = "cka.provider", name = "decision", havingValue = "jev")
+class JevQuestionProvider implements QuestionProvider {
+
+    private static final int MAX_RETRIES = 2;
+
+    /** Told to wait for longer than this, it is better to fail than to hold up the pipeline. */
+    private static final Duration LONGEST_WAIT = Duration.ofSeconds(30);
+
+    private final RestClient http;
+    private final String model;
+    private final Duration firstWait;
+
+    @Autowired
+    JevQuestionProvider(Environment settings) {
+        this(
+                settings.getRequiredProperty("cka.jev.url"),
+                settings.getProperty("cka.jev.api-key", ""),
+                settings.getRequiredProperty("cka.jev.model"),
+                Duration.ofSeconds(settings.getRequiredProperty("cka.jev.timeout-seconds", Long.class)),
+                Duration.ofMillis(500));
+    }
+
+    JevQuestionProvider(String url, String apiKey, String model, Duration timeout, Duration firstWait) {
+        // Checked here because the JDK's own complaint about a bad header quotes the whole value.
+        if (!apiKey.matches("[!-~]+")) {
+            throw new IllegalStateException("CKA_PROVIDER_DECISION=jev needs TYPESAFE_API_KEY in app/.env, "
+                    + "and it is missing or has a character in it that no key has.");
+        }
+        var requests = new JdkClientHttpRequestFactory();
+        requests.setReadTimeout(timeout);
+        this.http = RestClient.builder()
+                .baseUrl(url)
+                .requestFactory(requests)
+                .defaultHeaders(headers -> headers.setBearerAuth(apiKey))
+                .build();
+        this.model = model;
+        this.firstWait = firstWait;
+    }
+
+    @Override
+    public Answers answer(String state, Map<String, String> questions) {
+        if (questions.isEmpty()) {
+            throw new IllegalArgumentException("at least one question is needed");
+        }
+        var startedAt = System.nanoTime();
+        var ids = List.copyOf(questions.keySet());
+        var keyed = new LinkedHashMap<String, Map<String, String>>();
+        ids.forEach(
+                id -> keyed.put("q" + (keyed.size() + 1), Map.of("type", "noul", "instructions", questions.get(id))));
+        // Bytes and not a String, because at DEBUG Spring logs a String, and this one holds the meeting.
+        var request = new JsonMapper().writeValueAsBytes(Map.of("model", model, "state", state, "questions", keyed));
+
+        for (var retries = 0; ; retries++) {
+            var reply = send(request);
+            if (reply.status() == 200) {
+                var body = StrictAnswers.parse(reply.body());
+                return Answers.builder()
+                        .probabilities(probabilities(body.path("answers"), ids, keyed.keySet()))
+                        .answeredBy(new Provenance("jev", body.path("model").asString("unreported")))
+                        .inputTokens(count(body.at("/usage/input_tokens")))
+                        .outputTokens(count(body.at("/usage/output_tokens")))
+                        .latency(Duration.ofNanos(System.nanoTime() - startedAt))
+                        .retries(retries)
+                        .build();
+            }
+            var wait = reply.retryAfter(firstWait.multipliedBy(1L << retries));
+            if (!reply.mayPass() || retries == MAX_RETRIES || wait.compareTo(LONGEST_WAIT) > 0) {
+                throw new UnansweredQuestionsException(
+                        "jev could not be asked, in %d attempts: %s".formatted(retries + 1, reply.problem()));
+            }
+            pause(wait);
+        }
+    }
+
+    private Reply send(byte[] request) {
+        try {
+            return http.post()
+                    .uri("/v1/systemone")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .exchange((sent, response) -> new Reply(
+                            response.getStatusCode().value(),
+                            new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8),
+                            response.getHeaders()));
+        } catch (ResourceAccessException e) {
+            return new Reply(0, e.getCause().getClass().getSimpleName(), HttpHeaders.EMPTY);
+        }
+    }
+
+    private static Map<String, Double> probabilities(JsonNode answers, List<String> ids, Set<String> keys) {
+        var numbers = new JsonMapper().createObjectNode();
+        answers.forEachEntry((key, answer) -> numbers.set(key, answer.path("noul")));
+        var problems = StrictAnswers.problemsWith(answers.isObject() ? numbers : answers, keys);
+        if (!problems.isEmpty()) {
+            throw new UnansweredQuestionsException("jev gave no usable answer: " + problems);
+        }
+        var probabilities = new HashMap<String, Double>();
+        for (var id : ids) {
+            probabilities.put(id, numbers.get("q" + (probabilities.size() + 1)).asDouble());
+        }
+        return probabilities;
+    }
+
+    private static Integer count(JsonNode tokens) {
+        return tokens.isInt() ? tokens.asInt() : null;
+    }
+
+    private static void pause(Duration wait) {
+        try {
+            Thread.sleep(wait);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new UnansweredQuestionsException("interrupted while waiting to ask jev again");
+        }
+    }
+
+    /** Status 0 is a connection that failed or ran out of time, and the body then names the error. */
+    private record Reply(int status, String body, HttpHeaders headers) {
+
+        boolean mayPass() {
+            return status == 0 || status == 408 || status == 429 || status >= 500;
+        }
+
+        Duration retryAfter(Duration otherwise) {
+            var seconds = headers.getFirst("Retry-After");
+            if (seconds == null) {
+                return otherwise;
+            }
+            // A date, or anything else unreadable, counts as too long: guessing would mean asking too soon.
+            return seconds.matches("\\d{1,9}") ? Duration.ofSeconds(Long.parseLong(seconds)) : Duration.ofDays(1);
+        }
+
+        /** Not the body, which can quote the request: only what looks like a code or an id. */
+        String problem() {
+            if (status == 0) {
+                return "no response, " + body;
+            }
+            var kind = StrictAnswers.parse(body).at("/detail/error_type").asString("");
+            var id = Objects.requireNonNullElse(headers.getFirst("x-typesafe-request-id"), "");
+            return "status %d %s (request %s)"
+                    .formatted(status, kind.matches("[a-z_]+") ? kind : "", id.matches("[\\w-]+") ? id : "unknown");
+        }
+    }
+}
