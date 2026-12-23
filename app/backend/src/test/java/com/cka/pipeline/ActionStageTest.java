@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -101,6 +102,12 @@ class ActionStageTest {
                         bus,
                         audit)
                 .start();
+    }
+
+    @AfterEach
+    void everythingStaysInThePipelineItCameFrom() {
+        assertThat(bus.published()).allMatch(event -> event.pipelineId().equals("team-b"));
+        assertThat(audited).allMatch(entry -> entry.pipelineId().equals("team-b"));
     }
 
     // --- Check 1: mention
@@ -502,6 +509,7 @@ class ActionStageTest {
 
     private void store(String transcript) {
         bus.publish(KnowledgeStored.builder()
+                .pipelineId("team-b")
                 .chainId(CHAIN)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()

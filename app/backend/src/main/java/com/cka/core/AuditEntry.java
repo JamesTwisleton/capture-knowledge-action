@@ -20,6 +20,7 @@ import lombok.NonNull;
  * window, an action type. Anything else about the step belongs in {@link #detail()}, which is
  * what the activity view and triage show a person.
  *
+ * @param pipelineId    the pipeline the chain belongs to; trust is counted per pipeline
  * @param chainId       the action decision chain this step belongs to
  * @param step          which step it records
  * @param recordedAt    when it happened, to the millisecond (see the constructor)
@@ -38,6 +39,7 @@ import lombok.NonNull;
  */
 @Builder(toBuilder = true)
 public record AuditEntry(
+        @NonNull String pipelineId,
         @NonNull UUID chainId,
         @NonNull AuditStep step,
         @NonNull Instant recordedAt,

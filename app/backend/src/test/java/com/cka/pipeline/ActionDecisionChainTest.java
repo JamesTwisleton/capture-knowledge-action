@@ -125,7 +125,7 @@ class ActionDecisionChainTest {
         // The audit service subscribes first so that, on this synchronous bus, it records each
         // event before the stage reacting to it publishes the next one.
         auditTrail.start();
-        new CaptureStage(listener, bus).start();
+        new CaptureStage("default", listener, bus).start();
         new SummariseStage(llm, bus).start();
         new KnowledgeStage(knowledge, bus).start();
         new ActionStage(
@@ -150,8 +150,7 @@ class ActionDecisionChainTest {
         var proposal = run(refinement, "CKA-7", 0.8);
         var rejectedAt = Instant.parse("2026-10-07T10:00:00Z");
 
-        new AuditTrail(audit, bus, Clock.fixed(rejectedAt, ZoneOffset.UTC))
-                .rejected(proposal.chainId(), proposal.action(), "james");
+        new AuditTrail(audit, bus, Clock.fixed(rejectedAt, ZoneOffset.UTC)).rejected(proposal, "james");
 
         // The trace, starting from the one thing a triage view has: the decision itself.
         var rejection = decision(AuditStep.ACTION_REJECTED, rejectedAt);
@@ -183,9 +182,10 @@ class ActionDecisionChainTest {
         var acceptedAt = Instant.parse("2026-10-08T11:00:00Z");
         var trail = new AuditTrail(audit, bus, Clock.fixed(acceptedAt, ZoneOffset.UTC));
 
-        trail.accepted(proposal.chainId(), proposal.action(), "james");
+        trail.accepted(proposal, "james");
         // What a work item provider publishes once the accepted action has been carried out.
         bus.publish(ActionApplied.builder()
+                .pipelineId("default")
                 .chainId(proposal.chainId())
                 .action(proposal.action())
                 .build());
@@ -225,7 +225,7 @@ class ActionDecisionChainTest {
      * rather than the chain's work.
      */
     private AuditEntry decision(AuditStep step, Instant since) {
-        return audit.decisions(ActionType.COMMENT, since).stream()
+        return audit.decisions("default", ActionType.COMMENT, since).stream()
                 .filter(entry -> entry.step() == step)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no " + step + " in the history since " + since));
@@ -246,7 +246,7 @@ class ActionDecisionChainTest {
                 .location("memory://vault/" + content.title() + ".md")
                 .build();
         when(llm.summarise(content)).thenReturn(summary);
-        when(knowledge.store(content, summary)).thenReturn(page);
+        when(knowledge.store("default", content, summary)).thenReturn(page);
         when(decision.scoreMentions(any(), eq(POOL)))
                 .thenReturn(MentionScores.builder()
                         .byWorkItemId(Map.of(

@@ -161,6 +161,7 @@ class ActionStageWiringTest {
     private UUID store(String transcript) {
         var chainId = ChainId.next();
         bus.publish(KnowledgeStored.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()

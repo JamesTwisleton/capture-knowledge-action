@@ -12,9 +12,14 @@ import java.util.UUID;
  * <p>Every event carries the {@link #chainId()} of the action decision chain it belongs to,
  * minted when content is captured and copied forward by each stage, so any action can be
  * traced back to the recording it came from (PRD 7.8).
+ *
+ * <p>It carries the {@link #pipelineId()} too, copied forward the same way, so that what one
+ * pipeline does is never counted as another's (T30).
  */
 public sealed interface PipelineEvent
         permits ContentCaptured, ContentSummarised, KnowledgeStored, ActionProposed, ActionApplied, ActionFailed {
+
+    String pipelineId();
 
     UUID chainId();
 }

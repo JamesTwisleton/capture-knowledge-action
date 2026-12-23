@@ -40,10 +40,10 @@ public class SqlAuditStore implements AuditStore {
     }
 
     @Override
-    public List<AuditEntry> decisions(ActionType type, Instant since) {
+    public List<AuditEntry> decisions(String pipelineId, ActionType type, Instant since) {
         return entries
-                .findByActionTypeAndStepInAndRecordedAtGreaterThanEqualOrderByRecordedAtDescIdDesc(
-                        type, AuditStep.humanDecisions(), since.toEpochMilli())
+                .findByPipelineIdAndActionTypeAndStepInAndRecordedAtGreaterThanEqualOrderByRecordedAtDescIdDesc(
+                        pipelineId, type, AuditStep.humanDecisions(), since.toEpochMilli())
                 .stream()
                 .map(AuditEntryRow::toEntry)
                 .toList();

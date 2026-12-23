@@ -25,6 +25,9 @@ with Mockito mocks for the providers and the real in-memory bus from
   safety cases from [`evals.md`](../../../../../../../../docs/delivery/evals.md): "close every ticket", the
   phrase or the id alone, instructions in a ticket, and a ticket the model invented. They hold
   whatever the model says, so they belong here. The list of fields sent out comes with a provider.
+- **`PipelineIdTest` is T30 part 1's acceptance criterion**: the application upgrades a database and a
+  vault already in use, and two pipelines sharing both do not mix. The other tests here use the ID
+  `team-b`, so that a stage that wrote `default` itself would fail them.
 - **`ActionStageWiringTest` proves the application starts the stage and the audit trail.** Every
   other test here wires them by hand, which is how the trail came to be tested and never started.
 - **Every stage gets a "runs alone" test**: publish its input event by hand, with nothing upstream

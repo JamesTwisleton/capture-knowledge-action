@@ -21,6 +21,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * T06 against a real directory. There is nothing to mock: the whole of this provider is what it
@@ -65,7 +67,7 @@ class MarkdownVaultKnowledgeProviderTest {
     @Test
     @DisplayName("The note is named after the item and lands in the vault")
     void theNoteIsNamedAfterTheItem() {
-        var page = provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         assertThat(page.id()).isEqualTo("Sprint Refinement 2026-10-07.md");
         assertThat(vault.resolve(page.id())).isRegularFile();
@@ -76,7 +78,7 @@ class MarkdownVaultKnowledgeProviderTest {
     void theReferencePointsAtSomethingThatOpens() {
         // PageReference.location is what a person clicks in T16's stored knowledge view, so it
         // has to be openable rather than the vault-relative id repeated.
-        var page = provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         assertThat(page.location()).startsWith("file:").endsWith(".md").contains("Sprint%20Refinement");
     }
@@ -84,7 +86,7 @@ class MarkdownVaultKnowledgeProviderTest {
     @Test
     @DisplayName("The note carries the transcript and the summary, both labelled")
     void theNoteCarriesTheTranscriptAndTheSummary() throws IOException {
-        var page = provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         assertThat(noteAt(page.id()))
                 .contains("- #142 — agreed done, to be closed.")
@@ -99,10 +101,35 @@ class MarkdownVaultKnowledgeProviderTest {
         // The reconciler compares these against the capture record character for character, so
         // a title that does not survive render's quoting reads as a deleted note.
         var awkward = "Planning: \"Q4\" \\ backlog";
-        provider().store(content(awkward), SUMMARY);
+        provider().store("default", content(awkward), SUMMARY);
         Files.writeString(vault.resolve("My own note.md"), "No front matter here.");
 
-        assertThat(provider().storedTitles().titles()).containsExactly(awkward);
+        assertThat(provider().storedTitles("default").titles()).containsExactly(awkward);
+    }
+
+    @Test
+    @DisplayName("Two pipelines sharing a vault each see only their own notes")
+    void twoPipelinesSeeOnlyTheirOwnNotes() throws IOException {
+        var ours = provider().store("team-a", content("Stand-up"), SUMMARY);
+        provider().store("team-b", content("Stand-up"), SUMMARY);
+        provider().store("team-b", content("Retro"), SUMMARY);
+
+        assertThat(provider().storedTitles("team-a").titles()).containsExactly("Stand-up");
+        assertThat(provider().storedTitles("team-b").titles()).containsExactlyInAnyOrder("Stand-up", "Retro");
+
+        // The other note with this title must not hide the deletion.
+        Files.delete(vault.resolve(ours.id()));
+        assertThat(provider().storedTitles("team-a").titles()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @DisplayName("A note with no pipeline belongs to the first one, as every note once did")
+    @ValueSource(strings = {"", "pipeline:\n", "pipeline: \"\"\n"})
+    void aNoteWithNoPipelineBelongsToTheFirst(String property) throws IOException {
+        Files.writeString(vault.resolve("Old.md"), "---\ntitle: Retro\n" + property + "---\n");
+
+        assertThat(provider().storedTitles("default").titles()).containsExactly("Retro");
+        assertThat(provider().storedTitles("team-b").titles()).isEmpty();
     }
 
     @Test
@@ -117,7 +144,7 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.createDirectories(vault.resolve(".trash"));
         Files.writeString(vault.resolve(".trash/Gone.md"), "---\ntitle: \"Retro\"\n---\n");
 
-        assertThat(provider().storedTitles().titles()).containsExactly("Sprint Refinement");
+        assertThat(provider().storedTitles("default").titles()).containsExactly("Sprint Refinement");
     }
 
     @Test
@@ -125,9 +152,10 @@ class MarkdownVaultKnowledgeProviderTest {
     void unreadableFrontMatterMakesTheAnswerIncomplete() throws IOException {
         // Somebody's own note, opening with a rule. It must not hide the notes beside it.
         Files.writeString(vault.resolve("Mine.md"), "---\nAgenda: items: x\n---\n");
-        provider().store(content("Retro"), SUMMARY);
+        provider().store("default", content("Retro"), SUMMARY);
 
-        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+        assertThat(provider().storedTitles("default"))
+                .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
     }
 
     @Test
@@ -136,7 +164,7 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.writeString(vault.resolve("a.md"), "---\ntitle: 1:1\n---\n");
         Files.writeString(vault.resolve("b.md"), "---\ntitle: 2026-11-08\n---\n");
 
-        assertThat(provider().storedTitles())
+        assertThat(provider().storedTitles("default"))
                 .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("1:1", "2026-11-08"), true));
     }
 
@@ -146,7 +174,8 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.writeString(elsewhere.resolve("Filed.md"), "---\ntitle: Retro\n---\n");
         Files.createSymbolicLink(vault.resolve("Archive"), elsewhere);
 
-        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+        assertThat(provider().storedTitles("default"))
+                .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
     }
 
     @Test
@@ -154,7 +183,7 @@ class MarkdownVaultKnowledgeProviderTest {
     void aLinkThatLeadsNowhereMakesTheAnswerIncomplete() throws IOException {
         Files.createSymbolicLink(vault.resolve("Archive"), vault.resolve("unmounted"));
 
-        assertThat(provider().storedTitles().complete()).isFalse();
+        assertThat(provider().storedTitles("default").complete()).isFalse();
     }
 
     @Test
@@ -163,7 +192,7 @@ class MarkdownVaultKnowledgeProviderTest {
         var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("unmounted"));
         var provider = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
 
-        assertThatThrownBy(provider::storedTitles).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> provider.storedTitles("default")).isInstanceOf(UncheckedIOException.class);
     }
 
     @Test
@@ -171,7 +200,7 @@ class MarkdownVaultKnowledgeProviderTest {
     void aLinkLoopDoesNotMakeTheAnswerIncomplete() throws IOException {
         Files.createSymbolicLink(vault.resolve("Loop"), vault);
 
-        assertThat(provider().storedTitles().complete()).isTrue();
+        assertThat(provider().storedTitles("default").complete()).isTrue();
     }
 
     @Test
@@ -180,25 +209,27 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.createDirectories(vault.resolve("real"));
         var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("real"));
         var linked = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
-        linked.store(content("Retro"), SUMMARY);
+        linked.store("default", content("Retro"), SUMMARY);
 
-        assertThat(linked.storedTitles().titles()).containsExactly("Retro");
+        assertThat(linked.storedTitles("default").titles()).containsExactly("Retro");
     }
 
     @Test
     @DisplayName("A folder that cannot be opened makes the answer incomplete, unless it is a hidden one")
     void aFolderThatCannotBeOpenedMakesTheAnswerIncomplete() throws IOException {
-        provider().store(content("Retro"), SUMMARY);
+        provider().store("default", content("Retro"), SUMMARY);
         var hidden = Files.createDirectories(vault.resolve(".locked"));
         var shown = Files.createDirectories(vault.resolve("locked"));
         // Root opens anything, as in a container; there is nothing to see there.
         assumeFalse("root".equals(System.getProperty("user.name")));
         try {
             Files.setPosixFilePermissions(hidden, Set.of());
-            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+            assertThat(provider().storedTitles("default"))
+                    .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
 
             Files.setPosixFilePermissions(shown, Set.of());
-            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+            assertThat(provider().storedTitles("default"))
+                    .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
         } finally {
             Files.setPosixFilePermissions(hidden, PosixFilePermissions.fromString("rwx------"));
             Files.setPosixFilePermissions(shown, PosixFilePermissions.fromString("rwx------"));
@@ -212,13 +243,13 @@ class MarkdownVaultKnowledgeProviderTest {
         var missing =
                 new MarkdownVaultKnowledgeProvider(vault.resolve("not-mounted").toString(), CLOCK);
 
-        assertThatThrownBy(missing::storedTitles).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> missing.storedTitles("default")).isInstanceOf(UncheckedIOException.class);
     }
 
     @Test
     @DisplayName("The note links back to the recording it came from")
     void theNoteLinksBackToTheRecording() throws IOException {
-        var page = provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         assertThat(noteAt(page.id())).contains("https://drive.google.com/file/d/abc123");
     }
@@ -230,7 +261,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // vault searchable by type and traceable to the model and prompt that produced it —
         // the same facts T14 records in the audit chain, readable without the application.
         var note = noteAt(provider()
-                .store(content("Sprint Refinement 2026-10-07"), SUMMARY)
+                .store("default", content("Sprint Refinement 2026-10-07"), SUMMARY)
                 .id());
 
         assertThat(note).startsWith("---\n");
@@ -242,7 +273,7 @@ class MarkdownVaultKnowledgeProviderTest {
     @DisplayName("The content type is a wiki link, so Obsidian groups notes by it")
     void theContentTypeIsAWikiLink() throws IOException {
         var note = noteAt(provider()
-                .store(content("Sprint Refinement 2026-10-07"), SUMMARY)
+                .store("default", content("Sprint Refinement 2026-10-07"), SUMMARY)
                 .id());
 
         assertThat(note).contains("Capture type: [[Sprint Refinement]]");
@@ -260,7 +291,7 @@ class MarkdownVaultKnowledgeProviderTest {
                 .transcript("Priya: hello.")
                 .build();
 
-        var note = noteAt(provider().store(undetermined, SUMMARY).id());
+        var note = noteAt(provider().store("default", undetermined, SUMMARY).id());
 
         assertThat(note).contains("Capture type: unknown, used default summary prompt");
         assertThat(note).doesNotContain("[[Unknown]]");
@@ -272,8 +303,9 @@ class MarkdownVaultKnowledgeProviderTest {
         // The front matter is Obsidian's property panel and the search index; this is for the
         // person reading the page, who should not have to open a drawer to learn which model
         // wrote what they are reading.
-        var note =
-                noteAt(provider().store(content("Sprint Refinement"), SUMMARY).id());
+        var note = noteAt(provider()
+                .store("default", content("Sprint Refinement"), SUMMARY)
+                .id());
 
         assertThat(note).contains("Summarised by anthropic/claude-sonnet-5, prompt v3");
     }
@@ -290,8 +322,9 @@ class MarkdownVaultKnowledgeProviderTest {
                 .promptVersion(1)
                 .build();
 
-        var note = noteAt(
-                provider().store(content("Sprint Refinement"), withHeadings).id());
+        var note = noteAt(provider()
+                .store("default", content("Sprint Refinement"), withHeadings)
+                .id());
 
         assertThat(note).contains("\n# Summary\n");
         assertThat(note).contains("\n## Meeting Summary\n");
@@ -310,8 +343,9 @@ class MarkdownVaultKnowledgeProviderTest {
                 .promptVersion(1)
                 .build();
 
-        var note =
-                noteAt(provider().store(content("Sprint Refinement"), withCode).id());
+        var note = noteAt(provider()
+                .store("default", content("Sprint Refinement"), withCode)
+                .id());
 
         assertThat(note).contains("## Decisions").contains("\n# install deps\n");
     }
@@ -325,8 +359,9 @@ class MarkdownVaultKnowledgeProviderTest {
                 .promptVersion(1)
                 .build();
 
-        var note = noteAt(
-                provider().store(content("Sprint Refinement"), alreadyDeep).id());
+        var note = noteAt(provider()
+                .store("default", content("Sprint Refinement"), alreadyDeep)
+                .id());
 
         assertThat(note).contains("## Decisions").doesNotContain("### Decisions");
     }
@@ -337,7 +372,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // Meeting titles are whatever someone typed into a calendar invite. A slash is a
         // directory separator, and the rest are rejected outright by Windows and by some
         // network filesystems — none of that should cost the team a captured meeting.
-        var page = provider().store(content("Q3/Q4 planning: \"scope\" <draft> | v2?"), SUMMARY);
+        var page = provider().store("default", content("Q3/Q4 planning: \"scope\" <draft> | v2?"), SUMMARY);
 
         assertThat(vault.resolve(page.id())).isRegularFile();
         // Spaces stay: legal everywhere, and what makes a vault readable. What has to go is the
@@ -351,7 +386,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // Filesystems cap a name at 255 *bytes*, and a Japanese character is three of them — so
         // a title well short of 255 characters can still be too long, and cutting the string
         // rather than the bytes can slice a character in half and leave invalid UTF-8 in a name.
-        var page = provider().store(content("会議".repeat(200)), SUMMARY);
+        var page = provider().store("default", content("会議".repeat(200)), SUMMARY);
 
         assertThat(vault.resolve(page.id())).isRegularFile();
         assertThat(page.id().getBytes(StandardCharsets.UTF_8)).hasSizeLessThan(255);
@@ -364,7 +399,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // The title reaches here from a capture provider, which got it from a meeting platform.
         // Treating it as a path would make "../" in a calendar invite enough to write anywhere
         // the backend can reach.
-        var page = provider().store(content("../../etc/passwd"), SUMMARY);
+        var page = provider().store("default", content("../../etc/passwd"), SUMMARY);
 
         assertThat(vault.resolve(page.id()).normalize()).startsWith(vault);
         try (var inVault = Files.walk(vault)) {
@@ -376,9 +411,10 @@ class MarkdownVaultKnowledgeProviderTest {
     @Test
     @DisplayName("A second item with the same title does not overwrite the first")
     void aSecondItemWithTheSameTitleDoesNotOverwriteTheFirst() throws IOException {
-        var first = provider().store(content("Stand-up"), SUMMARY);
+        var first = provider().store("default", content("Stand-up"), SUMMARY);
         var second = provider()
                 .store(
+                        "default",
                         content("Stand-up"),
                         Summary.builder()
                                 .text("A different summary.")
@@ -408,7 +444,8 @@ class MarkdownVaultKnowledgeProviderTest {
         // the first captured meeting — the same gap SqlitePersistenceConfiguration fills.
         var nested = vault.resolve("not/created/yet");
 
-        var page = new MarkdownVaultKnowledgeProvider(nested.toString(), CLOCK).store(content("Stand-up"), SUMMARY);
+        var page = new MarkdownVaultKnowledgeProvider(nested.toString(), CLOCK)
+                .store("default", content("Stand-up"), SUMMARY);
 
         assertThat(nested.resolve(page.id())).isRegularFile();
     }
@@ -419,7 +456,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // The note is written to a temporary file and moved into place, so the vault must hold
         // the note and nothing else — a .cka-writing- file left behind would sit in somebody's
         // Obsidian folder, and an empty .md would show there as a blank note.
-        provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         try (var files = Files.list(vault)) {
             assertThat(files).singleElement().satisfies(f -> {
@@ -437,7 +474,7 @@ class MarkdownVaultKnowledgeProviderTest {
         // createTempFile creates owner-only and move carries that through, so without widening
         // it the note exists and nobody else can read it, which an acceptance run found on Linux
         // and a Mac never shows because Docker Desktop maps the uid.
-        var page = provider().store(content("Sprint Refinement 2026-10-07"), SUMMARY);
+        var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         var permissions = Files.getPosixFilePermissions(vault.resolve(page.id()));
         assertThat(permissions).contains(PosixFilePermission.GROUP_READ, PosixFilePermission.OTHERS_READ);

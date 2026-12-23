@@ -50,6 +50,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * T05's acceptance criterion: the core wired with a stand-in for every provider interface,
@@ -63,7 +65,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * <p>Everything here travels over that bus. No stage is handed another stage, which is what
  * lets the second test drive the Action stage alone by publishing the event it listens for.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @DisplayName("The core runs a fake event through every stage (T05)")
 class PipelineWiringTest {
 
@@ -149,16 +151,16 @@ class PipelineWiringTest {
 
     @Test
     @DisplayName("Captured content runs through every stage and is audited as one chain")
-    void capturedContentRunsThroughEveryStageAndIsAuditedAsOneChain() {
+    void capturedContentRunsThroughEveryStageAndIsAuditedAsOneChain(CapturedOutput output) {
         when(llm.summarise(REFINEMENT)).thenReturn(SUMMARY);
-        when(knowledge.store(REFINEMENT, SUMMARY)).thenReturn(PAGE);
+        when(knowledge.store("team-b", REFINEMENT, SUMMARY)).thenReturn(PAGE);
         when(workItems.candidatePool()).thenReturn(POOL);
         when(decision.scoreMentions(any(), eq(POOL))).thenReturn(LOGIN_BUG_MENTIONED);
 
         // The audit trail subscribes first so that, on this synchronous bus, it records each
         // event before the stage reacting to it publishes the next one.
         new AuditTrail(audit, bus, clock()).start();
-        new CaptureStage(listener, bus).start();
+        new CaptureStage("team-b", listener, bus).start();
         new SummariseStage(llm, bus).start();
         new KnowledgeStage(knowledge, bus).start();
         actionStage().start();
@@ -173,8 +175,12 @@ class PipelineWiringTest {
                         ContentCaptured.class, ContentSummarised.class, KnowledgeStored.class, ActionProposed.class);
         var chainId = bus.published().getFirst().chainId();
         assertThat(bus.published()).extracting(PipelineEvent::chainId).containsOnly(chainId);
+        assertThat(bus.published()).extracting(PipelineEvent::pipelineId).containsOnly("team-b");
+        // Nobody with one pipeline should learn that there could be more.
+        assertThat(output).contains(chainId.toString()).doesNotContain("team-b");
         assertThat(bus.published().getLast())
                 .isEqualTo(ActionProposed.builder()
+                        .pipelineId("team-b")
                         .chainId(chainId)
                         .action(PROPOSED_COMMENT)
                         .build());
@@ -199,12 +205,16 @@ class PipelineWiringTest {
         actionStage().start();
         var chainId = UUID.randomUUID();
 
-        bus.publish(
-                KnowledgeStored.builder().chainId(chainId).knowledge(KNOWLEDGE).build());
+        bus.publish(KnowledgeStored.builder()
+                .pipelineId("team-b")
+                .chainId(chainId)
+                .knowledge(KNOWLEDGE)
+                .build());
 
         assertThat(bus.published())
                 .last()
                 .isEqualTo(ActionProposed.builder()
+                        .pipelineId("team-b")
                         .chainId(chainId)
                         .action(PROPOSED_COMMENT)
                         .build());

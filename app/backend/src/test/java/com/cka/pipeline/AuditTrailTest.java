@@ -29,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +79,12 @@ class AuditTrailTest {
             .decidedBy(JEV)
             .build();
 
+    private static final ActionProposed PROPOSAL = ActionProposed.builder()
+            .pipelineId("team-b")
+            .chainId(ChainId.next())
+            .action(CLOSE_THE_LOGIN_BUG)
+            .build();
+
     private final List<AuditEntry> recorded = new ArrayList<>();
     private final AuditStore store = new RecordingStore(recorded);
     private final InMemoryEventBus bus = new InMemoryEventBus();
@@ -89,24 +96,34 @@ class AuditTrailTest {
         var chainId = ChainId.next();
         audit.start();
 
-        bus.publish(
-                ContentCaptured.builder().chainId(chainId).content(REFINEMENT).build());
+        bus.publish(ContentCaptured.builder()
+                .pipelineId("team-b")
+                .chainId(chainId)
+                .content(REFINEMENT)
+                .build());
         bus.publish(ContentSummarised.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .content(REFINEMENT)
                 .summary(SUMMARY)
                 .build());
-        bus.publish(
-                KnowledgeStored.builder().chainId(chainId).knowledge(KNOWLEDGE).build());
+        bus.publish(KnowledgeStored.builder()
+                .pipelineId("team-b")
+                .chainId(chainId)
+                .knowledge(KNOWLEDGE)
+                .build());
         bus.publish(ActionProposed.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .action(CLOSE_THE_LOGIN_BUG)
                 .build());
         bus.publish(ActionApplied.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .action(CLOSE_THE_LOGIN_BUG)
                 .build());
         bus.publish(ActionFailed.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .action(CLOSE_THE_LOGIN_BUG)
                 .error("GitHub rejected the request: 403")
@@ -133,10 +150,13 @@ class AuditTrailTest {
         var chainId = ChainId.next();
         audit.start();
 
-        bus.publish(
-                ContentCaptured.builder().chainId(chainId).content(REFINEMENT).build());
-        audit.mentionUnmatched(chainId, unmatchedMention(), 0.5);
-        audit.accepted(chainId, CLOSE_THE_LOGIN_BUG, "james");
+        bus.publish(ContentCaptured.builder()
+                .pipelineId("team-b")
+                .chainId(chainId)
+                .content(REFINEMENT)
+                .build());
+        audit.mentionUnmatched(PROPOSAL, unmatchedMention(), 0.5);
+        audit.accepted(PROPOSAL, "james");
 
         assertThat(recorded).extracting(AuditEntry::recordedAt).containsOnly(NOW);
         assertThat(recorded).extracting(AuditEntry::decider).doesNotContainNull();
@@ -149,6 +169,7 @@ class AuditTrailTest {
         audit.start();
 
         bus.publish(ContentSummarised.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .content(REFINEMENT)
                 .summary(SUMMARY)
@@ -171,6 +192,7 @@ class AuditTrailTest {
         audit.start();
 
         bus.publish(ActionProposed.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .action(CLOSE_THE_LOGIN_BUG)
                 .build());
@@ -188,6 +210,7 @@ class AuditTrailTest {
         audit.start();
 
         bus.publish(ActionFailed.builder()
+                .pipelineId("team-b")
                 .chainId(chainId)
                 .action(CLOSE_THE_LOGIN_BUG)
                 .error("GitHub rejected the request: 403")
@@ -201,9 +224,7 @@ class AuditTrailTest {
     void anUnmatchedMentionIsRecordedWithTheProviderThatFoundIt() {
         // It has no event, because nothing downstream acts on it (PRD 9.1) — the stage that
         // finds one calls the audit service, which is why that is a method and not a subscriber.
-        var chainId = ChainId.next();
-
-        audit.mentionUnmatched(chainId, unmatchedMention(), 0.5);
+        audit.mentionUnmatched(PROPOSAL, unmatchedMention(), 0.5);
 
         assertThat(recorded.getFirst())
                 .extracting(
@@ -220,13 +241,17 @@ class AuditTrailTest {
     @Test
     @DisplayName("A human accepting in triage is recorded against them, by action type")
     void aHumanAcceptingInTriageIsRecordedAgainstThem() {
-        var chainId = ChainId.next();
-
-        audit.accepted(chainId, CLOSE_THE_LOGIN_BUG, "james");
+        audit.accepted(PROPOSAL, "james");
 
         assertThat(recorded.getFirst())
-                .extracting(AuditEntry::step, AuditEntry::actionType, AuditEntry::decider, AuditEntry::confidence)
-                .containsExactly(AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, Decider.human("james"), 0.81);
+                .extracting(
+                        AuditEntry::chainId,
+                        AuditEntry::step,
+                        AuditEntry::actionType,
+                        AuditEntry::decider,
+                        AuditEntry::confidence)
+                .containsExactly(
+                        PROPOSAL.chainId(), AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, Decider.human("james"), 0.81);
     }
 
     @Test
@@ -234,13 +259,16 @@ class AuditTrailTest {
     void aHumanRejectingInTriageIsRecordedJustAsFullyAsAnAccept() {
         // PRD 9.2 computes trust from both, so a reject that was dropped — or recorded without
         // its action type — would quietly bias the score upwards.
-        var chainId = ChainId.next();
-
-        audit.rejected(chainId, CLOSE_THE_LOGIN_BUG, "james");
+        audit.rejected(PROPOSAL, "james");
 
         assertThat(recorded.getFirst())
                 .extracting(AuditEntry::step, AuditEntry::actionType, AuditEntry::decider, AuditEntry::confidence)
                 .containsExactly(AuditStep.ACTION_REJECTED, ActionType.CLOSE, Decider.human("james"), 0.81);
+    }
+
+    @AfterEach
+    void everyEntryIsInItsEventsPipeline() {
+        assertThat(recorded).extracting(AuditEntry::pipelineId).containsOnly("team-b");
     }
 
     private static Mention unmatchedMention() {
@@ -267,7 +295,7 @@ class AuditTrailTest {
         }
 
         @Override
-        public List<AuditEntry> decisions(ActionType type, Instant since) {
+        public List<AuditEntry> decisions(String pipelineId, ActionType type, Instant since) {
             throw new UnsupportedOperationException("not what this test is about");
         }
 

@@ -32,7 +32,11 @@ import org.springframework.core.NestedExceptionUtils;
 @RequiredArgsConstructor
 public class RecaptureDeletedNotes {
 
+    private final String pipelineId;
+
+    /** This pipeline's own. */
     private final CapturedItems captured;
+
     private final KnowledgeProvider knowledge;
     private final Duration interval;
 
@@ -107,7 +111,7 @@ public class RecaptureDeletedNotes {
                 // exist yet, before the first note, is not reported as a failure every interval.
                 return;
             }
-            var stored = knowledge.storedTitles();
+            var stored = knowledge.storedTitles(pipelineId);
             var confirmed = captured.confirmedStored();
             titles.stream()
                     .filter(title -> stored.titles().contains(title) && !confirmed.contains(title))

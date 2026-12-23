@@ -2,7 +2,6 @@ package com.cka.pipeline;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
-import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.MentionScores;
 import com.cka.core.Provenance;
@@ -24,7 +23,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -64,18 +62,19 @@ public class ActionStage {
                 // The bus drops the event, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
                 log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
-                audit.judgingFailed(stored.chainId(), reason(e));
+                audit.judgingFailed(stored, reason(e));
                 throw e;
             }
             // First, so that a restart while comments are being posted does not lose them.
             verdict.propose()
                     .forEach(action -> publish(
                             ActionProposed.builder()
+                                    .pipelineId(stored.pipelineId())
                                     .chainId(stored.chainId())
                                     .action(action)
                                     .build(),
                             action));
-            verdict.apply().forEach(action -> publish(apply(stored.chainId(), stored.knowledge(), action), action));
+            verdict.apply().forEach(action -> publish(apply(stored, action), action));
         });
     }
 
@@ -115,28 +114,27 @@ public class ActionStage {
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
-                requestedChange(stored.chainId(), requests, item, limits).ifPresent(actions::add);
+                requestedChange(stored, requests, item, limits).ifPresent(actions::add);
             } else {
                 ignored.add(mention);
                 if (!requests.isEmpty()) {
-                    audit.requestNotProposed(stored.chainId(), item.id(), "it scored below the mention floor");
+                    audit.requestNotProposed(stored, item.id(), "it scored below the mention floor");
                 }
             }
         }
 
-        notListed.forEach(mention -> audit.mentionUnmatched(stored.chainId(), mention, limits.mentionFloor()));
+        notListed.forEach(mention -> audit.mentionUnmatched(stored, mention, limits.mentionFloor()));
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))
-                .ifPresent(closest ->
-                        audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor()));
-        return cap(stored.chainId(), actions);
+                .ifPresent(closest -> audit.mentionsIgnored(stored, ignored.size(), closest, limits.mentionFloor()));
+        return cap(stored, actions);
     }
 
     /**
      * Checks 1, 3 and 4, then the limit on automatic comments. The limit is on attempts: one that
      * fails still uses its place, because it may have been posted before the error.
      */
-    private Verdict cap(UUID chainId, List<Action> actions) {
+    private Verdict cap(KnowledgeStored stored, List<Action> actions) {
         // Only comments, while no other type is automatic.
         var automatic = actions.stream()
                 .filter(action -> action.confidence() >= action.threshold()
@@ -145,7 +143,7 @@ public class ActionStage {
                 .toList();
         var apply = automatic.stream().limit(Math.max(0, maxAutomaticComments)).toList();
         if (apply.size() < automatic.size()) {
-            audit.commentsHeldBack(chainId, automatic.size() - apply.size(), apply.size());
+            audit.commentsHeldBack(stored, automatic.size() - apply.size(), apply.size());
         }
         return new Verdict(
                 apply,
@@ -199,7 +197,8 @@ public class ActionStage {
      * and a spoken request should not vanish because the mention scored 0.85. The most confident
      * sentence wins. A failure costs this ticket its proposal and no other.
      */
-    private Optional<Action> requestedChange(UUID chainId, List<String> requests, WorkItem item, Thresholds limits) {
+    private Optional<Action> requestedChange(
+            KnowledgeStored stored, List<String> requests, WorkItem item, Thresholds limits) {
         if (requests.isEmpty()) {
             return Optional.empty();
         }
@@ -216,34 +215,41 @@ public class ActionStage {
                                     .build()))
                     .max(Comparator.comparingDouble(Action::confidence));
             if (change.isEmpty()) {
-                audit.requestNotProposed(chainId, item.id(), "no change CKA can make was asked for");
+                audit.requestNotProposed(stored, item.id(), "no change CKA can make was asked for");
             }
             return change;
         } catch (RuntimeException e) {
-            log.warn("Could not judge the request about {} [chain {}]", item.id(), chainId, e);
-            audit.requestNotProposed(chainId, item.id(), reason(e));
+            log.warn("Could not judge the request about {} [chain {}]", item.id(), stored.chainId(), e);
+            audit.requestNotProposed(stored, item.id(), reason(e));
             return Optional.empty();
         }
     }
 
     /** Does it, and says how that went. */
-    private PipelineEvent apply(UUID chainId, Knowledge knowledge, Action action) {
+    private PipelineEvent apply(KnowledgeStored stored, Action action) {
         try {
             switch (action.type()) {
                 case COMMENT ->
-                    workItems.comment(action.workItemId(), comments.comment(chainId, knowledge, action.excerpt()));
+                    workItems.comment(
+                            action.workItemId(),
+                            comments.comment(stored.chainId(), stored.knowledge(), action.excerpt()));
                 // Unreachable while CLOSE is not automatic.
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }
         } catch (RuntimeException e) {
-            log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), chainId, e);
+            log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), stored.chainId(), e);
             return ActionFailed.builder()
-                    .chainId(chainId)
+                    .pipelineId(stored.pipelineId())
+                    .chainId(stored.chainId())
                     .action(action)
                     .error(reason(e))
                     .build();
         }
-        return ActionApplied.builder().chainId(chainId).action(action).build();
+        return ActionApplied.builder()
+                .pipelineId(stored.pipelineId())
+                .chainId(stored.chainId())
+                .action(action)
+                .build();
     }
 
     /** One that cannot be published does not cost the other tickets their turn. */

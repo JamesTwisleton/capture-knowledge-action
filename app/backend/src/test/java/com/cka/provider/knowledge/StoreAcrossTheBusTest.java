@@ -66,6 +66,7 @@ class StoreAcrossTheBusTest {
                 .build();
 
         bus.publish(ContentSummarised.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .content(content)
                 .summary(summary)
@@ -104,6 +105,7 @@ class StoreAcrossTheBusTest {
         new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
 
         bus.publish(ContentSummarised.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://example.test/notes")
