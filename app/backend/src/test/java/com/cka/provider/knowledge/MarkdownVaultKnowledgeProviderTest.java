@@ -2,6 +2,7 @@ package com.cka.provider.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.Provenance;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -136,6 +138,37 @@ class MarkdownVaultKnowledgeProviderTest {
 
         assertThat(provider().storedTitles())
                 .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("1:1", "2026-11-08"), true));
+    }
+
+    @Test
+    @DisplayName("A vault reached through a link is read like any other")
+    void aVaultReachedThroughALinkIsRead() throws IOException {
+        Files.createDirectories(vault.resolve("real"));
+        var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("real"));
+        var linked = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
+        linked.store(content("Retro"), SUMMARY);
+
+        assertThat(linked.storedTitles().titles()).containsExactly("Retro");
+    }
+
+    @Test
+    @DisplayName("A folder that cannot be opened makes the answer incomplete, unless it is a hidden one")
+    void aFolderThatCannotBeOpenedMakesTheAnswerIncomplete() throws IOException {
+        provider().store(content("Retro"), SUMMARY);
+        var hidden = Files.createDirectories(vault.resolve(".locked"));
+        var shown = Files.createDirectories(vault.resolve("locked"));
+        // Root opens anything, as in a container; there is nothing to see there.
+        assumeFalse("root".equals(System.getProperty("user.name")));
+        try {
+            Files.setPosixFilePermissions(hidden, Set.of());
+            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+
+            Files.setPosixFilePermissions(shown, Set.of());
+            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+        } finally {
+            Files.setPosixFilePermissions(hidden, PosixFilePermissions.fromString("rwx------"));
+            Files.setPosixFilePermissions(shown, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 
     @Test

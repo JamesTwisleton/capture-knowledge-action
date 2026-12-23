@@ -36,6 +36,7 @@ import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -310,9 +311,10 @@ class RabbitEventBusTest {
             BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
             var slow = aCapture();
             var waiting = aCapture();
-            var delays = new AtomicInteger();
+            var slowOnes = new AtomicInteger();
             bus.subscribe(ContentCaptured.class, event -> {
-                if (event.equals(slow) && delays.getAndIncrement() == 0) {
+                if (event.equals(slow)) {
+                    slowOnes.incrementAndGet();
                     sleep(5_000);
                 }
                 inbox.add(event);
@@ -321,10 +323,12 @@ class RabbitEventBusTest {
             bus.publish(slow);
             bus.publish(waiting);
 
-            var received = new ArrayList<ContentCaptured>();
-            while (!received.contains(waiting)) {
-                received.add(next(inbox));
-            }
+            assertThat(next(inbox)).isEqualTo(slow);
+            // The broker hands the slow one out again first. Handled again, it would outrun the
+            // limit again, and be paid for each time without end.
+            assertThat(next(inbox)).isEqualTo(waiting);
+            assertThat(inbox.poll(7, TimeUnit.SECONDS)).isNull();
+            assertThat(slowOnes).hasValue(1);
         } finally {
             setBrokerPatience(1_800_000);
         }
@@ -355,17 +359,49 @@ class RabbitEventBusTest {
     }
 
     @Test
+    @DisplayName("Subscribers hear events again when only this end notices the connection is lost")
+    void subscribersHearEventsAgainWhenTheBrokerHasNotNoticed() throws Exception {
+        // A network change. The broker still counts the old connection as alive, so it refuses to
+        // hand over a queue that belongs to that connection alone.
+        try (var proxy = new HalfClosingProxy(BROKER.getHost(), BROKER.getAmqpPort())) {
+            var throughProxy = new CachingConnectionFactory("localhost", proxy.port());
+            throughProxy.setUsername(BROKER.getAdminUsername());
+            throughProxy.setPassword(BROKER.getAdminPassword());
+            var own = new RabbitEventBus(
+                    rabbitTemplate, new RabbitAdmin(throughProxy), throughProxy, messageConverter, exchange);
+            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+            own.subscribe(ContentCaptured.class, inbox::add);
+            try {
+                proxy.closeClientSideOnly();
+
+                ContentCaptured heard = null;
+                for (int attempt = 0; attempt < 40 && heard == null; attempt++) {
+                    bus.publish(aCapture());
+                    heard = inbox.poll(1, TimeUnit.SECONDS);
+                }
+                assertThat(heard).as("an event after the connection was lost").isNotNull();
+            } finally {
+                own.stopListening();
+                throughProxy.destroy();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("The health check reports down when a subscriber has stopped listening")
     void theHealthCheckReportsDownWhenASubscriberHasStopped() {
         // Its own bus, because stopping the shared one would deafen every other test.
         var own = new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
         own.subscribe(ContentCaptured.class, _ -> {});
         assertThat(own.checkHealth().up()).isTrue();
-
         own.stopListening();
 
+        // One stage still working must not hide the one that is not.
+        own.subscribe(ContentSummarised.class, _ -> {});
+
         assertThat(own.checkHealth().up()).isFalse();
-        assertThat(own.checkHealth().detail()).contains("1 of 1 subscribers");
+        assertThat(own.checkHealth().detail()).contains("1 of 2 subscribers");
+        own.stopListening();
     }
 
     @Test

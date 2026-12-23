@@ -39,13 +39,17 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 
 ## Gotchas
 
-- **Queues last as long as the connection, so an event published while it is down is lost**, as is
-  whatever was waiting or half handled. A meeting lost before its note is written shows as
+- **An event published while the backend is down is lost**, as is whatever was waiting or half
+  handled: each start makes new queues, and the old ones expire. A meeting lost before its note is written shows as
   unstored, and a person can retry it. T27 makes queues durable, which needs `subscribe` to take a
   subscriber name so a queue can be found again.
 - **A lost connection must not leave a subscriber deaf.** `RabbitAdmin` declares the queues again
   on reconnect only because `setRedeclareManualDeclarations` asks it to. Without that the
-  listeners stopped for good while publishing worked, so meetings went to nobody.
+  listeners stopped for good while publishing worked, so meetings went to nobody. The queue must
+  not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
+  queue for the old connection and refuses the new one, with the same result.
+- **An event delivered a second time is dropped.** It was already handed to a handler that outran
+  the broker's limit or lost its connection, and repeating it could pay for a summary for ever.
 - **One event at a time (`setPrefetchCount(1)`).** The broker closes a channel holding an event
   unacknowledged for 30 minutes. The default hands over 250, so a folder of old meetings waiting
   behind slow summaries reached that and was dropped.
