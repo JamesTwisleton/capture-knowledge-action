@@ -284,9 +284,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     public Optional<String> read(String pipelineId, String pageId, String title) {
         try {
             var note = vault.resolve(pageId).toRealPath();
-            if (!note.startsWith(vault.toRealPath())
-                    || !Files.isRegularFile(note)
-                    || !title.equals(titleOf(note, pipelineId))) {
+            if (!note.startsWith(vault.toRealPath()) || !title.equals(titleOf(note, pipelineId))) {
                 return Optional.empty();
             }
             var lines = new String(Files.readAllBytes(note), StandardCharsets.UTF_8)
@@ -363,12 +361,17 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      *
      * <p>The probe is named with a leading dot, which Obsidian ignores, and deleted in a
      * {@code finally} — the vault is somebody's own folder, and this runs every minute.
+     *
+     * <p>A missing vault is reported and never created. An empty one in its place would read as every
+     * note having been deleted, and those meetings would be paid for again.
      */
     @Override
     public ProviderHealth checkHealth() {
         Path probe = null;
         try {
-            Files.createDirectories(vault);
+            if (Files.notExists(vault)) {
+                return ProviderHealth.down("there is no vault at " + vault + ". The first note creates it");
+            }
             probe = Files.createTempFile(vault, ".cka-health-", ".tmp");
             Files.writeString(probe, "ok");
             return ProviderHealth.up("vault writable at " + vault);

@@ -62,6 +62,7 @@ class StatusControllerTest {
     static void ownFiles(DynamicPropertyRegistry registry) throws IOException {
         var folder = Files.createTempDirectory("cka-status-test");
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + folder.resolve("cka.db"));
+        Files.createDirectory(folder.resolve("vault"));
         registry.add("cka.vault.path", () -> folder.resolve("vault").toString());
     }
 
@@ -103,6 +104,8 @@ class StatusControllerTest {
                 .contains(
                         "\"capability\":\"decision\",\"state\":\"DOWN\",\"detail\":\"Not checked yet\",\"checkedAt\":null")
                 .contains("\"capability\":\"workitem\",\"state\":\"OFF\"")
+                .contains("\"capability\":\"capture\",\"state\":\"OFF\"")
+                .contains("\"capability\":\"audit\",\"state\":\"UP\"")
                 .contains("\"polling\":null")
                 .doesNotContain("pipeline");
         assertThat(ask().headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3999");

@@ -19,7 +19,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 |---|---|---|
 | Anthropic | Title, Google's own summary, full transcript, prompt | `provider/llm/LangChain4jLlmProvider.java` |
 | Google Drive | Read requests only | `provider/capture/GoogleDriveRecordingFolder.java` |
-| Anyone who can reach port 8080 | Every meeting's note, which holds its transcript; passages CKA could not match; what was decided about each meeting and by whom; which providers are connected; titles of meetings not yet stored; summary prompts; migration history | `api/MeetingsController.java`; `api/StatusController.java`; `api/UnstoredCapturesController.java`; `api/PromptsController.java`; `application.yaml` |
+| Anyone who can reach port 8080 | Every meeting's note, which holds its transcript; passages CKA could not match; what was decided about each meeting and by whom; which providers are connected, with the vault's path, the Drive folder, the GitHub repository and the broker's address; titles of meetings not yet stored; summary prompts; migration history | `api/MeetingsController.java`; `api/StatusController.java`; `api/UnstoredCapturesController.java`; `api/PromptsController.java`; `application.yaml` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
 | Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08) | Every passage; with each, every ticket's number and title, closed tickets included, and the first 300 characters of each open one's description | `provider/decision/QuestionDecisionProvider.java` |
 

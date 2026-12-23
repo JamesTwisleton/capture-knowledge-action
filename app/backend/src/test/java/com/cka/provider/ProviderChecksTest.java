@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 /** All but one play the timer's ticks themselves, with {@link #tickAfter}. */
 @DisplayName("Providers are checked in the background, and only as often as is worth paying for")
@@ -144,6 +145,24 @@ class ProviderChecksTest {
         checks.start();
 
         await().untilAsserted(() -> assertThat(free.calls).hasValueGreaterThan(2));
+    }
+
+    @Test
+    @DisplayName("Checks end with CKA, so a development restart leaves none running")
+    void checksEndWithTheContext() throws InterruptedException {
+        var free = new Counted(false, () -> ProviderHealth.up("fine"));
+        checks.add("audit", free);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ProviderChecks.class, () -> checks);
+            context.refresh();
+            checks.start();
+            await().untilAsserted(() -> assertThat(free.calls).hasValueGreaterThan(0));
+        }
+        Thread.sleep(50);
+        var calls = free.calls.get();
+        Thread.sleep(200);
+
+        assertThat(free.calls).hasValue(calls);
     }
 
     @Test

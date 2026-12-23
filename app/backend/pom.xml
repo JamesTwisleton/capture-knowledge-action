@@ -247,7 +247,7 @@
                          here is modular. (The flag cannot be named in an XML comment: a
                          double hyphen is not allowed inside one.) -->
                     <argLine>-javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED</argLine>
-                    <!-- Every provider is checked at startup, and the backend container hands the
+                    <!-- Free providers are checked at startup and paid ones soon after, and the backend container hands the
                          real settings to a test run. So unless a test names a provider or a vault
                          of its own, it gets none that costs money and not the vault people use. -->
                     <systemPropertyVariables>

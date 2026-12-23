@@ -538,6 +538,18 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("The health check does not create a missing vault, which would read as every note deleted")
+    void theHealthCheckDoesNotCreateTheVault() {
+        var missing = vault.resolve("unmounted");
+
+        assertThat(new MarkdownVaultKnowledgeProvider(missing.toString(), CLOCK)
+                        .checkHealth()
+                        .up())
+                .isFalse();
+        assertThat(missing).doesNotExist();
+    }
+
+    @Test
     @DisplayName("The health check reports down, and says why, when the vault is a file")
     void theHealthCheckReportsDownWhenTheVaultIsAFile() throws IOException {
         // A mount gone wrong is the realistic failure: the path resolves to something that is
@@ -547,7 +559,7 @@ class MarkdownVaultKnowledgeProviderTest {
         var health = new MarkdownVaultKnowledgeProvider(notADirectory.toString(), CLOCK).checkHealth();
 
         assertThat(health.up()).isFalse();
-        assertThat(health.detail()).endsWith(notADirectory + ": FileAlreadyExistsException");
+        assertThat(health.detail()).endsWith(notADirectory + ": FileSystemException");
     }
 
     @Test
