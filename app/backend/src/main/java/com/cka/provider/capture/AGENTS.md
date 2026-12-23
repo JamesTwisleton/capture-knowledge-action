@@ -52,8 +52,21 @@ is a `RecordingFolder` implementation and nothing else.
 - **A failure is caught per meeting, not per poll.** The consumer is the bus and a publish can
   fail; catching around the loop means one failure skips every meeting after it, and since the
   failing one keeps its place at the front of the next poll, the folder stops making progress at
-  all. A meeting is remembered only *after* the consumer returns, so a failed hand-off is retried
-  — forever, if it always fails, which is the right way round.
+  all.
+- **A meeting is claimed before it is handed on**, and the claim is given back if the hand-off
+  throws, so that is retried. Claimed afterwards, a database that could be read but not written
+  handed the same meeting on every poll, a paid summary each time. The price is a crash between
+  the two: the meeting is then on the unstored list for a person rather than retried by itself.
+- **A transcript waits up to `cka.capture.notes-wait` for Gemini's notes**, which arrive
+  separately. A meeting is never looked at again once handed on, so without the wait late notes
+  were lost.
+- **A file that cannot be read throws; it does not read as absent.** Absent notes are handed on
+  without; unreadable ones mean trying again.
+- **The configured folder and the folders directly inside it.** Since July 2026 Meet gives each
+  meeting its own folder in "Google Meet" and moves "Meet Recordings" in beside them
+  ([announcement](https://workspaceupdates.googleblog.com/2026/07/google-meet-now-organizes-your-meeting-notes-transcripts-and-recordings-in-your-Google-Drive.html)).
+  Attendees get shortcuts, which are read as the file they point at. Built from the announcement,
+  not yet checked against a real folder.
 - **A poll never throws.** It runs on a timer with nothing above it to catch anything, so an
   unreachable folder is logged and the next poll still happens. A timer that dies on the first
   network blip takes the pipeline quiet with it and says so only once.
