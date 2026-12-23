@@ -51,6 +51,7 @@ without tests.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
 - Once T26 PR 2 merges, every new endpoint must be listed with its role in the same PR, or it is
   refused.
-- A migration takes the next free number when it merges. T08 has V5.
+- A migration takes the next free number when it merges. PRs 47 and 52 both
+  add a V5: whichever merges second renames its file to V6 first.
 - `.env.example`, `application.yaml` and `api/AGENTS.md` are shared. Expect small conflicts.
 - Nobody creates an issue in `cka-demo` before it is seeded. Its numbers can only be used once.
