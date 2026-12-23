@@ -89,7 +89,7 @@ site / | has '<h1>Capture-Knowledge-Action</h1>' \
   && pass "the front end answers at the same address" \
   || fail "no front end at https://$HOST/"
 
-redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "http://127.0.0.1:$HTTP_PORT/")
+redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "http://127.0.0.1:$HTTP_PORT/" || true)
 [ "$redirect" = "https://$HOST/" ] \
   && pass "plain HTTP is sent to HTTPS" \
   || fail "plain HTTP went to '$redirect'"
@@ -98,9 +98,9 @@ redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "ht
 from_front_end() { site "$1" | has '/_next/'; }
 wrong=""
 for path in /api/captures/unstored /login /login/oauth2/code/company /logout /oauth2/authorization/company /default-ui.css; do
-  ! from_front_end "$path" || wrong="$wrong $path"
+  page=$(site "$path") && ! has '/_next/' <<<"$page" || wrong="$wrong $path"
 done
-[ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "answered by the front end:$wrong"
+[ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "not answered by the back end:$wrong"
 wrong=""
 for path in /actuator /actuator/flyway; do
   from_front_end "$path" || wrong="$wrong $path"
@@ -186,7 +186,7 @@ waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep "^w
 
 database=$(created)
 event=$(waiting)
-certificate=$(ca)
+certificate=$(ca || true)
 echo "Replacing every container…"
 compose down >/dev/null 2>&1
 start
@@ -194,7 +194,7 @@ note_readable && pass "the note is still there" || fail "the note is gone"
 kept() { [ -n "$2" ] && [ "$2" = "$3" ] && pass "$1" || fail "not $1: before '$2', after '$3'"; }
 kept "the database is the same one" "$database" "$(created)"
 kept "the event nobody had read is still waiting" "$event" "$(waiting)"
-kept "Caddy kept its certificates" "$certificate" "$(ca)"
+kept "Caddy kept its certificates" "$certificate" "$(ca || true)"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "Production images verified."; exit 0; }
