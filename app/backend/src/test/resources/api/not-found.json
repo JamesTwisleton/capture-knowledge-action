@@ -1,0 +1,7 @@
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "There is no action 99",
+  "instance": "/api/actions/accept"
+}
