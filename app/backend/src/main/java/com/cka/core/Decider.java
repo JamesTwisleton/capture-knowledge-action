@@ -15,7 +15,7 @@ public record Decider(Kind kind, String name) {
     public enum Kind {
         SYSTEM,
         HUMAN,
-        /** Whoever it acts for may not have meant it, so it may do less, and it is no evidence of what people think. */
+        /** Whoever it acts for may not have meant it, so it may do less, and calibration and the trust score leave it out. */
         ASSISTANT
     }
 

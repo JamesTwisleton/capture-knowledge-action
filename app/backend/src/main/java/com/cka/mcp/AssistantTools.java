@@ -81,8 +81,8 @@ class AssistantTools {
             name = "list_items_to_review",
             description = "Lists what CKA proposes to do to tickets and is waiting for a person to approve or reject,"
                     + " newest first: a comment, or closing the ticket. Use it when somebody asks what needs their"
-                    + " attention. get_review_item says why each was proposed. What CKA or a person already did is in"
-                    + " get_decision_history." + QUOTED,
+                    + " attention. get_review_item says why each was proposed. What was already done to a"
+                    + " ticket is in list_items_about_ticket." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -100,7 +100,8 @@ class AssistantTools {
     @McpTool(
             name = "get_review_item",
             description = "Explains one comment or close, waiting or finished: the passage of the meeting behind it,"
-                    + " how sure CKA was, the score it needed to act by itself, and what became of it."
+                    + " how sure CKA was, the score it needed to act by itself, and what became of it. get_decision_history"
+                    + " says who or what decided."
                     + QUOTED,
             generateOutputSchema = true,
             annotations =
@@ -317,10 +318,16 @@ class AssistantTools {
 
     /** An error's own message can hold a path or a query, and the assistant would be sent it. */
     static <T> T answer(Supplier<T> question) {
+        return answer(question, "");
+    }
+
+    /** @param page where a person does what an assistant may not */
+    static <T> T answer(Supplier<T> question, String page) {
         try {
             return question.get();
         } catch (Refused e) {
-            throw new IllegalStateException(e.forAssistants());
+            throw new IllegalStateException(
+                    e.forAssistants() + (e.why() == Refused.Why.NEEDS_A_PERSON ? ": " + page : ""));
         } catch (RuntimeException e) {
             log.warn("Could not answer an assistant", e);
             throw new IllegalStateException("CKA could not answer. Its log says why.");
@@ -357,23 +364,11 @@ class AssistantTools {
         }
     }
 
-    /** @param ckaActedAlone false while it waits, and when a person or an assistant decided */
-    record ReviewItem(
-            Item item,
-            String quotedPassage,
-            double scoreToActAlone,
-            String provider,
-            String model,
-            boolean ckaActedAlone) {
+    record ReviewItem(Item item, String quotedPassage, double scoreToActAlone, String provider, String model) {
 
         static ReviewItem of(TriagedAction action) {
             return new ReviewItem(
-                    Item.of(action),
-                    action.excerpt(),
-                    action.threshold(),
-                    action.provider(),
-                    action.model(),
-                    action.state() != ActionState.PENDING && action.decidedBy() == null);
+                    Item.of(action), action.excerpt(), action.threshold(), action.provider(), action.model());
         }
     }
 

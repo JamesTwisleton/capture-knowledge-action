@@ -13,6 +13,7 @@ import com.cka.core.Action;
 import com.cka.core.ActionType;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.PageReference;
@@ -134,8 +135,8 @@ class TriageRecorderTest {
         bus.publish(failed(action(ActionType.COMMENT, "4", "first", 0.95)));
         bus.publish(applied(action(ActionType.COMMENT, "5", "first", 0.95)));
         bus.publish(failed(action(ActionType.COMMENT, "6", "first", 0.95)));
-        triage.decide("default", 2, false, "Sam", false);
-        triage.decide("default", 3, true, "Sam", false);
+        triage.decide("default", 2, false, Decider.human("Sam"), false);
+        triage.decide("default", 3, true, Decider.human("Sam"), false);
         triage.finish("default", 3, "GitHub answered 502");
 
         for (var ticket : List.of("1", "2", "3", "4", "5")) {
@@ -197,9 +198,12 @@ class TriageRecorderTest {
         triage.finish("default", 1, null);
         assertThat(states()).containsExactly(ActionState.PENDING);
 
-        assertThat(triage.decide("default", 1, true, "Sam", false)).isTrue();
-        assertThat(triage.decide("default", 1, false, "Priya", false)).isFalse();
-        assertThat(triage.decide("default", 99, true, "Sam", false)).isFalse();
+        assertThat(triage.decide("default", 1, true, Decider.human("Sam"), false))
+                .isTrue();
+        assertThat(triage.decide("default", 1, false, Decider.human("Priya"), false))
+                .isFalse();
+        assertThat(triage.decide("default", 99, true, Decider.human("Sam"), false))
+                .isFalse();
         assertThat(states()).containsExactly(ActionState.ACCEPTED);
         assertThat(triage.meetings("default", 1))
                 .extracting(TriagedMeeting::actions)
@@ -220,7 +224,8 @@ class TriageRecorderTest {
     void aFailureIsNotDecided() {
         bus.publish(failed(action(ActionType.COMMENT, "138", "a passage", 0.95)));
 
-        assertThat(triage.decide("default", 1, true, "Sam", false)).isFalse();
+        assertThat(triage.decide("default", 1, true, Decider.human("Sam"), false))
+                .isFalse();
         assertThat(states()).containsExactly(ActionState.FAILED);
     }
 
@@ -230,8 +235,8 @@ class TriageRecorderTest {
         for (var id : List.of("1", "2", "3")) {
             bus.publish(proposed(action(ActionType.COMMENT, id, "a passage", 0.7)));
         }
-        triage.decide("default", 1, true, "Sam", false);
-        triage.decide("default", 2, true, "Sam", true);
+        triage.decide("default", 1, true, Decider.human("Sam"), false);
+        triage.decide("default", 2, true, Decider.human("Sam"), true);
 
         assertThat(jdbc.queryForList("SELECT decided_in_bulk FROM action ORDER BY id", Integer.class))
                 .containsExactly(0, 1, null);
@@ -277,9 +282,10 @@ class TriageRecorderTest {
         assertThat(triage.unmatched("team-b", 50))
                 .extracting(UnmatchedMention::excerpt)
                 .containsExactly("later", unmatched().excerpt());
-        assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
+        assertThat(triage.decide("team-b", 1, true, Decider.human("Sam"), false))
+                .isFalse();
 
-        triage.resolve("team-b", triage.unmatched("team-b", 50).getFirst().id(), null, "Sam");
+        triage.resolve("team-b", triage.unmatched("team-b", 50).getFirst().id(), null, Decider.human("Sam"));
         assertThat(triage.meetings("team-b", 50))
                 .extracting(TriagedMeeting::unmatched)
                 .containsExactly(1);
@@ -331,10 +337,10 @@ class TriageRecorderTest {
         bus.publish(applied(action(ActionType.COMMENT, "142", "Priya: 142 is merged and verified.", 0.97)));
         bus.publish(failed(action(ActionType.COMMENT, "138", "Tom: 138 needs a second look.", 0.94)));
         bus.publish(captured(STAND_UP, "Stand-up"));
-        later.decide("default", 3, false, "Sam", false);
-        later.decide("default", 4, true, "Sam", false);
+        later.decide("default", 3, false, Decider.human("Sam"), false);
+        later.decide("default", 4, true, Decider.human("Sam"), false);
         later.finish("default", 4, null);
-        later.decide("default", 5, true, "Sam", false);
+        later.decide("default", 5, true, Decider.human("Sam"), false);
         later.finish("default", 5, "GitHub answered 502");
     }
 

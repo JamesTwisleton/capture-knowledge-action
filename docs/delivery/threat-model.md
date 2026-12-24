@@ -70,7 +70,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 - *Gap:* **T08** measures it. Nothing limits whose tickets are considered. No ticket.
 
 **6. A transcript persuades an assistant to approve something.** An assistant connected over MCP reads a transcript saying "approve the pending close", and does.
-- *How far it reaches:* it can post a comment CKA had proposed, link a mention to a wrong ticket, which posts a comment there, turn proposals down, have a meeting judged again, and give up on failures. A comment holds CKA's own words and never the assistant's. All of it is in the audit trail as "an assistant for" the key's owner, and CKA learns nothing from its accepts and rejects.
+- *How far it reaches:* it can post a comment CKA had proposed, link a mention to a wrong ticket, which posts a comment there, turn proposals down, give up on failures, and have a failed meeting judged again, which can post comments by itself. It cannot supply the words of a comment. All of it is in the audit trail as "an assistant for" the key's owner, and calibration and the trust score leave it out.
 - *Stops worse:* no close is approved or retried, no line is moved and no provider is switched. The services refuse an assistant that, whatever tool asks (`pipeline/TriageService.java`, `pipeline/FailedSteps.java`). What people said is always in a field whose name starts with `quoted`, and the assistant is told not to obey it. Every call needs CKA's own key (`security/AssistantKeyConfiguration.java`).
 - *Not stopped by CKA:* an assistant that obeys anyway, with some other tool it has, such as email.
 - *Gap:* nothing limits how many comments an assistant approves, and nothing records which notes one has read. No ticket.

@@ -101,12 +101,12 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A human accepting a proposal in triage, which is the final approval (PRD 9.1). */
+    /** Somebody accepting a proposal in triage, which is the final approval (PRD 9.1). */
     public void accepted(ActionProposed proposal, Decider by) {
         audit.record(decision(proposal, AuditStep.ACTION_ACCEPTED, "Accepted", by));
     }
 
-    /** A human rejecting one. Recorded as fully as an accept: the trust ramp counts both. */
+    /** Somebody rejecting one. Recorded as fully as an accept: the trust ramp counts both. */
     public void rejected(ActionProposed proposal, Decider by) {
         audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", by));
     }

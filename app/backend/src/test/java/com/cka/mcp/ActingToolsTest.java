@@ -33,8 +33,6 @@ import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.triage.Verdicts;
-import com.cka.provider.triage.Verdicts.Verdict;
 import com.cka.provider.workitem.MeetingComment;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.Browser;
@@ -48,7 +46,6 @@ import java.net.http.HttpRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,9 +101,6 @@ class ActingToolsTest {
 
     @Autowired
     private TriageStore store;
-
-    @Autowired
-    private Verdicts verdicts;
 
     @Autowired
     private FailedSteps failed;
@@ -358,18 +352,6 @@ class ActingToolsTest {
     }
 
     @Test
-    @DisplayName("Comments an assistant answered one by one are no better evidence for moving a line than one click")
-    void noEvidence() {
-        propose(ActionType.COMMENT, "142", ActionState.PENDING);
-        propose(ActionType.COMMENT, "143", ActionState.PENDING);
-
-        call("approve_comment", Map.of("itemId", 1));
-        call("reject_proposal", Map.of("itemId", 2));
-
-        assertThat(verdicts.onComments(PIPELINE, Instant.EPOCH)).hasSize(2).allMatch(Verdict::inBulk);
-    }
-
-    @Test
     @DisplayName("An unmatched mention is linked to the ticket the user names, or to none, and once")
     void resolvesAMention() {
         unmatched("the token thing");
@@ -394,7 +376,8 @@ class ActingToolsTest {
                         "MENTION_LINKED ASSISTANT local",
                         "ACTION_APPLIED SYSTEM -",
                         "MENTION_DISMISSED ASSISTANT local");
-        assertThat(jdbc.queryForList("SELECT DISTINCT decided_by FROM unmatched_mention", String.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT decided_by FROM unmatched_mention UNION SELECT decided_by FROM action", String.class))
                 .containsExactly("an assistant for local");
     }
 
@@ -447,7 +430,7 @@ class ActingToolsTest {
         failedStep("action");
         failedStep("summarise");
 
-        assertThat(refusal("retry_failure", Map.of("stepId", 2))).contains(Browser.FRONT_END + "/triage");
+        assertThat(refusal("retry_failure", Map.of("stepId", 2))).contains("own page: " + Browser.FRONT_END);
         assertThat(json("retry_failure", Map.of("stepId", 1)).at("/step/step").asString())
                 .isEqualTo("action");
 
@@ -475,9 +458,9 @@ class ActingToolsTest {
             delimiter = '|',
             value = {
                 "REJECTED  | was rejected",
-                "FAILED    | was not confirmed. Retry that first",
+                "FAILED    | was not confirmed. Ask the user",
                 "DISMISSED | was dismissed after it failed",
-                "PENDING   | is waiting for a decision"
+                "PENDING   | is waiting for a decision. Ask the user"
             })
     @DisplayName("A refused link says why, without who decided or what an error said")
     void refusedLinks(ActionState comment, String why) {

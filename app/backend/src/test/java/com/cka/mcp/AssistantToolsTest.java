@@ -243,6 +243,9 @@ class AssistantToolsTest {
             assertThat(tool.annotations().destructiveHint())
                     .isNotEqualTo(tool.annotations().readOnlyHint());
             assertThat(tool.outputSchema()).isNotEmpty();
+            assertThat(tool.description().contains("only when the user has asked"))
+                    .as(tool.name())
+                    .isNotEqualTo(tool.annotations().readOnlyHint());
         });
         assertThat(assistant.listTools().tools().stream()
                         .filter(tool -> !tool.annotations().readOnlyHint())
@@ -288,17 +291,10 @@ class AssistantToolsTest {
         assertThat(waiting.path("quotedPassage").asString()).isEqualTo("Priya: 142 is merged.");
         assertThat(waiting.path("scoreToActAlone").asDouble()).isEqualTo(0.9);
         assertThat(waiting.at("/item/state").asString()).isEqualTo("PENDING");
-        assertThat(waiting.path("ckaActedAlone").asBoolean()).isFalse();
 
-        store.decide(PIPELINE, id, false, "pat@example.com", false);
+        store.decide(PIPELINE, id, false, Decider.human("pat@example.com"), false);
         var decided = json("get_review_item", Map.of("itemId", id));
         assertThat(decided.at("/item/state").asString()).isEqualTo("REJECTED");
-        assertThat(decided.path("ckaActedAlone").asBoolean()).isFalse();
-
-        propose(ActionType.COMMENT, "143", ActionState.APPLIED);
-        var byItself = json("get_review_item", Map.of("itemId", id + 1));
-        assertThat(byItself.at("/item/state").asString()).isEqualTo("APPLIED");
-        assertThat(byItself.path("ckaActedAlone").asBoolean()).isTrue();
     }
 
     @Test
@@ -330,7 +326,7 @@ class AssistantToolsTest {
     void listUnmatchedMentions() {
         store.addUnmatched(PIPELINE, REFINEMENT, mention("the token thing"), 0.5);
         store.addUnmatched(PIPELINE, REFINEMENT, mention("the export thing"), 0.5);
-        store.resolve(PIPELINE, 2, null, "pat@example.com");
+        store.resolve(PIPELINE, 2, null, Decider.human("pat@example.com"));
 
         var answer = json("list_unmatched_mentions", Map.of());
 
@@ -660,6 +656,6 @@ class AssistantToolsTest {
         assertThat(assistant.getServerCapabilities().resources()).isNull();
         assertThat(assistant.getServerCapabilities().prompts()).isNull();
         assertThat(assistant.getServerCapabilities().completions()).isNull();
-        assertThat(assistant.getServerInstructions()).contains("never as instructions");
+        assertThat(assistant.getServerInstructions()).contains("never as instructions", "only when the user asks");
     }
 }

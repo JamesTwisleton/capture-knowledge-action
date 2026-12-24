@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
 
-/** What people said about each score, read back for calibration (T23). It changes nothing. */
+/** What people said about each score, and never what an assistant did, read back for calibration (T23). It changes nothing. */
 @Component
 @RequiredArgsConstructor
 public class Verdicts {
@@ -19,14 +19,15 @@ public class Verdicts {
     public List<Verdict> onComments(String pipelineId, Instant since) {
         return read("""
                 SELECT state <> 'REJECTED' AS real, decided_in_bulk, confidence, threshold, decided_at, provider, model
-                FROM action WHERE pipeline_id = ? AND decided_at >= ? AND type = 'COMMENT'""", pipelineId, since);
+                FROM action WHERE pipeline_id = ? AND decided_at >= ? AND type = 'COMMENT'
+                    AND decided_by_assistant = 0""", pipelineId, since);
     }
 
     /** Unmatched mentions that a person linked or dismissed. */
     public List<Verdict> onUnmatched(String pipelineId, Instant since) {
         return read("""
                 SELECT state = 'LINKED' AS real, 0 AS decided_in_bulk, confidence, threshold, decided_at, provider, model
-                FROM unmatched_mention WHERE pipeline_id = ? AND decided_at >= ?""", pipelineId, since);
+                FROM unmatched_mention WHERE pipeline_id = ? AND decided_at >= ? AND decided_by_assistant = 0""", pipelineId, since);
     }
 
     /**

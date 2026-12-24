@@ -129,7 +129,7 @@ public class TriageService {
         requireAudit();
         var mention = findMention(mentionId);
         transaction.executeWithoutResult(_ -> {
-            if (triage.resolve(pipelineId, mentionId, null, by.inWords())) {
+            if (triage.resolve(pipelineId, mentionId, null, by)) {
                 audit.mentionDismissed(pipelineId, mention, by);
             }
         });
@@ -256,11 +256,11 @@ public class TriageService {
      * @return the comment to post, or {@code null} if there is nothing to post
      */
     private TriagedAction saveLink(UnmatchedMention mention, String workItemId, Decider by) {
-        if (!triage.resolve(pipelineId, mention.id(), workItemId, by.inWords())) {
+        if (!triage.resolve(pipelineId, mention.id(), workItemId, by)) {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, by);
-        var added = triage.addLinked(pipelineId, mention, workItemId, by.inWords());
+        var added = triage.addLinked(pipelineId, mention, workItemId, by);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
@@ -269,7 +269,9 @@ public class TriageService {
             case PENDING ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
-                        "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first");
+                        "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first",
+                        "This meeting's comment on " + workItemId
+                                + " is waiting for a decision. Ask the user about that one first");
             case REJECTED ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
@@ -284,15 +286,15 @@ public class TriageService {
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " was not confirmed: " + comment.error()
                                 + ". Retry that first",
-                        "This meeting's comment on " + workItemId + " was not confirmed. Retry that first");
+                        "This meeting's comment on " + workItemId
+                                + " was not confirmed. Ask the user whether to retry it");
         };
     }
 
     /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
     private boolean decide(TriagedAction action, boolean accept, Decider by, boolean inBulk) {
         return transaction.execute(_ -> {
-            // An assistant may have been told "all of them", so what it decides is no better evidence than one click.
-            var decided = triage.decide(pipelineId, action.id(), accept, by.inWords(), inBulk || by.isAssistant());
+            var decided = triage.decide(pipelineId, action.id(), accept, by, inBulk);
             if (decided && accept) {
                 audit.accepted(proposal(action), by);
             } else if (decided) {
