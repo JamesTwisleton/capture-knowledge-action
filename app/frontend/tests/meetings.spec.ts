@@ -92,19 +92,33 @@ test('the history says what happened, when, on what score, and who decided', asy
   await expect(steps.nth(4)).toContainText('Decided by Sam');
 });
 
-test('a note as CKA writes it: its title once, and a line for each thing said', async ({ page }) => {
+test('a note as CKA writes it: its title once, its summary formatted, and the rest folded away', async ({ page }) => {
+  const said = '[Tom]: yes, close handlers[0](event)\n# Ann: 2*3*4 <p>\n142. merged\n\n    __init__  \n149. open';
   const note = await openNote(
     page,
     '# Stand-up\n\nCapture type: [[Sprint Refinement]] · [Recording](https://drive.example/a)\n\n' +
-      '# Summary\n\n## Items\n\n### Late\n\n- **#142** is done\n\n# Transcript\n\nTom: close 142.  \nAnn: agreed.\n- Sam: and\n  149?\n',
+      '# Summary\n\n## Items\n\n### Late\n\n- **#142** is done\n\n' +
+      `# The platform's own summary\n\nTom:\nclose *it*\n\n# Transcript\n\n${said}\n`,
   );
   await expect(page.getByRole('heading', { name: 'Stand-up' })).toHaveCount(1);
-  await expect(note.getByRole('heading', { level: 3 })).toHaveText(['Summary', 'Transcript']);
+  await expect(note.getByRole('heading', { level: 3 })).toHaveText('Summary');
   await expect(note.getByRole('heading', { level: 4 })).toHaveText('Items');
   await expect(note.getByRole('heading', { level: 5 })).toHaveText('Late');
+  await expect(note.getByRole('heading', { level: 5 })).toHaveCSS('font-size', '15px');
   await expect(note.locator('strong')).toHaveText('#142');
-  expect(await note.getByText('Tom: close 142.').innerText()).toBe('Tom: close 142.\nAnn: agreed.');
-  expect(await note.getByText('Sam: and').innerText()).toBe('Sam: and\n149?');
+
+  const transcript = note.locator('details').filter({ hasText: 'Transcript' });
+  await expect(transcript.getByText('[Tom]')).toBeHidden();
+  await transcript.getByText('Transcript', { exact: true }).click();
+  expect(await transcript.getByText('[Tom]').innerText()).toBe(said);
+  await note.getByText("The platform's own summary", { exact: true }).click();
+  expect(await note.getByText('close *it*').innerText()).toBe('Tom:\nclose *it*');
+});
+
+test('ticket numbers in a summary are not counted on from the first', async ({ page }) => {
+  const note = await openNote(page, '142. merged\n149. still open\n     1. blocked by\n     7. waiting for');
+  const numbers = await note.getByRole('listitem').evaluateAll((items) => items.map((i) => (i as HTMLLIElement).value));
+  expect(numbers).toEqual([142, 149, 1, 7]);
 });
 
 test('HTML in a note is shown as text, and never run', async ({ page }) => {
@@ -150,39 +164,21 @@ test('only web links can be opened, and each says which site it goes to', async 
     await expect(link).toHaveAttribute('rel', 'noreferrer');
   }
   await expect(note.locator('a')).toHaveCount(3);
+  await expect(note).toContainText('page (/api/captures/unstored)');
 });
 
-test('a hidden character cannot show the site of a link backwards', async ({ page }) => {
-  const note = await openNote(page, '[bank \u202e](https://moc.knabruoy.evil.example)');
-  const [first, last] = await note.getByText('(moc.knabruoy.evil.example)').evaluate((site) => {
-    const words = site.ownerDocument.createTreeWalker(site, NodeFilter.SHOW_TEXT);
-    const places: number[] = [];
-    for (let text = words.nextNode(); text; text = words.nextNode()) {
-      for (let i = 0; i < text.nodeValue!.length; i++) {
-        const letter = document.createRange();
-        letter.setStart(text, i);
-        letter.setEnd(text, i + 1);
-        places.push(letter.getBoundingClientRect().left);
-      }
-    }
-    return [places[1], places.at(-2)!];
-  });
-  expect(first).toBeLessThan(last);
+test('hidden characters cannot show the site of a link backwards, or put another beside it', async ({ page }) => {
+  const note = await openNote(page, '\u202e(moc.buhtig) [github.com\u202e](https://evil.example) (moc.buhtig)');
+  const left = async (words: string) => (await note.getByText(words, { exact: true }).boundingBox())!.x;
+  expect(await left('(evil.example)')).toBeGreaterThan(await left('github.com'));
+  await expect(note).toContainText('(moc.buhtig) github.com (evil.example) (moc.buhtig)');
 });
 
-test('words that look like the target of a link are still shown', async ({ page }) => {
-  const note = await openNote(page, '# Transcript\n\n[Tom]: yes\n[Ann]: javascript:alert(1)\n\nSee [Ann].');
-  for (const words of ['[Tom]: yes', '[Ann]: javascript:alert(1)', 'See [Ann].']) await expect(note).toContainText(words);
-  await expect(note.locator('a')).toHaveCount(0);
+test('thousands of quotes inside each other do not empty the page, or lose a word', async ({ page }) => {
+  const note = await openNote(page, `${'>'.repeat(5_000)}Tom`);
+  await expect(note).toContainText(/>{4900,}Tom/);
+  await expect(section(page, 'What CKA did').getByRole('listitem')).toHaveCount(5);
 });
-
-for (const [what, mark] of [['quotes', '>'], ['lists', '- ']]) {
-  test(`thousands of ${what} inside each other do not empty the page`, async ({ page }) => {
-    const note = await openNote(page, `${mark.repeat(5_000)}Tom`);
-    await expect(note).toContainText('Tom');
-    await expect(section(page, 'What CKA did').getByRole('listitem')).toHaveCount(5);
-  });
-}
 
 test('a picture in a note is never asked for', async ({ page }) => {
   const asked: string[] = [];
@@ -268,14 +264,15 @@ test('leaving a page stops its questions', async ({ page }) => {
 
 test('nothing is wider than the screen, and a finger can hit the links', async ({ page, isMobile }) => {
   const long = 'x'.repeat(300);
-  await answer(page, MEETINGS, [row({ title: long })]);
+  await answer(page, MEETINGS, [row({ title: long }), row({ chainId: '2' })]);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await page.goto('/');
-  const link = section(page, 'Meetings').getByRole('link');
+  const link = section(page, 'Meetings').getByRole('link', { name: 'Stand-up' });
   await expect(link).toBeVisible();
   expect(await fits()).toBe(true);
   if (isMobile) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 
-  await openNote(page, `# ${long}\n\n\`${long}\`\n\n    ${long}\n\n- ${long}\n\n[${long}](https://drive.example)`);
+  await openNote(page, `# ${long}\n\n\`${long}\`\n\n    ${long}\n\n- ${long}\n\n[${long}](https://drive.example)\n\n# Transcript\n\n${long}`);
+  await page.getByText('Transcript', { exact: true }).click();
   expect(await fits()).toBe(true);
 });

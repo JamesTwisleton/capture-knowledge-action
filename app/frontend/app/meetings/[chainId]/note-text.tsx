@@ -14,17 +14,35 @@ const SHOWN: Components = {
   img: ({ alt }) => <span className="muted">[Picture not loaded{alt && `: ${alt}`}]</span>,
 };
 
+/** CKA's own headings over what was said and what the meeting platform wrote. Neither is Markdown. */
+const PLAIN_TEXT = /^# (The platform's own summary|Transcript)$/m;
+
+/** Characters that show the words after them backwards, and so could disguise where a link goes. */
+const REVERSERS = /[\u202a-\u202e\u2066-\u2069]/g;
+
 /**
  * A stored note. People and an AI model wrote it, so it is untrusted: react-markdown shows HTML in it as
  * text. Kept between refreshes, because a transcript is long and rarely changes.
  */
 export const NoteText = memo(function NoteText({ title, markdown }: { title: string; markdown: string }) {
   const heading = `# ${title}\n`; // The page has it already.
+  const note = markdown.startsWith(heading) ? markdown.slice(heading.length) : markdown;
+  // [the summary, a heading, its text, a heading, its text]
+  const [summary, ...plain] = note.replace(REVERSERS, '').split(PLAIN_TEXT);
   return (
     <div className="card note">
-      <Markdown components={SHOWN} remarkPlugins={[keepWords]}>
-        {markdown.startsWith(heading) ? markdown.slice(heading.length) : markdown}
+      <Markdown components={SHOWN} remarkPlugins={[asWritten]}>
+        {summary}
       </Markdown>
+      {plain.map(
+        (name, i) =>
+          i % 2 === 0 && (
+            <details key={i}>
+              <summary>{name}</summary>
+              <p className="plain">{plain[i + 1].trim()}</p>
+            </details>
+          ),
+      )}
     </div>
   );
 });
@@ -32,46 +50,46 @@ export const NoteText = memo(function NoteText({ title, markdown }: { title: str
 /** A link says which site it opens, because its words can claim another. Any other kind is only words. */
 function SafeLink({ href, children }: { href?: string; children?: ReactNode }) {
   const url = href && URL.canParse(href) ? new URL(href) : undefined;
-  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') return children;
+  if (url?.protocol !== 'https:' && url?.protocol !== 'http:') {
+    return (
+      <>
+        {children}
+        {href && ` (${href})`}
+      </>
+    );
+  }
   return (
     <>
       <a href={url.href} target="_blank" rel="noreferrer">
         {children ?? 'link'}
       </a>{' '}
-      {/* bdi, or a hidden character in the note could show the site's name backwards. */}
-      <bdi className="muted small">({url.host})</bdi>
+      <span className="muted small">({url.host})</span>
     </>
   );
 }
 
 const DEEPEST = 50;
 
-/** Undoes what Markdown does to words that were spoken, not written as Markdown. */
-function keepWords() {
-  return (note: Root, file: { toString(): string }) => {
-    const asWritten = ({ position }: Nodes): Nodes => ({
-      type: 'text',
-      value: file.toString().slice(position?.start.offset, position?.end.offset),
-    });
-    const waiting: { parent: Nodes; depth: number }[] = [{ parent: note, depth: 0 }];
+/** Two places where Markdown would not show what the summary says. */
+function asWritten() {
+  return (summary: Root, file: { toString(): string }) => {
+    const source = file.toString();
+    const written = ({ position }: Nodes) => source.slice(position?.start.offset, position?.end.offset);
+    const waiting: { parent: Nodes; depth: number }[] = [{ parent: summary, depth: 0 }];
     for (let next = waiting.pop(); next; next = waiting.pop()) {
       const { parent, depth } = next;
       if (!('children' in parent)) continue;
-      parent.children = (parent.children as Nodes[]).flatMap((node): Nodes[] => {
-        // "[Tom]: yes" is where a link leads, to Markdown, and would not be shown.
-        if (node.type === 'definition') return [{ type: 'paragraph', children: [asWritten(node)] } as Nodes];
+      const children = parent.children as Nodes[];
+      if (depth === DEEPEST) {
         // Thousands of quotes inside each other crash the browser.
-        if (depth === DEEPEST && 'children' in node) return [asWritten(node)];
-        // A transcript has a line for each thing said, which would run together.
-        if (node.type === 'text') {
-          return node.value.split('\n').flatMap((line, i): Nodes[] => {
-            const text: Nodes = { type: 'text', value: line };
-            return i ? [{ type: 'break' }, text] : [text];
-          });
-        }
-        waiting.push({ parent: node, depth: depth + 1 });
-        return [node];
-      }) as typeof parent.children;
+        parent.children = [{ type: 'text', value: children.map(written).join('\n') }];
+        continue;
+      }
+      for (const child of children) {
+        // "142." then "149." are tickets, and Markdown would count on from the first: 142, 143.
+        if (parent.type === 'list' && parent.ordered) child.data = { hProperties: { value: `${parseInt(written(child))}` } };
+        waiting.push({ parent: child, depth: depth + 1 });
+      }
     }
   };
 }

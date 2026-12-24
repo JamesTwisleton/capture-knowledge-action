@@ -200,7 +200,10 @@ h3 { font-size: 15.5px; }
 
 .note > * + * { margin-top: 12px; }
 .note h3 { font-size: 18px; margin-top: 26px; }
+.note h4, .note h5, .note h6 { font-size: 15px; }
 .note ul, .note ol { padding-left: 22px; }
+.note summary { font-size: 18px; font-weight: 650; cursor: pointer; padding: 10px 0; }
+.plain { white-space: pre-wrap; }
 .note pre { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
 .note code { font-family: var(--mono); font-size: 13px; }
 .note blockquote { border-left: 2px solid var(--hairline); padding-left: 12px; color: var(--ink-2); }
