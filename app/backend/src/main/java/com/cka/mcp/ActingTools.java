@@ -2,6 +2,7 @@ package com.cka.mcp;
 
 import static com.cka.mcp.AssistantTools.ITEM_ID;
 import static com.cka.mcp.AssistantTools.QUOTED;
+import static com.cka.mcp.AssistantTools.TICKET;
 import static com.cka.mcp.AssistantTools.answer;
 import static com.cka.mcp.AssistantTools.ticketId;
 
@@ -14,7 +15,6 @@ import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -56,7 +56,7 @@ class ActingTools {
     @McpTool(
             name = "approve_comment",
             description = "Approves one comment CKA proposed, and posts it on the ticket. The state in the answer says"
-                    + " how that went: APPLIED means it is there, FAILED that it may not be, ACCEPTED that it is on its way. It does not approve a"
+                    + " how that went: APPLIED means it is there, FAILED that it may not be, ACCEPTED that it is on its way. With any other, nothing was posted. It does not approve a"
                     + " close: only a person can, on CKA's triage page." + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
@@ -67,7 +67,8 @@ class ActingTools {
     @McpTool(
             name = "reject_proposal",
             description = "Turns down one comment or close CKA proposed. Nothing happens to the ticket, and it cannot"
-                    + " be undone. The state in the answer is REJECTED, unless somebody had already decided."
+                    + " be undone. The state in the answer is REJECTED, or somebody had already decided and nothing was"
+                    + " done."
                     + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
@@ -86,7 +87,7 @@ class ActingTools {
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
     public Resolved resolveUnmatchedMention(
             @McpToolParam(description = "A mentionId from list_unmatched_mentions") long mentionId,
-            @McpToolParam(description = "The ticket's number, such as 142, or the word none") String ticket) {
+            @McpToolParam(description = TICKET + ", or the word none") String ticket) {
         return act(() -> Resolved.of(
                 ticketId(ticket).equalsIgnoreCase("none")
                         ? triage.dismiss(mentionId, assistant())
@@ -105,39 +106,24 @@ class ActingTools {
     public Answered retryFailure(
             @McpToolParam(description = FAILED_ITEM, required = false) @Nullable Long itemId,
             @McpToolParam(description = FAILED_STEP, required = false) @Nullable Long stepId) {
-        return either(
-                itemId,
-                stepId,
-                id -> new Answered(Item.of(triage.retry(id, assistant())), null),
-                id -> new Answered(null, Failure.of(failed.retry(id, assistant()))));
+        if ((itemId == null) == (stepId == null)) {
+            throw new IllegalArgumentException("Give an itemId or a stepId, and not both");
+        }
+        return itemId != null
+                ? act(() -> new Answered(Item.of(triage.retry(itemId, assistant())), null))
+                : answer(() -> new Answered(null, Failure.of(failed.retry(stepId, assistant()))), frontEnd);
     }
 
     @McpTool(
             name = "dismiss_failure",
-            description = "Gives up on something in list_failures, so that nobody is asked about it again. It cannot"
-                    + " be undone, and changes no ticket: one that may have been changed stays as it is."
-                    + ONLY_WHEN_ASKED + QUOTED,
+            description = "Gives up on one of the failedItems in list_failures, so that nobody is asked about it again."
+                    + " It cannot be undone, and changes no ticket: one that may have been changed stays as it is."
+                    + " The state in the answer is DISMISSED, or nothing was done. A person has to give up on a"
+                    + " failed step, on CKA's own page." + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
-    public Answered dismissFailure(
-            @McpToolParam(description = FAILED_ITEM, required = false) @Nullable Long itemId,
-            @McpToolParam(description = FAILED_STEP, required = false) @Nullable Long stepId) {
-        return either(
-                itemId,
-                stepId,
-                id -> new Answered(Item.of(triage.dismissFailed(id, assistant())), null),
-                id -> new Answered(null, Failure.of(failed.dismiss(id, assistant()))));
-    }
-
-    private Answered either(
-            @Nullable Long itemId,
-            @Nullable Long stepId,
-            Function<Long, Answered> item,
-            Function<Long, Answered> step) {
-        if ((itemId == null) == (stepId == null)) {
-            throw new IllegalArgumentException("Give an itemId or a stepId, and not both");
-        }
-        return itemId != null ? act(() -> item.apply(itemId)) : answer(() -> step.apply(stepId), frontEnd);
+    public Item dismissFailure(@McpToolParam(description = "The itemId of one of the failedItems") long itemId) {
+        return act(() -> Item.of(triage.dismissFailed(itemId, assistant())));
     }
 
     /** On a ticket: what only a person may decide is on the triage page. */

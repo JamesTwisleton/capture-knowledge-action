@@ -135,18 +135,17 @@ public class FailedSteps {
                 shown.switchTo());
     }
 
-    /** Gives a failed step up. @return as for {@link #retry} */
+    /**
+     * Gives a failed step up, for good: that meeting is then never judged, or gets no note. Only for a person who is
+     * signed in, never for an assistant (T18). @return as for {@link #retry}
+     */
     public FailedStep dismiss(long id, String person) {
-        return dismiss(id, Decider.human(person));
-    }
-
-    public FailedStep dismiss(long id, Decider by) {
         requireAudit();
         transaction.executeWithoutResult(_ -> {
-            var step = find(id, by);
+            var step = find(id);
             // One that cannot be read belongs to no meeting CKA knows, so there is no chain to write to.
             if (failed.dismiss(id) && step.chainId() != null) {
-                audit.stepDismissed(pipelineId, step, by);
+                audit.stepDismissed(pipelineId, step, Decider.human(person));
             }
         });
         return shown(find(id));

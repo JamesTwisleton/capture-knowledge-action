@@ -377,8 +377,10 @@ class ActingToolsTest {
                         "ACTION_APPLIED SYSTEM -",
                         "MENTION_DISMISSED ASSISTANT local");
         assertThat(jdbc.queryForList(
-                        "SELECT decided_by FROM unmatched_mention UNION SELECT decided_by FROM action", String.class))
-                .containsExactly("an assistant for local");
+                        "SELECT decided_by || decided_by_assistant FROM unmatched_mention"
+                                + " UNION SELECT decided_by || decided_by_assistant FROM action",
+                        String.class))
+                .containsExactly("an assistant for local1");
     }
 
     @Test
@@ -393,11 +395,10 @@ class ActingToolsTest {
     }
 
     @Test
-    @DisplayName("A failed comment is retried, and a failed item or step can be given up")
+    @DisplayName("A failed comment is retried, and a failed comment or close can be given up")
     void answersFailures() {
         propose(ActionType.COMMENT, "142", ActionState.FAILED);
         propose(ActionType.CLOSE, "143", ActionState.FAILED);
-        failedStep("summarise");
 
         for (var i = 0; i < 2; i++) {
             assertThat(json("retry_failure", Map.of("itemId", 1))
@@ -405,11 +406,7 @@ class ActingToolsTest {
                             .asString())
                     .isEqualTo("APPLIED");
             assertThat(json("dismiss_failure", Map.of("itemId", 2))
-                            .at("/item/state")
-                            .asString())
-                    .isEqualTo("DISMISSED");
-            assertThat(json("dismiss_failure", Map.of("stepId", 1))
-                            .at("/step/state")
+                            .path("state")
                             .asString())
                     .isEqualTo("DISMISSED");
         }
@@ -420,12 +417,11 @@ class ActingToolsTest {
                 .containsExactly(
                         "ACTION_RETRIED ASSISTANT local",
                         "ACTION_APPLIED SYSTEM -",
-                        "ACTION_DISMISSED ASSISTANT local",
-                        "STEP_DISMISSED ASSISTANT local");
+                        "ACTION_DISMISSED ASSISTANT local");
     }
 
     @Test
-    @DisplayName("A meeting is judged again by the same provider, and any other step is a person's to retry")
+    @DisplayName("A meeting is judged again by the same provider, and a person does everything else with a step")
     void retriesJudgingOnly() {
         failedStep("action");
         failedStep("summarise");
@@ -436,6 +432,7 @@ class ActingToolsTest {
 
         await().atMost(Duration.ofSeconds(10)).until(() -> judged.get() == 1);
         assertThat(judgedByTheOther).hasValue(0);
+        refusal("dismiss_failure", Map.of("stepId", 2));
         assertThat(history()).containsExactly("STEP_RETRIED ASSISTANT local");
     }
 
@@ -445,10 +442,8 @@ class ActingToolsTest {
         propose(ActionType.COMMENT, "142", ActionState.FAILED);
         failedStep("action");
 
-        for (var tool : List.of("retry_failure", "dismiss_failure")) {
-            assertThat(refusal(tool, Map.of())).contains("Give an itemId or a stepId");
-            assertThat(refusal(tool, Map.of("itemId", 1, "stepId", 1))).contains("Give an itemId or a stepId");
-        }
+        assertThat(refusal("retry_failure", Map.of())).contains("Give an itemId or a stepId");
+        assertThat(refusal("retry_failure", Map.of("itemId", 1, "stepId", 1))).contains("Give an itemId or a stepId");
 
         assertThat(history()).isEmpty();
     }

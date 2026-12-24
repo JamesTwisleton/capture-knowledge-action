@@ -37,7 +37,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
   count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
 - **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
-  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, which is who approved it: the chain says who retried or dismissed, and an action that has not failed is left alone.
   "Retry all" is one request for each failure on the screen.
 - **A failed step is about a whole meeting**, or one entry in a list or the audit chain, and never about one ticket.
   Its `step` is `summarise`, `knowledge` (writing the note), `action` (judging), `audit` or `triage` (listing). Its

@@ -90,10 +90,10 @@ class AssistantTools {
                             destructiveHint = false,
                             idempotentHint = true,
                             openWorldHint = false))
-    public ItemsToReview listItemsToReview() {
+    public Items listItemsToReview() {
         return answer(() -> {
             var waiting = triage.actions(ActionState.PENDING, MOST + 1);
-            return new ItemsToReview(first(waiting, Item::of), waiting.size() > MOST);
+            return new Items(first(waiting, Item::of), waiting.size() > MOST);
         });
     }
 
@@ -127,12 +127,12 @@ class AssistantTools {
                             destructiveHint = false,
                             idempotentHint = true,
                             openWorldHint = false))
-    public TicketItems listItemsAboutTicket(@McpToolParam(description = TICKET) String ticket) {
+    public Items listItemsAboutTicket(@McpToolParam(description = TICKET) String ticket) {
         return answer(() -> {
             var about = triage.actions(null, Integer.MAX_VALUE).stream()
                     .filter(action -> action.workItemId().equals(ticketId(ticket)))
                     .toList();
-            return new TicketItems(first(about, Item::of), about.size() > MOST);
+            return new Items(first(about, Item::of), about.size() > MOST);
         });
     }
 
@@ -334,9 +334,7 @@ class AssistantTools {
         }
     }
 
-    record ItemsToReview(List<Item> items, boolean thereAreMore) {}
-
-    record TicketItems(List<Item> items, boolean thereAreMore) {}
+    record Items(List<Item> items, boolean thereAreMore) {}
 
     record Item(
             long itemId,

@@ -302,7 +302,9 @@ class AssistantToolsTest {
     void whyDidCkaComment() {
         propose(ActionType.COMMENT, "142", ActionState.APPLIED);
         propose(ActionType.CLOSE, "142", ActionState.REJECTED);
-        propose(ActionType.COMMENT, "1420", ActionState.APPLIED);
+        for (var newer = 0; newer <= 50; newer++) {
+            propose(ActionType.COMMENT, "1420", ActionState.APPLIED);
+        }
 
         for (var written : List.of("142", " #142")) {
             var items =

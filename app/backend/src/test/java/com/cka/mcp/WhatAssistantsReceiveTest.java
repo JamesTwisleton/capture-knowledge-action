@@ -121,7 +121,7 @@ class WhatAssistantsReceiveTest {
             "reject_proposal", Map.of("itemId", 1),
             "resolve_unmatched_mention", Map.of("mentionId", 1, "ticket", "none"),
             "retry_failure", Map.of("itemId", 2),
-            "dismiss_failure", Map.of("stepId", 1));
+            "dismiss_failure", Map.of("itemId", 2));
 
     private static final Map<String, Map<String, Object>> EVERY_TOOL = new LinkedHashMap<>(READS);
 
@@ -440,9 +440,7 @@ class WhatAssistantsReceiveTest {
                 Map.entry("retry_failure", Map.<String, Object>of("itemId", 4)),
                 Map.entry("retry_failure", Map.<String, Object>of("stepId", 2)),
                 Map.entry("retry_failure", Map.<String, Object>of("stepId", 3)),
-                Map.entry("dismiss_failure", Map.<String, Object>of("itemId", 4)),
-                Map.entry("dismiss_failure", Map.<String, Object>of("stepId", 2)),
-                Map.entry("dismiss_failure", Map.<String, Object>of("stepId", 3)))) {
+                Map.entry("dismiss_failure", Map.<String, Object>of("itemId", 4)))) {
             var answer = answer(call.getKey(), call.getValue());
             assertThat(answer.path("isError").asBoolean()).as("" + call).isTrue();
             assertThat(answer.toString())
