@@ -284,6 +284,11 @@ class AssistantToolsTest {
         var decided = json("get_review_item", Map.of("itemId", id));
         assertThat(decided.path("state").asString()).isEqualTo("REJECTED");
         assertThat(decided.path("decidedByAPerson").asBoolean()).isTrue();
+
+        propose(ActionType.COMMENT, "143", ActionState.APPLIED);
+        var byItself = json("get_review_item", Map.of("itemId", id + 1));
+        assertThat(byItself.path("state").asString()).isEqualTo("APPLIED");
+        assertThat(byItself.path("decidedByAPerson").asBoolean()).isFalse();
     }
 
     @Test
@@ -298,6 +303,8 @@ class AssistantToolsTest {
         assertThat(answer.path("mentions").size()).isEqualTo(1);
         assertThat(answer.at("/mentions/0/quotedPassage").asString()).isEqualTo("the token thing");
         assertThat(answer.at("/mentions/0/confidence").asDouble()).isEqualTo(0.64);
+        assertThat(Instant.parse(answer.at("/mentions/0/foundAt").asString()))
+                .isAfter(Instant.now().minusSeconds(600));
     }
 
     @Test
@@ -326,6 +333,7 @@ class AssistantToolsTest {
         assertThat(steps.at("/1/quotedDetail").asString()).isEqualTo("Proposed COMMENT on 142");
         assertThat(steps.at("/1/confidence").asDouble()).isEqualTo(0.7);
         assertThat(steps.at("/1/threshold").asDouble()).isEqualTo(0.9);
+        assertThat(steps.at("/1/provider").asString()).isEqualTo("test");
         assertThat(steps.at("/1/model").asString()).isEqualTo("test-model");
     }
 
@@ -458,6 +466,14 @@ class AssistantToolsTest {
 
         jdbc.update("DELETE FROM failed_event");
         for (var i = 0; i < 51; i++) {
+            propose(ActionType.COMMENT, "" + i, ActionState.FAILED);
+        }
+        var items = json("list_failures", Map.of());
+        assertThat(items.path("failedItems").size()).isEqualTo(50);
+        assertThat(items.path("thereAreMore").asBoolean()).isTrue();
+
+        jdbc.update("DELETE FROM action");
+        for (var i = 0; i < 51; i++) {
             captured.remember("Meeting " + i);
         }
         jdbc.update("UPDATE captured_item SET captured_at = 9999999999999 WHERE title = 'Meeting 50'");
@@ -473,7 +489,7 @@ class AssistantToolsTest {
     @DisplayName("Meeting notes are found by part of their title, newest first, and nobody's own notes are")
     void searchMeetingNotes() throws Exception {
         meeting("Sprint 15 Refinement");
-        var older = meeting("Sprint 14 Refinement");
+        var older = meeting("Sprint 17 Refinement");
         var newer = meeting("Sprint 16 refinement");
         meeting("Retro");
         note("mine.md", "My own refinement ideas");
@@ -483,7 +499,7 @@ class AssistantToolsTest {
         var answer = json("search_meeting_notes", Map.of("title", "refineMENT"));
 
         assertThat(titles(answer))
-                .containsExactly("Sprint 16 refinement", "Sprint 14 Refinement", "Sprint 15 Refinement");
+                .containsExactly("Sprint 16 refinement", "Sprint 17 Refinement", "Sprint 15 Refinement");
         assertThat(answer.at("/notes/0/meetingId").asString()).isEqualTo(newer.toString());
         assertThat(answer.at("/notes/0/capturedAt").asString())
                 .isEqualTo(Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(newer))

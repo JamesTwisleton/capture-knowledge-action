@@ -19,7 +19,7 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
   tool's description ends with `QUOTED`. The name is the mark, so speech that imitates CKA stays inside it.
 - **An assistant gets less than a viewer.** CKA adds no error text, path, address or person's name: it goes to
   the company that runs the assistant, and an error can hold anything. A tool says that something failed, and
-  CKA's page says why. Give a record its own fields; never return one of the API's. A note is the exception: it
+  the web API says why. Give a record its own fields; never return one of the API's. A note is the exception: it
   is sent as written, with its link to the recording.
 - **A new `AuditStep` does not compile until `fitToSend` lists it.** If its detail can hold an error, the error
   must come last, after `": "`, as `AuditTrail` words it now.

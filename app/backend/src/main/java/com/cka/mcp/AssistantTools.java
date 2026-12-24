@@ -77,7 +77,8 @@ class AssistantTools {
             name = "list_items_to_review",
             description = "Lists what CKA proposes to do to tickets and is waiting for a person to approve or reject,"
                     + " newest first: a comment, or closing the ticket. Use it when somebody asks what needs their"
-                    + " attention, or what came out of a meeting. get_review_item says why each was proposed." + QUOTED,
+                    + " attention. get_review_item says why each was proposed. What CKA or a person already did is in"
+                    + " get_decision_history." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -94,8 +95,10 @@ class AssistantTools {
 
     @McpTool(
             name = "get_review_item",
-            description = "Explains one thing CKA proposed or did to a ticket: the passage of the meeting behind it,"
-                    + " how sure CKA was, the score it needed to act by itself, and what became of it." + QUOTED,
+            description =
+                    "Explains one item that is waiting for a person, or failed: the passage of the meeting behind it,"
+                            + " how sure CKA was, the score it needed to act by itself, and what became of it."
+                            + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -134,7 +137,8 @@ class AssistantTools {
             description = "Tells step by step what CKA and people did with one meeting, oldest first, with the scores"
                     + " behind each decision. Use it when somebody asks why CKA did something, or did not. It says"
                     + " that something failed or was not proposed but not why, and that a person decided but not"
-                    + " who: CKA's own page shows both. A summary or a note that failed is in list_failures and not here."
+                    + " who: CKA itself keeps both. A summary or a note that failed is in list_failures, and here"
+                    + " only once a person retries it or gives up."
                     + QUOTED,
             generateOutputSchema = true,
             annotations =
@@ -217,8 +221,8 @@ class AssistantTools {
             name = "get_status",
             description = "Says whether CKA is working: whether each thing it connects to is UP, DOWN or OFF, when"
                     + " that was last checked, and when it last looked for new recordings. DOWN with no checkedAt means"
-                    + " not checked yet. OFF means nobody set it up. It does not say why one is DOWN: CKA's own page"
-                    + " does.",
+                    + " not checked yet. OFF means nobody set it up. It does not say why one is DOWN: CKA itself"
+                    + " knows.",
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -244,7 +248,7 @@ class AssistantTools {
                     + " failure. A recent one may still be being summarised, or just have its note; an old one probably failed, or"
                     + " summarising was switched off. Use it when somebody asks what failed or why a meeting is"
                     + " missing. It does not say why a step failed, and leaves out a note deleted later and a failure"
-                    + " whose meeting is unknown: CKA's own page shows the reasons." + QUOTED,
+                    + " whose meeting is unknown: CKA itself keeps both." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -441,9 +445,8 @@ class AssistantTools {
 
     record MeetingNote(String quotedTitle, String quotedNote) {}
 
-    /** @param watching missing when no folder is watched */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
     /** @param lastLookedForRecordings missing when it does not look, or has not finished once; a failed look counts */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Status(List<Connection> connections, @Nullable Instant lastLookedForRecordings) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
