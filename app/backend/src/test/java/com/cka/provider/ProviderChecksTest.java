@@ -6,19 +6,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.cka.provider.ProviderChecks.State;
 import com.cka.provider.ProviderChecks.Status;
+import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -214,6 +218,40 @@ class ProviderChecksTest {
                 .containsExactly(
                         new Status("llm", State.DOWN, "Not checked yet", null),
                         new Status("decision", State.OFF, "Not configured", null));
+    }
+
+    @Test
+    @DisplayName("After a change the new provider is shown, and not what the old one answered or still will (T25)")
+    void aReplacedProvider() {
+        var waiting = new ArrayList<Runnable>();
+        var old = tracker("the old one");
+        var using = new AtomicReference<>(new ProviderSet(null, null, null, old, null));
+        checks = new ProviderChecks(clock, Duration.ofMillis(200), timer, waiting::add);
+        checks.follow(_ -> using.get());
+        checks.checkDue();
+        waiting.removeFirst().run();
+        assertThat(status("workitem").detail()).isEqualTo("the old one");
+        checks.checkDue();
+        var late = waiting.removeFirst();
+
+        using.set(new ProviderSet(null, null, null, tracker("the new one"), null));
+        assertThat(status("workitem").detail()).isEqualTo("Not checked yet");
+        checks.checkDue();
+        late.run();
+        assertThat(status("workitem").detail()).isEqualTo("Not checked yet");
+        waiting.removeFirst().run();
+        assertThat(status("workitem").detail()).isEqualTo("the new one");
+
+        using.set(new ProviderSet(null, null, null, null, null));
+        assertThat(status("workitem").state()).isEqualTo(State.OFF);
+        checks.checkDue();
+        assertThat(waiting).isEmpty();
+    }
+
+    private static WorkItemProvider tracker(String answer) {
+        var tracker = mock(WorkItemProvider.class);
+        when(tracker.checkHealth()).thenReturn(ProviderHealth.up(answer));
+        return tracker;
     }
 
     private ProviderChecks checksRunBy(Executor worker) {

@@ -112,6 +112,11 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         }
     }
 
+    /** Another version, of which CKA already keeps the values. Its secrets are looked up in the same place. */
+    public PipelineSettings with(Map<String, String> values) {
+        return new PipelineSettings(new TreeMap<>(values), secrets);
+    }
+
     /** What is stored: the value of each setting, and the name of each secret. */
     public Map<String, String> values() {
         return values;

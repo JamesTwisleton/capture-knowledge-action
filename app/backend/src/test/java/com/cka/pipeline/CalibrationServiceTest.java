@@ -19,8 +19,8 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.SqlThresholds.Line;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.TestSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -295,9 +295,9 @@ class CalibrationServiceTest {
                         "default",
                         new TriageStore(jdbc, clock),
                         new AuditTrail(entries, null, clock),
-                        _ -> new ProviderSet(null, null, null, mock(WorkItemProvider.class)),
+                        _ -> new ProviderSet(
+                                null, null, null, mock(WorkItemProvider.class), TestSettings.rules(10, true)),
                         _ -> true,
-                        new CommentPolicy(true),
                         transaction)
                 .accept(List.of(jdbc.queryForObject("SELECT max(id) FROM action", Long.class)), "Sam");
 

@@ -116,7 +116,8 @@ class FailedStepsTest {
         remembered.subscribe("summarise", ContentCaptured.class, _ -> step("summarise"));
         remembered.subscribe("knowledge", ContentSummarised.class, _ -> step("knowledge"));
         remembered.subscribe("action", KnowledgeStored.class, _ -> step("action"));
-        service.judgeInstead(new Other("jev", null, null), (_, _) -> step("jev"));
+        service.useInstead(new Other("jev", null, null));
+        service.judgeWith((_, _) -> step("jev"));
         service.failInterrupted();
         return service;
     }
@@ -322,7 +323,7 @@ class FailedStepsTest {
                 .containsExactly("Retried judging the meeting, with jev instead");
 
         fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
-        steps.judgeInstead(new Other(null, null, "Jev needs a key"), null);
+        steps.useInstead(new Other(null, null, "Jev needs a key"));
         assertThat(steps.open().getFirst().switchTo()).isNull();
         assertThat(steps.open().getFirst().whyNotSwitch()).isEqualTo("Jev needs a key");
         assertRefused(() -> steps.switchProvider(4, "Sam"), Refused.Why.CONFLICT);
@@ -353,7 +354,7 @@ class FailedStepsTest {
     @DisplayName("The list is sent as the agreed example")
     void theListIsTheContract() throws IOException {
         jdbc.update("DELETE FROM meeting");
-        steps.judgeInstead(new Other("langchain4j", null, null), null);
+        steps.useInstead(new Other("langchain4j", null, null));
         new FailedEvents(jdbc, Clock.fixed(Instant.parse("2026-12-22T10:06:05Z"), ZoneOffset.UTC))
                 .add(
                         "knowledge",

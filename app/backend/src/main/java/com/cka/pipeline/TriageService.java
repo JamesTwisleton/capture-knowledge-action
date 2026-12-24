@@ -6,12 +6,12 @@ import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Instant;
 import java.util.List;
@@ -46,10 +46,12 @@ public class TriageService {
 
     private final PipelineProviders providers;
 
-    /** Whether an action made then is about a ticket in the tracker used now. Another has its own ticket 142. */
+    /**
+     * Whether an action recorded then is about a ticket in the tracker used now, for one that does not say
+     * which tracker it is about.
+     */
     private final Predicate<Instant> sameTracker;
 
-    private final CommentPolicy comments;
     private final TransactionOperations transaction;
 
     /** Newest first. @param state only these, or {@code null} for all */
@@ -64,12 +66,15 @@ public class TriageService {
      * @return these actions as they now stand
      */
     public List<TriagedAction> accept(List<Long> ids, String person) {
-        var tracker = requireTracker();
+        var using = providers.current(pipelineId);
+        var tracker = requireTracker(using);
         var actions = named(ids, true);
-        actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(this::requireSameTracker);
+        actions.stream()
+                .filter(action -> action.state() == ActionState.PENDING)
+                .forEach(action -> requireSameTracker(action, tracker));
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
-                carryOut(action, tracker);
+                carryOut(action, using);
             }
         }
         return asTheyNowStand(actions);
@@ -91,7 +96,8 @@ public class TriageService {
      * @return the mention as it now stands, unchanged if somebody had already resolved it
      */
     public UnmatchedMention link(long mentionId, String workItemId, String person) {
-        var tracker = requireTracker();
+        var using = providers.current(pipelineId);
+        var tracker = requireTracker(using);
         requireAudit();
         var mention = findMention(mentionId);
         if (!mention.state().equals(UnmatchedMention.OPEN)) {
@@ -102,9 +108,9 @@ public class TriageService {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
         requireOpenTicket(workItemId, tracker);
-        var comment = transaction.execute(_ -> saveLink(mention, workItemId, person));
+        var comment = transaction.execute(_ -> saveLink(mention, workItemId, person, tracker));
         if (comment != null) {
-            carryOut(comment, tracker);
+            carryOut(comment, using);
         }
         return findMention(mentionId);
     }
@@ -129,12 +135,13 @@ public class TriageService {
      * @return the action as it now stands, unchanged if it had not failed or somebody was quicker
      */
     public TriagedAction retry(long id, String person) {
-        var tracker = requireTracker();
+        var using = providers.current(pipelineId);
+        var tracker = requireTracker(using);
         requireAudit();
         var failed = transaction.execute(_ -> {
             var action = find(id);
             if (action.state() == ActionState.FAILED) {
-                requireSameTracker(action);
+                requireSameTracker(action, tracker);
             }
             if (!triage.retry(pipelineId, id)) {
                 return null;
@@ -143,7 +150,7 @@ public class TriageService {
             return action;
         });
         if (failed != null) {
-            carryOut(failed, tracker);
+            carryOut(failed, using);
         }
         return find(id);
     }
@@ -182,9 +189,9 @@ public class TriageService {
         return named;
     }
 
-    /** The one that carries out the whole request, whatever is configured meanwhile. */
-    private WorkItemProvider requireTracker() {
-        var tracker = providers.current(pipelineId).workItems();
+    /** @param using what carries out the whole request, whatever is configured meanwhile */
+    private static WorkItemProvider requireTracker(ProviderSet using) {
+        var tracker = using.workItems();
         if (tracker == null) {
             throw new Refused(
                     Refused.Why.NOT_CONFIGURED,
@@ -193,13 +200,25 @@ public class TriageService {
         return tracker;
     }
 
-    private void requireSameTracker(TriagedAction action) {
-        if (!sameTracker.test(action.createdAt())) {
+    private void requireSameTracker(TriagedAction action, WorkItemProvider tracker) {
+        if (!isIn(tracker, action)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
-                    "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
-                            + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before its settings changed. "
+                            + "Change them back, or "
                             + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this");
+        }
+    }
+
+    private boolean isIn(WorkItemProvider tracker, TriagedAction action) {
+        var recorded = triage.tracker(action.id());
+        if (recorded.isEmpty()) {
+            return sameTracker.test(action.createdAt());
+        }
+        try {
+            return recorded.get().equals(tracker.tracker());
+        } catch (IllegalStateException e) { // The tracker's name is misspelt, and this says so.
+            throw new Refused(Refused.Why.NOT_CONFIGURED, reason(e));
         }
     }
 
@@ -231,14 +250,15 @@ public class TriageService {
      *
      * @return the comment to post, or {@code null} if there is nothing to post
      */
-    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, String person) {
+    private TriagedAction saveLink(
+            UnmatchedMention mention, String workItemId, String person, WorkItemProvider tracker) {
         if (!triage.resolve(pipelineId, mention.id(), workItemId, person)) {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, person);
-        var added = triage.addLinked(pipelineId, mention, workItemId, person);
+        var added = triage.addLinked(pipelineId, mention, workItemId, person, tracker.tracker());
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
-        if (!sameTracker.test(comment.createdAt())) {
+        if (!isIn(tracker, comment)) {
             // Thrown inside the transaction, so the mention stays open.
             throw new Refused(
                     Refused.Why.CONFLICT,
@@ -284,14 +304,14 @@ public class TriageService {
     }
 
     /** @param action as it was before this try, so {@code FAILED} and with its error if this is a retry */
-    private void carryOut(TriagedAction action, WorkItemProvider tracker) {
+    private void carryOut(TriagedAction action, ProviderSet using) {
         String error = null;
         String note = null;
         try {
             switch (action.type()) {
-                case COMMENT -> comment(action, tracker);
+                case COMMENT -> comment(action, using);
                 case CLOSE ->
-                    note = tracker.close(action.workItemId(), action.state() == ActionState.FAILED)
+                    note = using.workItems().close(action.workItemId(), action.state() == ActionState.FAILED)
                             ? null
                             : "it was already closed";
             }
@@ -325,14 +345,17 @@ public class TriageService {
         }
     }
 
-    private void comment(TriagedAction action, WorkItemProvider tracker) {
+    private void comment(TriagedAction action, ProviderSet using) {
         var notes = triage.pageLocation(action.chainId());
         if (notes.isEmpty()) {
             throw new IllegalStateException(NO_NOTES);
         }
-        tracker.comment(
-                action.workItemId(),
-                comments.comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
+        using.workItems()
+                .comment(
+                        action.workItemId(),
+                        MeetingRules.from(using.settings())
+                                .comments()
+                                .comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
     }
 
     /** How it went and its audit entry, together. */

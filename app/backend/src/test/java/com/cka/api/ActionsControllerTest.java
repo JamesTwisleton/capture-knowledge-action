@@ -210,10 +210,10 @@ class ActionsControllerTest {
     @Test
     @DisplayName("Without a tracker there are no tickets to list, and accepting is a 503")
     void withoutATracker() {
-        var none = new ProviderSet(null, null, null, null);
+        var none = new ProviderSet(null, null, null, null, null);
         assertThat(new WorkItemsController(_ -> none).list()).isEmpty();
 
-        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null, null));
+        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> PAT));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);

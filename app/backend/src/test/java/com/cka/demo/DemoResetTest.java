@@ -258,7 +258,7 @@ class DemoResetTest {
         needsRepair();
         var note = aNoteFromTheDemo();
         var knowledge = name.equals("none") ? null : UnknownProvider.of(KnowledgeProvider.class, "no such provider");
-        var using = new ProviderSet(null, knowledge, decision, provider());
+        var using = new ProviderSet(null, knowledge, decision, provider(), null);
 
         assertThatThrownBy(() -> demoReset(_ -> using, folders.vault()).reset(REPOSITORY))
                 .hasMessageContaining("CKA_PROVIDER_KNOWLEDGE is not markdown-vault");
@@ -581,7 +581,8 @@ class DemoResetTest {
                 null,
                 new MarkdownVaultKnowledgeProvider(folders.vault().toString(), Clock.systemUTC()),
                 decision,
-                workItems);
+                workItems,
+                null);
     }
 
     private GitHubWorkItemProvider provider() {

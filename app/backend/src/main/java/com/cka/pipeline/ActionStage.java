@@ -17,8 +17,6 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
-import com.cka.provider.workitem.CommentPolicy;
-import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,13 +50,9 @@ public class ActionStage {
     private static final ExecutorService JUDGING = Executors.newVirtualThreadPerTaskExecutor();
 
     private final PipelineProviders providers;
-    private final CommentPolicy comments;
 
     /** By pipeline. Asked on every run, because a person can change the thresholds while CKA runs (T23). */
     private final Function<String, Thresholds> thresholds;
-
-    /** The most comments one meeting can post without a person. The rest wait in triage. */
-    private final int maxAutomaticComments;
 
     /**
      * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
@@ -67,7 +61,6 @@ public class ActionStage {
      */
     private final Duration judgingLimit;
 
-    private final TriggerPhrase triggerPhrase;
     private final EventBus bus;
     private final AuditTrail audit;
     private final TriageRecorder triage;
@@ -78,7 +71,7 @@ public class ActionStage {
 
     /** Judges one meeting again, with another decision provider (T17). The setting stays as it is. */
     public void handleWith(KnowledgeStored stored, DecisionProvider decision) {
-        handle(stored, set -> new ProviderSet(set.llm(), set.knowledge(), decision, set.workItems()));
+        handle(stored, set -> new ProviderSet(set.llm(), set.knowledge(), decision, set.workItems(), set.settings()));
     }
 
     /** Judges one meeting and acts on it. */
@@ -112,7 +105,7 @@ public class ActionStage {
                                 .build(),
                         action,
                         unpublished));
-        verdict.apply().forEach(action -> publish(apply(stored, action, used.workItems()), action, unpublished));
+        verdict.apply().forEach(action -> publish(apply(stored, action, used), action, unpublished));
         if (!unpublished.isEmpty()) {
             // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
             // comments twice on one ticket, because the first comment is found there.
@@ -163,9 +156,11 @@ public class ActionStage {
         var decision = ProviderSet.required(used.decision(), "CKA_PROVIDER_DECISION");
         var workItems = ProviderSet.required(used.workItems(), "CKA_PROVIDER_WORKITEM");
         var limits = thresholds.apply(stored.pipelineId());
+        var rules = MeetingRules.from(used.settings());
+        var tracker = workItems.tracker();
         var tickets = workItems.candidatePool();
         try {
-            return judge(stored, decision, limits, tickets, deadline);
+            return judge(stored, decision, limits, rules, tracker, tickets, deadline);
         } catch (RuntimeException e) {
             throw undecided(e);
         }
@@ -180,6 +175,8 @@ public class ActionStage {
             KnowledgeStored stored,
             DecisionProvider decision,
             Thresholds limits,
+            MeetingRules rules,
+            String tracker,
             List<WorkItem> tickets,
             long deadline) {
         var pool = tickets.stream().filter(item -> !item.closed()).toList();
@@ -210,11 +207,11 @@ public class ActionStage {
                 continue; // an empty transcript, so nothing was asked
             }
             var requests = sentences.stream()
-                    .filter(sentence -> triggerPhrase.isSaidWith(item.id(), sentence))
+                    .filter(sentence -> rules.triggerPhrase().isSaidWith(item.id(), sentence))
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
-                actions.add(commentFor(mention, limits));
-                requestedChange(decision, stored, requests, item, limits, deadline, entries)
+                actions.add(commentFor(mention, limits, tracker));
+                requestedChange(decision, stored, requests, item, limits, tracker, deadline, entries)
                         .ifPresent(actions::add);
             } else {
                 ignored.add(mention);
@@ -226,7 +223,8 @@ public class ActionStage {
 
         tickets.stream()
                 .filter(WorkItem::closed)
-                .filter(item -> sentences.stream().anyMatch(said -> triggerPhrase.isSaidWith(item.id(), said)))
+                .filter(item -> sentences.stream()
+                        .anyMatch(said -> rules.triggerPhrase().isSaidWith(item.id(), said)))
                 .forEach(
                         item -> entries.add(() -> audit.requestNotProposed(stored, item.id(), "it is already closed")));
         notListed.forEach(mention -> {
@@ -239,21 +237,21 @@ public class ActionStage {
                         () -> audit.mentionsIgnored(stored, ignored.size(), closest, limits.mentionFloor())));
         // requestedChange records running out of time as one ticket's failure. It is the meeting's.
         requireTimeLeft(deadline);
-        return new Judged(cap(stored, actions, entries), entries);
+        return new Judged(cap(stored, actions, rules.maxAutomaticComments(), entries), entries);
     }
 
     /**
      * Checks 1, 3 and 4, then the limit on automatic comments. The limit is on attempts: one that
      * fails still uses its place, because it may have been posted before the error.
      */
-    private Verdict cap(KnowledgeStored stored, List<Action> actions, List<Runnable> entries) {
+    private Verdict cap(KnowledgeStored stored, List<Action> actions, int limit, List<Runnable> entries) {
         // Only comments, while no other type is automatic.
         var automatic = actions.stream()
                 .filter(action -> action.confidence() >= action.threshold()
                         && action.type().automatic())
                 .sorted(Comparator.comparingDouble(Action::confidence).reversed())
                 .toList();
-        var apply = automatic.stream().limit(Math.max(0, maxAutomaticComments)).toList();
+        var apply = automatic.stream().limit(Math.max(0, limit)).toList();
         if (apply.size() < automatic.size()) {
             entries.add(() -> audit.commentsHeldBack(stored, automatic.size() - apply.size(), apply.size()));
         }
@@ -292,7 +290,7 @@ public class ActionStage {
         return next.confidence() > kept.confidence() ? next : kept;
     }
 
-    private static Action commentFor(Mention mention, Thresholds limits) {
+    private static Action commentFor(Mention mention, Thresholds limits, String tracker) {
         return Action.builder()
                 .type(ActionType.COMMENT)
                 .workItemId(mention.workItemId())
@@ -300,6 +298,7 @@ public class ActionStage {
                 .confidence(mention.confidence())
                 .threshold(limits.mention())
                 .decidedBy(mention.scoredBy())
+                .tracker(tracker)
                 .build();
     }
 
@@ -315,6 +314,7 @@ public class ActionStage {
             List<String> requests,
             WorkItem item,
             Thresholds limits,
+            String tracker,
             long deadline,
             List<Runnable> entries) {
         if (requests.isEmpty()) {
@@ -331,6 +331,7 @@ public class ActionStage {
                                     .confidence(asked.confidence())
                                     .threshold(limits.close())
                                     .decidedBy(asked.scoredBy())
+                                    .tracker(tracker)
                                     .build()))
                     .max(Comparator.comparingDouble(Action::confidence));
             if (change.isEmpty()) {
@@ -345,13 +346,16 @@ public class ActionStage {
     }
 
     /** Does it, and says how that went. */
-    private PipelineEvent apply(KnowledgeStored stored, Action action, WorkItemProvider workItems) {
+    private PipelineEvent apply(KnowledgeStored stored, Action action, ProviderSet used) {
         try {
             switch (action.type()) {
                 case COMMENT ->
-                    workItems.comment(
-                            action.workItemId(),
-                            comments.comment(stored.chainId(), stored.knowledge(), action.excerpt()));
+                    used.workItems()
+                            .comment(
+                                    action.workItemId(),
+                                    MeetingRules.from(used.settings())
+                                            .comments()
+                                            .comment(stored.chainId(), stored.knowledge(), action.excerpt()));
                 // Unreachable while CLOSE is not automatic.
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }

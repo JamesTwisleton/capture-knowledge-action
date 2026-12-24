@@ -27,9 +27,9 @@ import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -145,20 +145,17 @@ class PipelineConfigurationTest {
                         context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
                 .withUserConfiguration(PipelineConfiguration.class)
                 .withPropertyValues(
-                        "cka.capture.recapture-deleted-notes=" + recapture,
-                        "cka.capture.poll-interval=20ms",
-                        "cka.decision.trigger-phrase=",
-                        "cka.decision.max-automatic-comments=10")
+                        "cka.capture.recapture-deleted-notes=" + recapture, "cka.capture.poll-interval=20ms")
                 .withBean(EventBus.class, InMemoryEventBus::new)
                 .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)
                 .withBean(
                         PipelineProviders.class,
-                        () -> _ -> new ProviderSet(llm, vault, decision, mock(WorkItemProvider.class)))
+                        () -> _ -> new ProviderSet(
+                                llm, vault, decision, mock(WorkItemProvider.class), TestSettings.rules("", 10, false)))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)
-                .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {

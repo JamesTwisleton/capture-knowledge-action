@@ -79,7 +79,7 @@ class RecaptureDeletedNotesTest {
     }
 
     private final RecaptureDeletedNotes reconciler =
-            new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), true);
+            new RecaptureDeletedNotes("team-b", captured, () -> knowledge, Duration.ofMinutes(1), true);
 
     @Test
     @DisplayName("A meeting whose note has been deleted is forgotten, so the next poll captures it")
@@ -117,7 +117,7 @@ class RecaptureDeletedNotesTest {
         // new rather than being a bean, so when DevTools closed the context on a class change
         // the old thread kept polling a connection pool that had shut down — "Failed to obtain
         // JDBC Connection", once an interval, forever, and another thread on the next change.
-        var fast = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMillis(20), true);
+        var fast = new RecaptureDeletedNotes("team-b", captured, () -> knowledge, Duration.ofMillis(20), true);
         remembered.add("Sprint Refinement");
         confirmed.add("Sprint Refinement");
 
@@ -220,7 +220,7 @@ class RecaptureDeletedNotesTest {
         confirmed.add("Sprint Refinement");
         inTheStore.add("Retro");
 
-        var switchedOff = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), false);
+        var switchedOff = new RecaptureDeletedNotes("team-b", captured, () -> knowledge, Duration.ofMinutes(1), false);
         switchedOff.reconcileOnce();
         switchedOff.reconcileOnce();
 

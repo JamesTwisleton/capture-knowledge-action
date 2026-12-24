@@ -60,9 +60,13 @@ public class FailedSteps {
     private volatile Other other = new Other(null, null, "No decision provider is set up");
     private volatile BiConsumer<KnowledgeStored, DecisionProvider> judge;
 
-    /** What "switch provider" uses. */
-    public void judgeInstead(Other other, BiConsumer<KnowledgeStored, DecisionProvider> judge) {
+    /** What does the judging when a person switches provider. */
+    public void judgeWith(BiConsumer<KnowledgeStored, DecisionProvider> judge) {
         this.judge = judge;
+    }
+
+    /** The provider that "switch provider" offers now. */
+    public void useInstead(Other other) {
         this.other = other;
     }
 

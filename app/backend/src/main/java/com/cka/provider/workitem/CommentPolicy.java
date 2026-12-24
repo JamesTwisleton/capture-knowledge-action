@@ -4,20 +4,17 @@ import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * What a comment may contain, whichever tracker it goes to. What was said is left out unless
  * {@code CKA_COMMENT_INCLUDE_EXCERPT} is on, because a ticket is often readable by more people
  * than were in the meeting.
  */
-@Component
 public class CommentPolicy {
 
     private final boolean includeExcerpt;
 
-    public CommentPolicy(@Value("${cka.comment.include-excerpt}") boolean includeExcerpt) {
+    public CommentPolicy(boolean includeExcerpt) {
         this.includeExcerpt = includeExcerpt;
     }
 

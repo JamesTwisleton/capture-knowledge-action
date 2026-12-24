@@ -13,7 +13,6 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
-import com.cka.provider.workitem.CommentPolicy;
 import java.time.Clock;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,7 +35,6 @@ class TriageConfiguration {
             ObjectProvider<AuditStore> auditStore,
             PipelineProviders providers,
             ConfigurationVersions versions,
-            CommentPolicy comments,
             Clock clock,
             TransactionOperations transaction) {
         return new TriageService(
@@ -45,7 +43,6 @@ class TriageConfiguration {
                 auditTrail(auditStore, clock),
                 providers,
                 madeAt -> versions.sameTracker(PipelineConfiguration.PIPELINE_ID, madeAt),
-                comments,
                 transaction);
     }
 

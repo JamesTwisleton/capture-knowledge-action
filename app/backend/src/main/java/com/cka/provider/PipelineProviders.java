@@ -10,4 +10,7 @@ public interface PipelineProviders {
      * @throws IllegalStateException if there is no such pipeline
      */
     ProviderSet current(String pipelineId);
+
+    /** Has this run after every change, before the change counts as made: if it throws, there is no change. */
+    default void afterChange(Runnable listener) {}
 }

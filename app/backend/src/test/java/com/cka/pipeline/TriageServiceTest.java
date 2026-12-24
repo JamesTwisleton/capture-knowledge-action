@@ -40,6 +40,7 @@ import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -144,7 +145,7 @@ class TriageServiceTest {
         assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT))
-                .hasMessageContaining("GITHUB_ISSUES_REPOSITORY changed. Change it back, or reject this");
+                .hasMessageContaining("before its settings changed. Change them back, or reject this");
         assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
 
         assertThat(states()).containsExactly(ActionState.FAILED, ActionState.PENDING, ActionState.PENDING);
@@ -157,6 +158,53 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state)
                 .containsOnly(ActionState.REJECTED);
         assertThat(triage.retry(3, "Sam").state()).isEqualTo(ActionState.DISMISSED);
+    }
+
+    @Test
+    @DisplayName("An action says which tracker it is about, which counts more than when it was recorded (T25)")
+    void anActionSaysWhichTracker() {
+        when(tracker.tracker()).thenReturn("github acme/shop");
+        sameTracker = _ -> {
+            throw new AssertionError("asked by time");
+        };
+        triage = service(entries, tracker);
+        store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
+        store.addAction("default", chain, about("7", "github acme/other"), ActionState.PENDING, null);
+        store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
+
+        assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam")).hasMessageContaining("is in the tracker CKA used");
+        assertThat(triage.accept(List.of(1L), "Sam").getFirst().state()).isEqualTo(ActionState.APPLIED);
+        triage.link(1, "150", "Sam");
+        assertThat(store.tracker(3)).contains("github acme/shop");
+
+        when(tracker.tracker()).thenThrow(new IllegalStateException("There is no such provider"));
+        assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam")).hasMessage("There is no such provider");
+    }
+
+    @Test
+    @DisplayName(
+            "Judged again in another tracker, a meeting's new proposal replaces the one nobody can accept now (T25)")
+    void aProposalInAnotherTracker() {
+        store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
+        store.addAction("default", chain, about("149", "github acme/other"), ActionState.PENDING, null);
+        assertThat(store.tracker(1)).contains("github acme/other");
+
+        store.decide("default", 1, false, "Sam", false);
+        store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
+        assertThat(store.tracker(1)).contains("github acme/other");
+        assertThat(triage.find(1).state()).isEqualTo(ActionState.REJECTED);
+    }
+
+    private static Action about(String ticket, String tracker) {
+        return Action.builder()
+                .type(ActionType.COMMENT)
+                .workItemId(ticket)
+                .excerpt("about " + ticket)
+                .confidence(0.7)
+                .threshold(0.9)
+                .decidedBy(new Provenance("test", "test"))
+                .tracker(tracker)
+                .build();
     }
 
     @Test
@@ -1151,9 +1199,8 @@ class TriageServiceTest {
                 "default",
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
-                _ -> new ProviderSet(null, null, null, workItems.get()),
+                _ -> new ProviderSet(null, null, null, workItems.get(), TestSettings.rules(10, true)),
                 sameTracker,
-                new CommentPolicy(true),
                 transaction);
     }
 

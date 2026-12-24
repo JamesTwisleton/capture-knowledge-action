@@ -21,8 +21,8 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.TestSettings;
 import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,7 +50,8 @@ class ActionStageProvidersTest {
                         null,
                         null,
                         missing.equals("cka.provider.decision") ? null : mock(DecisionProvider.class),
-                        missing.equals("cka.provider.workitem") ? null : mock(WorkItemProvider.class)));
+                        missing.equals("cka.provider.workitem") ? null : mock(WorkItemProvider.class),
+                        TestSettings.rules(10, false)));
         if (!missing.equals("cka.provider.audit")) {
             runner = runner.withBean(AuditStore.class, () -> mock(AuditStore.class));
         }
@@ -69,8 +70,8 @@ class ActionStageProvidersTest {
     @CsvSource({"cka.provider.knowledge, Knowledge, Summarise", "cka.provider.llm, Summarise, Knowledge"})
     void eachOtherStageNeedsItsOwnProvider(String missing, String off, String on, CapturedOutput output) {
         var only = missing.equals("cka.provider.llm")
-                ? new ProviderSet(null, mock(KnowledgeProvider.class), null, null)
-                : new ProviderSet(mock(LlmProvider.class), null, null, null);
+                ? new ProviderSet(null, mock(KnowledgeProvider.class), null, null, TestSettings.rules(10, false))
+                : new ProviderSet(mock(LlmProvider.class), null, null, null, TestSettings.rules(10, false));
 
         pipelineOn(mock(EventBus.class), only).run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
@@ -85,17 +86,12 @@ class ActionStageProvidersTest {
                 .withInitializer(context ->
                         context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
                 .withUserConfiguration(PipelineConfiguration.class)
-                .withPropertyValues(
-                        "cka.capture.recapture-deleted-notes=false",
-                        "cka.capture.poll-interval=60s",
-                        "cka.decision.trigger-phrase=",
-                        "cka.decision.max-automatic-comments=10")
+                .withPropertyValues("cka.capture.recapture-deleted-notes=false", "cka.capture.poll-interval=60s")
                 .withBean(EventBus.class, () -> bus)
                 .withBean(PipelineProviders.class, () -> _ -> providers)
                 .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
-                .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC);
     }
