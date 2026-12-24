@@ -1,0 +1,364 @@
+[
+  {
+    "number": 1,
+    "title": "Sign in with an email link instead of a password",
+    "body": "Half the calls to the desk are forgotten passwords. Send a link that works once and lasts fifteen minutes.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 2,
+    "title": "Printed receipt cuts off long tool names",
+    "body": "Names over 30 characters run off the edge of the paper. Wrap them onto a second line.",
+    "labels": [
+      "bug"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 3,
+    "title": "Choose a home branch when joining",
+    "body": "New members are all put in the main branch and moved by hand later.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 4,
+    "title": "Staff accounts for volunteers who only work Saturdays",
+    "body": "They share one login today, so nobody can tell who did what. Give each person an account that works on their shift days.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 5,
+    "title": "Opening hours page shows last year's hours",
+    "body": "The page was typed in by hand. Read the hours from the branch settings.",
+    "labels": [
+      "bug"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 6,
+    "title": "Record which attachments went out with a tool",
+    "body": "Drill bits and saw blades go missing because nothing says they were lent.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 7,
+    "title": "Membership card number missing from the account page",
+    "body": "Members ring to ask for it. Show it under their name.",
+    "labels": [
+      "bug"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 8,
+    "title": "Move a tool from one branch to another",
+    "body": "Staff mark it lost in one branch and add it again in the other, which loses its history.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 9,
+    "title": "Report of tools nobody has borrowed for a year",
+    "body": "The committee wants to sell what is not used. A list with the last loan date is enough.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 10,
+    "title": "Phone number field rejects numbers with spaces",
+    "body": "Accept spaces and brackets and store the number without them.",
+    "labels": [
+      "bug"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 11,
+    "title": "Import existing members from a spreadsheet",
+    "body": "New branches arrive with a spreadsheet of members. Upload it, show which rows have problems, and add the rest.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 12,
+    "title": "Late fees charge a full day for a few minutes",
+    "body": "A drill returned ten minutes after closing was charged as a whole extra day. Allow an hour's grace.",
+    "labels": [
+      "bug"
+    ],
+    "state": "closed"
+  },
+  {
+    "number": 13,
+    "title": "Family membership with one bill",
+    "body": "Up to four people on one membership, each with their own loans, paid for once a year.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 14,
+    "title": "Larger text option on the kiosk",
+    "body": "Several members have asked staff to read the screen to them. Add a button that makes everything bigger until the next person starts.",
+    "labels": [
+      "enhancement",
+      "accessibility"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 15,
+    "title": "Mark a tool as away for repair",
+    "body": "It should disappear from the shelf list and show when it is expected back.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 16,
+    "title": "Self-service kiosk freezes when the wifi drops",
+    "body": "The screen hangs until somebody restarts it. It should say it is offline and recover by itself.\n\nOnly seen at the branch, never on a laptop.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 17,
+    "title": "Account page is slow for members with hundreds of loans",
+    "body": "It loads the whole history at once. Load the last twenty and offer the rest.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 18,
+    "title": "Let members download the data we hold about them",
+    "body": "Requests are answered by hand today and take most of a morning. One button on the account page, one file.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 19,
+    "title": "Welcome message for new members",
+    "body": "Opening hours, how borrowing works, and who to contact.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 20,
+    "title": "Show more than one photo of each tool",
+    "body": "Members want to see the size and the attachments before they reserve. The catalogue only has room for one picture.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 21,
+    "title": "Let volunteers attach a photo when a tool comes back damaged",
+    "body": "The desk writes a note, and the repair team cannot tell a scratch from a broken casing. Attach a photo to the return.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 22,
+    "title": "Renew a loan online",
+    "body": "One extra week if nobody else wants the tool, without coming in.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 23,
+    "title": "Support the handheld barcode scanner at the front desk",
+    "body": "Volunteers type the tool number by hand. Scan it instead, for both lending and returns.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 24,
+    "title": "Stop lending to members with unpaid fees",
+    "body": "Warn at the desk above five pounds, and stop above twenty.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 25,
+    "title": "Donation form for people offering old tools",
+    "body": "Ask what it is, how old it is, and whether it works, so a volunteer can say yes or no.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 26,
+    "title": "Deposit refunds fail if the member's card has expired",
+    "body": "The refund goes to the original card. If that expired during the loan, it fails and staff sort it out by hand.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 27,
+    "title": "Totals on the monthly report do not add up",
+    "body": "Loans that start in one month and end in the next are counted in both.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 28,
+    "title": "Show safety notes before a power tool is lent",
+    "body": "The volunteer goes through the notes with the member and ticks to confirm. The loan cannot continue without it.\n\nRecord who confirmed and when. Our insurer has asked for this.",
+    "labels": [
+      "enhancement",
+      "priority"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 29,
+    "title": "Catalogue search finds nothing when a tool is misspelt",
+    "body": "\"Seceteurs\" gives an empty page. Close matches should still appear.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 30,
+    "title": "Book a place on a workshop",
+    "body": "Bookings are on paper. Show the places left and let members book one.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 31,
+    "title": "Waiting list for tools that are out on loan",
+    "body": "Let members queue for a tool, and tell the next person when it comes back.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 32,
+    "title": "Closed days are ignored when setting a return date",
+    "body": "A week's loan taken just before a bank holiday is due on the bank holiday. Move it to the next open day.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 33,
+    "title": "Print shelf labels in batches",
+    "body": "Labels print one page at a time. Print a whole shelf on one sheet.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 34,
+    "title": "Two members can reserve the same tool for the same day",
+    "body": "If both press Reserve within a second or so, both get a confirmation, and one of them has a wasted trip.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 35,
+    "title": "Translate the member pages into Welsh",
+    "body": "Start with the pages for joining and borrowing.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 36,
+    "title": "Remember the branch a member last looked at",
+    "body": "The catalogue goes back to the main branch on every visit.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 37,
+    "title": "Return reminder email is sent twice",
+    "body": "Every member due back tomorrow gets the same reminder twice, a few seconds apart.",
+    "labels": [
+      "bug"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 38,
+    "title": "Suggest a tool the library should buy",
+    "body": "A short form, and a list the committee can sort by how many people asked.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 39,
+    "title": "Pause a membership for a few months",
+    "body": "Members who go away cancel and then join again, which loses their history.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  },
+  {
+    "number": 40,
+    "title": "Keep a record of who changed a tool's details",
+    "body": "Prices and descriptions change and nobody knows why. Show who changed what, and when.",
+    "labels": [
+      "enhancement"
+    ],
+    "state": "open"
+  }
+]

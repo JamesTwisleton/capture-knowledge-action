@@ -16,6 +16,7 @@ working inside one.
 | [`api`](api/AGENTS.md) | The REST surface the front end calls (T15). |
 | [`mcp`](mcp/AGENTS.md) | The tools an assistant can call at `/mcp` (T18). |
 | [`security`](security/AGENTS.md) | Sign-in, roles, and which role each endpoint needs (T26). |
+| [`demo`](demo/AGENTS.md) | Seeding and resetting the demo's GitHub issues (T19). Off unless `CKA_DEMO_MODE=true`. |
 
 ## Conventions
 

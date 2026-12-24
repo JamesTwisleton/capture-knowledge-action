@@ -39,7 +39,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 ## Attacks
 
 **1. Someone on the same machine takes the credentials.**
-- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
+- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:49`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
 - *Stops some of it:* Compose publishes these ports to this computer only, so nobody else on the network can reach them.
 - *Gap:* anyone with an account on the machine can. T27's production image has no debugger.
 
@@ -78,7 +78,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 **7. Someone adds a file to the recordings folder.**
 - *How:* any file with the right name ending is treated as a meeting (`provider/capture/FolderWatcher.java`).
 - *Stops it today:* a title cannot escape the vault folder (`MarkdownVaultKnowledgeProvider.java`), note properties are parsed safely, and SQL values are bound as parameters (`provider/capture/SqlCapturedItems.java`).
-- *Gaps:* no spending cap (**T27**). No ticket: no file size limit (`GoogleDriveRecordingFolder.java`), and note text is stored as raw Markdown (`MarkdownVaultKnowledgeProvider.java`), so a viewer that loads remote images could contact an attacker's server.
+- *Gaps:* no spending cap (**T27**). No ticket: no file size limit (`GoogleDriveRecordingFolder.java`), and note text is stored as raw Markdown (`MarkdownVaultKnowledgeProvider.java`), so a viewer that loads remote images could contact an attacker's server. CKA's own page loads none (`frontend/app/meetings/[chainId]/note-text.tsx`); Obsidian does.
 
 **8. The Google token is stolen.**
 - *How far it reaches:* everything that account can read in Drive, not one folder. The permission is `drive.readonly` (`provider/capture/GoogleConsent.java`), and the folder limit is only in CKA's own query (`GoogleDriveRecordingFolder.java`).
@@ -86,8 +86,8 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 - *Gap:* **T26**, by using an account that can see only that folder.
 
 **9. A dependency or build tool is compromised.**
-- *Stops some of it:* npm versions are locked, and `.env` is not in images.
-- *Gaps:* **T27**. No automated scanning. A third-party CI action with permission to write check results is pinned to a movable tag (`.github/workflows/ci.yml`).
+- *Stops some of it:* npm versions are locked, and `.env` is not in images. CI actions are pinned to exact commits. `.github/workflows/scan.yml` fails on a critical vulnerability with a fix, or a high one in the packages the front end runs on. Neither notices a malicious release that nobody has reported yet.
+- *Gap:* **T27**. RabbitMQ's image is not scanned.
 
 ## Failures a reviewer will ask about
 
