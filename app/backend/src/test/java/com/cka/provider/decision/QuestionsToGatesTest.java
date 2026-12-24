@@ -27,6 +27,7 @@ import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
@@ -74,6 +75,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.decision.max-automatic-comments=10"
         })
 @Import(QuestionsToGatesTest.AnEventBusThatNeedsNoBroker.class)
+@MockitoBean(types = ProviderChecks.class) // Its timer calls the mocks below while they are being set up.
 @DisplayName("With a question provider chosen, a stored meeting is scored and acted on (T08)")
 class QuestionsToGatesTest {
 
