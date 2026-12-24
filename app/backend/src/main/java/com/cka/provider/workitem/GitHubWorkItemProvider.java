@@ -4,14 +4,10 @@ import static com.cka.provider.workitem.GitHubIssue.CLOSED;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,8 +27,8 @@ import org.springframework.web.client.RestClientException;
 /**
  * One GitHub repository's issues (T13): list them, comment on one, close one.
  *
- * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here;
- * T17 decides that.
+ * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here:
+ * that is a person's choice.
  */
 @Slf4j
 @Component
@@ -48,18 +44,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final String issuesUrl;
     private final GitHubIssueMapper mapper;
     private final RestClient github;
-    private final Clock clock;
 
     GitHubWorkItemProvider(
             @Value("${cka.workitem.github.api-url}") String apiUrl,
             @Value("${cka.workitem.github.repository}") String repository,
-            @Value("${cka.workitem.github.token}") String token,
-            Clock clock) {
+            @Value("${cka.workitem.github.token}") String token) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
         this.repository = repository;
-        this.clock = clock;
         this.issuesUrl = apiUrl + "/repos/" + repository + "/issues";
         this.mapper = new GitHubIssueMapper(issuesUrl + "/");
         var http = new JdkClientHttpRequestFactory(
@@ -107,7 +100,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
-        var issue = issue(workItemId, doing).getBody();
+        var issue = issue(workItemId, doing);
         var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
                 .anyMatch(existing ->
@@ -129,20 +122,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public boolean close(String workItemId, Instant agreedAt) {
+    public boolean close(String workItemId, boolean retry) {
         var doing = "close issue " + workItemId;
-        var answer = issue(workItemId, doing);
-        if (CLOSED.equals(answer.getBody().state())) {
+        if (CLOSED.equals(issue(workItemId, doing).state())) {
             return false;
         }
-        var agreed =
-                onGitHubsClock(agreedAt, clock.instant(), answer.getHeaders().getDate());
-        if (everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
-                .anyMatch(event ->
-                        "reopened".equals(event.event()) && !event.createdAt().isBefore(agreed))) {
+        // Reopened at any time: this computer's clock may be minutes off, so times cannot be compared safely.
+        if (retry
+                && everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
+                        .anyMatch(event -> "reopened".equals(event.event()))) {
             throw new GitHubException(
-                    "Could not " + doing + ": it was reopened after closing it was agreed. "
-                            + "If it should still be closed, close it on GitHub",
+                    "Could not " + doing + ": somebody has reopened it, and a retry never closes a reopened ticket."
+                            + " Close it on GitHub, or dismiss this",
                     null,
                     null);
         }
@@ -154,18 +145,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                         .retrieve()
                         .toBodilessEntity());
         return true;
-    }
-
-    /**
-     * This computer's clock may be minutes off, so what counts is how long ago it was. GitHub gives whole
-     * seconds, and so does this, which makes anything in the same second count as later.
-     *
-     * @param gitHubsNow the {@code Date} of an answer that has just come, in milliseconds
-     */
-    static Instant onGitHubsClock(Instant then, Instant now, long gitHubsNow) {
-        return Instant.ofEpochMilli(gitHubsNow)
-                .minus(Duration.between(then, now))
-                .truncatedTo(ChronoUnit.SECONDS);
     }
 
     /**
@@ -192,15 +171,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
      * a person, so it must be a number, and must not be a pull request's: GitHub numbers the two
      * together and would accept either.
      */
-    private ResponseEntity<GitHubIssue> issue(String workItemId, String doing) {
+    private GitHubIssue issue(String workItemId, String doing) {
         if (!workItemId.matches("[0-9]+")) {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
-        var answer = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class);
-        if (answer.getBody().pullRequest() != null) {
+        var issue = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class).getBody();
+        if (issue.pullRequest() != null) {
             throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
         }
-        return answer;
+        return issue;
     }
 
     /** Follows GitHub's own link to each next page, as its documentation asks. */
@@ -251,6 +230,5 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
 
     private record Body(String body) {}
 
-    private record Event(
-            String event, @JsonProperty("created_at") Instant createdAt) {}
+    private record Event(String event) {}
 }

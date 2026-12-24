@@ -23,7 +23,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
 
-- **The files tell one story**: two meetings, and seven actions covering every state a person sees.
+- **The files tell one story**: two meetings, and seven actions in every state but two.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
@@ -31,10 +31,10 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
 - **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. No example
-  shows `DISMISSED`, a failure a person gave up on, which keeps its `error`; or
-  `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
-- **Retry and dismiss answer 200 with the action as it now stands**, whatever happened. A retry that failed
-  again is `FAILED` with the new reason. Neither changes `decidedBy`, and one that had not failed is left alone.
+  shows the last, a failure a person gave up on, which keeps its `error`. Nor `ACCEPTED`: CKA is doing it now,
+  because a person accepted it or retried it, usually for about a second.
+- **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and one that had not failed is left alone.
   "Retry all" is one request for each failure on the screen.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.

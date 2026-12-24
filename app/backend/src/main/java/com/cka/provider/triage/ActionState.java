@@ -4,7 +4,7 @@ package com.cka.provider.triage;
 public enum ActionState {
     /** Waits for a person. */
     PENDING,
-    /** A person said yes, and it has not been done yet. */
+    /** A person accepted or retried it, and it has not been done yet. */
     ACCEPTED,
     APPLIED,
     FAILED,

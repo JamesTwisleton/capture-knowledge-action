@@ -8,9 +8,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.cka.core.WorkItem;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,8 +31,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class GitHubWorkItemProviderTest {
 
-    private static final Instant AGREED = Instant.parse("2026-12-24T10:00:00Z");
-
     private static final String TOKEN = "github_pat_synthetic";
 
     private FakeGitHub github;
@@ -44,7 +39,7 @@ class GitHubWorkItemProviderTest {
     @BeforeEach
     void start() throws Exception {
         github = new FakeGitHub();
-        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN, Clock.systemUTC());
+        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN);
     }
 
     @AfterEach
@@ -230,44 +225,30 @@ class GitHubWorkItemProviderTest {
         var meeting = "Meeting " + github.requests.size();
         for (var failure : List.of(
                 catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
-                catchThrowable(() -> provider.close("1", AGREED)))) {
+                catchThrowable(() -> provider.close("1", false)))) {
             assertThat(failure.getMessage().contains("It may have been done"))
                     .as(failure.getMessage())
                     .isEqualTo(uncertain);
         }
     }
 
-    @ParameterizedTest(name = "a clock {0} minutes off")
-    @ValueSource(ints = {-10, 0, 10})
-    @DisplayName(
-            "An issue reopened since closing it was agreed stays open, one reopened before is closed, whatever this computer's clock says")
-    void aReopenedIssueStaysOpen(int minutesOff) {
-        var clock = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(minutesOff));
-        var provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN, clock);
-        var agreed = clock.instant().minusSeconds(120);
-        github.addIssue(1, "Reopened");
-        github.addEvent("reopened", Instant.now().minusSeconds(180));
-        github.addEvent("closed", Instant.now().minusSeconds(60));
-        assertThat(provider.close("1", agreed)).isTrue();
-
-        github.requests.clear();
-        // On GitHub's second page.
-        github.addEvent("reopened", Instant.now().minusSeconds(60));
-
-        assertThatThrownBy(() -> provider.close("1", agreed))
-                .isInstanceOf(GitHubException.class)
-                .hasMessageContaining("it was reopened after closing it was agreed");
-        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
-    }
-
     @Test
-    @DisplayName("A moment on this computer's clock is translated to GitHub's, to the second and never later")
-    void translatesAMoment() {
-        var now = Instant.parse("2026-12-24T10:00:00.500Z");
-        var gitHubsNow = Instant.parse("2026-12-24T10:07:00Z");
+    @DisplayName("A retry never closes an issue somebody has reopened. A person who agrees to close it now can")
+    void aRetryLeavesAReopenedIssueOpen() {
+        github.addIssue(1, "Reopened");
+        github.addIssue(2, "Never closed");
+        // On GitHub's second page, and not the last thing that happened.
+        for (var event : List.of("labeled", "closed", "reopened", "labeled")) {
+            github.events.add(Map.of("event", event));
+        }
 
-        assertThat(GitHubWorkItemProvider.onGitHubsClock(now.minusMillis(59_600), now, gitHubsNow.toEpochMilli()))
-                .isEqualTo("2026-12-24T10:06:00Z");
+        assertThatThrownBy(() -> provider.close("1", true))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("somebody has reopened it");
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+
+        assertThat(provider.close("1", false)).isTrue();
+        assertThat(provider.close("2", true)).isTrue();
     }
 
     @Test
@@ -275,7 +256,7 @@ class GitHubWorkItemProviderTest {
     void closesAnIssue() {
         github.addIssue(1, "Done");
 
-        assertThat(provider.close("1", AGREED)).isTrue();
+        assertThat(provider.close("1", false)).isTrue();
 
         assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
     }
@@ -289,7 +270,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("2", commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
-        assertThatThrownBy(() -> provider.close("2", AGREED))
+        assertThatThrownBy(() -> provider.close("2", false))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
 
@@ -305,7 +286,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
-        assertThatThrownBy(() -> provider.close("1", AGREED))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
     }
@@ -322,7 +303,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"#1", "", "1/../2", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
-        assertThatThrownBy(() -> provider.close(identifier, AGREED)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);
         assertThatThrownBy(() -> provider.comment(identifier, commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class);
 
@@ -339,7 +320,7 @@ class GitHubWorkItemProviderTest {
         for (var failure : List.of(
                 catchThrowable(() -> provider.candidatePool()),
                 catchThrowable(() -> provider.comment("1", commentAbout("Sprint Refinement"))),
-                catchThrowable(() -> provider.close("1", AGREED)))) {
+                catchThrowable(() -> provider.close("1", false)))) {
             assertThat(failure)
                     .isInstanceOfSatisfying(
                             GitHubException.class, e -> assertThat(e.status()).isEqualTo(status))
@@ -354,7 +335,7 @@ class GitHubWorkItemProviderTest {
         github.failWith(200, "");
 
         assertThatThrownBy(provider::candidatePool).isInstanceOf(GitHubException.class);
-        assertThatThrownBy(() -> provider.close("1", AGREED)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close("1", false)).isInstanceOf(GitHubException.class);
     }
 
     @Test
@@ -362,7 +343,7 @@ class GitHubWorkItemProviderTest {
     void unreachableHasNoStatus() {
         github.close();
 
-        assertThatThrownBy(() -> provider.close("1", AGREED))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isNull())
                 .hasMessageContaining("close issue 1 in acme/shop");
@@ -396,7 +377,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
     @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
     void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token, Clock.systemUTC()))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }
@@ -404,9 +385,9 @@ class GitHubWorkItemProviderTest {
     @Test
     @DisplayName("A missing token or repository stops startup and names the variable to set")
     void missingSettingsNameTheVariable() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "", Clock.systemUTC()))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", ""))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN");
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN, Clock.systemUTC()))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN))
                 .hasMessageContaining("GITHUB_ISSUES_REPOSITORY");
     }
 

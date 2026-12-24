@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -97,7 +98,7 @@ class TriageServiceTest {
         store = new TriageStore(jdbc, Clock.systemUTC());
         store.addNote("default", chain, notes());
         triage = service(entries, tracker);
-        when(tracker.close(any(), any())).thenReturn(true);
+        when(tracker.close(any(), anyBoolean())).thenReturn(true);
         when(tracker.candidatePool())
                 .thenReturn(List.of(ticket("149", false), ticket("150", false), ticket("7", true)));
     }
@@ -183,7 +184,7 @@ class TriageServiceTest {
         }
 
         var accepted = triage.actions(null, 1).getFirst().state() == ActionState.APPLIED;
-        verify(tracker, times(accepted ? 1 : 0)).close(eq("142"), any());
+        verify(tracker, times(accepted ? 1 : 0)).close(eq("142"), anyBoolean());
         assertThat(steps())
                 .containsExactly(
                         accepted
@@ -288,7 +289,7 @@ class TriageServiceTest {
     @DisplayName("A ticket somebody had already closed counts as closed, and the chain says it was not CKA")
     void anAlreadyClosedTicketSaysSo() {
         propose(ActionType.CLOSE, "142");
-        when(tracker.close(eq("142"), any())).thenReturn(false);
+        when(tracker.close(eq("142"), anyBoolean())).thenReturn(false);
 
         assertThat(triage.accept(List.of(1L), "Sam"))
                 .extracting(TriagedAction::state)
@@ -649,7 +650,7 @@ class TriageServiceTest {
                             case PENDING -> "is waiting for a decision. Decide that first";
                             case REJECTED -> "was rejected by Priya";
                             case DISMISSED -> "was dismissed after it failed";
-                            default -> "was not confirmed: GitHub answered 500";
+                            default -> "was not confirmed: GitHub answered 500. Retry that first";
                         });
 
         assertThat(states()).containsExactly(state);
@@ -667,7 +668,7 @@ class TriageServiceTest {
         triage.link(1, "149", "Sam");
 
         assertThat(states()).containsExactly(ActionState.APPLIED, ActionState.PENDING);
-        verify(tracker, never()).close(any(), any());
+        verify(tracker, never()).close(any(), anyBoolean());
     }
 
     @Test
@@ -718,15 +719,16 @@ class TriageServiceTest {
     @DisplayName("A retry carries out what failed, and the first approval stands")
     void aRetryCarriesItOut() {
         propose(ActionType.CLOSE, "142");
-        failOnce(new IllegalStateException("Bad credentials")).close(any(), any());
-        var failed = triage.accept(List.of(1L), "Sam").getFirst();
+        failOnce(new IllegalStateException("Bad credentials")).close(any(), anyBoolean());
+        triage.accept(List.of(1L), "Sam");
 
         assertThat(triage.retry(1L, "Priya"))
                 .extracting(TriagedAction::state, TriagedAction::error, TriagedAction::decidedBy)
                 .containsExactly(ActionState.APPLIED, null, "Sam");
 
-        // Both tries say when a person agreed, so that a ticket reopened since stays open.
-        verify(tracker, times(2)).close("142", failed.decidedAt());
+        verify(tracker).close("142", false);
+        // Only the second says it is a retry, which must leave a reopened ticket open.
+        verify(tracker).close("142", true);
         assertThat(entries.chain(chain))
                 .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
                 .containsExactly(
@@ -896,6 +898,9 @@ class TriageServiceTest {
         store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
 
         assertThat(states()).containsExactly(ActionState.DISMISSED);
+        assertThat(entries.chain(chain).getFirst())
+                .extracting(AuditEntry::actionType, AuditEntry::confidence, AuditEntry::producedBy)
+                .containsExactly(ActionType.COMMENT, 0.7, scorer());
         verifyNoInteractions(tracker);
         assertThat(entries.chain(chain))
                 .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)

@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * What a person does with a proposal or an unmatched mention, and the only place that carries out
+ * What a person does with a proposal, a failure or an unmatched mention, and the only place that carries out
  * what they agreed to (T15, T23).
  *
  * <p>The decision and its audit entry are saved together, before the tracker is called and outside
@@ -63,7 +63,7 @@ public class TriageService {
         var actions = named(ids, true);
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
-                carryOut(find(action.id()));
+                carryOut(action);
             }
         }
         return asTheyNowStand(actions);
@@ -230,7 +230,7 @@ public class TriageService {
                                 + switch (comment.state()) {
                                     case REJECTED -> "rejected by " + comment.decidedBy();
                                     case DISMISSED -> "dismissed after it failed";
-                                    default -> "not confirmed: " + comment.error();
+                                    default -> "not confirmed: " + comment.error() + ". Retry that first";
                                 });
         };
     }
@@ -252,7 +252,7 @@ public class TriageService {
         return actions.stream().map(action -> find(action.id())).toList();
     }
 
-    /** @param action as it was before this try, with the error of the last one if there was one */
+    /** @param action as it was before this try, so {@code FAILED} and with its error if this is a retry */
     private void carryOut(TriagedAction action) {
         String error = null;
         String note = null;
@@ -260,7 +260,9 @@ public class TriageService {
             switch (action.type()) {
                 case COMMENT -> comment(action);
                 case CLOSE ->
-                    note = workItems.close(action.workItemId(), action.decidedAt()) ? null : "it was already closed";
+                    note = workItems.close(action.workItemId(), action.state() == ActionState.FAILED)
+                            ? null
+                            : "it was already closed";
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
@@ -269,7 +271,7 @@ public class TriageService {
         finishOrLeave(action, error, note);
     }
 
-    /** An earlier try that may have arrived may still have, however this one failed. */
+    /** An earlier try that may have arrived may still have, unless this one looked, which it cannot tell. */
     private static String stillUncertain(String before, String error) {
         return before == null
                         || !before.contains(WorkItemProvider.MAY_BE_DONE)

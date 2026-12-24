@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -99,7 +100,7 @@ class ActionsControllerTest {
                         .scoredBy(scorer())
                         .build(),
                 0.5);
-        when(tracker.close(any(), any())).thenReturn(true);
+        when(tracker.close(any(), anyBoolean())).thenReturn(true);
     }
 
     @Test
@@ -126,14 +127,14 @@ class ActionsControllerTest {
         var action = JSON.readTree(response.body()).get(0);
         assertThat(action.get("state").asString()).isEqualTo("APPLIED");
         assertThat(action.get("decidedBy").asString()).isEqualTo("Sam");
-        verify(tracker).close(eq("142"), any());
+        verify(tracker).close(eq("142"), anyBoolean());
         assertThat(ids(send(get("/api/actions?state=PENDING")))).containsExactly(2);
     }
 
     @Test
     @DisplayName("A failed action is retried or dismissed under the installation's name, and the list can show each")
     void retriesAndDismisses() throws Exception {
-        when(tracker.close(any(), any()))
+        when(tracker.close(any(), anyBoolean()))
                 .thenThrow(new IllegalStateException("Bad credentials"))
                 .thenThrow(new IllegalStateException("Bad credentials"))
                 .thenReturn(true);

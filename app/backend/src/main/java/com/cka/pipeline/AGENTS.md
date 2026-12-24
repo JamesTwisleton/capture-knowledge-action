@@ -61,7 +61,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   second approval, so `decided_by` stays, and `ACTION_RETRIED` and `ACTION_DISMISSED` are not in `humanDecisions()`.
 - **"It may have been done" outlives a retry that fails.** A provider ends such a message with
   `WorkItemProvider.MAY_BE_DONE`, and `carryOut` keeps it until a try succeeds.
-- **A close carries the moment it was agreed**, because a ticket reopened since then must stay open.
+- **A retried close says that it is one**, because a ticket somebody has reopened must then stay open.
 - **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
   broker after the ticket had changed.
 - **Linking a mention saves a comment that is already `ACCEPTED`**, with the link and in the same

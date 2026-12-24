@@ -23,7 +23,6 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import java.nio.file.Files;
 import java.sql.DriverManager;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -217,23 +216,12 @@ class AcceptOnGitHubTest {
         assertThat(triage.retry(arrived, "Sam").state()).isEqualTo(ActionState.APPLIED);
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
-        github.addEvent("reopened", Instant.now());
+        github.events.add(Map.of("event", "reopened"));
         var refused = triage.retry(reopened, "Sam");
         assertThat(refused.state()).isEqualTo(ActionState.FAILED);
-        assertThat(refused.error()).contains("it was reopened after closing it was agreed");
+        assertThat(refused.error()).contains("somebody has reopened it");
 
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
-    }
-
-    @Test
-    @DisplayName("A ticket reopened before anybody proposed closing it can be closed")
-    void anOldReopeningIsNoObjection() {
-        github.addIssue(1, "Flaky test");
-        github.addEvent("reopened", Instant.now().minusSeconds(60));
-
-        assertThat(triage.accept(List.of(propose(ActionType.CLOSE)), "Sam"))
-                .extracting(TriagedAction::state)
-                .containsExactly(ActionState.APPLIED);
     }
 
     @Test

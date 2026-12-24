@@ -3,8 +3,6 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.WorkItem;
-import java.time.Clock;
-import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +31,7 @@ class GitHubLiveTest {
     @Test
     @DisplayName("Lists the issue, comments once when asked twice, and closes it")
     void listsCommentsOnceAndCloses() {
-        var provider = new GitHubWorkItemProvider(API, repository, token, Clock.systemUTC());
+        var provider = new GitHubWorkItemProvider(API, repository, token);
         var meeting = "GitHubLiveTest " + UUID.randomUUID();
         var comment = GitHubCommentTest.comment(meeting, "@octocat `synthetic` -->");
 
@@ -41,7 +39,7 @@ class GitHubLiveTest {
         assertThat(provider.candidatePool()).extracting(WorkItem::id).contains(issue);
         provider.comment(issue, comment);
         provider.comment(issue, comment);
-        provider.close(issue, Instant.now());
+        provider.close(issue, false);
 
         assertThat(read("/comments?per_page=100")).containsOnlyOnce(meeting);
         assertThat(read("")).contains("\"state\":\"closed\"");

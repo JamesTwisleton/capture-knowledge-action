@@ -2,7 +2,6 @@ package com.cka.provider.workitem;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.Provider;
-import java.time.Instant;
 import java.util.List;
 
 /**
@@ -27,10 +26,11 @@ public interface WorkItemProvider extends Provider {
     void comment(String workItemId, MeetingComment comment);
 
     /**
-     * Closes an item, and leaves one that is already closed alone. Fails if somebody has reopened it since
-     * a person agreed to close it, because that is the later decision.
+     * Closes an item, and leaves one that is already closed alone.
      *
+     * @param retry whether this was tried before. Then it fails on an item somebody has reopened, because
+     *              the first try may have closed it and that person disagreed
      * @return whether this call closed it
      */
-    boolean close(String workItemId, Instant agreedAt);
+    boolean close(String workItemId, boolean retry);
 }

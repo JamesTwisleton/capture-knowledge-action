@@ -35,9 +35,9 @@ call this package.
   gets one comment, and the caller chooses which excerpt.
 - **The title identifies the meeting**, as it does in capture. The marker holds its hash, and the
   chain ID beside it is for finding what CKA wrote, never for matching.
-- **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. It also
-  refuses one reopened since `agreedAt`: whoever reopened it decided later than whoever agreed to close it.
-  It compares ages, never the two clocks: a computer that has slept can be minutes behind GitHub.
+- **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. On
+  a retry it also refuses a reopened one: the first try may have closed it, and somebody disagreed. That rule
+  compares no times, because this computer's clock and GitHub's can be minutes apart.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
 - **Take a `MeetingComment` from `CommentPolicy`, not from its builder**, or the excerpt setting is
