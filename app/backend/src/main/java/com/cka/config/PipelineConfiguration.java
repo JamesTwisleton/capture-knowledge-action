@@ -100,8 +100,8 @@ class PipelineConfiguration {
      * yet; Spring's own documentation limits it to auto-configuration for exactly that reason.
      * Both this class and the providers are found by scanning, so "is there an LLM provider?"
      * would be answered in whatever order the scan happens to produce. Asking once every bean
-     * definition exists gets one answer instead — which an {@link ObjectProvider} read inside
-     * the listener does, and so would a plain {@code Optional} parameter; what matters is only
+     * definition exists gets one answer instead — which an {@link ObjectProvider} read while a
+     * bean is built does, or inside the listener, and so would a plain {@code Optional} parameter; what matters is only
      * that the question is not asked while configuration classes are still being processed.
      *
      * <p>Nothing to start is a supported way to run: with {@code CKA_PROVIDER_LLM=none} the
@@ -152,7 +152,7 @@ class PipelineConfiguration {
             // independent of the others: a vault with no capture configured stores whatever
             // reaches the bus, which is how half a pipeline can be run on its own.
             var atStart = providers.current(PIPELINE_ID);
-            startActions(providers, audit, triage, comments, thresholds, bus);
+            startActions(providers, atStart, audit, triage, comments, thresholds, bus);
             start(
                     "Knowledge",
                     atStart.knowledge(),
@@ -210,13 +210,13 @@ class PipelineConfiguration {
     /** The Action stage needs three providers, so it names every one that is missing. */
     private void startActions(
             PipelineProviders providers,
+            ProviderSet atStart,
             AuditTrail audit,
             TriageRecorder triage,
             CommentPolicy comments,
             SqlThresholds thresholds,
             EventBus bus) {
         var missing = new ArrayList<String>();
-        var atStart = providers.current(PIPELINE_ID);
         if (atStart.decision() == null) {
             missing.add("cka.provider.decision");
         }

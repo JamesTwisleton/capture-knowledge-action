@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -39,7 +38,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -66,10 +64,10 @@ class ProvidersPerEventTest {
         var store = mock(AuditStore.class);
         doAnswer(call -> audited.add(call.getArgument(0))).when(store).record(any());
         var audit = new AuditTrail(store, bus, Clock.systemUTC());
-        new SummariseStage(pipelines::get, bus).start();
-        new KnowledgeStage(pipelines::get, bus).start();
+        new SummariseStage(this::current, bus).start();
+        new KnowledgeStage(this::current, bus).start();
         new ActionStage(
-                        pipelines::get,
+                        this::current,
                         new CommentPolicy(false),
                         // The second pipeline comments on nothing it is not sure of.
                         pipeline -> Thresholds.builder()
@@ -95,15 +93,13 @@ class ProvidersPerEventTest {
         // Neither summary is given until both have been asked for, nor any ticket scored.
         var together = new CyclicBarrier(2);
         for (var set : List.of(ours, theirs)) {
-            var summary = set.llm().summarise(meeting("setup"));
             when(set.llm().summarise(any())).thenAnswer(_ -> {
                 together.await(10, TimeUnit.SECONDS);
-                return summary;
+                return summary("either");
             });
-            var scores = set.decision().scoreMentions("setup", List.of());
             when(set.decision().scoreMentions(any(), any())).thenAnswer(_ -> {
                 together.await(10, TimeUnit.SECONDS);
-                return scores;
+                return sureOf142("either");
             });
         }
 
@@ -123,10 +119,9 @@ class ProvidersPerEventTest {
         var after = providers("after");
         pipelines.put("team-a", before);
         // They change after the first question, with a second question and the comment still to come.
-        var scores = before.decision().scoreMentions("setup", List.of());
         when(before.decision().scoreMentions(any(), any())).thenAnswer(_ -> {
             pipelines.put("team-a", after);
-            return scores;
+            return sureOf142("before");
         });
 
         capture("team-a", "First");
@@ -138,7 +133,7 @@ class ProvidersPerEventTest {
         capture("team-a", "Second");
 
         usedOnlyFor(after, "team-a", "Second");
-        verify(before.workItems(), times(1)).comment(any(), any());
+        verify(before.workItems()).comment(any(), any());
     }
 
     @Test
@@ -168,27 +163,42 @@ class ProvidersPerEventTest {
         assertThatThrownBy(() -> capture("team-a", "No judge")).hasMessageContaining("CKA_PROVIDER_DECISION is none");
         pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), all.decision(), null));
         assertThatThrownBy(() -> capture("team-a", "No tracker")).hasMessageContaining("CKA_PROVIDER_WORKITEM is none");
+        // Gone by the time its meeting is stored.
+        when(all.knowledge().store(any(), any(), any())).thenAnswer(_ -> {
+            pipelines.remove("team-a");
+            return PageReference.builder().id("a").location("a").build();
+        });
+        pipelines.put("team-a", all);
+        assertThatThrownBy(() -> capture("team-a", "No pipeline")).hasMessageContaining("no pipeline called team-a");
         // A person can read why in the decision history, once there is a chain to judge.
         assertThat(audited).extracting(AuditEntry::step).containsOnly(AuditStep.JUDGING_FAILED);
         assertThat(audited)
                 .extracting(AuditEntry::detail)
                 .satisfiesExactly(
                         decision -> assertThat(decision).contains("CKA_PROVIDER_DECISION is none"),
-                        tracker -> assertThat(tracker).contains("CKA_PROVIDER_WORKITEM is none"));
+                        tracker -> assertThat(tracker).contains("CKA_PROVIDER_WORKITEM is none"),
+                        pipeline -> assertThat(pipeline).contains("no pipeline called team-a"));
 
-        pipelines.put("team-a", all);
+        var next = providers("next");
+        pipelines.put("team-a", next);
         capture("team-a", "All there");
-        verify(all.workItems()).comment(eq("142"), any());
+        usedOnlyFor(next, "team-a", "All there");
     }
 
-    private UUID capture(String pipeline, String title) {
-        var chain = ChainId.next();
+    private ProviderSet current(String pipelineId) {
+        var set = pipelines.get(pipelineId);
+        if (set == null) {
+            throw new IllegalStateException("There is no pipeline called " + pipelineId);
+        }
+        return set;
+    }
+
+    private void capture(String pipeline, String title) {
         bus.publish(ContentCaptured.builder()
                 .pipelineId(pipeline)
-                .chainId(chain)
+                .chainId(ChainId.next())
                 .content(meeting(title))
                 .build());
-        return chain;
     }
 
     /** Each of the four did its one job, for this meeting and no other. */
@@ -198,7 +208,9 @@ class ProvidersPerEventTest {
         verify(set.workItems())
                 .comment(eq("142"), argThat(comment -> comment.meeting().equals(title)));
         verify(set.workItems()).candidatePool();
-        verifyNoMoreInteractions(set.knowledge(), set.workItems());
+        verify(set.decision()).scoreMentions(eq(meeting(title).transcript()), any());
+        verify(set.decision()).requestedChange(any(), any());
+        verifyNoMoreInteractions(set.llm(), set.knowledge(), set.decision(), set.workItems());
     }
 
     private static CapturedContent meeting(String title) {
@@ -212,18 +224,12 @@ class ProvidersPerEventTest {
 
     /** Four stand-ins that are sure of ticket 142. */
     private static ProviderSet providers(String name) {
-        var by = Provenance.builder().provider(name).model(name).build();
         var set = new ProviderSet(
                 mock(LlmProvider.class),
                 mock(KnowledgeProvider.class),
                 mock(DecisionProvider.class),
                 mock(WorkItemProvider.class));
-        when(set.llm().summarise(any()))
-                .thenReturn(Summary.builder()
-                        .text(name)
-                        .producedBy(by)
-                        .promptVersion(1)
-                        .build());
+        when(set.llm().summarise(any())).thenReturn(summary(name));
         when(set.knowledge().store(any(), any(), any()))
                 .thenReturn(PageReference.builder().id(name).location(name).build());
         when(set.workItems().candidatePool())
@@ -233,12 +239,23 @@ class ProvidersPerEventTest {
                         .type(WorkItemType.BUG)
                         .providerTypeName("Issue")
                         .build()));
-        when(set.decision().scoreMentions(any(), any()))
-                .thenReturn(MentionScores.builder()
-                        .byWorkItemId(Map.of("142", 0.95))
-                        .notListed(0.0)
-                        .scoredBy(by)
-                        .build());
+        when(set.decision().scoreMentions(any(), any())).thenReturn(sureOf142(name));
         return set;
+    }
+
+    private static Summary summary(String by) {
+        return Summary.builder()
+                .text(by)
+                .producedBy(new Provenance(by, by))
+                .promptVersion(1)
+                .build();
+    }
+
+    private static MentionScores sureOf142(String by) {
+        return MentionScores.builder()
+                .byWorkItemId(Map.of("142", 0.95))
+                .notListed(0.0)
+                .scoredBy(new Provenance(by, by))
+                .build();
     }
 }

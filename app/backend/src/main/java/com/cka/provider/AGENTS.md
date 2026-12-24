@@ -62,7 +62,7 @@ request. So providers can change while CKA runs, and two pipelines can differ.
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
 - **These still keep the provider they started with:** the content listener, `RecaptureDeletedNotes` and
-  the controllers in `com.cka.api`. T25-3 needs them to change before it can switch anything.
+  `WorkItemsController`. T25-3 needs them to change before it can switch anything.
 
 ## Gotchas
 
