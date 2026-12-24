@@ -12,7 +12,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,7 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -28,7 +27,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.springframework.web.context.WebApplicationContext;
 
 /** The whole flow over HTTP, against {@link FakeIdentityProvider}. */
 @SpringBootTest(
@@ -60,8 +59,7 @@ class IdentityProviderSignInTest {
     private JdbcOperations jdbc;
 
     @Autowired
-    @Qualifier("requestMappingHandlerMapping")
-    private RequestMappingHandlerMapping endpoints;
+    private WebApplicationContext application;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -130,19 +128,19 @@ class IdentityProviderSignInTest {
     @Test
     @DisplayName("Every endpoint is reached by the role it was given and those above it, and by nobody below")
     void everyEndpointHasItsRole() {
-        var existing = new TreeSet<String>();
-        endpoints
-                .getHandlerMethods()
-                .keySet()
-                .forEach(endpoint -> endpoint.getPatternValues()
-                        .forEach(path -> endpoint.getMethodsCondition()
-                                .getMethods()
-                                .forEach(method -> existing.add(method + " " + path))));
-        existing.removeIf(endpoint -> !endpoint.contains(" /api/"));
-        // Whoever is signed in may ask who they are.
-        existing.remove("GET /api/me");
-        // Actuator's endpoints are kept apart from CKA's. EveryEndpointTest finds those.
-        existing.add("GET /actuator/flyway");
+        var existing = EveryEndpointTest.endpointsOf(application);
+        // These need no role: anybody may ask whether CKA is up, and whoever is signed in who they are.
+        existing.removeAll(Set.of("GET /actuator/health", "GET /api/me"));
+        existing.removeIf(endpoint -> endpoint.endsWith(" /error"));
+        // Boot adds these two beside the ones CKA asks for, and nobody may call them.
+        assertThat(existing.removeAll(Set.of("GET /actuator", "GET /actuator/health/**")))
+                .isTrue();
+        assertThat(signedInAs("administrator@example.com").get("/actuator").statusCode())
+                .isEqualTo(403);
+        assertThat(signedInAs("administrator@example.com")
+                        .get("/actuator/health/ping")
+                        .statusCode())
+                .isEqualTo(403);
         assertThat(LOWEST_ROLE.keySet()).containsExactlyInAnyOrderElementsOf(existing);
 
         var people = new LinkedHashMap<String, Role>();

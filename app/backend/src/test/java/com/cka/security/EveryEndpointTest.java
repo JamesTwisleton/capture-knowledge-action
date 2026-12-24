@@ -1,11 +1,14 @@
 package com.cka.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 
+import com.cka.pipeline.FailedSteps;
 import com.cka.testsupport.Browser;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,6 +19,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -50,6 +54,9 @@ class EveryEndpointTest {
     @Autowired
     private WebApplicationContext application;
 
+    @MockitoSpyBean
+    private FailedSteps failed;
+
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + directory.resolve("cka.db"));
@@ -77,17 +84,7 @@ class EveryEndpointTest {
         // A valid forged-request token, so that what refuses a POST is the missing sign-in.
         var stranger = new Browser(port).openSignInPage();
         var answers = new TreeMap<String, Integer>();
-        application
-                .getBeansOfType(RequestMappingInfoHandlerMapping.class)
-                .values()
-                .forEach(mapping -> mapping.getHandlerMethods()
-                        .keySet()
-                        .forEach(endpoint -> endpoint.getPatternValues().forEach(pattern -> {
-                            var methods = endpoint.getMethodsCondition().getMethods();
-                            for (var method : methods.isEmpty() ? Set.of(RequestMethod.values()) : methods) {
-                                answers.put(method + " " + pattern, call(stranger, method, pattern));
-                            }
-                        })));
+        endpointsOf(application).forEach(endpoint -> answers.put(endpoint, call(stranger, endpoint)));
 
         assertThat(answers).containsKeys("GET /api/captures/unstored", "POST /api/forgotten", "GET /actuator/flyway");
         // Tomcat turns every TRACE away with a 405 before CKA sees it.
@@ -97,9 +94,27 @@ class EveryEndpointTest {
                         assertThat(status).as(endpoint).isEqualTo(OPEN.contains(endpoint) ? 200 : 401));
     }
 
-    private static int call(Browser browser, RequestMethod method, String pattern) {
-        var path = pattern.replaceAll("\\{[^}]+}", "1").replace("**", "1");
-        return browser.change(method.name(), path, "{}").statusCode();
+    /** Each as {@code GET /api/actions}. One that names no method answers them all. */
+    static Set<String> endpointsOf(WebApplicationContext application) {
+        var endpoints = new TreeSet<String>();
+        application
+                .getBeansOfType(RequestMappingInfoHandlerMapping.class)
+                .values()
+                .forEach(mapping -> mapping.getHandlerMethods()
+                        .keySet()
+                        .forEach(endpoint -> endpoint.getPatternValues().forEach(pattern -> {
+                            var methods = endpoint.getMethodsCondition().getMethods();
+                            for (var method : methods.isEmpty() ? Set.of(RequestMethod.values()) : methods) {
+                                endpoints.add(method + " " + pattern);
+                            }
+                        })));
+        return endpoints;
+    }
+
+    private static int call(Browser browser, String endpoint) {
+        var call = endpoint.split(" ");
+        var path = call[1].replaceAll("\\{[^}]+}", "1").replace("**", "1");
+        return browser.change(call[0], path, "{}").statusCode();
     }
 
     @Test
@@ -143,13 +158,11 @@ class EveryEndpointTest {
     }
 
     @Test
-    @DisplayName("A signed-in caller's mistake is reported as a 400 and not hidden behind a refusal")
+    @DisplayName("A fault in CKA reaches a permitted caller as a 500 and not as a refusal")
     void errorsReachAPermittedCaller() {
+        doThrow(new IllegalStateException("Broken on purpose")).when(failed).open();
         var administrator = new Browser(port).signInAsLocal("made-up-for-this-test");
 
-        assertThat(administrator
-                        .post("/api/captures/unstored/retry", "not json")
-                        .statusCode())
-                .isEqualTo(400);
+        assertThat(administrator.get("/api/failed-steps").statusCode()).isEqualTo(500);
     }
 }
