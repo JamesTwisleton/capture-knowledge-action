@@ -1,6 +1,6 @@
 package com.cka.provider.triage;
 
-/** Where an action has got to. T17 adds DISMISSED. */
+/** Where an action has got to. */
 public enum ActionState {
     /** Waits for a person. */
     PENDING,
@@ -8,5 +8,7 @@ public enum ActionState {
     ACCEPTED,
     APPLIED,
     FAILED,
-    REJECTED
+    REJECTED,
+    /** It failed, and a person said to stop trying. */
+    DISMISSED
 }

@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  * <p>An event may arrive twice or late, and once events survive a restart (T27) a meeting may be judged
  * again with another answer. So the row that is already there wins, except that an applied action
  * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. A person's
- * decision is only ever moved on by {@link #finish}, and of two clicks on one proposal
- * {@link #decide} lets one succeed.
+ * decision is only ever moved on by {@link #finish}, {@link #retry} and {@link #dismiss}, and of two
+ * clicks on one action each of them, like {@link #decide}, lets one succeed.
  */
 @Component
 @RequiredArgsConstructor
@@ -180,6 +180,27 @@ public class TriageStore {
                         "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
                         (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
                         error,
+                        pipelineId,
+                        actionId)
+                > 0;
+    }
+
+    /**
+     * Puts a failed action back to {@code ACCEPTED}, to be carried out again. Who decided on it stays as it
+     * was: a retry is not a second approval.
+     *
+     * @return whether this call did. If not, it had not failed, or somebody already had
+     */
+    public boolean retry(String pipelineId, long actionId) {
+        return jdbc.update("""
+                        UPDATE action SET state = 'ACCEPTED', error = NULL
+                        WHERE pipeline_id = ? AND id = ? AND state = 'FAILED'""", pipelineId, actionId) > 0;
+    }
+
+    /** Gives a failed action up, keeping its error. @return as for {@link #retry} */
+    public boolean dismiss(String pipelineId, long actionId) {
+        return jdbc.update(
+                        "UPDATE action SET state = 'DISMISSED' WHERE pipeline_id = ? AND id = ? AND state = 'FAILED'",
                         pipelineId,
                         actionId)
                 > 0;

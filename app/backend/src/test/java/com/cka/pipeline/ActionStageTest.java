@@ -403,7 +403,7 @@ class ActionStageTest {
                         .threshold(0.85)
                         .decidedBy(MODEL)
                         .build());
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), any());
     }
 
     @Test
@@ -492,7 +492,7 @@ class ActionStageTest {
         verify(decision, never()).requestedChange(any(), any());
         assertThat(requestsNotProposed()).isEmpty();
         assertThat(actions(ActionProposed.class)).isEmpty();
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), any());
     }
 
     @Test

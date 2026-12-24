@@ -32,7 +32,11 @@ public enum AuditStep {
     ACTION_ACCEPTED,
     ACTION_REJECTED,
     ACTION_APPLIED,
-    ACTION_FAILED;
+    ACTION_FAILED,
+    /** A person had a failed action tried again. How that went is the next step. */
+    ACTION_RETRIED,
+    /** A person gave a failed action up. */
+    ACTION_DISMISSED;
 
     /**
      * Static, not an instance member: initialised after the constants, which is what lets it
@@ -44,7 +48,7 @@ public enum AuditStep {
      * The steps a human decides <em>about an action</em>, and so the ones the trust ramp counts
      * (PRD 9.2) and the front end shows as accept/reject history. An action CKA applied by itself
      * is {@link #ACTION_APPLIED} and is deliberately not one of these: it is not evidence of what
-     * a person thinks of that action type.
+     * a person thinks of that action type. Nor is a retry or a dismissal, which answers a failure.
      *
      * <p><strong>Do not widen this set with mention decisions.</strong> PRD 9.2 now describes two
      * kinds of learning from two different sets of decisions: the trust score, which decides

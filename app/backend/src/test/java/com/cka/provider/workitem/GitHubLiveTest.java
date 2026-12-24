@@ -3,6 +3,7 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.WorkItem;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class GitHubLiveTest {
         assertThat(provider.candidatePool()).extracting(WorkItem::id).contains(issue);
         provider.comment(issue, comment);
         provider.comment(issue, comment);
-        provider.close(issue);
+        provider.close(issue, Instant.now());
 
         assertThat(read("/comments?per_page=100")).containsOnlyOnce(meeting);
         assertThat(read("")).contains("\"state\":\"closed\"");

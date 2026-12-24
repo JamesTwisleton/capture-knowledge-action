@@ -7,7 +7,7 @@ stored needed a way back that a person chooses.
 | Controller | Serves |
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
-| `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
+| `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject`, `POST /api/actions/{id}/retry`, `POST /api/actions/{id}/dismiss` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
 | `WorkItemsController` | `GET /api/work-items` |
 

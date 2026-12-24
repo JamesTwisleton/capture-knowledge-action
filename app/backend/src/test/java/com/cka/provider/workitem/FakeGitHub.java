@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,9 @@ class FakeGitHub implements AutoCloseable {
 
     final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
     final Map<String, List<String>> comments = new TreeMap<>();
+
+    /** What happened to every issue, oldest first: the tests need no more than one issue's history. */
+    final List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
 
     /** Each request as "METHOD path body", in order. */
     final List<String> requests = new CopyOnWriteArrayList<>();
@@ -71,8 +76,20 @@ class FakeGitHub implements AutoCloseable {
         failWith(status, body);
     }
 
+    /** Recovers from everything above. */
+    void answerAgain() {
+        loseAnswers = false;
+        onlyWritesFail = false;
+        failWith = null;
+    }
+
     void addIssue(int number, String title) {
         issues.add(Map.of("number", number, "title", title));
+    }
+
+    void addEvent(String event, Instant at) {
+        events.add(Map.of(
+                "event", event, "created_at", at.truncatedTo(ChronoUnit.SECONDS).toString()));
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -94,6 +111,8 @@ class FakeGitHub implements AutoCloseable {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
             } else if (path.equals(ISSUES + "/" + number) && !isWrite) {
                 respond(exchange, 200, json.writeValueAsString(issue(number)));
+            } else if (path.endsWith("/events")) {
+                respondWithPage(exchange, events);
             } else if (exchange.getRequestMethod().equals("PATCH")) {
                 if (!loseAnswers) {
                     respond(exchange, 200, "{}");

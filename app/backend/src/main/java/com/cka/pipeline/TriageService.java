@@ -33,7 +33,7 @@ public class TriageService {
 
     private static final String NO_NOTES = "CKA has no record of where this meeting's notes are";
 
-    static final String INTERRUPTED = "CKA stopped before this finished. It may have been done, so check the ticket";
+    static final String INTERRUPTED = "CKA stopped before this finished. " + WorkItemProvider.MAY_BE_DONE;
 
     private final String pipelineId;
     private final TriageStore triage;
@@ -63,7 +63,7 @@ public class TriageService {
         var actions = named(ids, true);
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
-                carryOut(action);
+                carryOut(find(action.id()));
             }
         }
         return asTheyNowStand(actions);
@@ -116,6 +116,41 @@ public class TriageService {
     }
 
     /**
+     * Has a failed action tried again, the way it was tried the first time. That is safe when the first try
+     * may have arrived: a comment is looked for before it is posted, and a closed ticket is left alone.
+     *
+     * @return the action as it now stands, unchanged if it had not failed or somebody was quicker
+     */
+    public TriagedAction retry(long id, String person) {
+        requireTracker();
+        requireAudit();
+        var failed = transaction.execute(_ -> {
+            var action = find(id);
+            if (!triage.retry(pipelineId, id)) {
+                return null;
+            }
+            audit.retried(proposal(action), person);
+            return action;
+        });
+        if (failed != null) {
+            carryOut(failed);
+        }
+        return find(id);
+    }
+
+    /** Gives a failed action up: nothing tries it again. @return as for {@link #retry} */
+    public TriagedAction dismissFailed(long id, String person) {
+        requireAudit();
+        transaction.executeWithoutResult(_ -> {
+            var failed = find(id);
+            if (triage.dismiss(pipelineId, id)) {
+                audit.dismissed(proposal(failed), failed.error(), person);
+            }
+        });
+        return find(id);
+    }
+
+    /**
      * For startup, before a request can arrive: an action still {@code ACCEPTED} then was being
      * carried out when CKA stopped.
      */
@@ -141,7 +176,7 @@ public class TriageService {
         if (workItems == null) {
             throw new Refused(
                     Refused.Why.NOT_CONFIGURED,
-                    "Nothing can be accepted or linked while CKA_PROVIDER_WORKITEM is none");
+                    "Nothing can be accepted, linked or retried while CKA_PROVIDER_WORKITEM is none");
         }
     }
 
@@ -188,13 +223,15 @@ public class TriageService {
                 throw new Refused(
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first");
-            case REJECTED, FAILED ->
+            case REJECTED, FAILED, DISMISSED ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " was "
-                                + (comment.state() == ActionState.FAILED
-                                        ? "not confirmed: " + comment.error()
-                                        : "rejected by " + comment.decidedBy()));
+                                + switch (comment.state()) {
+                                    case REJECTED -> "rejected by " + comment.decidedBy();
+                                    case DISMISSED -> "dismissed after it failed";
+                                    default -> "not confirmed: " + comment.error();
+                                });
         };
     }
 
@@ -215,19 +252,30 @@ public class TriageService {
         return actions.stream().map(action -> find(action.id())).toList();
     }
 
+    /** @param action as it was before this try, with the error of the last one if there was one */
     private void carryOut(TriagedAction action) {
         String error = null;
         String note = null;
         try {
             switch (action.type()) {
                 case COMMENT -> comment(action);
-                case CLOSE -> note = workItems.close(action.workItemId()) ? null : "it was already closed";
+                case CLOSE ->
+                    note = workItems.close(action.workItemId(), action.decidedAt()) ? null : "it was already closed";
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
-            error = reason(e);
+            error = stillUncertain(action.error(), reason(e));
         }
         finishOrLeave(action, error, note);
+    }
+
+    /** An earlier try that may have arrived may still have, however this one failed. */
+    private static String stillUncertain(String before, String error) {
+        return before == null
+                        || !before.contains(WorkItemProvider.MAY_BE_DONE)
+                        || error.contains(WorkItemProvider.MAY_BE_DONE)
+                ? error
+                : error + ". An earlier try: " + WorkItemProvider.MAY_BE_DONE;
     }
 
     /** One that cannot be saved stays {@code ACCEPTED}, and the next start tries to save that it failed. */

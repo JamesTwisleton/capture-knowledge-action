@@ -44,7 +44,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 - *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it (`api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it, or have a failed one tried again or given up for good (`api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`).
 - *Stops it today:* the cross-origin rule limits other websites' scripts, not direct callers.
 - *Gap:* **T26**. Nothing in this API checks who is asking. The `Host` check (T26) stops the one way around the cross-origin rule, a website that makes its own name point at this computer.
 

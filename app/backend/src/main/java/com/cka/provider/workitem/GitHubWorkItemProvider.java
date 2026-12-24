@@ -4,10 +4,13 @@ import static com.cka.provider.workitem.GitHubIssue.CLOSED;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -122,10 +125,21 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public boolean close(String workItemId) {
+    public boolean close(String workItemId, Instant agreedAt) {
         var doing = "close issue " + workItemId;
         if (CLOSED.equals(issue(workItemId, doing).state())) {
             return false;
+        }
+        // GitHub gives whole seconds, so one in the same second counts as later.
+        var agreed = agreedAt.truncatedTo(ChronoUnit.SECONDS);
+        if (everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
+                .anyMatch(event ->
+                        "reopened".equals(event.event()) && !event.createdAt().isBefore(agreed))) {
+            throw new GitHubException(
+                    "Could not " + doing + ": it was reopened after closing it was agreed. "
+                            + "If it should still be closed, close it on GitHub",
+                    null,
+                    null);
         }
         change(
                 doing,
@@ -202,8 +216,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         } catch (GitHubException e) {
             throw e.status() != null && e.status() < 500
                     ? e
-                    : new GitHubException(
-                            e.getMessage() + ". It may have been done, so check the ticket", e.status(), e);
+                    : new GitHubException(e.getMessage() + ". " + MAY_BE_DONE, e.status(), e);
         }
     }
 
@@ -220,4 +233,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     private record Body(String body) {}
+
+    private record Event(
+            String event, @JsonProperty("created_at") Instant createdAt) {}
 }

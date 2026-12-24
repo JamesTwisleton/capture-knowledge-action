@@ -13,6 +13,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `unstored.json`, `unstored-retry-request.json` | `GET /api/captures/unstored`, `POST …/retry` | T09, exists |
 | `actions.json` | `GET /api/actions`, and the reply to a decision | T15 B |
 | `decide-request.json` | `POST /api/actions/accept`, `POST /api/actions/reject` | T15 B |
+| `actions.json`, one item of it | The reply to `POST /api/actions/{id}/retry` and `…/dismiss`, which take `{}` | T17 |
 | `work-items.json` | `GET /api/work-items` | T15 B |
 | `unmatched-mentions.json` | `GET /api/unmatched-mentions`. One item of it is the reply to a link or a dismissal | T15 C, T23 |
 | `link-request.json` | `POST /api/unmatched-mentions/{id}/link`. `…/dismiss` takes `{}` | T23 |
@@ -29,8 +30,12 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   down, so that it shows all three states.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
-- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. No example
+  shows `DISMISSED`, a failure a person gave up on, which keeps its `error`; or
   `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
+- **Retry and dismiss answer 200 with the action as it now stands**, whatever happened. A retry that failed
+  again is `FAILED` with the new reason. Neither changes `decidedBy`, and one that had not failed is left alone.
+  "Retry all" is one request for each failure on the screen.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
 - **A field is always present**, and `null` when it does not apply.

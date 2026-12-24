@@ -23,6 +23,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import java.nio.file.Files;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -112,7 +113,8 @@ class AcceptOnGitHubTest {
     void anEmptyRepository() {
         github.issues.clear();
         github.comments.clear();
-        github.loseAnswers = false;
+        github.events.clear();
+        github.answerAgain();
         github.requests.clear();
     }
 
@@ -181,6 +183,84 @@ class AcceptOnGitHubTest {
         assertThat(audit.chain(closed.chainId()).getLast().detail())
                 .isEqualTo("Applied CLOSE on 1: it was already closed");
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName(
+            "A comment whose answer was lost is found by the retry, not posted again, even if the ticket has closed since")
+    void aRetryFindsTheCommentThatArrived() {
+        github.addIssue(1, "Flaky test");
+        github.loseAnswers = true;
+        var id = propose(ActionType.COMMENT);
+        triage.accept(List.of(id), "Sam");
+        github.loseAnswers = false;
+        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "closed"));
+
+        assertThat(triage.retry(id, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        assertThat(github.comments.get("1")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Ten clicks on retry at once post the comment that never arrived, once")
+    void retriesAtOncePostOnce() {
+        github.addIssue(1, "Flaky test");
+        var id = propose(ActionType.COMMENT);
+        github.failWritesWith(403, "No");
+        assertThat(triage.accept(List.of(id), "Sam").getFirst().state()).isEqualTo(ActionState.FAILED);
+        github.answerAgain();
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var click = 0; click < 10; click++) {
+                clicks.submit(() -> triage.retry(id, "Sam"));
+            }
+        }
+
+        var action = store.action("default", id).orElseThrow();
+        assertThat(action.state()).isEqualTo(ActionState.APPLIED);
+        assertThat(github.comments.get("1")).hasSize(1);
+        assertThat(audit.chain(action.chainId()))
+                .extracting(AuditEntry::step)
+                .containsExactly(
+                        AuditStep.ACTION_ACCEPTED,
+                        AuditStep.ACTION_FAILED,
+                        AuditStep.ACTION_RETRIED,
+                        AuditStep.ACTION_APPLIED);
+    }
+
+    @Test
+    @DisplayName("A close whose answer was lost: a retry finds it done, but never closes a ticket somebody reopened")
+    void aRetriedCloseRespectsAReopening() {
+        github.addIssue(1, "Flaky test");
+        github.loseAnswers = true;
+        var arrived = propose(ActionType.CLOSE);
+        var reopened = propose(ActionType.CLOSE);
+        triage.accept(List.of(arrived), "Sam");
+        triage.accept(List.of(reopened), "Sam");
+        github.loseAnswers = false;
+        github.requests.clear();
+
+        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "closed"));
+        assertThat(triage.retry(arrived, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
+        github.addEvent("reopened", Instant.now());
+        var refused = triage.retry(reopened, "Sam");
+        assertThat(refused.state()).isEqualTo(ActionState.FAILED);
+        assertThat(refused.error()).contains("it was reopened after closing it was agreed");
+
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName("A ticket reopened before anybody proposed closing it can be closed")
+    void anOldReopeningIsNoObjection() {
+        github.addIssue(1, "Flaky test");
+        github.addEvent("reopened", Instant.now().minusSeconds(60));
+
+        assertThat(triage.accept(List.of(propose(ActionType.CLOSE)), "Sam"))
+                .extracting(TriagedAction::state)
+                .containsExactly(ActionState.APPLIED);
     }
 
     @Test
