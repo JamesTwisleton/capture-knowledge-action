@@ -161,6 +161,27 @@ test('tickets that arrive late do not take the keyboard from another card', asyn
   await expect(other).toBeFocused();
 });
 
+test('somebody who asks on a second card while the tickets are read chooses there, and the page does not jump', async ({ page }) => {
+  const state = await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
+  await open(page, '/triage');
+  await settle(page);
+  const before = state.ticketsRead;
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => (answerNow = resolve));
+  await page.route(`${BACK_END}/api/work-items`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const cards = section(page, 'Unmatched mentions').getByRole('article');
+  await cards.first().getByRole('button', { name: 'Link to a ticket…' }).press('Enter');
+  await cards.nth(1).getByRole('button', { name: 'Reading the open tickets…' }).press('Enter');
+  await page.evaluate(() => scrollTo(0, 0));
+  answerNow();
+  await expect(cards.nth(1).getByRole('combobox')).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(state.ticketsRead).toBe(before + 1);
+});
+
 test('says so when there is no ticket to link to, and can look again', async ({ page }) => {
   await backEnd(page);
   let tickets: Ticket[] = [];

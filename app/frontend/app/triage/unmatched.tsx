@@ -48,8 +48,8 @@ function Card({
   const from = meetingTitle ?? 'a meeting CKA could not record';
   const ask = tickets.reading ? 'Reading the open tickets…' : 'Link to a ticket…';
   useEffect(() => {
-    // The button that asked has gone, and took the keyboard's place with it, unless somebody has moved on.
-    if (tickets.askedOn === id && document.activeElement === document.body) select.current?.focus();
+    // The button that asked has gone, and took the keyboard's place with it, unless that is on something that stays.
+    if (tickets.askedOn === id && document.activeElement === document.body) select.current?.focus({ preventScroll: true });
   }, [tickets.open]);
 
   const choices: Choice[] = [
@@ -123,12 +123,12 @@ function Card({
 /** Read when somebody wants to choose one, because each question reads every ticket from the ticket system. */
 function useOpenTickets() {
   const [open, setOpen] = useState<Ticket[]>();
-  const [askedOn, setAskedOn] = useState<number>(); // The card, though the answer is for all of them.
+  const [askedOn, setAskedOn] = useState<number>(); // The last card, though the answer is for all of them.
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState<string>();
   const read = async (card: number) => {
-    if (reading) return;
     setAskedOn(card);
+    if (reading) return;
     setReading(true);
     setProblem(undefined);
     try {

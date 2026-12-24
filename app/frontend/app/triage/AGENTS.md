@@ -16,6 +16,6 @@ What waits for a person, what failed, how often people agreed to a close, and wh
 - **Ask for a ticket's title through [`lib/use-tickets.ts`](../../lib/AGENTS.md).** Each call to `/api/work-items` reads
   every ticket from the ticket system.
 - **Failed cards keep their place too** (`failed.tsx`), with the buttons from [`Answers`](../../components/AGENTS.md).
-- **Unmatched mentions** (`unmatched.tsx`) read the tickets again when somebody wants to choose one, because the titles may be
-  hours old.
+- **Unmatched mentions** (`unmatched.tsx`) read the tickets once, when somebody first wants to choose one, and keep them until the
+  page is left.
 - **Suggestions** (`suggestions.tsx`) send `from` and `to` back exactly as they came, and always show `caution`.
