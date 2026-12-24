@@ -23,6 +23,7 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
   is sent as written, with its link to the recording.
 - **A new `AuditStep` does not compile until `fitToSend` lists it.** If its detail can hold an error, the error
   must come last, after `": "`, as `AuditTrail` words it now.
+  `reasonsAreCutOff` fails if that wording changes.
 - **`WhatAssistantsReceiveTest` calls every tool** with hostile speech, secrets and another pipeline's data in
   the database, and fails until a new tool is added to it. T18-4's tools change things, so its
   `nothingChanges` must then keep to those that only read.

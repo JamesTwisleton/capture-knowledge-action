@@ -48,7 +48,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -237,25 +236,13 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("There are eight tools, and all say they only read")
+    @DisplayName("Every tool says it only reads, and describes its answer")
     void tools() {
-        // Exact, so that a tool which can change something is added here on purpose.
-        assertThat(assistant.listTools().tools())
-                .allSatisfy(tool -> {
-                    assertThat(tool.annotations().readOnlyHint()).isTrue();
-                    assertThat(tool.annotations().destructiveHint()).isFalse();
-                    assertThat(tool.outputSchema()).isNotEmpty();
-                })
-                .extracting(McpSchema.Tool::name)
-                .containsExactlyInAnyOrder(
-                        "get_decision_history",
-                        "get_review_item",
-                        "get_status",
-                        "list_failures",
-                        "list_items_to_review",
-                        "list_unmatched_mentions",
-                        "read_meeting_note",
-                        "search_meeting_notes");
+        assertThat(assistant.listTools().tools()).isNotEmpty().allSatisfy(tool -> {
+            assertThat(tool.annotations().readOnlyHint()).isTrue();
+            assertThat(tool.annotations().destructiveHint()).isFalse();
+            assertThat(tool.outputSchema()).isNotEmpty();
+        });
     }
 
     @Test
@@ -389,32 +376,26 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("Status says whether CKA is watching for recordings, before the first look has ended and after")
-    void watching() {
-        assertThat(json("get_status", Map.of()).has("watching")).isFalse();
-
+    @DisplayName("Status says when CKA last looked for recordings, once it has")
+    void lookingForRecordings() {
         doReturn(new PollingStatus(0, 0, null)).when(watcher).status();
-        assertThat(json("get_status", Map.of()).path("watching"))
-                .isEqualTo(JSON.valueToTree(Map.of("looks", 0, "meetingsCaptured", 0)));
+        assertThat(json("get_status", Map.of()).has("lastLookedForRecordings")).isFalse();
 
         doReturn(new PollingStatus(3, 2, Instant.EPOCH)).when(watcher).status();
-        assertThat(json("get_status", Map.of()).path("watching"))
-                .isEqualTo(JSON.valueToTree(
-                        Map.of("looks", 3, "meetingsCaptured", 2, "lastLookedAt", "1970-01-01T00:00:00Z")));
+        assertThat(json("get_status", Map.of()).path("lastLookedForRecordings").asString())
+                .isEqualTo("1970-01-01T00:00:00Z");
     }
 
     @Test
-    @DisplayName("The history names the ticket that a request or a failure was about, without the reason")
-    void reasonsAreLeftOut() {
-        for (var detail : List.of("A request about 142 was not proposed: it is closed", "Worded some other way")) {
-            audit.record(step(AuditStep.REQUEST_NOT_PROPOSED).detail(detail).build());
-        }
+    @DisplayName("A refusal or a failure in words CKA does not know is left out of the history whole")
+    void unknownWording() {
+        audit.record(step(AuditStep.REQUEST_NOT_PROPOSED)
+                .detail("Worded some other way")
+                .build());
 
-        var steps = json("get_decision_history", Map.of("meetingId", REFINEMENT.toString()))
-                .path("steps");
+        var answer = json("get_decision_history", Map.of("meetingId", REFINEMENT.toString()));
 
-        assertThat(steps.at("/0/quotedDetail").asString()).isEqualTo("A request about 142 was not proposed");
-        assertThat(steps.at("/1").has("quotedDetail")).isFalse();
+        assertThat(answer.at("/steps/0").has("quotedDetail")).isFalse();
     }
 
     @Test
@@ -587,20 +568,9 @@ class AssistantToolsTest {
         assertThat(answer.content().toString()).contains(why);
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "get_decision_history",
-                "get_review_item",
-                "get_status",
-                "list_failures",
-                "list_items_to_review",
-                "list_unmatched_mentions",
-                "read_meeting_note",
-                "search_meeting_notes"
-            })
-    @DisplayName("When something breaks, the log says what and the assistant is not told")
-    void errorsKeepTheirDetails(String tool, CapturedOutput log) {
+    @Test
+    @DisplayName("When something breaks, the log says what and the assistant is not told, whatever the tool")
+    void errorsKeepTheirDetails(CapturedOutput log) {
         var failure = new IllegalStateException("SELECT made_up", new IllegalStateException("/made/up/path"));
         doThrow(failure).when(captured).allTitles();
         doThrow(failure).when(failed).open();
@@ -611,10 +581,16 @@ class AssistantToolsTest {
         doThrow(failure).when(audit).chain(any());
         doThrow(failure).when(checks).latest();
 
-        var answer = call(tool, Map.of("title", "a", "itemId", 1, "meetingId", REFINEMENT.toString()));
+        var tools = assistant.listTools().tools();
+        for (var tool : tools) {
+            var answer = call(tool.name(), Map.of("title", "a", "itemId", 1, "meetingId", REFINEMENT.toString()));
 
-        assertThat(answer.isError()).isTrue();
-        assertThat(answer.content().toString()).contains("Its log says why").doesNotContain("made_up", "/made/up/path");
+            assertThat(answer.isError()).as(tool.name()).isTrue();
+            assertThat(answer.content().toString())
+                    .contains("Its log says why")
+                    .doesNotContain("made_up", "/made/up/path");
+        }
+        assertThat(log.getAll().split("Could not answer an assistant")).hasSize(tools.size() + 1);
         assertThat(log).contains("SELECT made_up", "/made/up/path");
     }
 

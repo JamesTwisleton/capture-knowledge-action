@@ -134,7 +134,8 @@ class AssistantTools {
             description = "Tells step by step what CKA and people did with one meeting, oldest first, with the scores"
                     + " behind each decision. Use it when somebody asks why CKA did something, or did not. It says"
                     + " that something failed or was not proposed but not why, and that a person decided but not"
-                    + " who: CKA's own page shows both." + QUOTED,
+                    + " who: CKA's own page shows both. A summary or a note that failed is in list_failures and not here."
+                    + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -151,8 +152,9 @@ class AssistantTools {
     @McpTool(
             name = "search_meeting_notes",
             description = "Finds the notes of meetings CKA captured whose title contains some text, ignoring case,"
-                    + " with the most recent meeting first. An empty text finds them all, so use that for \"my last"
-                    + " meeting\". It searches titles only, not what was said: read_meeting_note gives that." + QUOTED,
+                    + " with the latest captured first. An empty text finds them all, so use that for \"my last"
+                    + " meeting\", and compare the dates in the titles, because an old meeting can be captured late."
+                    + " It searches titles only, not what was said: read_meeting_note gives that." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -214,7 +216,7 @@ class AssistantTools {
     @McpTool(
             name = "get_status",
             description = "Says whether CKA is working: whether each thing it connects to is UP, DOWN or OFF, when"
-                    + " that was last checked, and whether it is watching for recordings. DOWN with no checkedAt means"
+                    + " that was last checked, and when it last looked for new recordings. DOWN with no checkedAt means"
                     + " not checked yet. OFF means nobody set it up. It does not say why one is DOWN: CKA's own page"
                     + " does.",
             generateOutputSchema = true,
@@ -229,7 +231,7 @@ class AssistantTools {
                 checks.latest().stream().map(Connection::of).toList(),
                 Optional.ofNullable(watcher.getIfAvailable())
                         .map(FolderWatcher::status)
-                        .map(Watching::of)
+                        .map(PollingStatus::lastPolledAt)
                         .orElse(null)));
     }
 
@@ -239,7 +241,7 @@ class AssistantTools {
                     + " which are summarise, knowledge (writing the note), action (looking for tickets), audit and"
                     + " triage (recording what happened). failedItems: comments and closes that did not reach the"
                     + " ticket, or may not have. meetingsWithoutNotes: captured, with no note seen and no known"
-                    + " failure. A recent one may still be being summarised; an old one probably failed, or"
+                    + " failure. A recent one may still be being summarised, or just have its note; an old one probably failed, or"
                     + " summarising was switched off. Use it when somebody asks what failed or why a meeting is"
                     + " missing. It does not say why a step failed, and leaves out a note deleted later and a failure"
                     + " whose meeting is unknown: CKA's own page shows the reasons." + QUOTED,
@@ -441,17 +443,8 @@ class AssistantTools {
 
     /** @param watching missing when no folder is watched */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Status(List<Connection> connections, @Nullable Watching watching) {}
-
-    /** @param lastLookedAt missing until the first look has ended */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Watching(
-            int looks, int meetingsCaptured, @Nullable Instant lastLookedAt) {
-
-        static Watching of(PollingStatus status) {
-            return new Watching(status.polls(), status.captured(), status.lastPolledAt());
-        }
-    }
+    /** @param lastLookedForRecordings missing when it does not look, or has not finished once; a failed look counts */
+    record Status(List<Connection> connections, @Nullable Instant lastLookedForRecordings) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Connection(

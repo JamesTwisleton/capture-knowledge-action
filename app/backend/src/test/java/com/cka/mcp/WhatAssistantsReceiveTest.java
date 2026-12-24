@@ -299,6 +299,7 @@ class WhatAssistantsReceiveTest {
         var tools = JSON.readTree(response.body().substring(response.body().indexOf('{')))
                 .at("/result/tools");
 
+        // Exact, so that a tool which can change something is added here on purpose.
         assertThat(tools.valueStream().map(tool -> tool.path("name").asString()))
                 .containsExactlyInAnyOrderElementsOf(EVERY_TOOL.keySet());
         assertThat(tools.valueStream()
@@ -365,6 +366,26 @@ class WhatAssistantsReceiveTest {
                     .doesNotContain("sk-made-up", "/made/up", "internal.example", PERSON, KEY, directory.toString());
             assertThat(answer.toString().contains(RECORDING)).as(tool).isEqualTo(tool.equals("read_meeting_note"));
         });
+    }
+
+    @Test
+    @DisplayName("The history names the ticket or the step that a failure was about, without the reason")
+    void reasonsAreCutOff() {
+        var steps = answer("get_decision_history", EVERY_TOOL.get("get_decision_history"))
+                .at("/structuredContent/steps");
+        var details = new TreeMap<String, String>();
+        steps.forEach(step -> details.put(
+                step.path("step").asString(), step.path("quotedDetail").asString("")));
+
+        assertThat(details)
+                .containsEntry("CONTENT_CAPTURED", "")
+                .containsEntry("KNOWLEDGE_STORED", "")
+                .containsEntry("THRESHOLD_CHANGED", "")
+                .containsEntry("JUDGING_FAILED", "Could not judge the meeting")
+                .containsEntry("REQUEST_NOT_PROPOSED", "A request about 142 was not proposed")
+                .containsEntry("ACTION_FAILED", "Failed CLOSE on 142")
+                .containsEntry("ACTION_DISMISSED", "Dismissed CLOSE on 142, which had failed")
+                .containsEntry("STEP_DISMISSED", "Gave up judging the meeting, which had failed");
     }
 
     @Test
