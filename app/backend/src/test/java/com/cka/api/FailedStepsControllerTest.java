@@ -1,7 +1,7 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -11,10 +11,9 @@ import static org.mockito.Mockito.when;
 import com.cka.pipeline.FailedStep;
 import com.cka.pipeline.FailedSteps;
 import com.cka.provider.eventbus.FailedEvent.State;
+import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.time.Instant;
@@ -26,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -33,13 +33,24 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /** What each one does is {@code FailedStepsTest}'s. This is which request reaches which, and under whose name. */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.user-name=Sam", "cka.api.allowed-origin=http://localhost:3000"
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(SignedInAsPat.class)
 @DisplayName("Failed steps can be listed, retried, switched and dismissed over HTTP (T17)")
 class FailedStepsControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @MockitoBean
     private FailedSteps steps;
@@ -59,42 +70,31 @@ class FailedStepsControllerTest {
     }
 
     @Test
-    @DisplayName("Each does its own thing under the installation's name, whatever the request says")
+    @DisplayName("Each does its own thing under the name of whoever is signed in, whatever the request says")
     void eachReachesItsOwn() throws Exception {
-        var list = send(request("").header("Origin", "http://localhost:3000"));
+        var list = browser.get("/api/failed-steps");
         assertThat(list.body()).contains("\"state\":\"FAILED\"");
-        assertThat(list.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
 
-        assertThat(send(json("/1/retry")).body()).contains("\"state\":\"RETRYING\"");
-        assertThat(send(json("/1/switch")).body()).contains("\"state\":\"DONE\"");
-        assertThat(send(json("/1/dismiss")).body()).contains("\"state\":\"DISMISSED\"");
+        assertThat(post("/1/retry").body()).contains("\"state\":\"RETRYING\"");
+        assertThat(post("/1/switch").body()).contains("\"state\":\"DONE\"");
+        assertThat(post("/1/dismiss").body()).contains("\"state\":\"DISMISSED\"");
 
-        verify(steps).retry(1, "Sam");
-        verify(steps).switchProvider(1, "Sam");
-        verify(steps).dismiss(1, "Sam");
+        verify(steps).retry(1, PAT);
+        verify(steps).switchProvider(1, PAT);
+        verify(steps).dismiss(1, PAT);
     }
 
     @ParameterizedTest
-    @DisplayName("Neither a form on another website nor a nameless installation can do any of them")
+    @DisplayName("A form on another website can do none of them")
     @ValueSource(strings = {"retry", "switch", "dismiss"})
-    void nobodyElseCan(String path) throws Exception {
+    void aFormDoesNothing(String path) throws Exception {
         for (var type : List.of("text/plain", "application/x-www-form-urlencoded")) {
-            var form =
-                    request("/1/" + path).header("Content-Type", type).POST(HttpRequest.BodyPublishers.ofString("{}"));
-            assertThat(send(form).statusCode()).isEqualTo(415);
+            assertThat(browser.postForm("/api/failed-steps/1/" + path, type, "{}")
+                            .statusCode())
+                    .isEqualTo(415);
         }
-        assertThat(send(request("/1/" + path).POST(HttpRequest.BodyPublishers.noBody()))
-                        .statusCode())
+        assertThat(browser.postForm("/api/failed-steps/1/" + path, null, "").statusCode())
                 .isEqualTo(415);
-        var nameless = new FailedStepsController(steps, new DecidingPerson(" "));
-        assertThatThrownBy(() -> {
-                    switch (path) {
-                        case "retry" -> nameless.retry(1);
-                        case "switch" -> nameless.switchProvider(1);
-                        default -> nameless.dismiss(1);
-                    }
-                })
-                .hasMessageContaining("CKA_USER_NAME");
         verifyNoInteractions(steps);
     }
 
@@ -102,17 +102,7 @@ class FailedStepsControllerTest {
         return new FailedStep(1, null, null, "action", "x", Instant.EPOCH, state, null, "x");
     }
 
-    private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/failed-steps" + path));
-    }
-
-    private HttpRequest.Builder json(String path) {
-        return request(path)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"person\":\"Mallory\"}"));
-    }
-
-    private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> post(String path) {
+        return browser.post("/api/failed-steps" + path, "{\"person\":\"Mallory\"}");
     }
 }

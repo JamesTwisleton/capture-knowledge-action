@@ -8,6 +8,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.Prompt;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.testsupport.InMemoryEventBus;
@@ -26,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -68,7 +70,7 @@ class LlmProviderWiringTest {
     }
 
     @Autowired
-    private LlmProvider llm;
+    private PipelineProviders providers;
 
     @Autowired
     private EventBus bus;
@@ -80,9 +82,9 @@ class LlmProviderWiringTest {
     private PromptStore prompts;
 
     @Test
-    @DisplayName("The provider bean is the LangChain4j one")
+    @DisplayName("The provider is the LangChain4j one")
     void theProviderBeanIsTheLangChain4jOne() {
-        assertThat(llm).isInstanceOf(LangChain4jLlmProvider.class);
+        assertThat(providers.current("default").llm()).isInstanceOf(LangChain4jLlmProvider.class);
     }
 
     /**
@@ -93,6 +95,12 @@ class LlmProviderWiringTest {
      */
     @TestConfiguration
     static class AnEventBusThatNeedsNoBroker {
+
+        @Bean
+        @Primary
+        ChatModels theMockedModel(ChatModel mocked) {
+            return _ -> mocked;
+        }
 
         @Bean
         EventBus eventBus() {

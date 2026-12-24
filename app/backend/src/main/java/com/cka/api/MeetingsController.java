@@ -5,8 +5,8 @@ import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.Provenance;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedMeeting;
 import com.cka.provider.triage.UnmatchedMention;
@@ -19,7 +19,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,7 +34,6 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "${cka.api.allowed-origin}")
 @RequiredArgsConstructor
 class MeetingsController {
 
@@ -43,7 +41,7 @@ class MeetingsController {
     private static final int TRUST_WINDOW_DAYS = 30;
 
     private final TriageStore triage;
-    private final ObjectProvider<KnowledgeProvider> knowledge;
+    private final PipelineProviders providers;
     private final ObjectProvider<AuditStore> audit;
     private final Clock clock;
 
@@ -57,7 +55,8 @@ class MeetingsController {
     Note note(@PathVariable UUID chainId) {
         var page = triage.page(PipelineConfiguration.PIPELINE_ID, chainId)
                 .orElseThrow(() -> notFound("There is no note for meeting " + chainId));
-        return Optional.ofNullable(knowledge.getIfAvailable())
+        return Optional.ofNullable(
+                        providers.current(PipelineConfiguration.PIPELINE_ID).knowledge())
                 .flatMap(store -> store.read(PipelineConfiguration.PIPELINE_ID, page.id(), page.title()))
                 .map(markdown -> new Note(page.title(), markdown))
                 .orElseThrow(() -> notFound("The note cannot be opened. It was probably moved, renamed or deleted"));

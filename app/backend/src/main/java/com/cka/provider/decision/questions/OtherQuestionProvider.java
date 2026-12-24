@@ -1,24 +1,22 @@
 package com.cka.provider.decision.questions;
 
+import com.cka.provider.ProviderFactory;
 import com.cka.provider.decision.DecisionProvider;
-import com.cka.provider.decision.QuestionDecisionProvider;
-import dev.langchain4j.model.chat.ChatModel;
+import com.cka.provider.llm.ChatModels;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
  * The question provider that is not selected, if it is set up all the same, so that a person can send it a
- * meeting the selected one could not judge (T17). It is not a {@link QuestionProvider} bean, because there
- * must be one of those.
+ * meeting the selected one could not judge (T17).
  */
 @Component
 @RequiredArgsConstructor
 public class OtherQuestionProvider {
 
     private final Environment settings;
-    private final ObjectProvider<ChatModel> chat;
+    private final ChatModels models;
 
     /**
      * @param name     what {@code CKA_PROVIDER_DECISION} calls it, or {@code null} if there is none
@@ -29,20 +27,17 @@ public class OtherQuestionProvider {
 
     public Other find() {
         var selected = settings.getProperty("cka.provider.decision", "none");
-        if (selected.equalsIgnoreCase("jev")) {
-            var model = chat.getIfAvailable();
-            return model == null
-                    ? none("No other decision provider is set up. The LLM needs CKA_PROVIDER_LLM")
-                    : new Other("langchain4j", new QuestionDecisionProvider(new LlmQuestionProvider(model)), null);
-        }
-        try {
-            return new Other("jev", new QuestionDecisionProvider(new JevQuestionProvider(settings)), null);
-        } catch (IllegalStateException noKey) {
-            return none("No other decision provider is set up. Jev needs TYPESAFE_API_KEY");
-        }
+        var factories = new QuestionsConfiguration();
+        return selected.equalsIgnoreCase("jev")
+                ? build(factories.askingTheLlm(models), "The LLM needs CKA_PROVIDER_LLM")
+                : build(factories.askingJev(), "Jev needs TYPESAFE_API_KEY");
     }
 
-    private static Other none(String whyNot) {
-        return new Other(null, null, whyNot);
+    private Other build(ProviderFactory<DecisionProvider> other, String needs) {
+        try {
+            return new Other(other.name(), other.create().apply(settings), null);
+        } catch (IllegalStateException notSetUp) {
+            return new Other(null, null, "No other decision provider is set up. " + needs);
+        }
     }
 }

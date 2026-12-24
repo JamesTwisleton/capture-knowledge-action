@@ -12,8 +12,6 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * The LLM provider on LangChain4j (T12): captured content in, a {@link Summary} out, written to
@@ -21,7 +19,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>It holds a {@link ChatModel}, not an Anthropic client. That interface is LangChain4j's
  * vendor-neutral one, so Claude, Gemini, OpenAI and a local Ollama model are all the same type
- * here and swapping between them is a dependency and a bean — never a change to this class
+ * here and swapping between them is a dependency and a case in
+ * {@link LangChain4jConfiguration} — never a change to this class
  * (PRD 7.2). It is also what keeps every LLM call inside one gateway, which is the claim
  * Section 3 makes and the thing J7's cost tracking counts.
  *
@@ -29,8 +28,6 @@ import org.springframework.stereotype.Component;
  * provider's, against the real candidate pool — and nothing is written to the knowledge
  * provider: {@code SummariseStage} publishes the result and T06 picks it up off the bus.
  */
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "llm", havingValue = "langchain4j")
 @RequiredArgsConstructor
 public class LangChain4jLlmProvider implements LlmProvider {
 

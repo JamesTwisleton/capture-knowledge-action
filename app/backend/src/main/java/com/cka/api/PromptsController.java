@@ -5,7 +5,6 @@ import com.cka.provider.prompt.PromptStore;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,7 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api/prompts")
-@CrossOrigin(origins = "${cka.api.allowed-origin}")
 @RequiredArgsConstructor
 class PromptsController {
 

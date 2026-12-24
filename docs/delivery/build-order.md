@@ -42,7 +42,7 @@ without tests.
 | T25-5 | MCP setup tools | T25-3, T18; T24 for Confluence | 300 |
 | T27 PR 1 | Durable queues, not yet used by the pipeline | PR 41. In review: [PR 52](https://github.com/JamesTwisleton/capture-knowledge-action/pull/52) | 250 |
 | T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1. In review: [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61) | 30 |
-| T27 PR 3 | Scanning, pinned CI actions, steadier downloads | [PR 76](https://github.com/JamesTwisleton/capture-knowledge-action/pull/76), which it is stacked on. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
+| T27 PR 3 | Scanning, pinned CI actions, steadier downloads | [PR 75](https://github.com/JamesTwisleton/capture-knowledge-action/pull/75), which it is stacked on. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
 | T27 PR 4 | Production images | Nothing; must fit T26 PR 2. In review: [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) | 300 |
 | PRD corrections | One PR and one version bump for the decisions the PRD contradicts | [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48), which takes v0.9.10. In review: [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57), v0.9.11 | docs |
 

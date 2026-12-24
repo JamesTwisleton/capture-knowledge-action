@@ -34,21 +34,29 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 
 ## Selecting an implementation
 
-Implementations are Spring beans, chosen by configuration through DI (PRD 8.1). The convention,
-for the first ticket that adds one:
+Each implementation declares a `ProviderFactory` bean: the name that chooses it, and how to build it from
+the settings (T25). It is always registered, and building it twice with different settings gives two
+providers. `ProvidersConfiguration` builds the ones the settings name.
 
 ```java
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "knowledge", havingValue = "markdown-vault")
-public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
+@Bean
+ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
+    return new ProviderFactory<>("markdown-vault", settings -> new MarkdownVaultKnowledgeProvider(…));
+}
 ```
 
+- **The LLM, knowledge, decision and work item providers are not beans.** Ask `PipelineProviders`. The
+  others, capture included, are beans with `@ConditionalOnProperty`.
+- **Building one fails if a setting is missing, and says which.** That stops CKA from starting. The message
+  must never hold a credential's value.
+- **A name CKA does not have gives an `UnknownProvider`.** CKA starts, and each meeting fails at that step
+  with the names that can be chosen. The message leaves out the name that was set, in case it is a key
+  pasted on the wrong line.
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
   the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
-- **Provider types stay registrable** (PRD 10) for free: a new type is a new interface with
-  beans implementing it. There is no registry class or enum of types to edit, and there must not
-  be one.
+- **Provider types stay registrable** (PRD 10): a new type is a new interface. If each pipeline chooses its own,
+  add it to `ProviderSet` and `ProvidersConfiguration`.
 - The stages get wired into Spring in [`com.cka.config`](../config/AGENTS.md) by the same ticket.
   T12 was the first to do it: shipping `LangChain4jLlmProvider` is what gave `SummariseStage` a
   provider to call, so the two landed together. An interface with no implementation yet is simply
@@ -64,9 +72,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **`CaptureStage` and `RecaptureDeletedNotes` still keep the provider they started with**.
-  `ProviderChecks`, `WorkItemsController` and `MeetingsController` ask Spring instead of `PipelineProviders`.
-  T25-3 has to settle all five first. The check for deleted notes must not simply ask for the current
+- **`CaptureStage`, `RecaptureDeletedNotes`, `ProviderChecks` and `OtherQuestionProvider` still go by what
+  CKA started with.** T25-3 has to settle all four first. The check for deleted notes must not simply ask for the current
   store: every old note would look deleted (T24).
 
 ## Gotchas

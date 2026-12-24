@@ -27,7 +27,8 @@ import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
-import com.cka.provider.ProviderSet;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
@@ -35,20 +36,25 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -68,14 +74,19 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.knowledge=none",
             "cka.provider.audit=sql",
             "cka.provider.decision=jev",
-            "TYPESAFE_API_KEY=a-key",
+            "cka.provider.workitem=test",
+            // Not TYPESAFE_API_KEY: a real key in the secrets folder would win over that, and be printed below.
+            "cka.jev.api-key=" + QuestionsToGatesTest.KEY,
             "cka.jev.timeout-seconds=10",
             "cka.decision.trigger-phrase=for the rubber duck",
             "cka.decision.max-automatic-comments=10"
         })
-@Import(QuestionsToGatesTest.AnEventBusThatNeedsNoBroker.class)
+@Import({QuestionsToGatesTest.AnEventBusThatNeedsNoBroker.class, TestProviders.class})
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("With a question provider chosen, a stored meeting is scored and acted on (T08)")
 class QuestionsToGatesTest {
+
+    static final String KEY = "synthetic-key";
 
     private static final FakeModelServer JEV = fakeJev();
 
@@ -86,13 +97,17 @@ class QuestionsToGatesTest {
     private AuditStore audit;
 
     @Autowired
-    private DecisionProvider decision;
+    private PipelineProviders providers;
 
     @Autowired
     private SqlThresholds thresholds;
 
     @MockitoBean
     private WorkItemProvider workItems;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void localServices(DynamicPropertyRegistry registry) throws IOException {
@@ -177,6 +192,29 @@ class QuestionsToGatesTest {
     }
 
     @Test
+    @DisplayName(
+            "The key is sent to the model, and is in no event, audit entry, log or error, even if the model repeats it")
+    void theKeyGoesNowhereElse(CapturedOutput output) {
+        JEV.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 0.97}, \"q2\": {\"noul\": 0.02}}}");
+        JEV.willReturn(200, "{\"answers\": {\"q1\": {\"noul\": 0.88}}}");
+        var judged = store("Tom: for the rubber duck, close 142.");
+        JEV.willReturn(401, "{\"detail\": \"" + KEY + " was refused\"}");
+        var failed = ChainId.next();
+
+        assertThatThrownBy(() -> store(failed, "Tom: 142 is done."))
+                .satisfies(error -> assertThat(Throwables.getStackTrace(error))
+                        .contains("401")
+                        .doesNotContain(KEY));
+
+        assertThat(JEV.requests.getLast().headers().getFirst("Authorization")).contains(KEY);
+        assertThat(((InMemoryEventBus) bus).published().toString())
+                .contains(judged.toString())
+                .doesNotContain(KEY);
+        assertThat(audit.chain(judged).toString() + audit.chain(failed)).doesNotContain(KEY);
+        assertThat(output).doesNotContain(KEY);
+    }
+
+    @Test
     @Timeout(20)
     @DisplayName("A model too slow for the time limit is recorded as a failure, and asked nothing more")
     void aModelThatIsTooSlowIsRecorded() {
@@ -185,7 +223,7 @@ class QuestionsToGatesTest {
         var hurried = new InMemoryEventBus();
         var trail = new AuditTrail(audit, hurried, Clock.systemUTC());
         new ActionStage(
-                        _ -> new ProviderSet(null, null, decision, workItems),
+                        providers,
                         new CommentPolicy(false),
                         thresholds::current,
                         10,

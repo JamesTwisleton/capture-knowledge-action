@@ -6,7 +6,7 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 | | |
 |---|---|
 | Selected by | `cka.provider.llm=langchain4j` (`CKA_PROVIDER_LLM`), and **off by default** |
-| Model | whichever `ChatModel` bean exists; `AnthropicChatModelConfiguration` supplies Claude |
+| Model | whichever `ChatModels` connects to; `LangChain4jConfiguration` supplies Claude |
 | Settings | `cka.llm.api-key` (file `app/data/secrets/cka.llm.api-key`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
 | Prompt | read from `PromptStore.current(contentType)` — T11 applies the fallback, not this class |
 
@@ -17,13 +17,9 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
   because a blank key with the provider selected is a boot failure.
 - **It holds a `ChatModel`, not an Anthropic client.** That interface is LangChain4j's
   vendor-neutral one, so Gemini, OpenAI and a local Ollama model are the same type here:
-  substituting one is a dependency and a `@Bean`, never an edit to the provider.
-- **A second vendor is selected by `cka.llm.vendor`, not by `@ConditionalOnMissingBean`.** That
-  annotation is evaluated while configuration classes are processed, so which vendor won would
-  depend on registration order — the same
-  unreliability [`../../config/AGENTS.md`](../../config/AGENTS.md) bans for `@ConditionalOnBean`.
-  `anthropic` is the default; a Gemini binding carries `havingValue = "gemini"` and the property
-  decides, deterministically.
+  substituting one is a dependency and a case in `LangChain4jConfiguration`, never an edit to the provider.
+- **`cka.llm.vendor` chooses the vendor.** `anthropic` is the default and the only one. Any other stops CKA
+  from starting.
 - **Attribute to the vendor, never to the gateway.** `Provenance.provider` comes from
   `ChatModel.provider()` — "anthropic", "ollama" — because "langchain4j" is true of every LLM
   call CKA will ever make and so distinguishes nothing, and the audit trail exists to say which
@@ -42,5 +38,5 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 - **Always fill `Summary.producedBy`** with the provider and the exact model. The audit trail and
   cost tracking attribute by it.
 - **Don't widen this interface for the decision fallback.** T08's fallback is
-  `LlmQuestionProvider`, in [`../decision/questions`](../decision/questions/AGENTS.md). It shares this
-  package's `ChatModel` bean and does not call through `LlmProvider`.
+  `LlmQuestionProvider`, in [`../decision/questions`](../decision/questions/AGENTS.md). It is built
+  with this package's `ChatModels` and does not call through `LlmProvider`.
