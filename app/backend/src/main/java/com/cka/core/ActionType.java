@@ -7,7 +7,21 @@ package com.cka.core;
  */
 public enum ActionType {
     /** Low risk: changes nothing on the item, so needs no trigger phrase. */
-    COMMENT,
+    COMMENT(true),
     /** Mutating: needs the trigger phrase and an explicit item id (PRD 9.1, check 2). */
-    CLOSE
+    CLOSE(false);
+
+    private final boolean automatic;
+
+    ActionType(boolean automatic) {
+        this.automatic = automatic;
+    }
+
+    /**
+     * The trust setting (PRD 9.1, check 4): whether CKA may do this without a person. Fixed in
+     * the MVP, where every state change waits for one.
+     */
+    public boolean automatic() {
+        return automatic;
+    }
 }

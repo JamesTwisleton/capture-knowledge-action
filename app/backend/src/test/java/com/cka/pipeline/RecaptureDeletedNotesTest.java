@@ -74,11 +74,12 @@ class RecaptureDeletedNotesTest {
     private final KnowledgeProvider knowledge = mock(KnowledgeProvider.class);
 
     {
-        when(knowledge.storedTitles()).thenAnswer(_ -> new StoredTitles(Set.copyOf(inTheStore), everyNoteWasReadable));
+        when(knowledge.storedTitles("team-b"))
+                .thenAnswer(_ -> new StoredTitles(Set.copyOf(inTheStore), everyNoteWasReadable));
     }
 
     private final RecaptureDeletedNotes reconciler =
-            new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), true);
+            new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), true);
 
     @Test
     @DisplayName("A meeting whose note has been deleted is forgotten, so the next poll captures it")
@@ -116,7 +117,7 @@ class RecaptureDeletedNotesTest {
         // new rather than being a bean, so when DevTools closed the context on a class change
         // the old thread kept polling a connection pool that had shut down — "Failed to obtain
         // JDBC Connection", once an interval, forever, and another thread on the next change.
-        var fast = new RecaptureDeletedNotes(captured, knowledge, Duration.ofMillis(20), true);
+        var fast = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMillis(20), true);
         remembered.add("Sprint Refinement");
         confirmed.add("Sprint Refinement");
 
@@ -140,7 +141,7 @@ class RecaptureDeletedNotesTest {
         // because a vault was briefly unreadable.
         remembered.addAll(Set.of("Sprint Refinement", "Retro"));
         confirmed.addAll(Set.of("Sprint Refinement", "Retro"));
-        when(knowledge.storedTitles()).thenThrow(new IllegalStateException("the vault is unreachable"));
+        when(knowledge.storedTitles("team-b")).thenThrow(new IllegalStateException("the vault is unreachable"));
 
         reconciler.reconcileOnce();
         reconciler.reconcileOnce();
@@ -219,7 +220,7 @@ class RecaptureDeletedNotesTest {
         confirmed.add("Sprint Refinement");
         inTheStore.add("Retro");
 
-        var switchedOff = new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), false);
+        var switchedOff = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), false);
         switchedOff.reconcileOnce();
         switchedOff.reconcileOnce();
 
@@ -232,6 +233,6 @@ class RecaptureDeletedNotesTest {
     void withNothingCapturedTheStoreIsNotRead() {
         reconciler.reconcileOnce();
 
-        verify(knowledge, never()).storedTitles();
+        verify(knowledge, never()).storedTitles("team-b");
     }
 }

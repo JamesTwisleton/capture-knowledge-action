@@ -1,0 +1,56 @@
+package com.cka.pipeline;
+
+import com.cka.core.Mention;
+import com.cka.core.event.ActionApplied;
+import com.cka.core.event.ActionFailed;
+import com.cka.core.event.ActionProposed;
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.ContentSummarised;
+import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
+import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TriageStore;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Keeps what the pipeline announces where the screens can show it (T15). {@link TriageStore} says why
+ * the same event may arrive twice.
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class TriageRecorder {
+
+    private final TriageStore triage;
+    private final EventBus bus;
+
+    public void start() {
+        bus.subscribe("triage", PipelineEvent.class, this::record);
+    }
+
+    /**
+     * Has no event, for the reason {@link AuditTrail#mentionUnmatched} has none. The Action stage calls
+     * this before it posts anything, so a failure here is logged and costs the meeting nothing else.
+     */
+    public void mentionUnmatched(PipelineEvent about, Mention mention, double floor) {
+        try {
+            triage.addUnmatched(about.pipelineId(), about.chainId(), mention, floor);
+        } catch (RuntimeException e) {
+            log.warn("Could not list an unmatched mention [chain {}]", about.chainId(), e);
+        }
+    }
+
+    private void record(PipelineEvent event) {
+        var pipeline = event.pipelineId();
+        var chain = event.chainId();
+        switch (event) {
+            case ContentCaptured e -> triage.addMeeting(pipeline, chain, e.content());
+            case ContentSummarised _ -> {} // The note comes next, and is what a person can open.
+            case KnowledgeStored e -> triage.addNote(pipeline, chain, e.knowledge());
+            case ActionProposed e -> triage.addAction(pipeline, chain, e.action(), ActionState.PENDING, null);
+            case ActionApplied e -> triage.addAction(pipeline, chain, e.action(), ActionState.APPLIED, null);
+            case ActionFailed e -> triage.addAction(pipeline, chain, e.action(), ActionState.FAILED, e.error());
+        }
+    }
+}

@@ -13,6 +13,7 @@ import lombok.NonNull;
  */
 @Builder
 public record ContentSummarised(
+        @NonNull String pipelineId,
         @NonNull UUID chainId,
         @NonNull CapturedContent content,
         @NonNull Summary summary) implements PipelineEvent {}

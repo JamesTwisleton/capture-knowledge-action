@@ -11,6 +11,8 @@ import java.util.Set;
  * summary, and comments on every work item again. It outlives the process, because DevTools
  * restarts the backend on every class change.
  *
+ * <p>Each instance belongs to one pipeline, and sees only that pipeline's meetings.
+ *
  * <p>An interface rather than a repository used directly, because the watcher should not know
  * whether this is a table, a file or a set — and because a test wants a trivial one.
  */

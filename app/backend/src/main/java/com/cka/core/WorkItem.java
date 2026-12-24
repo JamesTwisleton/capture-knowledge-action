@@ -16,6 +16,9 @@ import lombok.NonNull;
  * @param parentId         the id of the parent item, or {@code null} for a top-level item;
  *                         this is what makes work items nestable (Jira epics, Azure DevOps
  *                         hierarchy, GitHub sub-issues)
+ * @param closed           whether the tracker said it was finished when it was read. A closed item
+ *                         is not scored
+ * @param url              where a person can open it, or {@code null}
  */
 @Builder
 public record WorkItem(
@@ -24,4 +27,6 @@ public record WorkItem(
         String description,
         @NonNull WorkItemType type,
         @NonNull String providerTypeName,
-        String parentId) {}
+        String parentId,
+        boolean closed,
+        String url) {}
