@@ -12,6 +12,7 @@ const CHAIN = '01a29d20-56c0-7000-8000-000000000001';
 // A screen that calls something new adds its line. A file name is a 200 with that JSON.
 const ANSWERS = {
   'POST /logout': 204,
+  'POST /api/demo/reset': 204,
   'GET /api/status': 'status.json',
   'GET /api/meetings': 'meetings.json',
   [`GET /api/meetings/${CHAIN}/note`]: 'note.json',

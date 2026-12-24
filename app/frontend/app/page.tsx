@@ -4,6 +4,7 @@ import { Age } from '../components/Age';
 import { MeetingList } from '../components/MeetingList';
 import { Section } from '../components/Section';
 import { type FailedStep, type Status, type UnstoredCapture, usePolled } from '../lib/api';
+import { DemoReset } from './demo-reset';
 import { FailedSteps } from './failed-steps';
 import { Providers } from './providers';
 import { StuckMeetings } from './stuck-meetings';
@@ -46,6 +47,13 @@ export default function StatusPage() {
       </Section>
 
       <MeetingList />
+
+      {status.data?.demo && (
+        <section aria-label="Demo">
+          <h2>Demo</h2>
+          <DemoReset />
+        </section>
+      )}
     </>
   );
 }
