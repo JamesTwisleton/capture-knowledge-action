@@ -5,7 +5,7 @@
 # subscribe against a real RabbitMQ, including serialisation and routing, but it does so
 # against a Testcontainers broker whose address Spring Boot injects for it. What it cannot
 # prove is the wiring *here*: that EVENT_BUS_HOST resolves on the Compose network, that the
-# credentials in .env are the ones the broker accepts, and that the exchange the code expects
+# password the broker made is the one the backend uses, and that the exchange the code expects
 # is the exchange that actually exists. Those are the ways this breaks in the real stack while
 # every unit test stays green.
 #
@@ -15,21 +15,6 @@ cd "$(dirname "$0")/../.."   # app/
 source scripts/tests/lib.sh
 FAILURES=0
 
-MGMT_PORT="${EVENT_BUS_MGMT_PORT:-15672}"
-# MGMT_USER, not USER: that one already means the logged-in account, and overwriting it is a
-# trap for whoever adds a line below that expects it to still say who is running this.
-# verify-acceptance.sh exports both of these from .env; the defaults are for running this file
-# on its own against a stack started by hand.
-MGMT_USER="${RABBITMQ_USER:-guest}"
-MGMT_PASS="${RABBITMQ_PASS:-guest}"
-# %2F is "/" percent-encoded — RabbitMQ's default virtual host is literally named "/", and it
-# appears as a path segment in these URLs, so it has to be escaped or the path breaks.
-API="http://localhost:${MGMT_PORT}/api"
-
-# -u sends HTTP basic auth credentials. The management API is a separate HTTP interface on
-# its own port, unrelated to the AMQP port the application connects on.
-mgmt() { curl -fsS -m 5 -u "${MGMT_USER}:${MGMT_PASS}" "$@"; }
-
 healthy event-bus \
   && pass "event-bus is healthy" \
   || fail "event-bus never became healthy"
@@ -37,7 +22,7 @@ healthy event-bus \
 # The exchange is declared by the backend at startup, not by this script and not by the
 # image — so its existence is evidence the application connected and completed its
 # declarations, which a mere TCP check on 5672 would not give.
-exchange_declared() { mgmt "${API}/exchanges/%2F/cka.events" >/dev/null 2>&1; }
+exchange_declared() { broker_api "/exchanges/%2F/cka.events" >/dev/null 2>&1; }
 wait_for 60 exchange_declared \
   && pass "the backend declared the cka.events exchange" \
   || fail "cka.events was never declared — did the backend fail to connect to the broker?"
@@ -45,17 +30,17 @@ wait_for 60 exchange_declared \
 # Topic, specifically. A direct exchange would still pass the check above while quietly
 # breaking AuditTrail, which binds a wildcard to receive all six event types (T05).
 if exchange_declared; then
-  TYPE=$(mgmt "${API}/exchanges/%2F/cka.events" | sed -n 's/.*"type":"\([a-z]*\)".*/\1/p')
+  TYPE=$(broker_api "/exchanges/%2F/cka.events" | sed -n 's/.*"type":"\([a-z]*\)".*/\1/p')
   [ "$TYPE" = "topic" ] \
     && pass "cka.events is a topic exchange, so wildcard bindings work" \
     || fail "cka.events is '$TYPE', not topic — wildcard subscriptions will not match"
 fi
 
-# One connection from the application itself. Proves the credentials and host in .env are
+# One connection from the application itself. Proves the password and host are
 # usable, rather than only that the broker is listening.
-backend_connected() { [ "$(mgmt "${API}/connections" | grep -c '"state":"running"' || true)" -gt 0 ]; }
+backend_connected() { [ "$(broker_api "/connections" | grep -c '"state":"running"' || true)" -gt 0 ]; }
 wait_for 60 backend_connected \
   && pass "the backend holds an open connection to the broker" \
-  || fail "no running connection on the broker — check EVENT_BUS_HOST and the credentials in .env"
+  || fail "no running connection on the broker — check EVENT_BUS_HOST and the broker-password volume"
 
 exit $(( FAILURES > 0 ))
