@@ -159,7 +159,7 @@ cka:
     # selected; this one needs a credential nobody has on a fresh
     # clone, and selecting it without one is a startup failure rather than a degraded service.
     # So `docker compose up` works immediately, and `CKA_PROVIDER_LLM=langchain4j` in app/.env
-    # turns summarising on once data/secrets/cka.llm.api-key exists — which is what T20's ./setup.sh will write.
+    # turns summarising on once data/secrets/cka.llm.api-key exists. ./setup.sh does both.
     llm: none
     # T13. Off by default for the same reason: it needs a token and a repository.
     workitem: none
@@ -199,8 +199,8 @@ cka:
     path: ${VAULT_PATH:../data/vault}
 
   # How the folder watcher reaches Google Drive (T09). The client id and secret come from a
-  # published Desktop-app OAuth client; the refresh token from running GoogleConsent once.
-  # ./app/scripts/google-consent.sh does that and prints the line to add.
+  # published Desktop-app OAuth client; the refresh token from running GoogleConsent once, which
+  # ./app/setup.sh does through scripts/google-consent.sh.
   capture:
     # The unit is appended here rather than being part of the variable's name, so .env keeps a
     # plain number and Spring still gets a Duration it can parse.
@@ -273,6 +273,10 @@ cka:
     model: ${JEV_MODEL:jev-1.16.0}
     # For one attempt, of three at most. It normally answers in under a second.
     timeout-seconds: ${JEV_TIMEOUT_SECONDS:10}
+
+  # T19. On, the demo's GitHub issues can be put back to their starting state. Never for real work.
+  demo:
+    mode: ${CKA_DEMO_MODE:false}
 
 ---
 # An organisation's deployment: SPRING_PROFILES_ACTIVE=production. SecurityConfiguration also

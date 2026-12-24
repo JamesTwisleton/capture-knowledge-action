@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -354,6 +355,34 @@ class RabbitEventBusTest {
         assertThat(own.checkHealth().up()).isFalse();
         assertThat(own.checkHealth().detail()).contains("1 of 2 subscribers");
         own.stopListening();
+    }
+
+    @Test
+    @DisplayName("The bus is busy while an event is handled and while one waits, and not afterwards (T19)")
+    void knowsWhetherItIsBusy() throws Exception {
+        var own = new RabbitEventBus(
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        own.subscribe(aName(), ContentCaptured.class, _ -> {
+            started.countDown();
+            try {
+                finish.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertThat(own.isBusy()).isFalse();
+
+        own.publish(aCapture());
+        assertThat(started.await(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(own.isBusy()).as("one being handled, none waiting").isTrue();
+        finish.countDown();
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS)).until(() -> !own.isBusy());
+
+        own.stopListening();
+        own.publish(aCapture());
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS)).until(own::isBusy);
     }
 
     @Test
