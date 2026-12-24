@@ -7,9 +7,6 @@ import java.util.Set;
  * One per pipeline event, and one each for what has no event because no <em>stage</em> is waiting on
  * it: what judging a meeting found and did not act on, and what a human decided in triage, which is
  * final and not a request to anyone else (PRD 9.1).
- *
- * <p>Not the whole chain as the PRD now describes it. A human changing an action threshold is itself
- * an audited decision (PRD 9.2), and its step arrives with the code that writes it, in T23's third part.
  */
 public enum AuditStep {
     CONTENT_CAPTURED,
@@ -32,7 +29,9 @@ public enum AuditStep {
     ACTION_ACCEPTED,
     ACTION_REJECTED,
     ACTION_APPLIED,
-    ACTION_FAILED;
+    ACTION_FAILED,
+    /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
+    THRESHOLD_CHANGED;
 
     /**
      * Static, not an instance member: initialised after the constants, which is what lets it

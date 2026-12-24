@@ -309,7 +309,8 @@ public class TriageService {
             NOT_TOGETHER,
             CONFLICT,
             NOT_CONFIGURED,
-            TRACKER_FAILED
+            TRACKER_FAILED,
+            INVALID
         }
 
         private final Why why;

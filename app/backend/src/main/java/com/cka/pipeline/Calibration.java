@@ -19,12 +19,12 @@ import java.util.stream.Stream;
  * @param minimumDecisions how many decisions must agree before a line is suggested
  * @param window           how far back decisions count
  */
-record Calibration(int minimumDecisions, Duration window) {
+public record Calibration(int minimumDecisions, Duration window) {
 
     /** The shortest perfect run with less than a 2.5% chance when only 90% are right: 0.9^36 = 2.25%. */
-    static final int DEFAULT_MINIMUM_DECISIONS = 36;
+    public static final int DEFAULT_MINIMUM_DECISIONS = 36;
 
-    static final Duration DEFAULT_WINDOW = Duration.ofDays(30);
+    public static final Duration DEFAULT_WINDOW = Duration.ofDays(30);
 
     /** Lines are whole multiples of this, in percent. Whole numbers, because 0.9 - 0.05 is not 0.85. */
     private static final int STEP = 5;

@@ -1,5 +1,7 @@
 package com.cka.pipeline;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Duration;
 import lombok.Builder;
 import lombok.NonNull;
@@ -14,13 +16,38 @@ import lombok.NonNull;
  * @param window     how far back they go
  */
 @Builder
-record CalibrationSuggestion(
+public record CalibrationSuggestion(
         @NonNull Kind kind,
         Double from,
         Double to,
         int supporting,
         int decisions,
-        @NonNull Duration window) {
+        @JsonIgnore @NonNull Duration window) {
+
+    @JsonProperty
+    long windowDays() {
+        return window.toDays();
+    }
+
+    /** How weak the evidence is, for the screen to show beside the suggestion. */
+    @JsonProperty
+    String caution() {
+        return switch (kind) {
+            case LOWER_THRESHOLD ->
+                "Everyone agreed so far, but that can be luck. CKA checks again after every decision, so luck gets "
+                        + "many chances: in simulations with 36 decisions, up to 6 teams in 10 were told within a year "
+                        + "to lower a line that should have stayed. Nobody reviews automatic comments, so CKA cannot "
+                        + "tell you later if this was wrong.";
+            case RAISE_FLOOR ->
+                "Everyone agreed so far, but that can be luck. CKA checks again after every decision, so luck gets "
+                        + "many chances. Nobody will see mentions below the new floor, so if this is wrong, real tickets "
+                        + "are missed without a sign.";
+            case CHANGE_MODEL ->
+                "This says that tickets are being missed, not that another model would find them. It can also be luck: "
+                        + "in simulations where only half of these mentions were real tickets, up to 2 teams in 3 still "
+                        + "saw this within a year.";
+        };
+    }
 
     enum Kind {
         /** Comment without asking from a lower score. */
