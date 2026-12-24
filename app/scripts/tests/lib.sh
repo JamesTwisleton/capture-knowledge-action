@@ -104,3 +104,13 @@ find_browser() {
   done
   return 1
 }
+
+# RabbitMQ's management API, asked from the backend's container with the backend's own password,
+# because the port is not published: broker_api /overview [curl options]. The password goes to curl
+# on standard input, since anyone on the machine can read a command's arguments. %2F in a path is RabbitMQ's
+# default virtual host, which is named "/".
+broker_api() {
+  docker compose exec -T backend bash -c 'cd /run/secrets/broker
+    printf "user = \"%s:%s\"\n" "$(cat *username)" "$(cat *password)" |
+      curl -fsS -m 5 -K - "http://event-bus:15672/api$1" "${@:2}"' broker_api "$@" </dev/null
+}

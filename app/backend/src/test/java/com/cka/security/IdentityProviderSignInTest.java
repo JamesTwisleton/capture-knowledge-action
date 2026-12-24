@@ -1,14 +1,18 @@
 package com.cka.security;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.provider.capture.CapturedItems;
 import com.cka.testsupport.Browser;
 import com.cka.testsupport.FakeIdentityProvider;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,12 +20,14 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /** The whole flow over HTTP, against {@link FakeIdentityProvider}. */
 @SpringBootTest(
@@ -48,6 +54,10 @@ class IdentityProviderSignInTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping endpoints;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -84,24 +94,72 @@ class IdentityProviderSignInTest {
         return "{\"title\":\"" + title + "\"}";
     }
 
-    @ParameterizedTest(name = "{0}: read {1}, retry {2}, administer {3}")
-    @CsvSource({
-        "viewer@example.com,        200, 403, 403",
-        "approver@example.com,      200, 404, 403",
-        "both@example.com,          200, 404, 403",
-        "administrator@example.com, 200, 404, 200",
-        "stranger@example.com,      403, 403, 403",
-    })
-    @DisplayName("Each role reaches its own endpoints and nothing above them")
-    void rolesStopWhereTheyShould(String email, int read, int retry, int administer) {
-        var browser = signedInAs(email);
+    /** Every endpoint that needs a role, with the lowest that reaches it. */
+    private static final Map<String, Role> LOWEST_ROLE = Map.ofEntries(
+            entry("GET /api/actions", Role.VIEWER),
+            entry("GET /api/captures/unstored", Role.VIEWER),
+            entry("GET /api/failed-steps", Role.VIEWER),
+            entry("GET /api/meetings", Role.VIEWER),
+            entry("GET /api/meetings/{chainId}/chain", Role.VIEWER),
+            entry("GET /api/meetings/{chainId}/note", Role.VIEWER),
+            entry("GET /api/status", Role.VIEWER),
+            entry("GET /api/trust", Role.VIEWER),
+            entry("GET /api/unmatched-mentions", Role.VIEWER),
+            entry("POST /api/actions/accept", Role.APPROVER),
+            entry("POST /api/actions/reject", Role.APPROVER),
+            entry("POST /api/actions/{id}/retry", Role.APPROVER),
+            entry("POST /api/captures/unstored/retry", Role.APPROVER),
+            entry("POST /api/failed-steps/{id}/retry", Role.APPROVER),
+            entry("GET /actuator/flyway", Role.ADMINISTRATOR),
+            entry("GET /api/prompts", Role.ADMINISTRATOR),
+            entry("GET /api/suggestions", Role.ADMINISTRATOR),
+            entry("GET /api/thresholds", Role.ADMINISTRATOR),
+            entry("GET /api/work-items", Role.ADMINISTRATOR),
+            entry("POST /api/actions/{id}/dismiss", Role.ADMINISTRATOR),
+            entry("POST /api/failed-steps/{id}/dismiss", Role.ADMINISTRATOR),
+            entry("POST /api/failed-steps/{id}/switch", Role.ADMINISTRATOR),
+            entry("POST /api/prompts", Role.ADMINISTRATOR),
+            entry("POST /api/unmatched-mentions/{id}/dismiss", Role.ADMINISTRATOR),
+            entry("POST /api/unmatched-mentions/{id}/link", Role.ADMINISTRATOR),
+            entry("PUT /api/thresholds", Role.ADMINISTRATOR));
 
-        assertThat(browser.get("/api/captures/unstored").statusCode()).isEqualTo(read);
-        // 404 is the endpoint's own answer: it was reached, and no such meeting is waiting.
-        assertThat(browser.post("/api/captures/unstored/retry", retry("Never captured"))
-                        .statusCode())
-                .isEqualTo(retry);
-        assertThat(browser.get("/actuator/flyway").statusCode()).isEqualTo(administer);
+    @Test
+    @DisplayName("Every endpoint is reached by the role it was given and those above it, and by nobody below")
+    void everyEndpointHasItsRole() {
+        var existing = new TreeSet<String>();
+        endpoints
+                .getHandlerMethods()
+                .keySet()
+                .forEach(endpoint -> endpoint.getPatternValues()
+                        .forEach(path -> endpoint.getMethodsCondition()
+                                .getMethods()
+                                .forEach(method -> existing.add(method + " " + path))));
+        existing.removeIf(endpoint -> !endpoint.contains(" /api/"));
+        // Whoever is signed in may ask who they are.
+        existing.remove("GET /api/me");
+        // Actuator's endpoints are kept apart from CKA's. EveryEndpointTest finds those.
+        existing.add("GET /actuator/flyway");
+        assertThat(LOWEST_ROLE.keySet()).containsExactlyInAnyOrderElementsOf(existing);
+
+        var people = new LinkedHashMap<String, Role>();
+        people.put("stranger@example.com", null);
+        people.put("viewer@example.com", Role.VIEWER);
+        people.put("approver@example.com", Role.APPROVER);
+        people.put("both@example.com", Role.APPROVER);
+        people.put("administrator@example.com", Role.ADMINISTRATOR);
+        people.forEach((email, role) -> {
+            var browser = signedInAs(email);
+            LOWEST_ROLE.forEach((endpoint, lowest) -> {
+                var call = endpoint.split(" ");
+                // "none" is not a number or a meeting, and an empty request changes nothing, so each answers 400.
+                var status = browser.change(call[0], call[1].replaceAll("\\{[^}]+}", "none"), "{}")
+                        .statusCode();
+                assertThat(status != 403)
+                        .as("%s: %s gave %s", email, endpoint, status)
+                        .isEqualTo(role != null && role.compareTo(lowest) >= 0);
+                assertThat(status).as(endpoint).isNotIn(401, 405, 415).isLessThan(500);
+            });
+        });
     }
 
     @Test
@@ -229,21 +287,27 @@ class IdentityProviderSignInTest {
         }
     }
 
-    @Test
-    @DisplayName("The browser's question before a JSON change from the front end is answered yes")
-    void preflightIsAnswered() {
-        var browser = new Browser(port);
+    @ParameterizedTest
+    @CsvSource({"POST, /api/captures/unstored/retry", "PUT, /api/thresholds"})
+    @DisplayName("The browser's question before a JSON change is answered yes for the front end only")
+    void preflightIsAnswered(String method, String path) {
+        assertThat(preflight(method, path, "https://evil.example").statusCode()).isEqualTo(403);
 
-        var answer = browser.send(browser.to("/api/captures/unstored/retry")
-                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
-                .header("Origin", Browser.FRONT_END)
-                .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "content-type,x-csrf-token"));
+        var answer = preflight(method, path, Browser.FRONT_END);
 
         assertThat(answer.statusCode()).isEqualTo(200);
         assertThat(answer.headers().firstValue("Access-Control-Allow-Headers").orElseThrow())
                 .containsIgnoringCase("content-type")
                 .containsIgnoringCase("x-csrf-token");
+    }
+
+    private HttpResponse<String> preflight(String method, String path, String origin) {
+        var browser = new Browser(port);
+        return browser.send(browser.to(path)
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", method)
+                .header("Access-Control-Request-Headers", "content-type,x-csrf-token"));
     }
 
     @Test

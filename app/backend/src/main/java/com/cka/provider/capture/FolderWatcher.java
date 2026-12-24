@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -208,7 +209,7 @@ public class FolderWatcher implements ContentListener {
                     // the next poll tries again.
                     continue;
                 }
-                if (speech.summary() == null && stillWaitingForNotes(meeting.title())) {
+                if (speech.summary() == null && stillWaiting(meeting.title())) {
                     continue;
                 }
                 if (handOn(contentFor(meeting, speech), onContent)) {
@@ -224,8 +225,9 @@ public class FolderWatcher implements ContentListener {
 
     /**
      * Claims the meeting, then hands it on. A failed hand-off gives the claim back, so the next
-     * poll tries again. A crash between the two leaves the claim, and the meeting on the unstored
-     * list for a person to retry, rather than summarised and paid for twice.
+     * poll tries again. A crash between the two, or a hand-off that may have worked, leaves the
+     * claim, and the meeting on the unstored list for a person to retry, rather than summarised
+     * and paid for again on every poll.
      */
     private boolean handOn(CapturedContent content, Consumer<CapturedContent> onContent) {
         if (!captured.remember(content.title())) {
@@ -233,6 +235,11 @@ public class FolderWatcher implements ContentListener {
         }
         try {
             onContent.accept(content);
+        } catch (EventBus.UnconfirmedException e) {
+            log.warn(
+                    "\"{}\" may not have been handed on; if no note appears, retry it: {}",
+                    content.title(),
+                    e.getMessage());
         } catch (RuntimeException e) {
             captured.forget(content.title());
             throw e;
@@ -240,7 +247,7 @@ public class FolderWatcher implements ContentListener {
         return true;
     }
 
-    private boolean stillWaitingForNotes(String title) {
+    private boolean stillWaiting(String title) {
         var since = waitingSince.computeIfAbsent(title, _ -> Instant.now());
         return Instant.now().isBefore(since.plus(notesWait));
     }
@@ -287,7 +294,8 @@ public class FolderWatcher implements ContentListener {
         try {
             return GeminiNotes.cleaned(folder.read(meeting.transcript()));
         } catch (RuntimeException e) {
-            if (meeting.notes() == null) {
+            // Waited for first: one passing error would otherwise settle for the notes for good.
+            if (meeting.notes() == null || stillWaiting(meeting.title())) {
                 throw e;
             }
             log.warn("Could not read the transcript of \"{}\": {}", meeting.title(), reasonFor(e));

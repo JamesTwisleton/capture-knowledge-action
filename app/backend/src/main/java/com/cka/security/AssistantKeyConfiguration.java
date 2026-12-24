@@ -9,6 +9,7 @@ import org.springaicommunity.mcp.security.server.apikey.memory.ApiKeyEntityImpl;
 import org.springaicommunity.mcp.security.server.apikey.memory.InMemoryApiKeyEntityRepository;
 import org.springaicommunity.mcp.security.server.config.McpApiKeyConfigurer;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -27,6 +28,7 @@ import org.springframework.security.web.authentication.AuthenticationConverter;
  * being signed in does not open {@code /mcp}. T26's PR 5 replaces it with each person's own sign-in.
  */
 @Configuration
+@ConditionalOnWebApplication
 class AssistantKeyConfiguration {
 
     /** Long enough not to be guessed, and no longer than bcrypt reads. */
@@ -41,11 +43,12 @@ class AssistantKeyConfiguration {
             return;
         }
         if (environment.acceptsProfiles(Profiles.of("production"))) {
-            throw new IllegalStateException("The production profile does not allow CKA_MCP_KEY:"
+            throw new IllegalStateException("The production profile does not allow an assistant key (cka.mcp.key):"
                     + " everybody who has it can read about every meeting, and nothing records who did.");
         }
         if (!KEY.matcher(key).matches()) {
-            throw new IllegalStateException("CKA_MCP_KEY must be 32 to 72 letters, digits, hyphens or underscores");
+            throw new IllegalStateException(
+                    "The assistant key, cka.mcp.key, must be 32 to 72 letters, digits, hyphens or underscores");
         }
         keys.addApiKey(ApiKeyEntityImpl.builder()
                 .id(ASSISTANT)

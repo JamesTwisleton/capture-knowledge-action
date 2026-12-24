@@ -27,8 +27,6 @@ source scripts/tests/lib.sh
 export BACKEND_PORT="${BACKEND_PORT:-8080}"
 export FRONTEND_PORT="${FRONTEND_PORT:-3000}"
 export JVM_DEBUG_PORT="${JVM_DEBUG_PORT:-5005}"
-# The broker's management API, which t07 queries to see what the backend declared.
-export EVENT_BUS_MGMT_PORT="${EVENT_BUS_MGMT_PORT:-15672}"
 SERVICES="event-bus backend frontend"
 
 cleanup() {
@@ -47,19 +45,13 @@ all_healthy() { for s in $SERVICES; do healthy "$s" || return 1; done; }
 # Compose needs a .env; it is gitignored, so CI starts from the committed template.
 [ -f .env ] || cp .env.example .env
 
-# The broker credentials t07 authenticates to the management API with. Read back out of .env
-# rather than defaulted, because .env is the pair Compose gives the broker: hard-coding guest
-# here would fail a correctly configured stack the moment .env holds anything else — and the
-# whole point of that check is to prove these credentials are the ones the broker accepts.
-# An explicit environment override still wins, as it does for the ports above.
 env_value() { sed -n "s/^$1=//p" .env | tail -1; }
-export RABBITMQ_USER="${RABBITMQ_USER:-$(env_value RABBITMQ_USER)}"
-export RABBITMQ_PASS="${RABBITMQ_PASS:-$(env_value RABBITMQ_PASS)}"
 case "$(env_value SPRING_PROFILES_ACTIVE)" in
   *production*) echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1 ;;
 esac
-# The local account's password, or one made up for this run when .env has none. Compose prefers an
-# exported value to .env's, so the backend gets the same one.
+# The local account's password, looked for where the backend does and in the same order: its secret
+# file, then the environment, then .env. With none, one is made up for this run, which Compose passes on.
+[ -f data/secrets/cka.access.local-password ] && CKA_LOCAL_PASSWORD=$(cat data/secrets/cka.access.local-password)
 CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(env_value CKA_LOCAL_PASSWORD)}"
 export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 
@@ -82,7 +74,7 @@ export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 # cannot write to. The backend dies during Flyway's migration with SQLITE_CANTOPEN, never
 # becomes healthy, and every check after it fails naming something other than the real cause.
 mkdir -p data/db data/vault
-chmod -R o+rwX backend frontend data
+chmod -R o+rwX backend frontend data/db data/vault # not data/secrets
 
 echo "Building and starting the stack…"
 # Try up to three times: 1, then 2, then 3.
@@ -210,6 +202,9 @@ run_phase scripts/tests/t01_hot_reload_backend.test.sh scripts/tests/t03_hot_rel
 # is the contention that phase exists to avoid.
 run_phase scripts/tests/t26_sign_in.test.sh
 run_phase scripts/tests/t04_connectivity.test.sh
+
+# After t04, because it restarts the broker.
+run_phase scripts/tests/t26_broker_password.test.sh
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "All acceptance criteria verified."; exit 0; }

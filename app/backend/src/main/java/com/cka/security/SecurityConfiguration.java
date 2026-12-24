@@ -2,12 +2,14 @@ package com.cka.security;
 
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.PUT;
 
 import jakarta.servlet.DispatcherType;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,6 +40,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /** Who can sign in, and which role each endpoint needs (T26). */
 @Slf4j
 @Configuration
+@ConditionalOnWebApplication // PipelineRestartTest starts CKA without one, and then there is nothing to call
 @EnableConfigurationProperties(AccessLists.class)
 class SecurityConfiguration {
 
@@ -51,11 +54,12 @@ class SecurityConfiguration {
         localAccount = !localPassword.isBlank();
         identityProvider = identityProviders.getIfAvailable() != null;
         if (environment.acceptsProfiles(Profiles.of("production")) && (localAccount || !identityProvider)) {
-            throw new IllegalStateException("The production profile needs an identity provider"
-                    + " (spring.security.oauth2.client.*) and no local account: CKA_LOCAL_PASSWORD must be blank.");
+            throw new IllegalStateException(
+                    "The production profile needs an identity provider"
+                            + " (spring.security.oauth2.client.*) and no local account: remove cka.access.local-password, and leave CKA_LOCAL_PASSWORD blank.");
         }
         if (!localAccount && !identityProvider) {
-            log.warn("Nobody can sign in: set CKA_LOCAL_PASSWORD, or configure an identity provider");
+            log.warn("Nobody can sign in: add the secret cka.access.local-password, or configure an identity provider");
         }
     }
 
@@ -72,11 +76,46 @@ class SecurityConfiguration {
                 // Any signed-in person, so that somebody with no role can be told so.
                 .requestMatchers(GET, "/api/me")
                 .authenticated()
-                .requestMatchers(GET, "/api/captures/unstored")
+                // Reading what CKA did with meetings, and whether it is working.
+                .requestMatchers(
+                        GET,
+                        "/api/actions",
+                        "/api/captures/unstored",
+                        "/api/failed-steps",
+                        "/api/meetings",
+                        "/api/meetings/{chainId}/chain",
+                        "/api/meetings/{chainId}/note",
+                        "/api/status",
+                        "/api/trust",
+                        "/api/unmatched-mentions")
                 .hasRole(Role.VIEWER.name())
-                .requestMatchers(POST, "/api/captures/unstored/retry")
+                .requestMatchers(
+                        POST,
+                        "/api/actions/accept",
+                        "/api/actions/reject",
+                        "/api/actions/{id}/retry",
+                        "/api/captures/unstored/retry",
+                        "/api/failed-steps/{id}/retry")
                 .hasRole(Role.APPROVER.name())
-                .requestMatchers(GET, "/actuator/flyway")
+                // Settings, and whatever nobody has yet decided an approver may do.
+                .requestMatchers(
+                        GET,
+                        "/actuator/flyway",
+                        "/api/prompts",
+                        "/api/suggestions",
+                        "/api/thresholds",
+                        "/api/work-items")
+                .hasRole(Role.ADMINISTRATOR.name())
+                .requestMatchers(
+                        POST,
+                        "/api/actions/{id}/dismiss",
+                        "/api/failed-steps/{id}/dismiss",
+                        "/api/failed-steps/{id}/switch",
+                        "/api/prompts",
+                        "/api/unmatched-mentions/{id}/dismiss",
+                        "/api/unmatched-mentions/{id}/link")
+                .hasRole(Role.ADMINISTRATOR.name())
+                .requestMatchers(PUT, "/api/thresholds")
                 .hasRole(Role.ADMINISTRATOR.name())
                 .anyRequest()
                 .denyAll());
@@ -149,7 +188,7 @@ class SecurityConfiguration {
     UrlBasedCorsConfigurationSource corsConfigurationSource(@Value("${cka.api.allowed-origin}") String frontEnd) {
         var frontEndOnly = new CorsConfiguration();
         frontEndOnly.setAllowedOrigins(List.of(frontEnd));
-        frontEndOnly.setAllowedMethods(List.of("GET", "POST"));
+        frontEndOnly.setAllowedMethods(List.of("GET", "POST", "PUT"));
         frontEndOnly.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN"));
         frontEndOnly.setAllowCredentials(true);
         var everywhere = new UrlBasedCorsConfigurationSource();

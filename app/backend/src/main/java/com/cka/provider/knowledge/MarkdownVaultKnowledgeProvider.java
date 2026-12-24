@@ -9,9 +9,12 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemLoopException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -25,6 +28,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -51,9 +55,10 @@ import org.yaml.snakeyaml.resolver.Resolver;
  * so the vault opens in it, in any text editor, and directly in an LLM's context window. That is
  * the PRD's reason for choosing a folder of files over a database (7.3).
  *
- * <p>Only the title is read back, to notice a deleted note ({@link #storedTitles}). Mention
- * detection works from the {@code Knowledge} that {@code KnowledgeStage} puts on the bus, so the
- * rest of the format serves people and Obsidian, and is safe to change.
+ * <p>CKA itself uses only the title and the pipeline it wrote, to notice a deleted note
+ * ({@link #storedTitles}); {@link #read} hands the rest to a person. Mention detection works from the {@code Knowledge} that
+ * {@code KnowledgeStage} puts on the bus, so the rest of the format serves people and Obsidian,
+ * and is safe to change.
  */
 @Slf4j
 @Component
@@ -117,6 +122,15 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 protected void addImplicitResolvers() {}
             });
 
+    /**
+     * Whose a note with no pipeline is: every note written before the ID existed is the first
+     * pipeline's, as V7 says of the rows from that time.
+     */
+    private static final String PIPELINE_BEFORE_IDS = "default";
+
+    /** Prefixed, because a person's own {@code pipeline} property would make the note seem deleted. */
+    private static final String PIPELINE_PROPERTY = "cka-pipeline";
+
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
 
@@ -137,13 +151,13 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     @Override
-    public PageReference store(CapturedContent content, Summary summary) {
+    public PageReference store(String pipelineId, CapturedContent content, Summary summary) {
         Path note = null;
         Path partial = null;
         try {
             Files.createDirectories(vault);
             note = claimFilename(filenameFor(content.title()));
-            partial = writeToTempFile(render(content, summary));
+            partial = writeToTempFile(render(pipelineId, content, summary));
             // ATOMIC_MOVE alone: every other option is ignored when it is present, and on every
             // filesystem this runs on it replaces the target — which is the empty file claimed
             // above, never somebody else's note.
@@ -197,7 +211,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * count, and one odd note of somebody's own does not hide every other.
      */
     @Override
-    public StoredTitles storedTitles() {
+    public StoredTitles storedTitles(String pipelineId) {
         var titles = new HashSet<String>();
         var unreadable = new HashSet<Path>();
         try {
@@ -211,10 +225,15 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                         }
 
                         @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                            // Links are followed, so one that still looks like a link leads nowhere. What
+                            // was behind it may be only out of reach, so it must not read as deleted.
+                            if (attributes.isSymbolicLink()) {
+                                return visitFileFailed(file, new NoSuchFileException(file + " leads nowhere"));
+                            }
                             if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
                                 try {
-                                    var title = titleOf(file);
+                                    var title = titleOf(file, pipelineId);
                                     if (title != null) {
                                         titles.add(title);
                                     }
@@ -230,7 +249,8 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                             if (path.equals(vault)) {
                                 throw e;
                             }
-                            if (!isHidden(path)) {
+                            // A link back to a folder already being read hides nothing.
+                            if (!isHidden(path) && !(e instanceof FileSystemLoopException)) {
                                 couldNotRead(path, e);
                             }
                             return FileVisitResult.CONTINUE;
@@ -256,15 +276,42 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     /**
+     * Links are resolved before the check, so one that leads out of the vault is refused, and so is a
+     * page ID with {@code ..} in it. {@link #storedTitles} does follow such a link: it gives away
+     * no more than whether a title exists.
+     */
+    @Override
+    public Optional<String> read(String pipelineId, String pageId, String title) {
+        try {
+            var note = vault.resolve(pageId).toRealPath();
+            if (!note.startsWith(vault.toRealPath()) || !title.equals(titleOf(note, pipelineId))) {
+                return Optional.empty();
+            }
+            var lines = new String(Files.readAllBytes(note), StandardCharsets.UTF_8)
+                    .lines()
+                    .toList();
+            return Optional.of(lines.stream()
+                    .skip(frontMatterEnd(lines) + 1)
+                    .dropWhile(String::isBlank)
+                    .collect(Collectors.joining("\n", "", "\n")));
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
+        } catch (IOException | InvalidPathException | YAMLException e) {
+            log.warn("Could not read the note {}: {}", pageId, e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    /**
      * The front matter's {@code title}, or {@code null} for a note with no front matter or no
-     * title in it — somebody's own note. Read as YAML rather than matched as a line, because
-     * Obsidian rewrites the front matter whenever a property is edited in its panel, and it
-     * writes a plain title unquoted.
+     * title in it — somebody's own note — or for another pipeline's. Read as YAML rather than
+     * matched as a line, because Obsidian rewrites the front matter whenever a property is edited
+     * in its panel, and it writes a plain title unquoted.
      *
      * <p>Decoded leniently: the scan stops at a byte count, which can fall inside a character,
      * and a stray byte further down a transcript has nothing to do with the title.
      */
-    private String titleOf(Path note) throws IOException {
+    private String titleOf(Path note, String pipelineId) throws IOException {
         String head;
         try (var in = Files.newInputStream(note)) {
             head = new String(in.readNBytes(FRONT_MATTER_SCAN_BYTES), StandardCharsets.UTF_8).replace("\uFEFF", "");
@@ -273,21 +320,34 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         if (lines.isEmpty() || !lines.getFirst().strip().equals("---")) {
             return null;
         }
-        var end = -1;
-        for (int i = 1; i < lines.size(); i++) {
-            if (lines.get(i).strip().equals("---")) {
-                end = i;
-                break;
-            }
-        }
+        var end = frontMatterEnd(lines);
         if (end < 0) {
             return null;
         }
         Object frontMatter = AS_TEXT.get().load(String.join("\n", lines.subList(1, end)));
-        if (frontMatter instanceof Map<?, ?> properties && properties.get("title") != null) {
+        if (frontMatter instanceof Map<?, ?> properties
+                && properties.get("title") != null
+                && pipelineId.equals(pipelineOf(properties))) {
             return String.valueOf(properties.get("title"));
         }
         return null;
+    }
+
+    /** The line that closes the front matter, or -1. */
+    private static int frontMatterEnd(List<String> lines) {
+        for (int i = 1; i < lines.size(); i++) {
+            if (lines.get(i).strip().equals("---")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Blank, or not text, counts as missing: clearing a value in Obsidian leaves its name behind. */
+    private static String pipelineOf(Map<?, ?> properties) {
+        return properties.get(PIPELINE_PROPERTY) instanceof String pipeline && !pipeline.isBlank()
+                ? pipeline
+                : PIPELINE_BEFORE_IDS;
     }
 
     /**
@@ -300,18 +360,23 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * deployment, and they are exactly the two it cannot see.
      *
      * <p>The probe is named with a leading dot, which Obsidian ignores, and deleted in a
-     * {@code finally} — the vault is somebody's own folder, and the front end polls this.
+     * {@code finally} — the vault is somebody's own folder, and this runs every minute.
+     *
+     * <p>A missing vault is reported and never created. An empty one in its place would read as every
+     * note having been deleted, and those meetings would be paid for again.
      */
     @Override
     public ProviderHealth checkHealth() {
         Path probe = null;
         try {
-            Files.createDirectories(vault);
+            if (Files.notExists(vault)) {
+                return ProviderHealth.down("there is no vault at " + vault + ". The first note creates it");
+            }
             probe = Files.createTempFile(vault, ".cka-health-", ".tmp");
             Files.writeString(probe, "ok");
             return ProviderHealth.up("vault writable at " + vault);
         } catch (Exception e) {
-            return ProviderHealth.down("cannot write to the vault at " + vault + ": " + e.getMessage());
+            return ProviderHealth.down("cannot write to the vault at " + vault, e);
         } finally {
             if (probe != null) {
                 try {
@@ -367,7 +432,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * top of a file; then the summary, which is what a person came for; then the transcript it
      * was made from.
      */
-    private String render(CapturedContent content, Summary summary) {
+    private String render(String pipelineId, CapturedContent content, Summary summary) {
         var sb = new StringBuilder();
         sb.append("---\n")
                 .append("content-type: ")
@@ -385,6 +450,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 .append('\n')
                 .append("prompt-version: ")
                 .append(summary.promptVersion())
+                .append('\n')
+                .append(PIPELINE_PROPERTY + ": ")
+                .append(yaml(pipelineId))
                 .append('\n')
                 .append("---\n\n");
 

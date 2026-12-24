@@ -1,0 +1,13 @@
+[
+  {
+    "id": 1,
+    "chainId": "01a29d20-56c0-7000-8000-000000000001",
+    "meetingTitle": "Sprint 14 refinement",
+    "excerpt": "Tom: and the token thing, whatever its number is.",
+    "confidence": 0.64,
+    "foundAt": "2026-12-22T09:42:52Z",
+    "state": "OPEN",
+    "workItemId": null,
+    "decidedBy": null
+  }
+]

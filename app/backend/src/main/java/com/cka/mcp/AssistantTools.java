@@ -1,5 +1,6 @@
 package com.cka.mcp;
 
+import com.cka.config.PipelineConfiguration;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -63,7 +64,7 @@ class AssistantTools {
                 // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
                 return new Notes(List.of(), true);
             }
-            var stored = knowledge.getObject().storedTitles();
+            var stored = knowledge.getObject().storedTitles(PipelineConfiguration.PIPELINE_ID);
             return new Notes(
                     stored.titles().stream()
                             .filter(meetings::contains)

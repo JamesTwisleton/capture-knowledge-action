@@ -73,7 +73,7 @@ class StartTest {
     @DisplayName("Production refuses to start with the local account, even beside an identity provider")
     void productionRefusesTheLocalAccount() {
         assertThatThrownBy(() -> start(identityProvider(PRODUCTION, LOCAL_ACCOUNT)))
-                .hasStackTraceContaining("CKA_LOCAL_PASSWORD must be blank");
+                .hasStackTraceContaining("remove cka.access.local-password");
     }
 
     @Test
@@ -86,7 +86,7 @@ class StartTest {
     @DisplayName("Production refuses to start with the assistants' shared key, and does not print it")
     void productionRefusesTheAssistantKey() {
         assertThatThrownBy(() -> start(identityProvider(PRODUCTION, ASSISTANT_KEY)))
-                .hasStackTraceContaining("does not allow CKA_MCP_KEY")
+                .hasStackTraceContaining("does not allow an assistant key")
                 .satisfies(StartTest::doesNotPrintTheKey);
     }
 
@@ -96,7 +96,7 @@ class StartTest {
         for (var key :
                 List.of("made-up-for-this-test-012345678", "made-up-for-this-test 0123456789", "made-up-".repeat(10))) {
             assertThatThrownBy(() -> start("--cka.mcp.key=" + key))
-                    .hasStackTraceContaining("CKA_MCP_KEY must be 32 to 72")
+                    .hasStackTraceContaining("cka.mcp.key, must be 32 to 72")
                     .satisfies(StartTest::doesNotPrintTheKey);
         }
     }

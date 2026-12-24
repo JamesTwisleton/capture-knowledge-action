@@ -11,8 +11,8 @@ cp .env.example .env     # once
 docker compose up -d     # every time
 ```
 
-Before the first start, choose a password for `CKA_LOCAL_PASSWORD` in `.env`. Without one the stack
-runs, but nobody can sign in.
+Before the first start, choose a password for CKA and store it as
+[`cka.access.local-password`](#secrets). Without one the stack runs, but nobody can sign in.
 
 Then <http://localhost:3000>. It should say the backend is connected and offer **Sign in**: the user
 name is `local`. If it says unreachable, the
@@ -25,7 +25,17 @@ backend is still booting — Maven resolves dependencies on first run.
 | frontend | 3000 | `FRONTEND_PORT` | Next.js dev server |
 | frontend | 9229 | `NODE_DEBUG_PORT` | Node inspector |
 | event bus | 5672 | `EVENT_BUS_PORT` | AMQP |
-| event bus | 15672 | `EVENT_BUS_MGMT_PORT` | RabbitMQ management UI |
+
+**Every port is reachable from this computer only.** Compose publishes them on `127.0.0.1`, because
+a debugger lets whoever attaches run code, and asks for no password. Give any port you add the same
+`127.0.0.1:` prefix; the acceptance suite fails without it. On Linux, use Docker 28 or later: with
+[older releases](https://docs.docker.com/engine/network/port-publishing/), another machine on the
+same network segment can reach ports published this way.
+
+**The back end answers only to its own names:** `localhost`, `127.0.0.1`, `[::1]` and any listed in
+`CKA_ALLOWED_HOSTS`. Any other gets an empty 404. Without this, a hostile website could point its own
+name at `127.0.0.1` and use CKA through your browser (DNS rebinding). The front end's development
+server has no such check, and holds no secrets.
 
 ## Signing in
 
@@ -35,13 +45,14 @@ Every request is refused unless its endpoint is listed for the caller's role. A 
 | | Laptop trial | Organisation |
 |---|---|---|
 | Accounts | One, `local`, an administrator | Your identity provider's (OpenID Connect) |
-| Set | `CKA_LOCAL_PASSWORD` | The commented block in `.env.example` |
+| Set | The secret `cka.access.local-password`, at most 72 letters and digits | The commented block in `.env.example` |
 | Who may do what | `local` may do everything | `CKA_VIEWERS`, `CKA_APPROVERS`, `CKA_ADMINISTRATORS` |
 
 `SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
 provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to
 `localhost`, so the organisation column works only from this machine until T27 adds a deployment.
-Changing any of these needs `docker compose up -d`, which signs everyone out.
+Changing any of these needs a restart, which signs everyone out: `docker compose up -d` for `.env`, or
+`docker compose restart backend` for a secret.
 
 If a provider sign-in fails with "Invalid credentials", the backend's log gives the reason. The common one is
 a provider that does not say the address is verified, as Microsoft Entra ID does not.
@@ -91,13 +102,53 @@ the one you want.
 
 ## Configuration
 
-`app/.env` holds everything configurable. Compose reads it twice: to substitute `${...}` in
-`docker-compose.yml`, and again via `env_file:` so the same values reach the processes inside the
-containers. Both matter — the first decides which host port is published, the second is how the
-application will read its credentials from T09 onwards.
+`app/.env` holds the ports and settings. Compose reads it twice: to substitute `${...}` in
+`docker-compose.yml`, and again via `env_file:` so the same values reach the backend. It is
+**gitignored**; `.env.example` is the committed template. The front end gets only the variables
+listed under its `environment:`, so no credential reaches it.
 
-`.env` is **gitignored**; `.env.example` is the committed template. From T20, `./setup.sh` writes
-real credentials into `.env`, which is why it must never be tracked.
+### Secrets
+
+Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
+and only the backend's container can see it. To add or replace one, run this from `app/`, paste the value
+and press Enter. Nothing appears as you paste.
+
+```bash
+(umask 077; f=data/secrets/cka.llm.api-key; read -rs v && rm -f $f && printf %s "$v" > $f)
+```
+
+Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=langchain4j` in `.env`;
+after a change there, run `docker compose up -d` instead.
+
+A key already in `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it. The file wins
+over that line, so once it is in place, delete the line. On Linux, if your account's UID is not 1000, run
+`sudo chown 1000 data/secrets/cka.*`, or the backend cannot read the files.
+
+### RabbitMQ's password
+
+There is nothing to set. The broker makes a password at its first start and keeps it in a Docker
+volume that only it and the backend mount. It applies the password at every start, so an older
+installation moves to it too. The default account, `guest`, is refused. `RABBITMQ_USER`,
+`RABBITMQ_PASS` and `EVENT_BUS_MGMT_PORT` in an older `.env` do nothing now. This prints the password:
+
+```bash
+docker compose exec event-bus cat /run/broker/spring.rabbitmq.password
+```
+
+You need it only to open RabbitMQ's management page or to run the backend outside Docker. There, the
+backend does not see these files: give it `RABBITMQ_PASS`, and `LLM_API_KEY` if it is to summarise.
+
+That page is not published, because CKA does not need it. To publish it for yourself, create
+`app/docker-compose.override.yml`, which Compose picks up and Git ignores, and run
+`docker compose up -d`:
+
+```yaml
+services:
+  event-bus:
+    ports: ["127.0.0.1:15672:15672"]
+```
+
+Then open <http://localhost:15672> and sign in as `cka`.
 
 ## Why it is built this way
 
