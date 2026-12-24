@@ -98,7 +98,7 @@ test('a note as CKA writes it: its title once, its summary formatted, and the re
     page,
     '# Stand-up\n\nCapture type: [[Sprint Refinement]] · [Recording](https://drive.example/a)\n\n' +
       '# Summary\n\n## Items\n\n### Late\n\n- **#142** is done\n\n' +
-      `# The platform's own summary\n\nTom:\nclose *it*\n\n# Transcript\n\n${said}\n`,
+      `# The platform's own summary\n\nTom:\nclose *it*\n\n# Transcript \n\n${said}\n`,
   );
   await expect(page.getByRole('heading', { name: 'Stand-up' })).toHaveCount(1);
   await expect(note.getByRole('heading', { level: 3 })).toHaveText('Summary');
@@ -113,6 +113,12 @@ test('a note as CKA writes it: its title once, its summary formatted, and the re
   expect(await transcript.getByText('[Tom]').innerText()).toBe(said);
   await note.getByText("The platform's own summary", { exact: true }).click();
   expect(await note.getByText('close *it*').innerText()).toBe('Tom:\nclose *it*');
+});
+
+test('a line of a summary that looks like the target of a link is still shown', async ({ page }) => {
+  const note = await openNote(page, 'Decisions:\n\n[142]: closed\n\n- [Tom]: javascript:alert(1)\n\nSee [Tom].');
+  for (const words of ['[142]: closed', '[Tom]: javascript:alert(1)', 'See [Tom].']) await expect(note).toContainText(words);
+  await expect(note.locator('a')).toHaveCount(0);
 });
 
 test('ticket numbers in a summary are not counted on from the first', async ({ page }) => {
@@ -168,7 +174,7 @@ test('only web links can be opened, and each says which site it goes to', async 
 });
 
 test('hidden characters cannot show the site of a link backwards, or put another beside it', async ({ page }) => {
-  const note = await openNote(page, '\u202e(moc.buhtig) [github.com\u202e](https://evil.example) (moc.buhtig)');
+  const note = await openNote(page, '\u202e(moc.buhtig) [\u202a\u2066github.com\u2069\u202e](https://evil.example) (moc.buhtig)');
   const left = async (words: string) => (await note.getByText(words, { exact: true }).boundingBox())!.x;
   expect(await left('(evil.example)')).toBeGreaterThan(await left('github.com'));
   await expect(note).toContainText('(moc.buhtig) github.com (evil.example) (moc.buhtig)');
@@ -272,7 +278,9 @@ test('nothing is wider than the screen, and a finger can hit the links', async (
   expect(await fits()).toBe(true);
   if (isMobile) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 
+  const back = page.getByRole('link', { name: 'All meetings' });
   await openNote(page, `# ${long}\n\n\`${long}\`\n\n    ${long}\n\n- ${long}\n\n[${long}](https://drive.example)\n\n# Transcript\n\n${long}`);
+  if (isMobile) expect((await back.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await page.getByText('Transcript', { exact: true }).click();
   expect(await fits()).toBe(true);
 });

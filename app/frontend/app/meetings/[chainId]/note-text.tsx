@@ -15,7 +15,7 @@ const SHOWN: Components = {
 };
 
 /** CKA's own headings over what was said and what the meeting platform wrote. Neither is Markdown. */
-const PLAIN_TEXT = /^# (The platform's own summary|Transcript)$/m;
+const PLAIN_TEXT = /^# (The platform's own summary|Transcript)[ \t]*$/m;
 
 /** Characters that show the words after them backwards, and so could disguise where a link goes. */
 const REVERSERS = /[\u202a-\u202e\u2066-\u2069]/g;
@@ -70,7 +70,7 @@ function SafeLink({ href, children }: { href?: string; children?: ReactNode }) {
 
 const DEEPEST = 50;
 
-/** Two places where Markdown would not show what the summary says. */
+/** Three places where Markdown would not show what the summary says. */
 function asWritten() {
   return (summary: Root, file: { toString(): string }) => {
     const source = file.toString();
@@ -79,7 +79,11 @@ function asWritten() {
     for (let next = waiting.pop(); next; next = waiting.pop()) {
       const { parent, depth } = next;
       if (!('children' in parent)) continue;
-      const children = parent.children as Nodes[];
+      // "[142]: closed" is where a link leads, to Markdown, and would not be shown.
+      const children = (parent.children as Nodes[]).map((child): Nodes =>
+        child.type === 'definition' ? { ...child, type: 'paragraph', children: [{ type: 'text', value: written(child) }] } : child,
+      );
+      parent.children = children as typeof parent.children;
       if (depth === DEEPEST) {
         // Thousands of quotes inside each other crash the browser.
         parent.children = [{ type: 'text', value: children.map(written).join('\n') }];
