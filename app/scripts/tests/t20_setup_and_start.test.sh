@@ -196,6 +196,7 @@ check "setup.sh stops if Docker is not running" \
 fresh
 cat >"$tmp/bin/docker" <<'SH'
 #!/bin/sh
+echo "$*" >>asked
 case "$*" in
   *printenv*) echo none ;;
   "compose up"*) [ -d data/db ] && [ -d data/vault ] || echo "no data folders"; [ -z "$fail" ] ;;
@@ -207,18 +208,18 @@ check "start.sh asks for setup.sh first" eval '! start && says setup.sh'
 touch "$app/.env"
 echo made-up | tee "$secrets/cka.access.local-password" >"$secrets/cka.llm.api-key"
 check "start.sh makes the data folders before Docker can" eval 'start && ! says "no data"'
+# Newer versions of Compose replace the container after every build, so the real run below cannot show this.
+check "it stops the backend before starting it, so that new keys are read" \
+  [ "$(grep -E ' (stop|up) ' "$app/asked" | cut -d' ' -f2,3 | tr '\n' ' ')" = "stop backend up -d " ]
 check "it says where the password is" says "Sign in as local.*cka.access.local-password"
 check "it says why something is off" \
   eval 'says "summaries, because CKA_PROVIDER_LLM is none" && says "GitHub tickets, because no key"'
 check "a failed start is not reported as running" eval '! fail=1 start && ! says "is running"'
 
 # --- start.sh for real, on the stack this suite is running.
-started() { docker inspect -f '{{.State.StartedAt}}' "$(docker compose ps -q backend)"; }
-# Twice, because the first can also replace the backend's container, which would hide a missing restart.
-if ./start.sh >"$tmp/shown" 2>&1 && before=$(started) && ./start.sh >"$tmp/shown" 2>&1; then
+if ./start.sh >"$tmp/shown" 2>&1; then
   check "start.sh says where CKA is, once it is ready" \
     eval 'grep -q "http://localhost:${FRONTEND_PORT:-3000}$" "$tmp/shown" && healthy backend && healthy frontend'
-  check "it restarts the backend, so that new keys are read" [ "$(started)" != "$before" ]
   if [ "$(docker compose exec -T backend printenv CKA_PROVIDER_LLM </dev/null)" = none ]; then
     check "it names what is off" grep -q '^Off: summaries' "$tmp/shown"
   fi
