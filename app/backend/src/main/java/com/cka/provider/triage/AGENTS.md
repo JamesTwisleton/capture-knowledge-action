@@ -17,7 +17,7 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **Only `TriageService` calls `decide`, `resolve`, `addLinked`, `finish`, `retry` and `dismiss`**, so that a decision is never saved without its audit
   entry.
 - **`decide`, `resolve`, `finish`, `retry` and `dismiss` each check the state in the `UPDATE` itself.** Reading it first would let two
-  clicks both find it `PENDING`.
+  clicks both find it waiting.
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks
   it, because the two stored numbers say so.
 - **A comment made by linking a mention carries the mention's score and the floor it had reached**, never

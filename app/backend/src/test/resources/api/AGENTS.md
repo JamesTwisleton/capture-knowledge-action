@@ -30,11 +30,11 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   down, so that it shows all three states.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
-- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. No example
-  shows the last, a failure a person gave up on, which keeps its `error`. Nor `ACCEPTED`: CKA is doing it now,
-  because a person accepted it or retried it, usually for about a second.
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. Two have no
+  example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
+  count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
 - **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
-  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and one that had not failed is left alone.
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
   "Retry all" is one request for each failure on the screen.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.

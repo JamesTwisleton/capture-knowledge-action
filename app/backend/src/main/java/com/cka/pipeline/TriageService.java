@@ -117,7 +117,8 @@ public class TriageService {
 
     /**
      * Has a failed action tried again, the way it was tried the first time. That is safe when the first try
-     * may have arrived: a comment is looked for before it is posted, and a closed ticket is left alone.
+     * may have arrived: a comment is looked for before it is posted, and a ticket that is closed, or that
+     * somebody has reopened, is left alone.
      *
      * @return the action as it now stands, unchanged if it had not failed or somebody was quicker
      */
@@ -271,7 +272,7 @@ public class TriageService {
         finishOrLeave(action, error, note);
     }
 
-    /** An earlier try that may have arrived may still have, unless this one looked, which it cannot tell. */
+    /** Keeps an earlier try's warning, because this failure does not show whether that try arrived. */
     private static String stillUncertain(String before, String error) {
         return before == null
                         || !before.contains(WorkItemProvider.MAY_BE_DONE)
