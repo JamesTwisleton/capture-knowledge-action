@@ -169,6 +169,7 @@ mkdir "$WORK/undone" && tar -xzf "$WORK"/wrong/*.tar.gz -C "$WORK/undone" db
 in_data 'mv db/cka.db db/kept && echo "not a database" >db/cka.db'
 ! scripts/backup.sh "$WORK/broken" >"$WORK/broken.log" 2>&1 && [ -z "$(ls "$WORK/broken")" ] \
   && pass "a copy without a database in it is not kept" || fail "kept: $(cat "$WORK/broken.log"; ls "$WORK/broken")"
+in_data 'mv db/kept db/cka.db'
 
 # --- what restore refuses ---------------------------------------------------------------
 
