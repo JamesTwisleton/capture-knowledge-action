@@ -314,13 +314,17 @@ test('titles are asked for once, and again only for a ticket not seen before', a
 });
 
 test('a card can still be answered when titles cannot be read', async ({ page }) => {
-  await page.route(TICKETS, (route) => route.fulfill({ status: 502, json: { detail: 'GitHub answered 502' } }));
+  // Not `unroute`: just after one, WebKit under Playwright can lose a request.
+  let broken = true;
+  await page.route(TICKETS, (route) =>
+    broken ? route.fulfill({ status: 502, json: { detail: 'GitHub answered 502' } }) : route.continue(),
+  );
   await page.goto('/triage');
   const comment = card(page, 'Comment on ticket 149');
   await expect(comment).toContainText('Its title could not be read. GitHub answered 502');
   await expect(comment.getByRole('button', { name: 'Accept' })).toBeEnabled();
 
-  await page.unroute(TICKETS);
+  broken = false;
   await settle(page);
   await page.clock.runFor(60_000);
   await expect(comment.getByRole('link')).toBeVisible();

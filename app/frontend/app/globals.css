@@ -164,7 +164,7 @@ h3 { font-size: 15.5px; }
 .proposal.close { border-left-color: var(--orange); }
 .proposal .p-head, .proposal .p-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 /* What changes on a card takes the same room before and after, so that the cards below stay where they are. */
-.proposal .p-actions { min-height: 48px; flex-wrap: nowrap; }
+.proposal .p-actions { min-height: 48px; }
 .proposal .ticket-title { min-height: 2lh; }
 .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .two-lines a:focus-visible { outline-offset: -2px; }
