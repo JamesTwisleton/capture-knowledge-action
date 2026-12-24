@@ -10,10 +10,10 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '../test-results',
   use: { baseURL: FRONT_END },
-  // The ticket is the one that this browser accepts the comment on.
+  // This browser accepts the comment on `ticket`, and has the failed one on `failed` tried again.
   projects: [
-    { name: 'desktop', use: devices['Desktop Chrome'], metadata: { ticket: '149' } },
-    { name: 'iphone', use: devices['iPhone 15'], metadata: { ticket: '150' } },
+    { name: 'desktop', use: devices['Desktop Chrome'], metadata: { ticket: '149', failed: '152' } },
+    { name: 'iphone', use: devices['iPhone 15'], metadata: { ticket: '150', failed: '153' } },
   ],
   webServer: {
     command: 'npm run build && npm start -- -p 3200',

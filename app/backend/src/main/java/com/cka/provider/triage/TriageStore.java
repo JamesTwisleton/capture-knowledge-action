@@ -4,6 +4,7 @@ import com.cka.core.Action;
 import com.cka.core.ActionType;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.Provenance;
@@ -104,18 +105,20 @@ public class TriageStore {
     }
 
     /**
-     * Records a person's decision, if the action still waits for one.
+     * Records a decision, if the action still waits for one.
      *
      * @param inBulk whether one click decided this and others. T23 learns from single decisions only
      * @return whether this call decided it. If not, somebody already had, or there is no such action
      */
-    public boolean decide(String pipelineId, long actionId, boolean accept, String person, boolean inBulk) {
+    public boolean decide(String pipelineId, long actionId, boolean accept, Decider by, boolean inBulk) {
         return jdbc.update(
                         """
-                        UPDATE action SET state = ?, decided_by = ?, decided_at = ?, decided_in_bulk = ?
+                        UPDATE action SET state = ?, decided_by = ?, decided_by_assistant = ?, decided_at = ?,
+                            decided_in_bulk = ?
                         WHERE pipeline_id = ? AND id = ? AND state = 'PENDING'""",
                         (accept ? ActionState.ACCEPTED : ActionState.REJECTED).name(),
-                        person,
+                        by.inWords(),
+                        by.isAssistant(),
                         now(),
                         inBulk ? 1 : 0,
                         pipelineId,
@@ -129,14 +132,16 @@ public class TriageStore {
      * @param workItemId the ticket it is linked to, or {@code null} to dismiss it
      * @return whether this call decided it
      */
-    public boolean resolve(String pipelineId, long mentionId, String workItemId, String person) {
+    public boolean resolve(String pipelineId, long mentionId, String workItemId, Decider by) {
         return jdbc.update(
                         """
-                        UPDATE unmatched_mention SET state = ?, work_item_id = ?, decided_by = ?, decided_at = ?
+                        UPDATE unmatched_mention SET state = ?, work_item_id = ?, decided_by = ?,
+                            decided_by_assistant = ?, decided_at = ?
                         WHERE pipeline_id = ? AND id = ? AND state = 'OPEN'""",
                         workItemId == null ? "DISMISSED" : "LINKED",
                         workItemId,
-                        person,
+                        by.inWords(),
+                        by.isAssistant(),
                         now(),
                         pipelineId,
                         mentionId)
@@ -148,12 +153,13 @@ public class TriageStore {
      *
      * @return whether it was added. If not, this meeting already has a comment for that ticket, in any state
      */
-    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, String person) {
+    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, Decider by) {
         return jdbc.update(
                         """
                         INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
-                            provider, model, created_at, state, decided_by, decided_at, decided_in_bulk)
-                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, 0)
+                            provider, model, created_at, state, decided_by, decided_by_assistant, decided_at,
+                            decided_in_bulk)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, ?, 0)
                         ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
                         pipelineId,
                         mention.chainId().toString(),
@@ -164,7 +170,8 @@ public class TriageStore {
                         mention.scoredBy().provider(),
                         mention.scoredBy().model(),
                         now(),
-                        person,
+                        by.inWords(),
+                        by.isAssistant(),
                         now())
                 > 0;
     }
