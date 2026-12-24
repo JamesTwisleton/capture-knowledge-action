@@ -50,6 +50,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -263,7 +264,11 @@ class TriageServiceTest {
         find("the login ticket");
         var next = mock(WorkItemProvider.class);
         var current = new AtomicReference<>(tracker);
-        var service = serviceAsking(entries, current::get);
+        var lookups = new AtomicInteger();
+        var service = serviceAsking(entries, () -> {
+            lookups.incrementAndGet();
+            return current.get();
+        });
         doAnswer(_ -> {
                     current.set(next);
                     return null;
@@ -284,6 +289,7 @@ class TriageServiceTest {
         });
         service.link(1, "160", "Sam");
         verify(next).comment(eq("160"), any());
+        assertThat(lookups).as("one for each request").hasValue(3);
     }
 
     @Test

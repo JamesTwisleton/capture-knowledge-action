@@ -42,6 +42,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +56,9 @@ class ProvidersPerEventTest {
 
     /** What each pipeline uses now. */
     private final Map<String, ProviderSet> pipelines = new ConcurrentHashMap<>();
+
+    /** Which pipeline was asked about, each time a stage asked. */
+    private final List<String> lookups = new CopyOnWriteArrayList<>();
 
     private final InMemoryEventBus bus = new InMemoryEventBus();
     private final List<AuditEntry> audited = new CopyOnWriteArrayList<>();
@@ -103,10 +107,13 @@ class ProvidersPerEventTest {
             });
         }
 
-        CompletableFuture.allOf(
-                        CompletableFuture.runAsync(() -> capture("team-a", "Our stand-up")),
-                        CompletableFuture.runAsync(() -> capture("team-b", "Their stand-up")))
-                .get(20, TimeUnit.SECONDS);
+        // Not the common pool, which has one thread on a machine with two processors.
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture.allOf(
+                            CompletableFuture.runAsync(() -> capture("team-a", "Our stand-up"), threads),
+                            CompletableFuture.runAsync(() -> capture("team-b", "Their stand-up"), threads))
+                    .get(20, TimeUnit.SECONDS);
+        }
 
         usedOnlyFor(ours, "team-a", "Our stand-up");
         usedOnlyFor(theirs, "team-b", "Their stand-up");
@@ -129,6 +136,7 @@ class ProvidersPerEventTest {
         verify(before.decision()).requestedChange(anyString(), any());
         verify(before.workItems()).comment(eq("142"), any());
         verifyNoMoreInteractions(after.decision(), after.workItems());
+        assertThat(lookups).as("one each to summarise, store and judge").hasSize(3);
 
         capture("team-a", "Second");
 
@@ -186,6 +194,7 @@ class ProvidersPerEventTest {
     }
 
     private ProviderSet current(String pipelineId) {
+        lookups.add(pipelineId);
         var set = pipelines.get(pipelineId);
         if (set == null) {
             throw new IllegalStateException("There is no pipeline called " + pipelineId);

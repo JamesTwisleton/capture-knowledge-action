@@ -1,7 +1,6 @@
 package com.cka.provider;
 
 /** Which providers a pipeline uses now. */
-@FunctionalInterface
 public interface PipelineProviders {
 
     /**
