@@ -43,4 +43,10 @@ wait_for 60 backend_connected \
   && pass "the backend holds an open connection to the broker" \
   || fail "no running connection on the broker — check EVENT_BUS_HOST and the broker-password volume"
 
+# The broker files its data under its hostname, and Docker invents a new one for every container
+# unless Compose fixes it. Only the composed stack has that setting, so only this can check it.
+broker_api /overview | grep -q '"node":"rabbit@event-bus"' \
+  && pass "the broker's hostname is fixed, so a recreated container finds its queues" \
+  || fail "the broker's hostname is not event-bus — recreating it would lose every waiting event"
+
 exit $(( FAILURES > 0 ))

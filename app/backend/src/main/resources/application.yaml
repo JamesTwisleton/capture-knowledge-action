@@ -30,6 +30,11 @@ spring:
     # In Compose both come from files the broker writes: see scripts/start-broker.sh.
     username: ${RABBITMQ_USER:cka}
     password: ${RABBITMQ_PASS:}
+    # RabbitEventBus.publish waits for the broker to confirm each event, and fails without this.
+    publisher-confirm-type: correlated
+    # A publish to a silent broker may need a new channel first, and opening one waits ten minutes
+    # by default, so without this only the first such publish kept to its limit.
+    channel-rpc-timeout: 10s
 
   # SQLite is a file, so "where is the database" is a path rather than a host and a port.
   #

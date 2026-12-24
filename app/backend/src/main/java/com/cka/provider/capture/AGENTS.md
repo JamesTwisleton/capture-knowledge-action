@@ -56,7 +56,8 @@ is a `RecordingFolder` implementation and nothing else.
 - **A meeting is claimed before it is handed on**, and the claim is given back if the hand-off
   throws, so that is retried. Claimed afterwards, a database that could be read but not written
   handed the same meeting on every poll, a paid summary each time. The price is a crash between
-  the two: the meeting is then on the unstored list for a person rather than retried by itself.
+  the two: the meeting is then on the unstored list for a person rather than retried by itself. An
+  `EventBus.UnconfirmedException` keeps the claim for the same reason: the event may have arrived.
 - **A transcript waits up to `cka.capture.notes-wait` for Gemini's notes**, which arrive
   separately. A meeting is never looked at again once handed on, so without the wait late notes
   were lost.

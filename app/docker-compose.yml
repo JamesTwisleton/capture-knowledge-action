@@ -99,7 +99,10 @@ services:
       start_period: 40s
 
   event-bus:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4-management-alpine
+    # The broker files its data under its hostname. Without a fixed one, a recreated container
+    # starts empty with the old events still on the volume.
+    hostname: event-bus
     container_name: cka-event-bus
     ports:
       - "127.0.0.1:${EVENT_BUS_PORT:-5672}:5672"

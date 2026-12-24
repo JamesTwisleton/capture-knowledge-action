@@ -18,13 +18,15 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
@@ -43,6 +45,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -82,7 +86,14 @@ class RabbitEventBusTest {
 
     @Container
     @ServiceConnection
-    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:3-management-alpine");
+    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+
+    /** Its own, because whatever listens to every event would store these in the developer's. */
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-event-bus").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
 
     /** Generous: it covers a cold broker and a container still attaching its consumer. */
     private static final int WAIT_SECONDS = 15;
@@ -168,6 +179,9 @@ class RabbitEventBusTest {
 
     @Autowired
     private TopicExchange exchange;
+
+    @Autowired
+    private StartedEvents startedEvents;
 
     @Autowired
     private ApplicationContext applicationContext;
@@ -303,64 +317,27 @@ class RabbitEventBusTest {
     }
 
     @Test
-    @DisplayName("A backlog that outlasts the broker's patience is still handled, once each")
-    void aBacklogThatOutlastsTheBrokersPatienceIsStillHandled() throws Exception {
-        // RabbitMQ closes a channel holding a message unacknowledged for 30 minutes, which a
-        // folder of old meetings reaches when all are handed over at once and summarised one by
-        // one. The limit is cut to two seconds here, and the backlog takes four.
-        setBrokerPatience(2_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            bus.subscribe(ContentCaptured.class, event -> {
-                inbox.add(event);
-                sleep(800);
-            });
-            var backlog = Stream.generate(RabbitEventBusTest::aCapture).limit(5).toList();
+    @DisplayName("An event cut off by a lost connection is not handled again")
+    void anEventCutOffByALostConnectionIsNotHandledAgain() throws Exception {
+        // It could be cut off every time, and paid for each time, without end.
+        BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
+        var finish = new Semaphore(0);
+        bus.subscribe(ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var cutOff = aCapture();
+        bus.publish(cutOff);
+        assertThat(next(inbox)).isEqualTo(cutOff);
 
-            backlog.forEach(bus::publish);
+        broker("rabbitmqctl", "close_all_connections", "test");
+        finish.release();
+        healthIsUpWithin(WAIT_SECONDS);
+        // Behind the first in the queue, so its arrival shows the first was offered again.
+        var waiting = aCapture();
+        bus.publish(waiting);
 
-            var handled = new ArrayList<ContentCaptured>();
-            for (var _ : backlog) {
-                handled.add(next(inbox));
-            }
-            assertThat(handled).containsExactlyElementsOf(backlog);
-            assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("nothing twice").isNull();
-        } finally {
-            setBrokerPatience(1_800_000);
-        }
-    }
-
-    @Test
-    @DisplayName("One event that takes too long does not lose the ones waiting behind it")
-    void oneSlowEventDoesNotLoseTheOnesBehindIt() throws Exception {
-        // The broker closes the channel under the slow one. A queue that is deleted with its
-        // consumer would take the second event with it, and nothing would subscribe again.
-        setBrokerPatience(1_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            var slow = aCapture();
-            var waiting = aCapture();
-            var slowOnes = new AtomicInteger();
-            bus.subscribe(ContentCaptured.class, event -> {
-                if (event.equals(slow)) {
-                    slowOnes.incrementAndGet();
-                    sleep(5_000);
-                }
-                inbox.add(event);
-            });
-
-            bus.publish(slow);
-            bus.publish(waiting);
-
-            assertThat(next(inbox)).isEqualTo(slow);
-            // The broker hands the slow one out again first. Handled again, it would outrun the
-            // limit again, and be paid for each time without end.
-            assertThat(next(inbox)).isEqualTo(waiting);
-            assertThat(inbox.poll(7, TimeUnit.SECONDS)).isNull();
-            assertThat(slowOnes).hasValue(1);
-        } finally {
-            setBrokerPatience(1_800_000);
-        }
+        assertThat(next(inbox)).isEqualTo(waiting);
     }
 
     @Test
@@ -460,7 +437,8 @@ class RabbitEventBusTest {
             var admin = new RabbitAdmin(connection);
             admin.setApplicationContext(applicationContext);
             admin.afterPropertiesSet();
-            bus = new RabbitEventBus(new RabbitTemplate(connection), admin, connection, messageConverter, exchange);
+            bus = new RabbitEventBus(
+                    new RabbitTemplate(connection), admin, connection, messageConverter, exchange, startedEvents);
             bus.subscribe(ContentCaptured.class, inbox::add);
         }
 
@@ -476,7 +454,8 @@ class RabbitEventBusTest {
     @DisplayName("The health check reports down when a subscriber has stopped listening")
     void theHealthCheckReportsDownWhenASubscriberHasStopped() {
         // Its own bus, because stopping the shared one would deafen every other test.
-        var own = new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
+        var own = new RabbitEventBus(
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
         own.subscribe(ContentCaptured.class, _ -> {});
         assertThat(own.checkHealth().up()).isTrue();
         own.stopListening();
@@ -508,29 +487,9 @@ class RabbitEventBusTest {
                 .build();
     }
 
-    /** How long the broker waits for an acknowledgement. */
-    private void setBrokerPatience(int millis) throws Exception {
-        broker("rabbitmqctl", "eval", "application:set_env(rabbit, consumer_timeout, " + millis + ").");
-        // How often it looks. A minute by default, which this test cannot wait for.
-        broker(
-                "rabbitmqctl",
-                "eval",
-                "application:set_env(rabbit, channel_tick_interval, " + Math.min(millis, 60_000) / 4 + ").");
-        // Both are read when a channel opens, and an idle one would otherwise be used again.
-        ((CachingConnectionFactory) connectionFactory).resetConnection();
-    }
-
     private static void broker(String... command) throws Exception {
         var result = BROKER.execInContainer(command);
         assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private <E extends PipelineEvent> BlockingQueue<E> subscribeTo(Class<E> type) {
