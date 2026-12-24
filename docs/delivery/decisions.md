@@ -48,6 +48,11 @@ Changing thresholds ([PR 70](https://github.com/JamesTwisleton/capture-knowledge
 - One linked mention stops CKA suggesting a higher floor. *Suggested: keep, until there are real decisions.*
 - A higher floor also hides spoken requests to close a ticket; the warning says so. *Suggested: enough.*
 
+Retrying failures ([PR 71](https://github.com/JamesTwisleton/capture-knowledge-action/pull/71)):
+
+- A retry never closes a ticket that was ever reopened, even long ago; a person closes it on GitHub instead.
+  *Suggested: keep. The looser rule let a retry close a reopened ticket in two reviews.*
+
 Every other answer is recorded in its [brief](briefs/).
 
 Decided by James on 23 December 2026:
