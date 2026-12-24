@@ -125,9 +125,10 @@ A key in an older `.env`, such as `LLM_API_KEY`, still works, but `docker inspec
 moves it to its file. The file does **not** win over a variable
 spelled like the setting itself, such as `CKA_LLM_API_KEY` or
 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET`: Spring prefers those, even blank, so never
-use them. On Linux, if your account's UID is not 1000, the
-backend cannot read the files until you run `sudo chown 1000 data/secrets/*`. Do so after `setup.sh`, then run
-`setup.sh` again to connect Google, and do it once more.
+use them.
+
+On Linux, CKA works only for the account with UID 1000 (`id -u` shows yours), because its containers run as that
+one and share these folders.
 
 ### RabbitMQ's password
 

@@ -9,12 +9,13 @@ cd "$(dirname "$0")"   # app/
 umask 077              # so that every file made here is readable by its owner only
 export LC_ALL=C        # so that sed accepts any bytes in .env
 
-docker info >/dev/null 2>&1 || { echo "Docker is not running. Install or start it, then run this again."; exit 1; }
+docker info >/dev/null || { echo "CKA cannot use Docker. Install or start it, then run this again."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "This needs Docker Compose, version 2."; exit 1; }
 [ "$(uname)" != Linux ] || [ "$(id -u)" = 1000 ] \
-  || echo "Your account is number $(id -u), and CKA runs as 1000. See \"Secrets\" in docs/docker-environment.md."
+  || echo "On Linux, CKA works only for account number 1000 so far, and yours is $(id -u)."
 
-mkdir -p data/secrets
+# Left to Docker, on Linux the last two would belong to root, and CKA could not write to them.
+mkdir -p data/secrets data/db data/vault
 [ -f .env ] || cp .env.example .env
 env=$(realpath .env)   # the file itself, where .env is a link
 chmod 600 "$env"
@@ -79,10 +80,11 @@ ask_key() {
 
 # ask_setting NAME LABEL PATTERN. The pattern's second group is what gets stored.
 ask_setting() {
-  local value now
+  local value now state="Enter to skip"
   now=$(setting "$1")
+  [ -z "$now" ] || state="$now, Enter to keep"
   while true; do
-    printf '%s (%s): ' "$2" "${now:-nothing yet}, Enter to keep"
+    printf '%s (%s): ' "$2" "$state"
     read -r value || true
     [ -n "$value" ] || return 0
     value=${value%/} value=${value%.git}   # as in an address copied from GitHub
@@ -178,6 +180,9 @@ if ask_key cka.jev.api-key "TypeSafe key" || { off CKA_PROVIDER_DECISION && have
 elif off CKA_PROVIDER_DECISION && ! off CKA_PROVIDER_LLM && agree; then
   set_setting CKA_PROVIDER_DECISION langchain4j
 fi
+if have cka.jev.api-key && [ "$(setting CKA_PROVIDER_DECISION)" != jev ]; then
+  echo "  Your TypeSafe key is stored but not used. To use it, run this again and type it again."
+fi
 
 cat <<'TXT'
 
@@ -187,7 +192,7 @@ cat <<'TXT'
 TXT
 ask_key cka.workitem.github.token "GitHub token" || true
 ask_setting GITHUB_ISSUES_REPOSITORY "Repository, as owner/name" \
-  '^(https://github\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+)$'
+  '^(https://github\.com/)?([A-Za-z0-9_-]+/[A-Za-z0-9._-]+)$'
 repository=$(setting GITHUB_ISSUES_REPOSITORY)
 if off CKA_PROVIDER_WORKITEM && have cka.workitem.github.token && [ -n "$repository" ] \
   && yes "Let CKA read the issues in $repository, comment on those a meeting discussed, and close one when you approve it?"; then
@@ -219,7 +224,10 @@ disconnect() {
   off CKA_PROVIDER_CAPTURE || set_setting CKA_PROVIDER_CAPTURE none
   rm -f data/secrets/$google.refresh-token
 }
-if ask_key $google.client-id "Client ID"; then disconnect; fi
+if ask_key $google.client-id "Client ID"; then
+  disconnect
+  rm -f data/secrets/$google.client-secret   # the old client's
+fi
 if ask_key $google.client-secret "Client secret"; then disconnect; fi
 ask_setting GOOGLE_DRIVE_FOLDER_ID "Folder's address" \
   '^(https://drive\.google\.com/.*/folders/)?([A-Za-z0-9_-]+)([/?].*)?$'

@@ -174,8 +174,7 @@ public final class GoogleConsent {
     private static String secret(String name) throws IOException {
         var file = Path.of("/run/secrets/cka/cka.capture.google-drive." + name);
         if (!Files.isReadable(file)) {
-            throw new IllegalStateException("CKA cannot read " + file.getFileName()
-                    + ". Run app/setup.sh. On Linux, see \"Secrets\" in docs/docker-environment.md.");
+            throw new IllegalStateException("CKA cannot read " + file.getFileName() + ". Run app/setup.sh.");
         }
         return Files.readString(file).strip();
     }

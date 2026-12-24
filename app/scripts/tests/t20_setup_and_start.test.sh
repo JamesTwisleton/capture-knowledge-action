@@ -21,6 +21,7 @@ fresh() {
   cp setup.sh start.sh .env.example docker-compose.yml "$app/"
   cat >"$app/scripts/google-consent.sh" <<'SH'
 #!/bin/sh
+[ -d data/db ] && [ -d data/vault ] || exit 1   # or Docker makes them, on Linux as root
 echo asked >>consent-log
 printf 1//made-up-token >data/secrets/cka.capture.google-drive.refresh-token
 SH
@@ -80,8 +81,10 @@ check "no setting is one that .env.example leaves out" \
 
 # --- Again.
 remember
+chmod 644 "$app/.env"
 answer '' '' '' '' '' '' '' ''
 check "a second run with only Enter changes nothing" unchanged
+check "but others can no longer read an .env they could" [ -n "$(find "$app/.env" -perm 600)" ]
 check "it does not ask Google again" [ "$(wc -l <"$app/consent-log")" -eq 1 ]
 check "it does not say what is stored" not grep -q made-up-[ajgc] "$app/shown"
 answer '' '' new-github
@@ -107,15 +110,21 @@ answer made-up-anthropic no made-up-jev made-up-github owner/name n '' made-up-c
 remember
 answer
 check "what was declined stays off, then and next time" eval 'unchanged && [ "$(grep "^CKA_PROVIDER_[CLDW]" "$app/.env" | cut -d= -f2 | sort -u)" = none ]'
+check "a key that is not used is pointed out" grep -q "stored but not used" "$app/shown"
+answer '' yes
+check "a stored Jev key can still be switched on" compose_reads CKA_PROVIDER_DECISION jev
 
 # --- A new Google client, and Google not approved at first.
 fresh
 answer '' '' '' '' '' first-client first-secret made-up_folder y
 cp "$app/scripts/google-consent.sh" "$tmp/approving"
 printf '#!/bin/sh\nexit 1\n' >"$app/scripts/google-consent.sh"
-answer '' '' '' '' '' '' second-secret '' y
-check "without Google's approval, capture is off" \
+answer '' '' '' '' '' second-client '' '' y
+check "a new client disconnects the old one" \
   eval 'compose_reads CKA_PROVIDER_CAPTURE none && [ ! -e "$secrets/cka.capture.google-drive.refresh-token" ]'
+check "a new client does not keep the old one's secret" [ ! -e "$secrets/cka.capture.google-drive.client-secret" ]
+answer '' '' '' '' '' '' second-secret '' y
+check "a refusal from Google leaves capture off" compose_reads CKA_PROVIDER_CAPTURE none
 cp "$tmp/approving" "$app/scripts/google-consent.sh"
 answer '' '' '' '' '' '' '' '' y
 check "the next run asks Google again" compose_reads CKA_PROVIDER_CAPTURE google-drive
@@ -178,19 +187,27 @@ PY
 # --- Without Docker, nothing is asked.
 printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/docker"
 check "setup.sh stops if Docker is not running" \
-  eval '! (cd "$app" && PATH="$tmp/bin:$PATH" ./setup.sh </dev/null >shown 2>&1) && grep -q "Docker is not running" "$app/shown"'
+  eval '! (cd "$app" && PATH="$tmp/bin:$PATH" ./setup.sh </dev/null >shown 2>&1) && grep -q "cannot use Docker" "$app/shown"'
 
-# --- start.sh, with a `docker` that logs what it is asked, and whether the data folders were there.
+# --- start.sh, with a `docker` that never starts anything. $fail makes `up` fail.
 fresh
 cat >"$tmp/bin/docker" <<'SH'
 #!/bin/sh
-[ -d data/db ] && [ -d data/vault ] || echo "no data folders"
-echo "$*"
+case "$*" in
+  *printenv*) echo none ;;
+  "compose up"*) [ -d data/db ] && [ -d data/vault ] || echo "no data folders"; [ -z "$fail" ] ;;
+esac
 SH
-start() { (cd "$app" && PATH="$tmp/bin:$PATH" ./start.sh) 2>&1; }
-check "start.sh asks for setup.sh first" eval '! start >"$app/shown" && grep -q setup.sh "$app/shown"'
+start() { (cd "$app" && PATH="$tmp/bin:$PATH" ./start.sh) >"$app/shown" 2>&1; }
+says() { grep -q "$1" "$app/shown"; }
+check "start.sh asks for setup.sh first" eval '! start && says setup.sh'
 touch "$app/.env"
-check "start.sh makes the data folders before Docker can" eval 'start >"$app/shown" && ! grep -q "no data" "$app/shown"'
+echo made-up | tee "$secrets/cka.access.local-password" >"$secrets/cka.llm.api-key"
+check "start.sh makes the data folders before Docker can" eval 'start && ! says "no data"'
+check "it says where the password is" says "Sign in as local.*cka.access.local-password"
+check "it says why something is off" \
+  eval 'says "summaries, because CKA_PROVIDER_LLM is none" && says "GitHub tickets, because no key"'
+check "a failed start is not reported as running" eval '! fail=1 start && ! says "is running"'
 
 # --- start.sh for real, on the stack this suite is running.
 started() { docker inspect -f '{{.State.StartedAt}}' "$(docker compose ps -q backend)"; }
