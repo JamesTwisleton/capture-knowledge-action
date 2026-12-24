@@ -1,17 +1,15 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cka.core.ChainId;
 import com.cka.core.Thresholds;
 import com.cka.pipeline.CalibrationService;
 import com.cka.provider.decision.SqlThresholds;
+import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -30,8 +29,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.user-name=Sam", "cka.api.allowed-origin=http://localhost:3000"
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(SignedInAsPat.class)
 @DisplayName("Suggestions can be read and a line moved over HTTP (T23)")
 class CalibrationControllerTest {
 
@@ -39,6 +42,13 @@ class CalibrationControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @Autowired
     private CalibrationService calibration;
@@ -80,12 +90,11 @@ class CalibrationControllerTest {
     @Test
     @DisplayName("Suggestions are the agreed JSON, cautions included, and reading them moves nothing")
     void suggestions() throws Exception {
-        var response = send(get("/api/suggestions"));
+        var response = browser.get("/api/suggestions");
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(response.body())).isEqualTo(example("suggestions.json"));
-        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
-        assertThat(JSON.readTree(send(get("/api/thresholds")).body())).isEqualTo(example("thresholds.json"));
+        assertThat(JSON.readTree(browser.get("/api/thresholds").body())).isEqualTo(example("thresholds.json"));
     }
 
     @Test
@@ -93,35 +102,40 @@ class CalibrationControllerTest {
     void theMinimumShipsAt36() throws Exception {
         jdbc.update("DELETE FROM action WHERE id = (SELECT max(id) FROM action)");
 
-        assertThat(JSON.readTree(send(get("/api/suggestions")).body()).findValuesAsString("kind"))
+        assertThat(JSON.readTree(browser.get("/api/suggestions").body()).findValuesAsString("kind"))
                 .containsExactly("CHANGE_MODEL");
     }
 
     @Test
-    @DisplayName("Moving a line answers with all of them, and is recorded under the installation's name")
+    @DisplayName("Moving a line answers with all of them, and is recorded under the name of whoever is signed in")
     void moves() throws Exception {
         var request = example("thresholds-request.json").toString();
 
-        var response =
-                send(put("?person=Mallory", request.replace("}", ",\"person\":\"Mallory\",\"decidedBy\":\"Mallory\"}"))
-                        .header("X-Forwarded-User", "Mallory"));
+        var response = browser.change(
+                "PUT",
+                "/api/thresholds?person=Mallory",
+                request.replace("}", ",\"person\":\"Mallory\",\"decidedBy\":\"Mallory\"}"),
+                "X-Forwarded-User",
+                "Mallory");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
         assertThat(JSON.readTree(response.body()))
                 .isEqualTo(JSON.readTree("{\"mention\":0.7,\"mentionFloor\":0.5,\"close\":0.9}"));
-        assertThat(JSON.readTree(send(get("/api/thresholds")).body())).isEqualTo(JSON.readTree(response.body()));
+        assertThat(JSON.readTree(browser.get("/api/thresholds").body())).isEqualTo(JSON.readTree(response.body()));
         assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
-                .isEqualTo("Sam");
+                .isEqualTo(PAT);
     }
 
     @Test
     @DisplayName("The floor can be moved as well")
     void movesTheFloor() throws Exception {
-        assertThat(send(put("", "{\"mentionFloor\":0.6,\"from\":0.5}")).statusCode())
+        assertThat(browser.change("PUT", "/api/thresholds", "{\"mentionFloor\":0.6,\"from\":0.5}")
+                        .statusCode())
                 .isEqualTo(200);
 
         assertThat(thresholds.current("default").mentionFloor()).isEqualTo(0.6);
+        assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
+                .isEqualTo(PAT);
     }
 
     @ParameterizedTest
@@ -144,23 +158,10 @@ class CalibrationControllerTest {
                 "{\"mentionFloor\":0.95,\"from\":0.5}            | 409"
             })
     void refuses(String body, int status) throws Exception {
-        var response = send(put("", body));
+        var response = browser.change("PUT", "/api/thresholds", body);
 
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(JSON.readTree(response.body()).get("detail").asString()).isNotBlank();
-        assertNothingMoved();
-    }
-
-    @Test
-    @DisplayName("With no name configured no line moves, and the refusal says what to set")
-    void withoutANameNothingMoves() {
-        var nameless = new CalibrationController(calibration, new DecidingPerson(" "));
-
-        assertThatThrownBy(() -> nameless.move(new CalibrationController.Move(0.7, null, 0.9, null)))
-                .hasMessageContaining("503")
-                .hasMessageContaining("CKA_USER_NAME");
-        assertThatThrownBy(() -> nameless.move(new CalibrationController.Move(null, 0.6, 0.5, null)))
-                .hasMessageContaining("CKA_USER_NAME");
         assertNothingMoved();
     }
 
@@ -179,20 +180,5 @@ class CalibrationControllerTest {
         try (var file = new ClassPathResource("api/" + name).getInputStream()) {
             return JSON.readTree(file.readAllBytes());
         }
-    }
-
-    private HttpRequest.Builder get(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Origin", "http://localhost:3000");
-    }
-
-    private HttpRequest.Builder put(String query, String body) {
-        return get("/api/thresholds" + query)
-                .header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(body));
-    }
-
-    private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

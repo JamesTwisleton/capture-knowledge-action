@@ -4,10 +4,10 @@ import com.cka.core.Thresholds;
 import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.CalibrationSuggestion;
 import com.cka.provider.decision.SqlThresholds.Line;
+import java.security.Principal;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,12 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 /** Where the lines sit, where people's decisions say they should, and the one way to move one. */
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "${cka.api.allowed-origin}")
 @RequiredArgsConstructor
 class CalibrationController {
 
     private final CalibrationService calibration;
-    private final DecidingPerson person;
 
     @GetMapping("/suggestions")
     List<CalibrationSuggestion> suggestions() {
@@ -36,7 +34,7 @@ class CalibrationController {
     }
 
     @PutMapping("/thresholds")
-    Thresholds move(@RequestBody Move request) {
+    Thresholds move(@RequestBody Move request, Principal person) {
         if (request.close() != null) {
             throw invalid("The close line cannot be moved: every close waits for a person, however high its score");
         }
@@ -47,8 +45,8 @@ class CalibrationController {
             throw invalid("from must say where the line is now");
         }
         return request.mention() != null
-                ? calibration.move(Line.MENTION, request.from(), request.mention(), person.name())
-                : calibration.move(Line.MENTION_FLOOR, request.from(), request.mentionFloor(), person.name());
+                ? calibration.move(Line.MENTION, request.from(), request.mention(), person.getName())
+                : calibration.move(Line.MENTION_FLOOR, request.from(), request.mentionFloor(), person.getName());
     }
 
     private static ResponseStatusException invalid(String why) {

@@ -6,13 +6,11 @@ import com.cka.provider.capture.PollingStatus;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** What CKA is connected to and whether it is watching. The page asks every few seconds. */
 @RestController
-@CrossOrigin(origins = "${cka.api.allowed-origin}")
 @RequiredArgsConstructor
 class StatusController {
 

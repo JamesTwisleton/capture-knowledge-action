@@ -18,11 +18,9 @@ import com.cka.core.Summary;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
+import com.cka.testsupport.Browser;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,7 +45,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.api.allowed-origin=http://localhost:3999"})
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
+        })
 @DisplayName("What CKA did with each meeting can be read over HTTP")
 class MeetingsControllerTest {
 
@@ -59,6 +61,13 @@ class MeetingsControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @Autowired
     private TriageStore triage;
@@ -106,11 +115,10 @@ class MeetingsControllerTest {
         act("7", ActionState.REJECTED);
         triage.addUnmatched(PIPELINE, REFINEMENT, mention("the token thing"), 0.9);
 
-        var reply = get("/api/meetings");
+        var reply = browser.get("/api/meetings");
 
         assertThat(json.readTree(reply.body())).isEqualTo(example("meetings.json"));
         assertThat(reply.body()).doesNotContain("pipeline").doesNotContain(".md");
-        assertThat(reply.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3999");
     }
 
     @Test
@@ -147,7 +155,7 @@ class MeetingsControllerTest {
         assertThat(chainIds("/api/unmatched-mentions")).hasSize(200);
 
         jdbc.update("UPDATE unmatched_mention SET state = 'DISMISSED' WHERE excerpt <> 'passage 0'");
-        assertThat(json.readTree(get("/api/unmatched-mentions").body())
+        assertThat(json.readTree(browser.get("/api/unmatched-mentions").body())
                         .at("/0/excerpt")
                         .asString())
                 .as("the oldest, and the only one still open")
@@ -166,11 +174,12 @@ class MeetingsControllerTest {
                 .chainId(REFINEMENT)
                 .build());
 
-        var reply = get("/api/meetings/" + REFINEMENT + "/chain");
+        var reply = browser.get("/api/meetings/" + REFINEMENT + "/chain");
 
         assertThat(json.readTree(reply.body())).isEqualTo(example("chain.json"));
         assertThat(reply.body()).doesNotContain("pipeline");
-        assertNotFound(get("/api/meetings/" + STAND_UP + "/chain"), "Nothing is recorded for meeting " + STAND_UP);
+        assertNotFound(
+                browser.get("/api/meetings/" + STAND_UP + "/chain"), "Nothing is recorded for meeting " + STAND_UP);
     }
 
     @Test
@@ -185,13 +194,13 @@ class MeetingsControllerTest {
                 expected.at("/0/id").asLong(),
                 Instant.parse(expected.at("/0/foundAt").asString()).toEpochMilli());
 
-        assertThat(json.readTree(get("/api/unmatched-mentions").body())).isEqualTo(expected);
+        assertThat(json.readTree(browser.get("/api/unmatched-mentions").body())).isEqualTo(expected);
     }
 
     @Test
     @DisplayName("Trust counts what people decided about closing, in this pipeline, in the last 30 days")
     void trustCountsCloses() throws Exception {
-        assertThat(get("/api/trust").body())
+        assertThat(browser.get("/api/trust").body())
                 .isEqualTo("[{\"type\":\"CLOSE\",\"windowDays\":30,\"accepted\":0,\"rejected\":0}]");
         var expected = example("trust.json");
         for (var i = 0; i < expected.at("/0/accepted").asInt(); i++) {
@@ -208,10 +217,12 @@ class MeetingsControllerTest {
                 .pipelineId("team-b")
                 .build());
 
-        assertThat(json.readTree(get("/api/trust").body())).isEqualTo(expected);
+        assertThat(json.readTree(browser.get("/api/trust").body())).isEqualTo(expected);
 
         audit.record(decision(ActionType.CLOSE, AuditStep.ACTION_REJECTED, 1).build());
-        assertThat(json.readTree(get("/api/trust").body()).at("/0/rejected").asInt())
+        assertThat(json.readTree(browser.get("/api/trust").body())
+                        .at("/0/rejected")
+                        .asInt())
                 .isEqualTo(expected.at("/0/rejected").asInt() + 1);
     }
 
@@ -222,7 +233,7 @@ class MeetingsControllerTest {
         write(VAULT.resolve("a.md"), expected.path("markdown").asString());
         noteIsAt("a.md");
 
-        var reply = get("/api/meetings/" + REFINEMENT + "/note");
+        var reply = browser.get("/api/meetings/" + REFINEMENT + "/note");
 
         assertThat(json.readTree(reply.body())).isEqualTo(expected);
         assertThat(reply.body()).doesNotContain("pipeline");
@@ -255,7 +266,7 @@ class MeetingsControllerTest {
                 PIPELINE, STAND_UP, knowledge("Sprint 14 refinement", "Sprint Refinement", "refinement", "c.md"));
 
         assertNotFound(note(), "There is no note for meeting " + REFINEMENT);
-        assertThat(get("/api/meetings/" + STAND_UP + "/note").body()).contains("The later meeting's text");
+        assertThat(browser.get("/api/meetings/" + STAND_UP + "/note").body()).contains("The later meeting's text");
     }
 
     @Test
@@ -287,11 +298,11 @@ class MeetingsControllerTest {
     void aPathIsNotAMeeting(String path) throws Exception {
         write(FOLDER.resolve("outside.md"), "Not for anybody's eyes\n");
 
-        assertThat(get("/api/meetings/" + path + "/note").statusCode()).isEqualTo(400);
+        assertThat(browser.get("/api/meetings/" + path + "/note").statusCode()).isEqualTo(400);
     }
 
     private HttpResponse<String> note() throws Exception {
-        return get("/api/meetings/" + REFINEMENT + "/note");
+        return browser.get("/api/meetings/" + REFINEMENT + "/note");
     }
 
     private void noteIsAt(String pageId) {
@@ -402,7 +413,7 @@ class MeetingsControllerTest {
     }
 
     private List<UUID> chainIds(String path) throws Exception {
-        return json.readTree(get(path).body())
+        return json.readTree(browser.get(path).body())
                 .valueStream()
                 .map(row -> UUID.fromString(row.path("chainId").asString()))
                 .toList();
@@ -416,12 +427,5 @@ class MeetingsControllerTest {
 
     private JsonNode example(String file) throws IOException {
         return json.readTree(new ClassPathResource("api/" + file).getInputStream());
-    }
-
-    private HttpResponse<String> get(String path) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Origin", "http://localhost:3999")
-                .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 }
