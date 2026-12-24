@@ -27,6 +27,27 @@ New on 23 December 2026. None of these holds up a builder yet:
   three, once PR 55 is on `main`.*
 - The smaller points are listed in [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57) and [PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58).
 
+New on 24 December 2026. Each is built the cautious way for now, so none holds up a builder.
+
+Unmatched mentions ([PR 67](https://github.com/JamesTwisleton/capture-knowledge-action/pull/67)):
+
+- Linking is refused when this meeting's comment on that ticket is waiting, failed or was rejected. Should it
+  post instead? *Suggested: keep refusing. The person can act on the comment that is already there.*
+- A closed ticket can't be linked. Should linking be allowed without a comment? *Suggested: not in the first version.*
+- A link or dismissal can't be undone. *Suggested: acceptable for the first version.*
+- If a meeting is done again, passages someone dismissed come back. *Suggested: acceptable for now.*
+
+Changing thresholds ([PR 70](https://github.com/JamesTwisleton/capture-knowledge-action/pull/70)):
+
+- The line for closing can't be moved, because a person approves every close. *Suggested: right until automatic
+  closing exists.* This goes with the closing questions above.
+- If someone rejects a proposal between a suggestion being shown and applied, the line still moves, recorded as not
+  suggested. *Suggested: keep. A person chose the value.*
+- A line can go anywhere that keeps the two apart, even a floor of 0. *Suggested: set a lowest floor, because 0
+  would list every passage scored.*
+- One linked mention stops CKA suggesting a higher floor. *Suggested: keep, until there are real decisions.*
+- A higher floor also hides spoken requests to close a ticket; the warning says so. *Suggested: enough.*
+
 Every other answer is recorded in its [brief](briefs/).
 
 Decided by James on 23 December 2026:
