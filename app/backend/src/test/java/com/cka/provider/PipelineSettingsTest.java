@@ -123,7 +123,7 @@ class PipelineSettingsTest {
         assertThat(settings().values())
                 .allSatisfy((name, kept) -> assertThat(kept.equals(name))
                         .as(name + " is kept by name")
-                        .isEqualTo(name.matches(".*(key|secret|token)")));
+                        .isEqualTo(name.matches(".*(key|secret|token|password|credential)")));
     }
 
     @Test

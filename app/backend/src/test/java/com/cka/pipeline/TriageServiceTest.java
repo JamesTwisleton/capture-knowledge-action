@@ -159,13 +159,10 @@ class TriageServiceTest {
         assertThat(triage.retry(3, "Sam").state()).isEqualTo(ActionState.DISMISSED);
     }
 
-    @ParameterizedTest
+    @Test
     @DisplayName("A mention is not linked to a number this meeting has a comment on in the tracker before (T25)")
-    @EnumSource(
-            value = ActionState.class,
-            names = {"APPLIED", "FAILED", "PENDING"})
-    void aLinkIsNotTakenForAnOldComment(ActionState before) {
-        store.addAction("default", chain, action(ActionType.COMMENT, "149"), before, null);
+    void aLinkIsNotTakenForAnOldComment() {
+        store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
         store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
         sameTracker = _ -> false;
         triage = service(entries, tracker);

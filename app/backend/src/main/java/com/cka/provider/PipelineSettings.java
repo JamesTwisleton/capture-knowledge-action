@@ -51,7 +51,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.jev.api-key");
 
     /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final Pattern A_KEY = Pattern.compile("\\s*(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
+    private static final Pattern A_KEY = Pattern.compile("(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
 
     private final Map<String, String> values;
     private final PropertyResolver secrets;

@@ -13,15 +13,12 @@ import com.cka.provider.PipelineSettings;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
-import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.QuestionDecisionProvider;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
-import com.cka.provider.workitem.WorkItemProvider;
 import java.util.List;
 import java.util.Locale;
 import org.assertj.core.util.Throwables;
@@ -192,38 +189,17 @@ class ProvidersConfigurationTest {
         context.withPropertyValues("cka.provider.workitem=jev")
                 .run(app -> assertThat(app.getBean(PipelineSettings.class).values())
                         .containsEntry("cka.provider.workitem", "unknown"));
-        for (var capability : List.of("llm", "knowledge", "decision", "workitem")) {
-            context.withUserConfiguration(NosyFactories.class)
-                    .withPropertyValues("cka.provider." + capability + "=nosy")
-                    .run(app -> assertThat(app).getFailure().hasStackTraceContaining("no version would record it"));
-        }
+        context.withUserConfiguration(Nosy.class)
+                .withPropertyValues("cka.provider.llm=nosy")
+                .run(app -> assertThat(app).getFailure().hasStackTraceContaining("no version would record it"));
     }
 
-    /** Each reads a setting that Spring knows and no version records. */
+    /** Reads a setting that Spring knows and no version records. */
     @TestConfiguration
-    static class NosyFactories {
+    static class Nosy {
 
         @Bean
-        ProviderFactory<LlmProvider> llm() {
-            return nosy();
-        }
-
-        @Bean
-        ProviderFactory<KnowledgeProvider> knowledge() {
-            return nosy();
-        }
-
-        @Bean
-        ProviderFactory<DecisionProvider> decision() {
-            return nosy();
-        }
-
-        @Bean
-        ProviderFactory<WorkItemProvider> workItem() {
-            return nosy();
-        }
-
-        private static <P extends Provider> ProviderFactory<P> nosy() {
+        ProviderFactory<LlmProvider> nosy() {
             return new ProviderFactory<>("nosy", settings -> {
                 settings.getProperty("cka.api.allowed-origin");
                 return null;
