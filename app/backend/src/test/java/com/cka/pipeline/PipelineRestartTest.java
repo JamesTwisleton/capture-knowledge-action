@@ -57,8 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.WebApplicationType;
@@ -287,15 +286,13 @@ class PipelineRestartTest {
         github.addIssue(142, "Login bug");
         failing = Failure.WRITING_THE_NOTE;
         cka = start();
+        // As it was before T17: only RabbitMQ has the meeting.
+        cka.getBean(FailedQueueReader.class).stop();
         capture.accept(meeting("Refinement"));
         awaitFailedStep("knowledge");
-        // As it was before T17: only RabbitMQ has the meeting. The reader is stopped while it is put back.
-        var rabbit = cka.getBean(RabbitTemplate.class);
-        cka.getBean(FailedQueueReader.class).stop();
-        var event = rabbit.getMessageConverter()
-                .toMessage(cka.getBean(FailedEvents.class).event(1).orElseThrow(), new MessageProperties());
-        event.getMessageProperties().setHeader("x-first-death-queue", "cka.subscriber.knowledge");
-        rabbit.send("", "cka.failed", event);
+        // It gets there a moment after CKA has saved the row.
+        await().until(() ->
+                cka.getBean(AmqpAdmin.class).getQueueInfo("cka.failed").getMessageCount() == 1);
         cka.getBean(JdbcTemplate.class).update("DELETE FROM failed_event");
         cka.close();
         failing = null;
