@@ -22,7 +22,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
+| No file | `GET /api/me`: `name`, `role` (null if nobody listed them) and `csrfToken` | T26 |
+| `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions in every state but two.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
@@ -57,7 +58,9 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
-- **An error has this body when the request is refused**: a 4xx, or a 502 or 503 with a reason. A 500 is
+- **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with
+  Boot's own JSON.
+- **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is
   Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

@@ -24,7 +24,7 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.provider.eventbus=none",
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
-            "cka.mcp.key=" + AssistantKeyTest.KEY,
+            "cka.mcp.assistant-key=" + AssistantKeyTest.KEY,
             // Tomcat is left out: at TRACE it prints every header of every request.
             "logging.level.com.cka=TRACE",
             "logging.level.org.springframework.security=TRACE",

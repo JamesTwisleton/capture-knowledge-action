@@ -27,7 +27,8 @@ class AssistantTools {
             name = "list_failures",
             description = "Lists meetings CKA captured but has not seen a note for, with when each was captured. A"
                     + " recent one may still be being summarised; an old one probably failed, or summarising was"
-                    + " switched off. Use it when somebody asks what went wrong, or why a meeting is missing.",
+                    + " switched off. Use it when somebody asks why a meeting is missing. It does not cover a meeting whose note was"
+                    + " written and which failed later, so an empty list does not mean that nothing went wrong.",
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(

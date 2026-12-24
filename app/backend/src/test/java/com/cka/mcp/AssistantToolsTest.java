@@ -38,7 +38,7 @@ import org.springframework.util.FileSystemUtils;
             "cka.provider.eventbus=none",
             "cka.access.local-password=",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
-            "cka.mcp.key=" + AssistantToolsTest.KEY
+            "cka.mcp.assistant-key=" + AssistantToolsTest.KEY
         })
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("What an assistant can ask CKA")

@@ -38,7 +38,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
             // So that /mcp is refused for want of the key, and not because it is switched off.
-            "cka.mcp.key=made-up-for-this-test-0123456789"
+            "cka.mcp.assistant-key=made-up-for-this-test-0123456789"
         })
 @DisplayName("Everything is refused unless it is listed")
 class EveryEndpointTest {

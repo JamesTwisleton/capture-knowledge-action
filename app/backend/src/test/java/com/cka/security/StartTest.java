@@ -25,7 +25,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 class StartTest {
 
     private static final String LOCAL_ACCOUNT = "--cka.access.local-password=made-up-for-this-test";
-    private static final String ASSISTANT_KEY = "--cka.mcp.key=made-up-for-this-test-0123456789";
+    private static final String ASSISTANT_KEY = "--cka.mcp.assistant-key=made-up-for-this-test-0123456789";
     private static final String PRODUCTION = "--spring.profiles.active=production";
 
     @TempDir
@@ -46,8 +46,8 @@ class StartTest {
         if (!all.contains(LOCAL_ACCOUNT)) {
             all.add("--cka.access.local-password=");
         }
-        if (all.stream().noneMatch(argument -> argument.startsWith("--cka.mcp.key="))) {
-            all.add("--cka.mcp.key=");
+        if (all.stream().noneMatch(argument -> argument.startsWith("--cka.mcp.assistant-key="))) {
+            all.add("--cka.mcp.assistant-key=");
         }
         return new SpringApplicationBuilder(CaptureKnowledgeActionApplication.class)
                 // What DevTools does to every development start.
@@ -73,7 +73,7 @@ class StartTest {
     @DisplayName("Production refuses to start with the local account, even beside an identity provider")
     void productionRefusesTheLocalAccount() {
         assertThatThrownBy(() -> start(identityProvider(PRODUCTION, LOCAL_ACCOUNT)))
-                .hasStackTraceContaining("remove cka.access.local-password");
+                .hasStackTraceContaining("no local account (cka.access.local-password)");
     }
 
     @Test
@@ -95,8 +95,8 @@ class StartTest {
     void weakAssistantKey() {
         for (var key :
                 List.of("made-up-for-this-test-012345678", "made-up-for-this-test 0123456789", "made-up-".repeat(10))) {
-            assertThatThrownBy(() -> start("--cka.mcp.key=" + key))
-                    .hasStackTraceContaining("cka.mcp.key, must be 32 to 72")
+            assertThatThrownBy(() -> start("--cka.mcp.assistant-key=" + key))
+                    .hasStackTraceContaining("cka.mcp.assistant-key, must be 32 to 72")
                     .satisfies(StartTest::doesNotPrintTheKey);
         }
     }

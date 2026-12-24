@@ -38,17 +38,18 @@ class AssistantKeyConfiguration {
 
     private final InMemoryApiKeyEntityRepository<ApiKeyEntityImpl> keys = new InMemoryApiKeyEntityRepository<>();
 
-    AssistantKeyConfiguration(@Value("${cka.mcp.key}") String key, Environment environment) {
+    AssistantKeyConfiguration(@Value("${cka.mcp.assistant-key}") String key, Environment environment) {
         if (key.isBlank()) {
             return;
         }
         if (environment.acceptsProfiles(Profiles.of("production"))) {
-            throw new IllegalStateException("The production profile does not allow an assistant key (cka.mcp.key):"
-                    + " everybody who has it can read about every meeting, and nothing records who did.");
+            throw new IllegalStateException(
+                    "The production profile does not allow an assistant key (cka.mcp.assistant-key):"
+                            + " everybody who has it can read about every meeting, and nothing records who did.");
         }
         if (!KEY.matcher(key).matches()) {
             throw new IllegalStateException(
-                    "The assistant key, cka.mcp.key, must be 32 to 72 letters, digits, hyphens or underscores");
+                    "The assistant key, cka.mcp.assistant-key, must be 32 to 72 letters, digits, hyphens or underscores");
         }
         keys.addApiKey(ApiKeyEntityImpl.builder()
                 .id(ASSISTANT)

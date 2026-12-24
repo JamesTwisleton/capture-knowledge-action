@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -54,6 +55,9 @@ class IdentityProviderSignInTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @Autowired
+    private JdbcOperations jdbc;
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -167,6 +171,20 @@ class IdentityProviderSignInTest {
     void theNameIsTheVerifiedAddress() {
         assertThat(signedInAs("APPROVER@example.com").get("/api/me").body())
                 .contains("\"name\":\"approver@example.com\"", "\"role\":\"APPROVER\"");
+    }
+
+    @Test
+    @DisplayName("A decision is recorded under the address of whoever made it")
+    void aDecisionCarriesTheirAddress() {
+        var line = "{\"mention\":0.7,\"from\":0.9}";
+
+        assertThat(signedInAs("administrator@example.com")
+                        .change("PUT", "/api/thresholds", line)
+                        .statusCode())
+                .isEqualTo(200);
+
+        assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
+                .isEqualTo("administrator@example.com");
     }
 
     @Test

@@ -11,7 +11,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, passages quoted from meetings, and the audit table, with the email address of whoever decided | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, on disk until handled. If a step fails, until a person retries or dismisses it, even if the meeting is deleted meanwhile | RabbitMQ messages, then `failed_event` in the database | A password RabbitMQ makes for itself (`scripts/start-broker.sh`). File permissions for the database |
-| Google, LLM, GitHub and broker credentials, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| Google, LLM, GitHub, identity provider and broker credentials, the laptop account's password, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 
@@ -91,7 +91,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 
 | Question | Answer today | Ticket |
 |---|---|---|
-| Can you show who approved what? | Yes, from T26 on. Every accept, reject, retry, link, dismissal and moved line is recorded with the verified address of whoever was signed in, or `local` for the laptop account, which anybody with its password shares. Older entries carry the one name the installation was set up with | No ticket for sign-ins, which are not recorded |
+| Can you show who approved what? | Yes, from T26 on. Accepts, rejects, links, dismissals, moved lines and retries of a failure are recorded with the verified address of whoever was signed in, or `local` for the laptop account, which anybody with its password shares. Older entries carry the one name the installation was set up with. Not recorded: who asked for a meeting to be captured again, who saved a prompt, who dismissed a failure CKA could not read, and sign-ins | No ticket for those |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
 | Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |

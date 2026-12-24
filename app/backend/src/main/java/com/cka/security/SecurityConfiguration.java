@@ -54,9 +54,8 @@ class SecurityConfiguration {
         localAccount = !localPassword.isBlank();
         identityProvider = identityProviders.getIfAvailable() != null;
         if (environment.acceptsProfiles(Profiles.of("production")) && (localAccount || !identityProvider)) {
-            throw new IllegalStateException(
-                    "The production profile needs an identity provider"
-                            + " (spring.security.oauth2.client.*) and no local account: remove cka.access.local-password, and leave CKA_LOCAL_PASSWORD blank.");
+            throw new IllegalStateException("The production profile needs an identity provider"
+                    + " (spring.security.oauth2.client.*) and no local account (cka.access.local-password).");
         }
         if (!localAccount && !identityProvider) {
             log.warn("Nobody can sign in: add the secret cka.access.local-password, or configure an identity provider");

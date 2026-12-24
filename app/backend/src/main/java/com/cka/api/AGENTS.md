@@ -40,7 +40,7 @@ in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
   change to form fields or query parameters.
 - **Refuse with `application/problem+json`**, carrying `status` and `detail`. Throw
   `ResponseStatusException` with a reason a person can read; `application.yaml` turns on the rest. A
-  500 is still Boot's own error JSON, a CORS 403 is plain text, and a 401 or 403 from sign-in is empty: none
-  has a `detail`.
+  500 is still Boot's own error JSON, a CORS 403 is plain text, a 401 is empty, and a 403 for want of a role is
+  Boot's JSON: none has a `detail`.
 - **Tested over a real port** with the JDK's HTTP client, as `HealthEndpointTest` is, which
   avoids the test-autoconfigure modules Spring Boot 4 rearranged.
