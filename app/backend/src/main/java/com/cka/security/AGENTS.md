@@ -6,6 +6,7 @@ work; this package configures it.
 | Class | Does |
 |---|---|
 | `SecurityConfiguration` | The list of endpoints and the role each needs, how people sign in, and what refuses to start |
+| `AssistantKeyConfiguration` | The key an assistant needs for `/mcp` (T18), and what refuses to start |
 | `VerifiedEmailUserService` | Turns an identity provider's answer into a person named by their verified email address |
 | `AccessLists` | Which address has which role, from `cka.access.*` |
 | `Role` | Viewer, approver, administrator. Each includes the ones before it |
@@ -30,5 +31,8 @@ request. The provider's display name is not used, because people can edit it.
   sign-in page off, the second its error message.
 - **Roles are read at sign-in**, so a change needs a restart. Sessions are deliberately not kept across
   one, although DevTools would keep them.
-- **A second `SecurityFilterChain`** (T18 may bring one) is a second list, which could open anything.
-  `EveryEndpointTest` fails when there is one, so adding it is a deliberate change to that test.
+- **There are two `SecurityFilterChain`s**, so the key opens only `/mcp` and signing in does not. Another is
+  another list, which could open anything: `EveryEndpointTest` names both, and fails on a third.
+- **`mcp-security` reads keys loosely.** Version 0.1.15 accepts a key with `.anything` after it
+  ([issue 163](https://github.com/spring-ai-community/mcp-security/issues/163)) and crashes on one that ends in a dot.
+  `AssistantKeyConfiguration` checks the key's shape first. Keep that when upgrading.

@@ -9,6 +9,9 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,7 +40,9 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
         properties = {
             "cka.provider.eventbus=none",
             "cka.access.local-password=made-up-for-this-test",
-            "cka.api.allowed-origin=" + Browser.FRONT_END
+            "cka.api.allowed-origin=" + Browser.FRONT_END,
+            // So that /mcp is refused for want of the key, and not because it is switched off.
+            "cka.mcp.assistant-key=made-up-for-this-test-0123456789"
         })
 @DisplayName("Everything is refused unless it is listed")
 class EveryEndpointTest {
@@ -85,13 +90,29 @@ class EveryEndpointTest {
         var stranger = new Browser(port).openSignInPage();
         var answers = new TreeMap<String, Integer>();
         endpointsOf(application).forEach(endpoint -> answers.put(endpoint, call(stranger, endpoint)));
+        for (var path : functionalPaths()) {
+            for (var method : RequestMethod.values()) {
+                answers.put(method + " " + path, call(stranger, method + " " + path));
+            }
+        }
 
-        assertThat(answers).containsKeys("GET /api/captures/unstored", "POST /api/forgotten", "GET /actuator/flyway");
+        assertThat(answers)
+                .containsKeys("POST /mcp", "GET /api/captures/unstored", "POST /api/forgotten", "GET /actuator/flyway");
         // Tomcat turns every TRACE away with a 405 before CKA sees it.
-        answers.remove("TRACE /error");
+        answers.keySet().removeIf(endpoint -> endpoint.startsWith("TRACE "));
         assertThat(answers)
                 .allSatisfy((endpoint, status) ->
                         assertThat(status).as(endpoint).isEqualTo(OPEN.contains(endpoint) ? 200 : 401));
+    }
+
+    /** Spring AI's MCP server adds its endpoint this way. A route prints as "(POST && /mcp) -> ...". */
+    private Set<String> functionalPaths() {
+        return application.getBeansOfType(RouterFunctionMapping.class).values().stream()
+                .map(mapping -> String.valueOf(mapping.getRouterFunction()))
+                .flatMap(routes ->
+                        Pattern.compile("(?<!Lambda)/[^\\s)]*").matcher(routes).results())
+                .map(MatchResult::group)
+                .collect(Collectors.toSet());
     }
 
     /** Each as {@code GET /api/actions}. One that names no method answers them all. */
@@ -118,21 +139,17 @@ class EveryEndpointTest {
     }
 
     @Test
-    @DisplayName("There is one list of rules, and no endpoints of a kind the test above cannot find")
+    @DisplayName("There are two lists of rules, and no endpoints of a kind the test above cannot find")
     void nothingEscapesTheTestAbove() {
         assertThat(application.getBeansOfType(SecurityFilterChain.class))
-                .as("a second filter chain can open paths this test never sees: cover it before allowing it")
-                .hasSize(1);
-
+                .as("another filter chain can open paths this test never sees: cover it before allowing it")
+                .containsOnlyKeys("assistantsNeedTheKey", "everythingIsRefusedUnlessListed");
+        assertThat(functionalPaths())
+                .as("functional endpoints: the MCP server's one path")
+                .containsExactly("/mcp");
         assertThat(application.getServletContext().getServletRegistrations())
-                .as("a servlet of its own, such as an MCP server's: cover its paths before allowing it")
+                .as("a servlet of its own: cover its paths before allowing it")
                 .containsOnlyKeys("dispatcherServlet");
-        var functional = application.getBeansOfType(RouterFunctionMapping.class).values();
-
-        assertThat(functional)
-                .allSatisfy(mapping -> assertThat(mapping.getRouterFunction())
-                        .as("functional endpoints, such as Spring AI's MCP server: teach this test to find them")
-                        .isNull());
     }
 
     @Test

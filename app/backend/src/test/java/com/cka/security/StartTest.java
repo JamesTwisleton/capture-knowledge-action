@@ -16,6 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.platform.commons.util.ExceptionUtils;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -24,6 +25,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 class StartTest {
 
     private static final String LOCAL_ACCOUNT = "--cka.access.local-password=made-up-for-this-test";
+    private static final String ASSISTANT_KEY = "--cka.mcp.assistant-key=made-up-for-this-test-0123456789";
     private static final String PRODUCTION = "--spring.profiles.active=production";
 
     @TempDir
@@ -43,6 +45,9 @@ class StartTest {
         all.addAll(List.of(arguments));
         if (!all.contains(LOCAL_ACCOUNT)) {
             all.add("--cka.access.local-password=");
+        }
+        if (all.stream().noneMatch(argument -> argument.startsWith("--cka.mcp.assistant-key="))) {
+            all.add("--cka.mcp.assistant-key=");
         }
         return new SpringApplicationBuilder(CaptureKnowledgeActionApplication.class)
                 // What DevTools does to every development start.
@@ -75,6 +80,42 @@ class StartTest {
     @DisplayName("Production refuses to start with no identity provider")
     void productionNeedsAnIdentityProvider() {
         assertThatThrownBy(() -> start(PRODUCTION)).hasStackTraceContaining("needs an identity provider");
+    }
+
+    @Test
+    @DisplayName("Production refuses to start with the assistants' shared key, and does not print it")
+    void productionRefusesTheAssistantKey() {
+        assertThatThrownBy(() -> start(identityProvider(PRODUCTION, ASSISTANT_KEY)))
+                .hasStackTraceContaining("does not allow an assistant key")
+                .satisfies(StartTest::doesNotPrintTheKey);
+    }
+
+    @Test
+    @DisplayName("A key that is short enough to guess, or badly formed, stops the start and is not printed")
+    void weakAssistantKey() {
+        for (var key :
+                List.of("made-up-for-this-test-012345678", "made-up-for-this-test 0123456789", "made-up-".repeat(10))) {
+            assertThatThrownBy(() -> start("--cka.mcp.assistant-key=" + key))
+                    .hasStackTraceContaining("cka.mcp.assistant-key, must be 32 to 72")
+                    .satisfies(StartTest::doesNotPrintTheKey);
+        }
+    }
+
+    private static void doesNotPrintTheKey(Throwable failure) {
+        assertThat(ExceptionUtils.readStackTrace(failure)).doesNotContain("made-up");
+    }
+
+    @Test
+    @DisplayName("With no assistant key set, nobody can call /mcp")
+    void noAssistantKey() {
+        try (var application = start()) {
+            var caller = new Browser(port(application));
+            assertThat(caller.send(caller.to("/mcp")
+                                    .header("Authorization", "Bearer made-up-for-this-test-0123456789")
+                                    .POST(HttpRequest.BodyPublishers.ofString("{}")))
+                            .statusCode())
+                    .isEqualTo(401);
+        }
     }
 
     @Test

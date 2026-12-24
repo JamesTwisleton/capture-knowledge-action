@@ -5,6 +5,7 @@ Tests for [`main/.../security`](../../../../../main/java/com/cka/security/AGENTS
 | Class | Covers |
 |---|---|
 | `EveryEndpointTest` | Reads the endpoints from the running application and calls each one anonymously |
+| `AssistantKeyTest` | Missing, wrong and badly formed keys, other websites, and that the key is never logged |
 | `IdentityProviderSignInTest` | The whole OpenID Connect flow, the role each endpoint needs, unverified addresses, forged requests |
 | `StartTest` | Which configurations refuse to start, the local account, and sessions ending with a restart |
 
