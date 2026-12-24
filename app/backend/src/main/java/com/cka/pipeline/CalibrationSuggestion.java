@@ -34,14 +34,14 @@ public record CalibrationSuggestion(
     String caution() {
         return switch (kind) {
             case LOWER_THRESHOLD ->
-                "Everyone agreed so far, but that can be luck. CKA checks again after every decision, so luck gets "
-                        + "many chances: in simulations with 36 decisions, up to 6 teams in 10 were told within a year "
-                        + "to lower a line that should have stayed. Nobody reviews automatic comments, so CKA cannot "
-                        + "tell you later if this was wrong.";
+                "Every decision counted here agreed, but that can be luck, and each new decision is another chance "
+                        + "for a lucky run. In simulations with 36 decisions, up to 6 teams in 10 were told within a "
+                        + "year to lower a line that should have stayed; with fewer, luck wins more often. Nobody "
+                        + "reviews automatic comments, so CKA cannot tell you later if this was wrong.";
             case RAISE_FLOOR ->
-                "Everyone agreed so far, but that can be luck. CKA checks again after every decision, so luck gets "
-                        + "many chances. Nobody will see mentions below the new floor, so if this is wrong, real tickets "
-                        + "are missed without a sign.";
+                "Every decision counted here agreed, but that can be luck, and each new decision is another chance "
+                        + "for a lucky run. Nobody will see mentions below the new floor, so if this is wrong, real "
+                        + "tickets are missed without a sign.";
             case CHANGE_MODEL ->
                 "This says that tickets are being missed, not that another model would find them. It can also be luck: "
                         + "in simulations where only half of these mentions were real tickets, up to 2 teams in 3 still "

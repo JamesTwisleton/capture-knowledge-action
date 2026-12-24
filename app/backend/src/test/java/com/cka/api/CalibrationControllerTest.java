@@ -20,7 +20,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -61,7 +63,8 @@ class CalibrationControllerTest {
         jdbc.update("DELETE FROM action");
         jdbc.update("DELETE FROM unmatched_mention");
         jdbc.update("DELETE FROM audit_entry");
-        jdbc.update("UPDATE action_threshold SET mention = 0.9, mention_floor = 0.5, mention_moved_at = NULL");
+        jdbc.update("UPDATE action_threshold SET mention = 0.9, mention_floor = 0.5, mention_moved_at = NULL,"
+                + " mention_floor_moved_at = NULL");
         var now = System.currentTimeMillis();
         for (var i = 0; i < 36; i++) {
             jdbc.update("""
@@ -86,6 +89,20 @@ class CalibrationControllerTest {
         assertThat(JSON.readTree(response.body())).isEqualTo(example("suggestions.json"));
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
         assertThat(JSON.readTree(send(get("/api/thresholds")).body())).isEqualTo(example("thresholds.json"));
+    }
+
+    @Test
+    @DisplayName("35 decisions are too few unless CKA_CALIBRATION_MINIMUM_DECISIONS says otherwise")
+    void theMinimumIs36AndASetting() throws Exception {
+        jdbc.update("DELETE FROM action WHERE id = (SELECT max(id) FROM action)");
+
+        assertThat(JSON.readTree(send(get("/api/suggestions")).body()).findValuesAsString("kind"))
+                .containsExactly("CHANGE_MODEL");
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("CKA_CALIBRATION_MINIMUM_DECISIONS=20")
+                .run(app -> assertThat(app.getEnvironment().getProperty("cka.calibration.minimum-decisions"))
+                        .isEqualTo("20"));
     }
 
     @Test

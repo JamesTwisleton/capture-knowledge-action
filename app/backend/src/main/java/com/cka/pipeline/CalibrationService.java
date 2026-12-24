@@ -57,7 +57,7 @@ public class CalibrationService {
             throw new Refused(Refused.Why.INVALID, "A line must be from 0 to 1");
         }
         if (from == to) {
-            throw new Refused(Refused.Why.INVALID, "The line is already at " + to);
+            throw new Refused(Refused.Why.INVALID, "That would leave the line where it is: " + to);
         }
         transaction.executeWithoutResult(_ -> {
             var suggested = suggest().stream()

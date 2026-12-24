@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 public record Calibration(int minimumDecisions, Duration window) {
 
     /** The shortest perfect run with less than a 2.5% chance when only 90% are right: 0.9^36 = 2.25%. */
-    public static final int DEFAULT_MINIMUM_DECISIONS = 36;
+    static final int DEFAULT_MINIMUM_DECISIONS = 36;
 
     public static final Duration DEFAULT_WINDOW = Duration.ofDays(30);
 
@@ -67,13 +67,19 @@ public record Calibration(int minimumDecisions, Duration window) {
                 .findFirst();
     }
 
-    /** The highest floor below the automatic line that every decision agrees with. */
+    /**
+     * The highest floor below the automatic line that every decision agrees with. A linked mention
+     * objects too, because the floor would hide the next one like it.
+     */
     private Optional<CalibrationSuggestion> raiseFloor(CalibrationEvidence evidence, Instant now) {
         var line = evidence.floor();
         var decisions = comparable(evidence.comments(), line, evidence, now);
+        var unmatched = comparable(evidence.unmatched(), line, evidence, now);
         return IntStream.iterate(100 - STEP, percent -> percent > 0, percent -> percent - STEP)
                 .filter(percent -> score(percent) < evidence.automatic().value())
-                .filter(percent -> decisions.stream().noneMatch(d -> d.real() && d.score() < score(percent)))
+                .filter(percent -> Stream.of(decisions, unmatched)
+                        .flatMap(List::stream)
+                        .noneMatch(d -> d.real() && d.score() < score(percent)))
                 .mapToObj(percent -> move(
                         Kind.RAISE_FLOOR,
                         line,

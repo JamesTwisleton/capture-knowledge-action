@@ -103,8 +103,7 @@ class CalibrationServiceTest {
                             CalibrationSuggestion::decisions,
                             CalibrationSuggestion::windowDays)
                     .containsExactly(Kind.LOWER_THRESHOLD, 0.9, 0.7, 36, 36, 30L);
-            assertThat(suggestion.caution())
-                    .contains("luck", "after every decision", "Nobody reviews automatic comments");
+            assertThat(suggestion.caution()).contains("luck", "each new decision", "Nobody reviews automatic comments");
         });
     }
 
@@ -127,6 +126,18 @@ class CalibrationServiceTest {
                     .containsExactly(Kind.RAISE_FLOOR, 0.5, 0.6);
             assertThat(suggestion.caution()).contains("luck", "Nobody will see mentions below the new floor");
         });
+    }
+
+    @Test
+    @DisplayName("The floor is not raised over mentions that people linked to real tickets")
+    void aLinkedMentionKeepsTheFloorDown() {
+        comments(36, 0.64, 0.9, "REJECTED", false, YESTERDAY, "claude-sonnet-5");
+        mentions(5, "DISMISSED");
+        assertThat(kinds()).containsExactly(Kind.RAISE_FLOOR);
+
+        mentions(1, "LINKED");
+
+        assertThat(calibration.suggestions()).isEmpty();
     }
 
     @Test
