@@ -2,7 +2,7 @@
 
 For James, before presenting CKA. **Every vendor page linked here was read on 24 December 2026.** Where a page shows
 its own date, the date is given. "Not stated" means the linked pages do not say. No product was tried. CKA is described
-as built on the branch this page starts from (`fd01b13a`).
+as built on the branch this page starts from (`c8167197`).
 
 ## The answer
 
