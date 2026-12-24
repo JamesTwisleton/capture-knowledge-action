@@ -88,11 +88,11 @@ class ConfigurationVersions {
                 .orElse(true);
     }
 
+    /** Its own settings, whose names begin with the tracker's, so two trackers never have the same. */
     private static Map<String, String> tracker(Version version) {
-        var name = version.settings().get("cka.provider.workitem");
+        var own = "cka.workitem." + version.settings().get("cka.provider.workitem") + ".";
         return version.settings().entrySet().stream()
-                .filter(setting -> setting.getKey().equals("cka.provider.workitem")
-                        || setting.getKey().startsWith("cka.workitem." + name + "."))
+                .filter(setting -> setting.getKey().startsWith(own))
                 // GitHub does not mind which case a repository is written in.
                 .collect(Collectors.toMap(
                         Map.Entry::getKey, setting -> setting.getValue().toLowerCase(Locale.ROOT)));
