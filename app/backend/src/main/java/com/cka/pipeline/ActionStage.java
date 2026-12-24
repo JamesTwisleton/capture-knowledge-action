@@ -94,7 +94,11 @@ public class ActionStage {
             // The bus sets the event aside, so without this entry the chain would simply stop. Logged
             // first, in case the audit store is what failed.
             log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
-            audit.judgingFailed(stored, reason(e));
+            try {
+                audit.judgingFailed(stored, reason(e));
+            } catch (RuntimeException unsaved) {
+                e.addSuppressed(unsaved); // Why the judging failed is what a person needs to see.
+            }
             throw e;
         }
         // First, so that a meeting cut off twice while posting comments still has its proposals.

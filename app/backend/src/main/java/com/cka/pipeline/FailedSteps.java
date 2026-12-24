@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -132,6 +133,13 @@ public class FailedSteps {
     /** For startup, before a request can arrive. */
     public void failInterrupted() {
         failed.failInterrupted(INTERRUPTED);
+    }
+
+    /** A retry left running could save nothing: the database closes next. */
+    public void stop() {
+        if (worker instanceof ExecutorService running) {
+            running.shutdownNow();
+        }
     }
 
     private FailedStep again(FailedEvent step, Consumer<PipelineEvent> handler, String person, String provider) {

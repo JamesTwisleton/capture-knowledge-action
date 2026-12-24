@@ -14,6 +14,7 @@ import com.cka.core.RequestedChange;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionApplied;
+import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.provider.ProviderHealth;
@@ -31,6 +32,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.InMemoryEventBus;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -240,6 +242,39 @@ class PipelineRestartTest {
                                 AuditStep.KNOWLEDGE_STORED,
                                 AuditStep.STEP_RETRIED,
                                 AuditStep.ACTION_APPLIED)));
+    }
+
+    @Test
+    @DisplayName("Closing CKA ends a retry that is running, and it is listed as interrupted at the next start (T17)")
+    void closingEndsARunningRetry() throws Exception {
+        github = new FakeGitHub();
+        failing = Failure.SUMMARISING;
+        cka = start();
+        capture.accept(meeting("Refinement"));
+        var step = awaitFailedStep("summarise");
+        var steps = cka.getBean(FailedSteps.class);
+        var running = new CountDownLatch(1);
+        var ended = new CountDownLatch(1);
+        // The same step, as one that takes long.
+        steps.remembering(new InMemoryEventBus()).subscribe("summarise", ContentCaptured.class, _ -> {
+            running.countDown();
+            try {
+                Thread.sleep(Duration.ofMinutes(5));
+            } catch (InterruptedException e) {
+                ended.countDown();
+            }
+            throw new IllegalStateException("interrupted");
+        });
+        steps.retry(step.id(), "Sam");
+        assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
+
+        cka.close();
+
+        assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+        cka = start();
+        assertThat(cka.getBean(FailedSteps.class).open())
+                .extracting(FailedStep::state)
+                .containsExactly(FailedEvent.State.FAILED);
     }
 
     @Test

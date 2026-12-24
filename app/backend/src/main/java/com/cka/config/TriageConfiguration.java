@@ -46,7 +46,7 @@ class TriageConfiguration {
     }
 
     /** Retries run one at a time, so that "retry all" does not put every meeting to a model at once. */
-    @Bean(initMethod = "failInterrupted")
+    @Bean(initMethod = "failInterrupted", destroyMethod = "stop")
     FailedSteps failedSteps(
             FailedEvents failed,
             ObjectProvider<AuditStore> auditStore,

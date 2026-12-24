@@ -645,6 +645,20 @@ class ActionStageTest {
                         missing -> assertThat(missing).contains("156"));
     }
 
+    @Test
+    @DisplayName("Why the judging failed is still said when the audit trail cannot be written (T17)")
+    void theReasonSurvivesABrokenAuditTrail() {
+        when(decision.scoreMentions(any(), any())).thenThrow(new IllegalStateException("Jev answered 503"));
+        wireTheStageAlone();
+        doThrow(new IllegalStateException("the database is locked"))
+                .when(store)
+                .record(argThat(entry -> entry != null && entry.step() == AuditStep.JUDGING_FAILED));
+
+        assertThatThrownBy(() -> store("Tom: 142."))
+                .isInstanceOf(DecisionFailedException.class)
+                .hasMessage("Jev answered 503");
+    }
+
     @ParameterizedTest
     @DisplayName("A score that is not a probability cannot be built")
     @ValueSource(doubles = {-0.01, 1.01, Double.NaN, Double.POSITIVE_INFINITY})

@@ -34,7 +34,7 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 - **A failed event is not retried by itself.** The bus saves it in `failed_event` with the reason, then sets it
   aside in `cka.failed` with its body unchanged, and the broker's `x-first-death-queue` header saying whose
   it was. `FailedQueueReader` empties that queue into the same table, and adds what is not there already:
-  one RabbitMQ gave up on, or one that failed while the database could not be written. Those have no reason.
+  one RabbitMQ gave up on, or one CKA was stopped before it could save. Those have no reason.
 - **The queue's message is acknowledged after its row is saved, and put back whatever goes wrong before that.** So
   it is in one of the two places at every moment.
 - **A row outlives its retry** (`DONE`, `DISMISSED`), without the event. That is how a message that arrives
