@@ -7,6 +7,8 @@ All documentation lives here: the product requirements and the engineering notes
   the repository [`README.md`](../README.md).
 - [`delivery/`](delivery/) — how it gets built: the agent [playbook](delivery/playbook.md), the
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
+- [`landscape.md`](landscape.md) — CKA beside what a business could use instead. Vendor facts, so re-read
+  the linked pages before relying on it.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
 
