@@ -20,12 +20,8 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
 
 - **Never put raw HTML on a page**, for example with `dangerouslySetInnerHTML`. Titles, passages and
   provider messages are other people's words, and React shows them as text. A test looks for it.
-- **Make a link from data only if it starts with `https://`.** `javascript:` runs code. A note's links go through
-  `SafeLink` in `note-text.tsx` instead, which allows `http://` too and says which site each one opens.
-- **Only the summary in a note is Markdown.** The transcript and the platform's own summary are plain text, and
-  Markdown would lose or join their words.
-- **Show Markdown only with `NoteText`, and give it no plugin that allows HTML.** It loads no pictures, because
-  asking for one tells its server who is reading, and when.
+- **Make a link from data only if it starts with `https://`.** `javascript:` runs code.
+- **Show a note only with `NoteText`**, which has [its own rules](meetings/[chainId]/AGENTS.md).
 - **Times come from the back end and ages from this device's clock**, so a wrong clock shows wrong ages.
 - **The browser calls the backend, so the URL is a host address.** Always `NEXT_PUBLIC_API_URL`,
   never a Docker service name — nothing resolves `backend` outside the Compose network. This is
