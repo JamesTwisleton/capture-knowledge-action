@@ -125,6 +125,51 @@ class TriageServiceTest {
     }
 
     @Test
+    @DisplayName("A comment points to its own meeting's notes, and not to another's")
+    void aCommentPointsToItsOwnNotes() {
+        var other = ChainId.next();
+        store.addNote(
+                "default",
+                other,
+                Knowledge.builder()
+                        .page(PageReference.builder()
+                                .id("other.md")
+                                .location("file:///vault/other.md")
+                                .build())
+                        .content(notes().content())
+                        .summary(notes().summary())
+                        .build());
+        propose(ActionType.COMMENT, "149");
+        jdbc.update("UPDATE action SET chain_id = ?", other.toString());
+
+        triage.accept(List.of(1L), "Sam");
+
+        verify(tracker)
+                .comment(
+                        "149",
+                        new CommentPolicy(true)
+                                .comment(other, notes().content().title(), "file:///vault/other.md", "about 149"));
+    }
+
+    @Test
+    @DisplayName("An action whose end is recorded already gets no second end")
+    void anActionEndsOnce() {
+        propose(ActionType.COMMENT, "149");
+        // As when a second CKA starts on the same database while the first is still posting.
+        doAnswer(_ -> {
+                    service(entries, tracker).failInterrupted();
+                    return null;
+                })
+                .when(tracker)
+                .comment(any(), any());
+
+        triage.accept(List.of(1L), "Sam");
+
+        assertThat(steps()).containsExactly(AuditStep.ACTION_ACCEPTED, AuditStep.ACTION_FAILED);
+        assertThat(triage.actions(null, 10)).extracting(TriagedAction::state).containsExactly(ActionState.FAILED);
+    }
+
+    @Test
     @DisplayName("A rejected proposal is never carried out, and neither is accepting it afterwards")
     void aRejectionIsFinal() {
         propose(ActionType.CLOSE, "142");
