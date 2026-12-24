@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Copies the production stack's notes and database into one file, and deletes copies 14 days old.
+# docs/production-environment.md says how to run it every night, and who can read the result.
+#
+#     ./app/scripts/backup.sh [folder]        # default: app/data/backups
+#
+# The back end is paused while it copies, so that the two belong together. With a database older or
+# newer than its notes, CKA would capture meetings again and pay for them again.
+set -euo pipefail
+umask 077   # transcripts: no other account on this machine may read them
+folder=${1:-$(dirname "$0")/../data/backups}
+mkdir -p "$folder" && folder=$(cd "$folder" && pwd)
+cd "$(dirname "$0")/.."   # app/
+
+backend=$(docker compose --env-file "${CKA_ENV_FILE:-.env}" -f docker-compose.production.yml ps -aq backend)
+[ -n "$backend" ] || { echo "There is no production back end here to back up." >&2; exit 1; }
+
+archive=$folder/cka-$(date -u +%Y%m%dT%H%M%SZ).tar.gz
+paused=""
+resume() { [ -z "$paused" ] || docker unpause "$backend" >/dev/null; paused=""; }
+trap 'resume; rm -f "$archive.partial"' EXIT
+trap 'exit 1' INT TERM HUP
+
+# One that has stopped writes nothing, so it can be copied as it is.
+if [ "$(docker inspect -f '{{.State.Running}}' "$backend")" != false ]; then
+  docker pause "$backend" >/dev/null || {
+    echo "If it is paused and no other backup is running, continue it with: docker unpause $backend" >&2
+    exit 1
+  }
+  paused=yes
+fi
+# From the container's own folders, wherever they are, and as root, because they are not yours.
+# Only these two: certificates and .env must not be in a file that is copied elsewhere.
+docker run --rm --network none --user 0 --volumes-from "$backend:ro" --entrypoint tar \
+  "$(docker inspect -f '{{.Image}}' "$backend")" -C /data -cz db vault >"$archive.partial"
+resume
+
+scripts/restore.sh --check "$archive.partial"
+mv "$archive.partial" "$archive"
+# Only after a good one, so that failing backups never delete the last that worked. An hour short of
+# 14 days, so that one is gone on the 14th night and not the 15th. The last * is for one cut off.
+find "$folder" -maxdepth 1 -type f -name 'cka-*T*Z.tar.gz*' -mmin +$((14 * 24 * 60 - 60)) -delete
+echo "Backed up to $archive"
