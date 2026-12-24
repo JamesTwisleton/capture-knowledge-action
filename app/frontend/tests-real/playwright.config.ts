@@ -1,0 +1,24 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Started by ScreensTest in app/backend, which is the back end on port 8280.
+const FRONT_END = 'http://localhost:3200';
+
+export default defineConfig({
+  forbidOnly: !!process.env.CI,
+  globalTimeout: 5 * 60_000, // ScreensTest waits for as long as this runs.
+  reporter: 'list',
+  outputDir: '../test-results',
+  use: { baseURL: FRONT_END },
+  // The ticket is the one that this browser accepts the comment on.
+  projects: [
+    { name: 'desktop', use: devices['Desktop Chrome'], metadata: { ticket: '149' } },
+    { name: 'iphone', use: devices['iPhone 15'], metadata: { ticket: '150' } },
+  ],
+  webServer: {
+    command: 'npm run build && npm start -- -p 3200',
+    cwd: '..',
+    url: FRONT_END,
+    env: { NEXT_PUBLIC_API_URL: 'http://localhost:8280' },
+    timeout: 180_000,
+  },
+});

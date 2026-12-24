@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -23,8 +21,6 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>If the model fails, so does the call: "no answer" must not become "not mentioned".
  */
-@Component
-@ConditionalOnExpression("!{'', 'none'}.contains('${cka.provider.decision:none}'.toLowerCase())")
 @RequiredArgsConstructor
 public class QuestionDecisionProvider implements DecisionProvider {
 
@@ -93,6 +89,11 @@ public class QuestionDecisionProvider implements DecisionProvider {
     @Override
     public ProviderHealth checkHealth() {
         return questions.checkHealth();
+    }
+
+    @Override
+    public boolean checkIsPaid() {
+        return questions.checkIsPaid();
     }
 
     private static Map<String, String> named(WorkItem item) {

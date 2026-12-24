@@ -29,7 +29,7 @@ export function MeetingList() {
                 </p>
                 <p className="badges">
                   {meeting.state === 'SUMMARISING' && <span className="badge blue">Note not written yet</span>}
-                  <Count of={meeting.actions.pending} words="waiting for you" look="warn" />
+                  <Count of={meeting.actions.pending} words="waiting for an answer" look="warn" />
                   <Count of={meeting.unmatched} words="not matched to a ticket" look="warn" />
                   <Count of={meeting.actions.failed} words="failed" look="crit" />
                   <Count of={meeting.actions.applied} words="done" look="good" />

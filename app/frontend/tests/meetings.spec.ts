@@ -45,7 +45,7 @@ test('lists each meeting, and how far it has got', async ({ page }) => {
   await page.goto('/');
   const refinement = meeting(page, 'Sprint 14 refinement');
   await expect(refinement).toContainText('Captured 24 minutes ago · Sprint Refinement');
-  for (const count of ['2 waiting for you', '1 not matched to a ticket', '2 failed', '2 done', '1 rejected']) {
+  for (const count of ['2 waiting for an answer', '1 not matched to a ticket', '2 failed', '2 done', '1 rejected']) {
     await expect(refinement.getByText(count, { exact: true })).toBeVisible();
   }
 
@@ -254,6 +254,17 @@ test('a back end that stops leaves the note on the screen, and says so', async (
   await page.clock.runFor(3_000);
   await expect(note).toContainText('Cannot connect to the back end. This is the last answer it gave.');
   await expect(note).toContainText('close 142');
+});
+
+test('a note goes from the screen when its reader is signed out', async ({ page }) => {
+  await page.goto(MEETING);
+  await expect(section(page, 'Note')).toContainText('close 142');
+  await page.waitForTimeout(200); // The answer has to be in first, or there is no timer to fire.
+  await page.route(`${BACK_END}/api/**`, (route) => route.fulfill({ status: 401, body: '' }));
+  await page.clock.runFor(3_000);
+  await expect(section(page, 'Note')).toContainText('Sign in to see this.');
+  await expect(page.getByText('close 142')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meeting');
 });
 
 test('leaving a page stops its questions', async ({ page }) => {

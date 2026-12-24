@@ -8,6 +8,7 @@ import com.cka.core.Summary;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.KnowledgeStage;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
@@ -46,7 +47,7 @@ class StoreAcrossTheBusTest {
     void publishingContentSummarisedWritesTheNoteAndAnnouncesIt() throws IOException {
         var stored = new ArrayList<KnowledgeStored>();
         bus.subscribe("test", KnowledgeStored.class, stored::add);
-        new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
+        startTheStage(bus);
 
         var chainId = UUID.randomUUID();
         var content = CapturedContent.builder()
@@ -102,7 +103,7 @@ class StoreAcrossTheBusTest {
                     .isRegularFile();
             delivered.add(event);
         });
-        new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
+        startTheStage(bus);
 
         bus.publish(ContentSummarised.builder()
                 .pipelineId("default")
@@ -124,5 +125,10 @@ class StoreAcrossTheBusTest {
                 .build());
 
         assertThat(delivered).hasSize(1);
+    }
+
+    private void startTheStage(InMemoryEventBus bus) {
+        var vaultProvider = new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK);
+        new KnowledgeStage(_ -> new ProviderSet(null, vaultProvider, null, null), bus).start();
     }
 }

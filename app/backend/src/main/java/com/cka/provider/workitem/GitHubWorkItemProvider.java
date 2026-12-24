@@ -15,24 +15,19 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
  * One GitHub repository's issues (T13): list them, comment on one, close one.
  *
- * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here;
- * T17 decides that.
+ * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here:
+ * that is a person's choice.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "workitem", havingValue = "github")
 public class GitHubWorkItemProvider implements WorkItemProvider {
 
     private static final Pattern NEXT_PAGE = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
@@ -45,10 +40,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final GitHubIssueMapper mapper;
     private final RestClient github;
 
-    GitHubWorkItemProvider(
-            @Value("${cka.workitem.github.api-url}") String apiUrl,
-            @Value("${cka.workitem.github.repository}") String repository,
-            @Value("${cka.workitem.github.token}") String token) {
+    GitHubWorkItemProvider(String apiUrl, String repository, String token) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
@@ -65,7 +57,12 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
                 // one would otherwise be lost and look posted.
                 .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
-                    var reason = new String(response.getBody().readNBytes(MAX_REASON), StandardCharsets.UTF_8);
+                    // The reason is stored and shown, and GitHub, or a proxy before it, may repeat the
+                    // token. Reading that much more means one that is cut short is still recognised.
+                    var answer = response.getBody().readNBytes(MAX_REASON + token.length());
+                    var reason = new String(answer, StandardCharsets.UTF_8).contains(token)
+                            ? "(its answer repeated the token)"
+                            : new String(answer, 0, Math.min(answer.length, MAX_REASON), StandardCharsets.UTF_8);
                     var status = response.getStatusCode().value();
                     throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
                 })
@@ -122,10 +119,20 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public boolean close(String workItemId) {
+    public boolean close(String workItemId, boolean retry) {
         var doing = "close issue " + workItemId;
         if (CLOSED.equals(issue(workItemId, doing).state())) {
             return false;
+        }
+        // Reopened at any time: this computer's clock may be minutes off, so times cannot be compared safely.
+        if (retry
+                && everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
+                        .anyMatch(event -> "reopened".equals(event.event()))) {
+            throw new GitHubException(
+                    "Could not " + doing + ": somebody has reopened it, and a retry never closes a reopened ticket."
+                            + " Close it on GitHub, or dismiss this",
+                    null,
+                    null);
         }
         change(
                 doing,
@@ -151,8 +158,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                             .retrieve()
                             .toBodilessEntity());
             return ProviderHealth.up("can read issues in " + repository + "; permission to write is not checked");
+        } catch (GitHubException e) {
+            return ProviderHealth.down("cannot read issues in " + repository + ": GitHub "
+                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
         } catch (Exception e) {
-            return ProviderHealth.down(e.getMessage());
+            return ProviderHealth.down("cannot read issues in " + repository, e);
         }
     }
 
@@ -202,8 +212,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         } catch (GitHubException e) {
             throw e.status() != null && e.status() < 500
                     ? e
-                    : new GitHubException(
-                            e.getMessage() + ". It may have been done, so check the ticket", e.status(), e);
+                    : new GitHubException(e.getMessage() + ". It " + MAY_BE_DONE, e.status(), e);
         }
     }
 
@@ -220,4 +229,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     private record Body(String body) {}
+
+    private record Event(String event) {}
 }

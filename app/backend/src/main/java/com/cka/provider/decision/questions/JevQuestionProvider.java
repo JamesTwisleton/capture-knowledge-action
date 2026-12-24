@@ -9,13 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.env.Environment;
+import org.springframework.core.env.PropertyResolver;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -29,8 +26,6 @@ import tools.jackson.databind.json.JsonMapper;
  * The waits do not: a {@code Retry-After} that is unreadable or too long ends the call. A wrong
  * answer is never retried, because Jev holds no conversation and there is nobody to correct.
  */
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "decision", havingValue = "jev")
 class JevQuestionProvider implements QuestionProvider {
 
     private static final int MAX_RETRIES = 2;
@@ -42,8 +37,7 @@ class JevQuestionProvider implements QuestionProvider {
     private final String model;
     private final Duration firstWait;
 
-    @Autowired
-    JevQuestionProvider(Environment settings) {
+    JevQuestionProvider(PropertyResolver settings) {
         this(
                 settings.getRequiredProperty("cka.jev.url"),
                 settings.getProperty("cka.jev.api-key", ""),

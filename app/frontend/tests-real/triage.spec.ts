@@ -1,0 +1,40 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const BACK_END = 'http://localhost:8280';
+
+async function signInAs(page: Page, who: 'viewer' | 'approver') {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.locator(`a[href$="/oauth2/authorization/${who}"]`).click();
+  await expect(page.locator('[data-signed-in-as]')).toContainText(`${who}@example.com (${who})`);
+  await page.getByRole('link', { name: 'Triage' }).click();
+}
+const card = (page: Page, ticket: string) => page.getByRole('article', { name: `Comment on ticket ${ticket}` });
+
+test('an approver accepts a comment, and signs out', async ({ page }, { project }) => {
+  const mine = card(page, project.metadata.ticket);
+  await signInAs(page, 'approver');
+  await mine.getByRole('button', { name: 'Accept' }).click();
+  await expect(mine.getByRole('status')).toHaveText('Comment posted. Accepted by approver@example.com.');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+});
+
+test('a viewer reads the proposals and has no buttons, and is refused if they had', async ({ page }) => {
+  await signInAs(page, 'viewer');
+  await expect(card(page, '151')).toContainText('the polling one is still going red');
+  await expect(page.getByText('Only an approver can accept or reject them.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+
+  // The page now believes that they are an approver. The back end does not.
+  await page.route(`${BACK_END}/api/me`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), role: 'APPROVER' } });
+  });
+  await page.reload();
+  await card(page, '151').getByRole('button', { name: 'Accept' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Your access does not allow this.');
+  await expect(card(page, '151').getByRole('button', { name: 'Accept' })).toBeVisible();
+});

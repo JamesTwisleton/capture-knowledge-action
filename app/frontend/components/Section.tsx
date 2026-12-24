@@ -16,7 +16,7 @@ export function Section<T>({
       <h2>{title}</h2>
       {problem && (
         <p className="problem">
-          {problem.replace(/\.?$/, '.')}
+          {problem}
           {data !== undefined && ' This is the last answer it gave.'}
         </p>
       )}

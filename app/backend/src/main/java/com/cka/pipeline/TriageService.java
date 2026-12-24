@@ -5,6 +5,7 @@ import com.cka.core.ActionType;
 import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -19,7 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * What a person does with a proposal or an unmatched mention, and the only place that carries out
+ * What a person does with a proposal, a failure or an unmatched mention, and the only place that carries out
  * what they agreed to (T15, T23).
  *
  * <p>The decision and its audit entry are saved together, before the tracker is called and outside
@@ -33,7 +34,7 @@ public class TriageService {
 
     private static final String NO_NOTES = "CKA has no record of where this meeting's notes are";
 
-    static final String INTERRUPTED = "CKA stopped before this finished. It may have been done, so check the ticket";
+    static final String INTERRUPTED = "CKA stopped before this finished. It " + WorkItemProvider.MAY_BE_DONE;
 
     private final String pipelineId;
     private final TriageStore triage;
@@ -41,8 +42,7 @@ public class TriageService {
     /** {@code null} when no {@link AuditStore} is configured, and then nothing can be decided. */
     private final AuditTrail audit;
 
-    /** {@code null} when no tracker is configured, and then nothing can be accepted. */
-    private final WorkItemProvider workItems;
+    private final PipelineProviders providers;
 
     private final CommentPolicy comments;
     private final TransactionOperations transaction;
@@ -59,11 +59,11 @@ public class TriageService {
      * @return these actions as they now stand
      */
     public List<TriagedAction> accept(List<Long> ids, String person) {
-        requireTracker();
+        var tracker = requireTracker();
         var actions = named(ids, true);
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
-                carryOut(action);
+                carryOut(action, tracker);
             }
         }
         return asTheyNowStand(actions);
@@ -85,7 +85,7 @@ public class TriageService {
      * @return the mention as it now stands, unchanged if somebody had already resolved it
      */
     public UnmatchedMention link(long mentionId, String workItemId, String person) {
-        requireTracker();
+        var tracker = requireTracker();
         requireAudit();
         var mention = findMention(mentionId);
         if (!mention.state().equals(UnmatchedMention.OPEN)) {
@@ -95,10 +95,10 @@ public class TriageService {
         if (triage.pageLocation(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
-        requireOpenTicket(workItemId);
+        requireOpenTicket(workItemId, tracker);
         var comment = transaction.execute(_ -> saveLink(mention, workItemId, person));
         if (comment != null) {
-            carryOut(comment);
+            carryOut(comment, tracker);
         }
         return findMention(mentionId);
     }
@@ -113,6 +113,42 @@ public class TriageService {
             }
         });
         return findMention(mentionId);
+    }
+
+    /**
+     * Has a failed action tried again, the way it was tried the first time. That is safe when the first try
+     * may have arrived: a comment is looked for before it is posted, and a ticket that is closed, or that
+     * somebody has reopened, is left alone.
+     *
+     * @return the action as it now stands, unchanged if it had not failed or somebody was quicker
+     */
+    public TriagedAction retry(long id, String person) {
+        var tracker = requireTracker();
+        requireAudit();
+        var failed = transaction.execute(_ -> {
+            var action = find(id);
+            if (!triage.retry(pipelineId, id)) {
+                return null;
+            }
+            audit.retried(proposal(action), person);
+            return action;
+        });
+        if (failed != null) {
+            carryOut(failed, tracker);
+        }
+        return find(id);
+    }
+
+    /** Gives a failed action up: nothing tries it again. @return as for {@link #retry} */
+    public TriagedAction dismissFailed(long id, String person) {
+        requireAudit();
+        transaction.executeWithoutResult(_ -> {
+            var failed = find(id);
+            if (triage.dismiss(pipelineId, id)) {
+                audit.dismissed(proposal(failed), failed.error(), person);
+            }
+        });
+        return find(id);
     }
 
     /**
@@ -137,12 +173,15 @@ public class TriageService {
         return named;
     }
 
-    private void requireTracker() {
-        if (workItems == null) {
+    /** The one that carries out the whole request, whatever is configured meanwhile. */
+    private WorkItemProvider requireTracker() {
+        var tracker = providers.current(pipelineId).workItems();
+        if (tracker == null) {
             throw new Refused(
                     Refused.Why.NOT_CONFIGURED,
-                    "Nothing can be accepted or linked while CKA_PROVIDER_WORKITEM is none");
+                    "Nothing can be accepted, linked or retried while CKA_PROVIDER_WORKITEM is none");
         }
+        return tracker;
     }
 
     private void requireAudit() {
@@ -152,10 +191,10 @@ public class TriageService {
     }
 
     /** Only the configured tracker's own list counts. */
-    private void requireOpenTicket(String workItemId) {
+    private void requireOpenTicket(String workItemId, WorkItemProvider tracker) {
         List<WorkItem> tickets;
         try {
-            tickets = workItems.candidatePool();
+            tickets = tracker.candidatePool();
         } catch (RuntimeException e) {
             throw new Refused(Refused.Why.TRACKER_FAILED, "Could not look for the ticket: " + reason(e));
         }
@@ -188,13 +227,15 @@ public class TriageService {
                 throw new Refused(
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first");
-            case REJECTED, FAILED ->
+            case REJECTED, FAILED, DISMISSED ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " was "
-                                + (comment.state() == ActionState.FAILED
-                                        ? "not confirmed: " + comment.error()
-                                        : "rejected by " + comment.decidedBy()));
+                                + switch (comment.state()) {
+                                    case REJECTED -> "rejected by " + comment.decidedBy();
+                                    case DISMISSED -> "dismissed after it failed";
+                                    default -> "not confirmed: " + comment.error() + ". Retry that first";
+                                });
         };
     }
 
@@ -215,19 +256,32 @@ public class TriageService {
         return actions.stream().map(action -> find(action.id())).toList();
     }
 
-    private void carryOut(TriagedAction action) {
+    /** @param action as it was before this try, so {@code FAILED} and with its error if this is a retry */
+    private void carryOut(TriagedAction action, WorkItemProvider tracker) {
         String error = null;
         String note = null;
         try {
             switch (action.type()) {
-                case COMMENT -> comment(action);
-                case CLOSE -> note = workItems.close(action.workItemId()) ? null : "it was already closed";
+                case COMMENT -> comment(action, tracker);
+                case CLOSE ->
+                    note = tracker.close(action.workItemId(), action.state() == ActionState.FAILED)
+                            ? null
+                            : "it was already closed";
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
-            error = reason(e);
+            error = stillUncertain(action.error(), reason(e));
         }
         finishOrLeave(action, error, note);
+    }
+
+    /** Keeps an earlier try's warning, because this failure does not show whether that try arrived. */
+    private static String stillUncertain(String before, String error) {
+        return before == null
+                        || !before.contains(WorkItemProvider.MAY_BE_DONE)
+                        || error.contains(WorkItemProvider.MAY_BE_DONE)
+                ? error
+                : error + ". An earlier try " + WorkItemProvider.MAY_BE_DONE;
     }
 
     /** One that cannot be saved stays {@code ACCEPTED}, and the next start tries to save that it failed. */
@@ -244,12 +298,12 @@ public class TriageService {
         }
     }
 
-    private void comment(TriagedAction action) {
+    private void comment(TriagedAction action, WorkItemProvider tracker) {
         var notes = triage.pageLocation(action.chainId());
         if (notes.isEmpty()) {
             throw new IllegalStateException(NO_NOTES);
         }
-        workItems.comment(
+        tracker.comment(
                 action.workItemId(),
                 comments.comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
     }
@@ -309,7 +363,8 @@ public class TriageService {
             NOT_TOGETHER,
             CONFLICT,
             NOT_CONFIGURED,
-            TRACKER_FAILED
+            TRACKER_FAILED,
+            INVALID
         }
 
         private final Why why;

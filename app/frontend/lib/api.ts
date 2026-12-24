@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 // The browser makes these calls, not the container, so the address must be reachable from the
 // host: Docker service names don't resolve outside the network.
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
 
 const REFRESH_MS = 3_000;
 const NO_ANSWER_MS = 10_000;
@@ -49,16 +49,93 @@ export type Step = {
   promptVersion: number | null;
 };
 
+/** Something CKA proposed or did to a ticket. */
+export type Action = {
+  id: number;
+  /** Null when CKA could not record the meeting. */
+  meetingTitle: string | null;
+  type: 'COMMENT' | 'CLOSE';
+  workItemId: string;
+  excerpt: string;
+  confidence: number;
+  threshold: number;
+  provider: string;
+  model: string;
+  createdAt: string;
+  /** ACCEPTED is being carried out now. DISMISSED comes with PR 71. */
+  state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
+  error: string | null;
+  /** Null when nobody has decided, or when CKA acted by itself. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+};
+
+export type Ticket = { id: string; title: string; url: string | null };
+
+export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
+
+/** Who is signed in. */
+export type Me = {
+  name: string;
+  /** Null for somebody whom no administrator has given access. */
+  role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
+  csrfToken: string;
+};
+
+// Undefined until the back end has said, and null when nobody is signed in.
+let me: Me | null | undefined;
+/** Goes up when somebody else is here, or the same person with other rights. */
+let person = 0;
+const watchers = new Set<() => void>();
+
+function learn(now: Me | null) {
+  if (me !== undefined && (now?.name !== me?.name || now?.role !== me?.role)) person++;
+  me = now;
+  watchers.forEach((changed) => changed());
+}
+
+function watch(changed: () => void) {
+  watchers.add(changed);
+  return () => watchers.delete(changed);
+}
+
+export const useMe = () =>
+  useSyncExternalStore(
+    watch,
+    () => me,
+    () => undefined,
+  );
+
+export const usePerson = () =>
+  useSyncExternalStore(
+    watch,
+    () => person,
+    () => 0,
+  );
+
+/** Whether to show the buttons that accept, reject and try again. */
+export function useMayDecide() {
+  const role = useMe()?.role;
+  return role === 'APPROVER' || role === 'ADMINISTRATOR';
+}
+
+/** Refused because of who is asking, so nothing was done. */
+export class NoAccess extends Error {}
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
+  // A change needs this token. It belongs to the session, which may have ended, so it is asked for each time.
+  const csrf = body !== undefined && (await request<Me>('/api/me')).csrfToken;
   let response: Response;
   let text: string;
   try {
     response = await fetch(API_URL + path, {
-      signal: AbortSignal.timeout(NO_ANSWER_MS),
-      ...(body !== undefined && {
+      signal: AbortSignal.timeout(noAnswerMs),
+      // The session is a cookie for the back end's address, which fetch leaves out unless told.
+      credentials: 'include',
+      ...(csrf && {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
         body: JSON.stringify(body),
       }),
     });
@@ -69,6 +146,14 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
     throw new Error('Cannot connect to the back end.');
   }
   const answer = parse(text);
+  if (response.status === 401) {
+    learn(null);
+    throw new NoAccess('Sign in to see this.');
+  }
+  if (path === '/api/me' && response.ok) learn(answer);
+  // Known before anything is shown, so that no button appears, or goes, a moment after its text.
+  else if (path !== '/api/me' && path.startsWith('/api/') && !me) await request('/api/me');
+  if (response.status === 403) throw new NoAccess('Your access does not allow this. Ask your CKA administrator.');
   if (!response.ok) {
     throw new Error(answer?.detail || `The back end answered with an error (${response.status}).`);
   }
@@ -112,7 +197,7 @@ export function usePolled<T>(path: string): Polled<T> {
       try {
         data = await request<T>(path);
       } catch (e) {
-        problem = (e as Error).message;
+        problem = (e as Error).message.replace(/\.?$/, '.'); // Another sentence may follow it.
       }
       // Somebody asked again meanwhile, or the page has gone: this answer is out of date.
       if (mine !== latest) return;

@@ -26,6 +26,8 @@ check before assuming it still is).
 - **Check before you build** — read the existing source before implementing a ticket; an earlier
   one may already have covered part of it.
 - Every acceptance criterion gets a test that runs in CI.
+- **Every call goes through `lib/api.ts`**, which sends the session's cookie, and with a change its token (T26). It
+  asks `/api/me` just before each change, because one sent after the session has ended gets a 403, not a 401.
 
 ## Layout
 
@@ -41,7 +43,7 @@ check before assuming it still is).
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 

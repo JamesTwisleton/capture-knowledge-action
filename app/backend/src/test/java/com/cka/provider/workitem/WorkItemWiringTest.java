@@ -7,6 +7,8 @@ import com.cka.core.Knowledge;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.core.WorkItem;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 
 /** The real application.yaml, and only this package's beans: selection needs nothing else. */
 @DisplayName("Work items as application.yaml configures them (T13)")
@@ -26,32 +29,39 @@ class WorkItemWiringTest {
             // The container gets app/.env as its environment, and these tests are about the defaults.
             .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(GitHubWorkItemProvider.class, CommentPolicy.class);
+            .withUserConfiguration(CommentPolicy.class);
 
     @Test
-    @DisplayName("GitHub is off unless selected")
-    void offUnlessSelected() {
-        context.run(app -> assertThat(app).hasNotFailed().doesNotHaveBean(WorkItemProvider.class));
+    @DisplayName("GitHub is reached at its own address")
+    void gitHubsOwnAddress() {
+        // A wrong address here would send the token to somebody else.
+        context.run(app -> assertThat(app.getEnvironment().getProperty("cka.workitem.github.api-url"))
+                .isEqualTo("https://api.github.com"));
     }
 
     @Test
-    @DisplayName("Selected with a repository and a token, GitHub is the work item provider")
-    void selectedWithCredentials() {
-        context.withPropertyValues(
-                        "cka.provider.workitem=github",
-                        "GITHUB_ISSUES_REPOSITORY=acme/shop",
-                        "GITHUB_ISSUES_TOKEN=synthetic")
-                .run(app -> {
-                    assertThat(app).hasSingleBean(GitHubWorkItemProvider.class);
-                    // A wrong address here would send the token to somebody else.
-                    var settings = app.getEnvironment();
-                    assertThat(settings.getProperty("cka.workitem.github.api-url"))
-                            .isEqualTo("https://api.github.com");
-                    assertThat(settings.getProperty("cka.workitem.github.repository"))
-                            .isEqualTo("acme/shop");
-                    assertThat(settings.getProperty("cka.workitem.github.token"))
-                            .isEqualTo("synthetic");
-                });
+    @DisplayName("Two pipelines can each have their own GitHub, with its own token")
+    void twoAtOnce() throws IOException {
+        try (var ours = new FakeGitHub();
+                var theirs = new FakeGitHub()) {
+            ours.addIssue(1, "Ours");
+            theirs.addIssue(1, "Theirs");
+            var factory = new GitHubConfiguration().gitHub();
+            var first = factory.create().apply(settings(ours, "our-token"));
+            var second = factory.create().apply(settings(theirs, "their-token"));
+
+            assertThat(first.candidatePool()).extracting(WorkItem::title).containsExactly("Ours");
+            assertThat(second.candidatePool()).extracting(WorkItem::title).containsExactly("Theirs");
+            assertThat(ours.authorizations).containsOnly("Bearer our-token");
+            assertThat(theirs.authorizations).containsOnly("Bearer their-token");
+        }
+    }
+
+    private static MockEnvironment settings(FakeGitHub github, String token) {
+        return new MockEnvironment()
+                .withProperty("cka.workitem.github.api-url", github.url())
+                .withProperty("cka.workitem.github.repository", "acme/shop")
+                .withProperty("cka.workitem.github.token", token);
     }
 
     @Test

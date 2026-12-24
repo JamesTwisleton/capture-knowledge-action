@@ -51,6 +51,8 @@ class SecretFilesTest {
     @DisplayName("an older .env that holds a key still works")
     void olderDotEnv() {
         assertThat(setting("cka.llm.api-key", "LLM_API_KEY=old")).isEqualTo("old");
+        assertThat(setting("cka.access.local-password", "CKA_LOCAL_PASSWORD=old"))
+                .isEqualTo("old");
     }
 
     @Test
