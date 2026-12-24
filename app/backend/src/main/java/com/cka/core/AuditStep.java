@@ -24,6 +24,10 @@ public enum AuditStep {
     MENTIONS_IGNORED,
     /** The decision or work item provider failed, so nothing in the meeting was judged. */
     JUDGING_FAILED,
+    /** A person had a step that failed for the whole meeting tried again, or sent to another provider. */
+    STEP_RETRIED,
+    /** A person gave such a step up. */
+    STEP_DISMISSED,
     /** Somebody used the trigger phrase about a ticket, and nothing was proposed. */
     REQUEST_NOT_PROPOSED,
     /** One per meeting: how many comments passed the threshold and wait for a person anyway. */

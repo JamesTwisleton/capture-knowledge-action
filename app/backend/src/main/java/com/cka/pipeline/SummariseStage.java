@@ -27,12 +27,14 @@ public class SummariseStage {
                     summary.producedBy().model(),
                     summary.text().length(),
                     captured.chainId());
-            bus.publish(ContentSummarised.builder()
-                    .pipelineId(captured.pipelineId())
-                    .chainId(captured.chainId())
-                    .content(captured.content())
-                    .summary(summary)
-                    .build());
+            EventBus.handOver(
+                    bus,
+                    ContentSummarised.builder()
+                            .pipelineId(captured.pipelineId())
+                            .chainId(captured.chainId())
+                            .content(captured.content())
+                            .summary(summary)
+                            .build());
         });
     }
 }

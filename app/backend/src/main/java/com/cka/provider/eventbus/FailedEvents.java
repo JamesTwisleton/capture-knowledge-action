@@ -1,0 +1,203 @@
+package com.cka.provider.eventbus;
+
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.ContentSummarised;
+import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderFailedException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.support.converter.AbstractJavaTypeMapper;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The steps CKA could not finish, each with its event, kept until a person retries or dismisses it (T17).
+ *
+ * <p>Every change checks the state in the {@code UPDATE} itself, so of two retries one runs.
+ */
+@Component
+@RequiredArgsConstructor
+public class FailedEvents {
+
+    private static final JsonMapper JSON = new JsonMapper();
+    private static final Map<String, Class<?>> TYPES = Arrays.stream(PipelineEvent.class.getPermittedSubclasses())
+            .collect(Collectors.toMap(Class::getSimpleName, Function.identity()));
+
+    private final JdbcOperations jdbc;
+    private final Clock clock;
+
+    /** Keeps a failed step. Nothing happens if this message is known already, whatever became of it. */
+    public void add(String subscriber, Message message, Throwable error) {
+        var properties = message.getMessageProperties();
+        var type = properties.<String>getHeader(AbstractJavaTypeMapper.DEFAULT_CLASSID_FIELD_NAME);
+        var event = read(type, message.getBody());
+        jdbc.update(
+                """
+                INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, type, body,
+                    unsent_type, unsent_body, error, failed_provider, failed_at, state)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED')
+                ON CONFLICT (subscriber, message_id) DO NOTHING""",
+                event.map(PipelineEvent::pipelineId).orElse(null),
+                event.map(PipelineEvent::chainId).map(UUID::toString).orElse(null),
+                event.map(FailedEvents::title).orElse(null),
+                subscriber,
+                // One published from outside CKA may have none.
+                Objects.requireNonNullElseGet(
+                        properties.getMessageId(),
+                        () -> UUID.nameUUIDFromBytes(message.getBody()).toString()),
+                type,
+                message.getBody(),
+                unsentType(error),
+                unsentBody(error),
+                reason(error),
+                failedProvider(error),
+                now());
+    }
+
+    /** Starts it again. @return whether this call did. If not, it had not failed, or somebody already had */
+    public boolean claim(long id) {
+        return jdbc.update("UPDATE failed_event SET state = 'RETRYING' WHERE id = ? AND state = 'FAILED'", id) > 0;
+    }
+
+    /** It worked this time. The copy of the meeting goes. */
+    public void done(long id) {
+        end(id, FailedEvent.State.DONE, FailedEvent.State.RETRYING);
+    }
+
+    /** Gives it up. The copy of the meeting goes. @return as for {@link #claim} */
+    public boolean dismiss(long id) {
+        return end(id, FailedEvent.State.DISMISSED, FailedEvent.State.FAILED);
+    }
+
+    private boolean end(long id, FailedEvent.State state, FailedEvent.State from) {
+        return jdbc.update("""
+                        UPDATE failed_event SET state = ?, body = NULL, unsent_type = NULL, unsent_body = NULL
+                        WHERE id = ? AND state = ?""", state.name(), id, from.name()) > 0;
+    }
+
+    /** It failed again. What an earlier try had made and could not hand on is kept. */
+    public void failedAgain(long id, Throwable error) {
+        jdbc.update("""
+                UPDATE failed_event SET state = 'FAILED', error = ?, failed_provider = ?, failed_at = ?,
+                    unsent_type = COALESCE(?, unsent_type), unsent_body = COALESCE(?, unsent_body)
+                WHERE id = ? AND state = 'RETRYING'""", reason(error), failedProvider(error), now(), unsentType(error), unsentBody(error), id);
+    }
+
+    /** For startup: whatever was being done again when CKA stopped. */
+    public void failInterrupted(String error) {
+        jdbc.update("UPDATE failed_event SET state = 'FAILED', error = ? WHERE state = 'RETRYING'", error);
+    }
+
+    /** Those waiting for a person or being done again, newest first. One that cannot be read is in every list. */
+    public List<FailedEvent> open(String pipelineId) {
+        return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.state IN ('FAILED', 'RETRYING')", pipelineId);
+    }
+
+    public Optional<FailedEvent> find(String pipelineId, long id) {
+        return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.id = ?", pipelineId, id).stream()
+                .findFirst();
+    }
+
+    Optional<FailedEvent> find(String subscriber, String messageId) {
+        return select("f.subscriber = ? AND f.message_id = ?", subscriber, messageId).stream()
+                .findFirst();
+    }
+
+    /** What the step was given. Empty if it cannot be read, or is no longer kept. */
+    public Optional<PipelineEvent> event(long id) {
+        return read(id, "type", "body");
+    }
+
+    /** What the step had made and could not hand on. */
+    public Optional<PipelineEvent> unsent(long id) {
+        return read(id, "unsent_type", "unsent_body");
+    }
+
+    private Optional<PipelineEvent> read(long id, String type, String body) {
+        return jdbc
+                .query(
+                        "SELECT " + type + ", " + body + " FROM failed_event WHERE id = ?",
+                        (row, _) -> read(row.getString(1), row.getBytes(2)),
+                        id)
+                .stream()
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    private static Optional<PipelineEvent> read(String type, byte[] body) {
+        if (type == null || body == null || !TYPES.containsKey(type)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of((PipelineEvent) JSON.readValue(body, TYPES.get(type)));
+        } catch (RuntimeException e) {
+            return Optional.empty(); // Written by a version whose events looked different.
+        }
+    }
+
+    private List<FailedEvent> select(String where, Object... values) {
+        return jdbc.query(
+                "SELECT f.*, COALESCE(f.title, m.title) AS meeting FROM failed_event f"
+                        + " LEFT JOIN meeting m ON m.chain_id = f.chain_id WHERE " + where + " ORDER BY f.id DESC",
+                FailedEvents::toFailedEvent,
+                values);
+    }
+
+    private static FailedEvent toFailedEvent(ResultSet row, int n) throws SQLException {
+        var chainId = row.getString("chain_id");
+        return new FailedEvent(
+                row.getLong("id"),
+                chainId == null ? null : UUID.fromString(chainId),
+                row.getString("meeting"),
+                row.getString("subscriber"),
+                row.getString("error"),
+                row.getString("failed_provider"),
+                Instant.ofEpochMilli(row.getLong("failed_at")),
+                FailedEvent.State.valueOf(row.getString("state")));
+    }
+
+    private static String title(PipelineEvent event) {
+        return switch (event) {
+            case ContentCaptured e -> e.content().title();
+            case ContentSummarised e -> e.content().title();
+            case KnowledgeStored e -> e.knowledge().content().title();
+            default -> null;
+        };
+    }
+
+    private static String unsentType(Throwable error) {
+        return error instanceof EventBus.HandoverException e
+                ? e.event().getClass().getSimpleName()
+                : null;
+    }
+
+    private static byte[] unsentBody(Throwable error) {
+        return error instanceof EventBus.HandoverException e ? JSON.writeValueAsBytes(e.event()) : null;
+    }
+
+    private static String failedProvider(Throwable error) {
+        return error instanceof ProviderFailedException e ? e.capability() : null;
+    }
+
+    private static String reason(Throwable error) {
+        return Objects.requireNonNullElse(error.getMessage(), error.toString());
+    }
+
+    private long now() {
+        return Instant.now(clock).toEpochMilli();
+    }
+}

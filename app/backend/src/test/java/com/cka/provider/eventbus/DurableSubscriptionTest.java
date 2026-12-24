@@ -49,6 +49,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -96,6 +97,13 @@ class DurableSubscriptionTest {
     private StartedEvents startedEvents;
 
     @Autowired
+    private FailedEvents failedEvents;
+
+    /** Never started here, or it would empty the failed queue before a test had looked. */
+    @MockitoBean
+    private FailedQueueReader failedQueueReader;
+
+    @Autowired
     private JdbcOperations jdbc;
 
     @Value("${spring.datasource.url}")
@@ -121,6 +129,7 @@ class DurableSubscriptionTest {
     void cleanUp() throws Exception {
         finish.release(100);
         backend.stopListening();
+        jdbc.update("DELETE FROM failed_event");
         amqpAdmin.deleteQueue("cka.subscriber." + name);
         amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
         setDeadLetterRetry(180_000);
@@ -174,6 +183,9 @@ class DurableSubscriptionTest {
         }
 
         assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(cutOff);
+        assertThat(failedEvents.open("default"))
+                .extracting(FailedEvent::error)
+                .containsExactly("CKA stopped twice before this finished");
         assertThat(inbox).as("a third delivery").isEmpty();
     }
 
@@ -372,6 +384,62 @@ class DurableSubscriptionTest {
     }
 
     @Test
+    @DisplayName("What was made is handed on, and not made again, when the broker was away as it was finished (T17)")
+    void whatWasMadeIsHandedOnWhenTheBrokerComesBack() throws Exception {
+        var made = aCapture();
+        var arrived = new LinkedBlockingQueue<ContentCaptured>();
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            if (event.equals(made)) {
+                arrived.add(event);
+                return;
+            }
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            EventBus.handOver(backend, made);
+        });
+        var cutOff = aCapture();
+        backend.publish(cutOff);
+        assertThat(next()).isEqualTo(cutOff);
+
+        broker("rabbitmqctl", "stop_app");
+        finish.release(100);
+        Thread.sleep(2_000);
+        broker("rabbitmqctl", "start_app");
+
+        assertThat(arrived.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(made);
+        assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("made again").isNull();
+        await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("A failed event stays in the broker until its row is saved, and is listed once (T17)")
+    void aFailedEventStaysUntilItsRowIsSaved() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, this::fail);
+        backend.publish(aCapture());
+        next();
+        await().until(() -> failedEvents.open("default").size() == 1);
+        // As if the database could not be written when it failed.
+        jdbc.update("DELETE FROM failed_event");
+        var reader = new FailedQueueReader(amqpAdmin, connectionFactory, failedEvents);
+        try {
+            try (var other = DriverManager.getConnection(databaseUrl);
+                    var statement = other.createStatement()) {
+                statement.execute("BEGIN IMMEDIATE");
+                reader.start();
+                Thread.sleep(8_000);
+                statement.execute("ROLLBACK");
+            }
+            await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                    .until(() -> failedEvents.open("default").size() == 1);
+            assertThat(failedEvents.open("default").getFirst().subscriber()).isEqualTo(name);
+        } finally {
+            reader.stop();
+        }
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
     @DisplayName("Every named subscriber to an event receives it")
     void everyNamedSubscriberReceivesTheEvent() throws Exception {
         // More of them than one subscriber may start an event, in case they share a count.
@@ -502,7 +570,8 @@ class DurableSubscriptionTest {
                     throughProxy,
                     messageConverter,
                     exchange,
-                    startedEvents);
+                    startedEvents,
+                    failedEvents);
             backend.subscribe(name, ContentCaptured.class, inbox::add);
             try {
                 proxy.closeClientSideOnly();
@@ -594,7 +663,7 @@ class DurableSubscriptionTest {
 
     private RabbitEventBus newBackend() {
         return new RabbitEventBus(
-                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
     }
 
     private void fail(ContentCaptured event) {

@@ -3,6 +3,7 @@ package com.cka.config;
 import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
+import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.KnowledgeStage;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
@@ -12,8 +13,11 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
+import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
@@ -23,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -106,15 +111,19 @@ class PipelineConfiguration {
             CommentPolicy comments,
             TriageStore triageStore,
             Clock clock,
+            FailedSteps failedSteps,
+            ObjectProvider<OtherQuestionProvider> otherProvider,
+            ObjectProvider<FailedQueueReader> failedQueue,
             ObjectProvider<EventBus> eventBus) {
         return ready -> {
-            var bus = eventBus.getIfAvailable();
-            if (bus == null) {
+            var realBus = eventBus.getIfAvailable();
+            if (realBus == null) {
                 // Said once rather than per stage: with no bus nothing can start, and repeating
                 // that for each stage adds nothing a reader does not already have.
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
+            var bus = failedSteps.remembering(realBus);
             // Before every stage, so that it is listening when they publish.
             var auditing = auditStore.getIfAvailable();
             var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
@@ -137,7 +146,9 @@ class PipelineConfiguration {
                     triage,
                     comments,
                     thresholds,
-                    bus);
+                    bus,
+                    failedSteps,
+                    otherProvider.getIfAvailable());
             start(
                     "Knowledge",
                     knowledgeProvider,
@@ -149,6 +160,8 @@ class PipelineConfiguration {
                     contentListener,
                     "cka.provider.capture",
                     listener -> new CaptureStage(PIPELINE_ID, listener, bus).start());
+
+            failedQueue.ifAvailable(FailedQueueReader::start);
 
             // Needs both halves, and is off if either is absent: there is nothing to reconcile
             // without something that captures and something that stores.
@@ -199,7 +212,9 @@ class PipelineConfiguration {
             TriageRecorder triage,
             CommentPolicy comments,
             SqlThresholds thresholds,
-            EventBus bus) {
+            EventBus bus,
+            FailedSteps failedSteps,
+            OtherQuestionProvider otherProvider) {
         var missing = new ArrayList<String>();
         if (decision == null) {
             missing.add("cka.provider.decision");
@@ -215,18 +230,28 @@ class PipelineConfiguration {
             return;
         }
         var phrase = new TriggerPhrase(triggerPhrase);
-        new ActionStage(
-                        decision,
-                        workItems,
-                        comments,
-                        () -> thresholds.current(PIPELINE_ID),
-                        maxAutomaticComments,
-                        JUDGING_LIMIT,
-                        phrase,
-                        bus,
-                        audit,
-                        triage)
-                .start();
+        Function<DecisionProvider, ActionStage> judging = judge -> new ActionStage(
+                judge,
+                workItems,
+                comments,
+                () -> thresholds.current(PIPELINE_ID),
+                maxAutomaticComments,
+                JUDGING_LIMIT,
+                phrase,
+                bus,
+                audit,
+                triage);
+        judging.apply(decision).start();
+        if (otherProvider != null) {
+            var other = otherProvider.find();
+            // Never started: it judges only the meetings a person sends it.
+            failedSteps.judgeInstead(new FailedSteps.Judge(
+                    other.name(),
+                    other.whyNot(),
+                    other.name() == null
+                            ? null
+                            : judging.apply(new QuestionDecisionProvider(other.provider()))::handle));
+        }
         log.info("Action stage listening");
         if (!phrase.isSet()) {
             log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");

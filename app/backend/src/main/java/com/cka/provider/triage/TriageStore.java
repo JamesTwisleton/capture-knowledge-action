@@ -278,6 +278,7 @@ public class TriageStore {
 
     private static TriagedAction toAction(ResultSet row, int n) throws SQLException {
         var decidedBy = row.getString("decided_by");
+        var state = ActionState.valueOf(row.getString("state"));
         return new TriagedAction(
                 row.getLong("id"),
                 UUID.fromString(row.getString("chain_id")),
@@ -290,10 +291,11 @@ public class TriageStore {
                 row.getString("provider"),
                 row.getString("model"),
                 Instant.ofEpochMilli(row.getLong("created_at")),
-                ActionState.valueOf(row.getString("state")),
+                state,
                 row.getString("error"),
                 decidedBy,
-                decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
+                decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")),
+                state == ActionState.FAILED ? "No other provider is set up for this repository" : null);
     }
 
     /** Newest first. */

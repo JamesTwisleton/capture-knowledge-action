@@ -12,6 +12,7 @@ import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
@@ -70,39 +71,41 @@ public class ActionStage {
     private final TriageRecorder triage;
 
     public void start() {
-        bus.subscribe("action", KnowledgeStored.class, stored -> {
-            Verdict verdict;
-            try {
-                var judged = judgeInTime(stored);
-                judged.auditEntries().forEach(Runnable::run);
-                verdict = judged.verdict();
-            } catch (RuntimeException e) {
-                // The bus sets the event aside, so without this entry the chain would simply stop. Logged
-                // first, in case the audit store is what failed.
-                log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
-                audit.judgingFailed(stored, reason(e));
-                throw e;
-            }
-            // First, so that a meeting cut off twice while posting comments still has its proposals.
-            var unpublished = new ArrayList<RuntimeException>();
-            verdict.propose()
-                    .forEach(action -> publish(
-                            ActionProposed.builder()
-                                    .pipelineId(stored.pipelineId())
-                                    .chainId(stored.chainId())
-                                    .action(action)
-                                    .build(),
-                            action,
-                            unpublished));
-            verdict.apply().forEach(action -> publish(apply(stored, action), action, unpublished));
-            if (!unpublished.isEmpty()) {
-                // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
-                // comments twice on one ticket, because the first comment is found there.
-                throw new IllegalStateException(
-                        unpublished.size() + " of the meeting's results could not be published",
-                        unpublished.getFirst());
-            }
-        });
+        bus.subscribe("action", KnowledgeStored.class, this::handle);
+    }
+
+    /** Judges one meeting and acts on it. */
+    public void handle(KnowledgeStored stored) {
+        Verdict verdict;
+        try {
+            var judged = judgeInTime(stored);
+            judged.auditEntries().forEach(Runnable::run);
+            verdict = judged.verdict();
+        } catch (RuntimeException e) {
+            // The bus sets the event aside, so without this entry the chain would simply stop. Logged
+            // first, in case the audit store is what failed.
+            log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
+            audit.judgingFailed(stored, reason(e));
+            throw e;
+        }
+        // First, so that a meeting cut off twice while posting comments still has its proposals.
+        var unpublished = new ArrayList<RuntimeException>();
+        verdict.propose()
+                .forEach(action -> publish(
+                        ActionProposed.builder()
+                                .pipelineId(stored.pipelineId())
+                                .chainId(stored.chainId())
+                                .action(action)
+                                .build(),
+                        action,
+                        unpublished));
+        verdict.apply().forEach(action -> publish(apply(stored, action), action, unpublished));
+        if (!unpublished.isEmpty()) {
+            // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
+            // comments twice on one ticket, because the first comment is found there.
+            throw new IllegalStateException(
+                    unpublished.size() + " of the meeting's results could not be published", unpublished.getFirst());
+        }
     }
 
     /** What to do about a meeting: what goes ahead now, highest score first, and what waits for a person. */
@@ -122,7 +125,7 @@ public class ActionStage {
             return JUDGING.invokeAny(
                     List.of(() -> judge(stored, deadline)), judgingLimit.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            throw outOfTime();
+            throw undecided(outOfTime());
         } catch (ExecutionException e) {
             throw e.getCause() instanceof RuntimeException cause ? cause : new IllegalStateException(e.getCause());
         } catch (InterruptedException e) {
@@ -146,6 +149,19 @@ public class ActionStage {
     private Judged judge(KnowledgeStored stored, long deadline) {
         var limits = thresholds.get();
         var tickets = workItems.candidatePool();
+        try {
+            return judge(stored, limits, tickets, deadline);
+        } catch (RuntimeException e) {
+            throw undecided(e);
+        }
+    }
+
+    /** Says that the decision provider is what failed, which is when another one could do it instead (T17). */
+    private static ProviderFailedException undecided(RuntimeException e) {
+        return new ProviderFailedException("decision", reason(e), e);
+    }
+
+    private Judged judge(KnowledgeStored stored, Thresholds limits, List<WorkItem> tickets, long deadline) {
         var pool = tickets.stream().filter(item -> !item.closed()).toList();
         var transcript = stored.knowledge().content().transcript();
 
