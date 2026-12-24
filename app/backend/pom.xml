@@ -13,25 +13,12 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
     <properties>
         <java.version>25</java.version>
-        <!-- Spring Boot 4.1.1 manages Tomcat 11.0.24, which still carries CVEs fixed in
-             11.0.30. Overriding the managed version is the supported way to get ahead of a
-             Boot release. Remove it once Boot catches up — see issue #26. -->
-        <tomcat.version>11.0.30</tomcat.version>
-        <!-- Spring Boot 4.1.1 manages Lombok 1.18.46, whose annotation processor silently does
-             nothing under JDK 25 — no error, generated members just don't appear. 1.18.48 fixes
-             it. Same override mechanism as tomcat.version above; remove once Boot catches up —
-             see issue #27. -->
-        <lombok.version>1.18.48</lombok.version>
-        <!-- Spring Boot 4.1.1 manages Spring Security 7.1.1, which carries CVE-2026-59273 and
-             CVE-2026-59400 (fixed in 7.1.3) and CVE-2026-59458 (fixed in 7.1.4). Same override as
-             tomcat.version above; remove once Boot catches up. -->
-        <spring-security.version>7.1.4</spring-security.version>
         <!-- MCP (T18). Spring AI 2.0.x is the line for Boot 4.1; 2.1 needs Boot 4.2. mcp-security is
              a community project, so read its release notes before moving this. -->
         <spring-ai.version>2.0.4</spring-ai.version>
@@ -170,11 +157,7 @@
 
         <!-- Compile-time only: generates getters/setters/constructors/logging fields from
              annotations, never ships in the jar. optional=true tells spring-boot-maven-plugin
-             to leave it out of the repackaged fat jar. No explicit <version> here — same as
-             every other dependency in this file — but unlike the others, the version that
-             resolves to is NOT what Boot's BOM manages by default. It's the lombok.version
-             override above (see issue #27), because the BOM's own 1.18.46 doesn't work under
-             JDK 25. -->
+             to leave it out of the repackaged fat jar. -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

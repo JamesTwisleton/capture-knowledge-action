@@ -51,7 +51,6 @@ without tests.
 - [PR 53](https://github.com/JamesTwisleton/capture-knowledge-action/pull/53) merges into [PR 54](https://github.com/JamesTwisleton/capture-knowledge-action/pull/54) only after James's blind sheet is finished and committed.
 - Whichever of [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) and [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) merges second adds the production images to the scan, and gives the
   backend one the cached downloads.
-- [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) must pin its `setup-node` action once [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) has merged.
 - [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) (sign-in) merges before [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) (production images). Without it, anyone who can
   open the production address can read meeting titles.
 - The `Host` check ([PR 65](https://github.com/JamesTwisleton/capture-knowledge-action/pull/65)), a small T26 PR stacked on [PR 45](https://github.com/JamesTwisleton/capture-knowledge-action/pull/45), merges before T15 B. Without it, a hostile website could

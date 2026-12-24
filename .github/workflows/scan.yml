@@ -37,11 +37,20 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
-      # pom.xml names only direct dependencies. The jars are what Maven really resolved.
-      - run: mvn -B dependency:copy-dependencies
+      # pom.xml names only direct dependencies. The jars are what Maven really resolved, and bom.json is
+      # Maven's list of their exact names: Spring's jars do not say theirs, so Grype has to guess.
+      - run: mvn -B dependency:copy-dependencies org.cyclonedx:cyclonedx-maven-plugin:makeBom -DincludeTestScope=true
         working-directory: app/backend
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: app/backend/target/bom.json
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+          config: .github/grype.yaml
       # The whole repository: those jars, the front end's lockfile and the actions used above.
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        if: always()
         with:
           path: .
           severity-cutoff: critical
