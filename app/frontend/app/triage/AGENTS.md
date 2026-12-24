@@ -15,4 +15,6 @@ What waits for a person, what failed, how often people agreed to a close, and wh
   may have been carried out, so the page asks again after one.
 - **Ask for `/api/work-items` through [`lib/use-tickets.ts`](../../lib/AGENTS.md).** Each call reads every ticket.
 - **Failed cards keep their place too** (`failed.tsx`), with the buttons from [`Answers`](../../components/AGENTS.md).
-- Suggestions and unmatched mentions are part E2 of T16.
+- **Unmatched mentions** (`unmatched.tsx`) read the tickets when somebody wants to choose one, because each time asks the
+  ticket system for all of them.
+- **Suggestions** (`suggestions.tsx`) send `from` and `to` back exactly as they came, and always show `caution`.
