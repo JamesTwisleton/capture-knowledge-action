@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # T04 — stopping the backend container turns the page red; starting it turns it green.
 #
-# This is the only check in this folder that needs a real browser, and the only one that
-# is destructive.
+# It needs a real browser, and it is destructive.
 #
 # Why a browser: the page decides its colour in client-side JavaScript, so curl only ever
 # sees the server-rendered "Checking…" placeholder — it cannot observe this criterion at
@@ -10,7 +9,7 @@
 # backend while every real browser showed "Unreachable" indefinitely.
 #
 # Why destructive: it stops the backend container to prove the red path, so it cannot
-# share the stack with any other check. verify-acceptance.sh runs it alone, last.
+# share the stack with any other check. verify-acceptance.sh runs it alone.
 #
 # New to bash? lib.sh's header comment explains the recurring idioms used here
 # (set -euo pipefail, $(...), the "condition && pass || fail" pattern, and so on).
@@ -23,20 +22,7 @@ FAILURES=0
 # JavaScript and prints the resulting DOM, which is the entirety of what this check needs;
 # pulling in a browser-automation library and its ~150MB bundled browser to assert two
 # attributes would not survive the Ponytail question "does it need to exist".
-#
-# Candidates in order: the names CI's ubuntu-latest runners ship, then the usual Linux
-# package names, then the macOS bundle paths. `command -v` prints a command's path if it
-# is on PATH and exits non-zero if it is not; the `[ -x ... ]` test covers the macOS
-# entries, which are full paths to a file rather than something on PATH.
-BROWSER=""
-for candidate in google-chrome google-chrome-stable chromium chromium-browser \
-                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-                 "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
-  if command -v "$candidate" >/dev/null 2>&1 || [ -x "$candidate" ]; then
-    BROWSER="$candidate"
-    break
-  fi
-done
+BROWSER=$(find_browser) || BROWSER=""
 
 # A hard failure, deliberately, rather than a skip: a check that quietly passes when its
 # tooling is absent would let CI report green without ever having verified the criterion.

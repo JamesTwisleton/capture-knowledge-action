@@ -77,3 +77,40 @@ healthy() {
   # prints nothing otherwise — which is why the surrounding {{if}}...{{end}} is there.
   [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2>/dev/null)" = "healthy" ]
 }
+
+# Fetch a backend path as the local administrator, for the endpoints that need sign-in (T26).
+# It signs in the way a person does: open the sign-in page, send its form back with the hidden
+# token that page contains, and keep the session cookie in a throwaway "jar" file.
+signed_in_get() {
+  local backend="http://localhost:${BACKEND_PORT:-8080}" jar token
+  jar=$(mktemp)
+  token=$(curl -fsS -m 5 -c "$jar" "$backend/login" | sed -n 's/.*name="_csrf"[^>]*value="\([^"]*\)".*/\1/p')
+  # The password goes in on stdin (--data-urlencode name@-), so it never shows in a process list.
+  printf '%s' "$CKA_LOCAL_PASSWORD" | curl -fsS -m 5 -b "$jar" -c "$jar" -o /dev/null \
+    --data-urlencode "username=local" --data-urlencode "password@-" --data-urlencode "_csrf=$token" "$backend/login"
+  curl -fsS -m 5 -b "$jar" "$backend$1"
+  rm -f "$jar"
+}
+
+# Print the path of a Chrome or Chromium, or fail. Candidates in order: the names CI's
+# ubuntu-latest runners ship, then the usual Linux package names, then the macOS bundle paths.
+# `command -v` prints a command's path if it is on PATH, and accepts a full path to a program too.
+find_browser() {
+  local candidate
+  for candidate in google-chrome google-chrome-stable chromium chromium-browser \
+                   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+                   "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+    command -v "$candidate" 2>/dev/null && return 0
+  done
+  return 1
+}
+
+# RabbitMQ's management API, asked from the backend's container with the backend's own password,
+# because the port is not published: broker_api /overview [curl options]. The password goes to curl
+# on standard input, since anyone on the machine can read a command's arguments. %2F in a path is RabbitMQ's
+# default virtual host, which is named "/".
+broker_api() {
+  docker compose exec -T backend bash -c 'cd /run/secrets/broker
+    printf "user = \"%s:%s\"\n" "$(cat *username)" "$(cat *password)" |
+      curl -fsS -m 5 -K - "http://event-bus:15672/api$1" "${@:2}"' broker_api "$@" </dev/null
+}

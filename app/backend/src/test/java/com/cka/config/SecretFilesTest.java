@@ -1,0 +1,83 @@
+package com.cka.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+@DisplayName("A secret is a file named after the setting it holds")
+class SecretFilesTest {
+
+    @TempDir
+    private Path folder;
+
+    private Path secrets;
+
+    @BeforeEach
+    void folderAsComposeMountsIt() throws IOException {
+        secrets = Files.createDirectory(folder.resolve("cka"));
+        Files.writeString(secrets.resolve(".gitkeep"), "");
+    }
+
+    @Test
+    @DisplayName("a file is read, without the line ending an editor adds")
+    void read() throws IOException {
+        Files.writeString(secrets.resolve("cka.llm.api-key"), "from-file\n");
+
+        assertThat(setting("cka.llm.api-key")).isEqualTo("from-file");
+    }
+
+    @Test
+    @DisplayName("a file wins over what an older .env holds, blank or not")
+    void winsOverDotEnv() throws IOException {
+        Files.writeString(secrets.resolve("cka.llm.api-key"), "from-file");
+        Files.writeString(secrets.resolve("spring.rabbitmq.username"), "cka");
+
+        assertThat(setting("cka.llm.api-key", "LLM_API_KEY=")).isEqualTo("from-file");
+        assertThat(setting("cka.llm.api-key", "LLM_API_KEY=old")).isEqualTo("from-file");
+        assertThat(setting("spring.rabbitmq.username", "RABBITMQ_USER=guest")).isEqualTo("cka");
+    }
+
+    @Test
+    @DisplayName("an older .env that holds a key still works")
+    void olderDotEnv() {
+        assertThat(setting("cka.llm.api-key", "LLM_API_KEY=old")).isEqualTo("old");
+        assertThat(setting("cka.access.local-password", "CKA_LOCAL_PASSWORD=old"))
+                .isEqualTo("old");
+    }
+
+    @Test
+    @DisplayName("RabbitMQ's default account is never tried")
+    void noGuest() {
+        assertThat(setting("spring.rabbitmq.username")).isNotEqualTo("guest");
+        assertThat(setting("spring.rabbitmq.password")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a file the backend may not read is an error that names it")
+    void unreadable() throws IOException {
+        var file = Files.writeString(secrets.resolve("cka.llm.api-key"), "from-file");
+        Files.setPosixFilePermissions(file, Set.of());
+
+        assertThatThrownBy(() -> setting("cka.llm.api-key")).hasStackTraceContaining(file.toString());
+    }
+
+    private String setting(String name, String... dotEnv) {
+        var value = new String[1];
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withSystemProperties("CKA_SECRETS_FOLDER=" + folder)
+                .withSystemProperties(dotEnv)
+                .run(context -> value[0] = context.getEnvironment().getProperty(name));
+        return value[0];
+    }
+}

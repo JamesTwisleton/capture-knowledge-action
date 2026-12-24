@@ -18,12 +18,6 @@ cd "$(dirname "$0")/../.."   # app/
 source scripts/tests/lib.sh
 FAILURES=0
 
-MGMT_PORT="${EVENT_BUS_MGMT_PORT:-15672}"
-MGMT_USER="${RABBITMQ_USER:-guest}"
-MGMT_PASS="${RABBITMQ_PASS:-guest}"
-API="http://localhost:${MGMT_PORT}/api"
-mgmt() { curl -fsS -m 5 -u "${MGMT_USER}:${MGMT_PASS}" "$@"; }
-
 # The host side of the volume mount in docker-compose.yml, which is always ./data/vault. The
 # container path comes from .env; this is where it has to surface for Obsidian to open it.
 VAULT_DIR="data/vault"
@@ -39,7 +33,7 @@ healthy backend \
 # RabbitEventBusConfiguration's class mapper reads to decide which event this is — a payload
 # without it is rejected by the consumer rather than silently mis-handled.
 PAYLOAD=$(cat <<JSON
-{"chainId":"11111111-2222-3333-4444-555555555555",
+{"pipelineId":"default","chainId":"11111111-2222-3333-4444-555555555555",
  "content":{"sourceUri":"https://example.test/acceptance","title":"${TITLE}",
             "contentType":"Sprint Refinement","transcript":"The acceptance check said this.",
             "platformSummary":"The platform summarised it."},
@@ -51,7 +45,7 @@ JSON
 # into one. sed is enough: the payload is ours and contains no backslashes or control characters.
 ESCAPED=$(printf '%s' "$PAYLOAD" | tr -d '\n' | sed 's/"/\\"/g')
 
-mgmt -X POST "${API}/exchanges/%2F/cka.events/publish" \
+broker_api /exchanges/%2F/cka.events/publish -X POST \
      -H "content-type: application/json" \
      -d "{\"properties\":{\"headers\":{\"__TypeId__\":\"ContentSummarised\"},\"content_type\":\"application/json\"},
           \"routing_key\":\"cka.event.ContentSummarised\",

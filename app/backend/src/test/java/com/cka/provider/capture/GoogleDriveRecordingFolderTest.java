@@ -3,6 +3,7 @@ package com.cka.provider.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cka.provider.ProviderHealth;
 import com.google.api.client.http.LowLevelHttpRequest;
 import com.google.api.client.http.LowLevelHttpResponse;
 import com.google.api.client.json.gson.GsonFactory;
@@ -70,6 +71,17 @@ class GoogleDriveRecordingFolderTest {
                 new MockLowLevelHttpResponse()
                         .setContentType("application/json")
                         .setContent(json.replace('\'', '"')));
+    }
+
+    @Test
+    @DisplayName("A refusal is reported by its status, and Google's own words are not passed on")
+    void aRefusalIsNotQuoted() {
+        answers.put(
+                "/files/google-meet",
+                new MockLowLevelHttpResponse().setStatusCode(401).setContent("invalid token ya29.secret"));
+
+        assertThat(folder.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot reach the Drive folder google-meet: Google answered 401"));
     }
 
     @Test
