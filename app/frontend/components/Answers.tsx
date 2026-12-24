@@ -7,7 +7,7 @@ const NO_ANSWER_MS = 60_000;
 export const FAILED_AGAIN = 'Tried again, and it failed again.';
 
 /** One button. */
-export type Choice<T> = {
+export type Choice = {
   /** As the back end lists it, such as "POST /api/actions/{id}/retry". Nobody it would refuse sees the button. */
   ask: string;
   label: string;
@@ -17,7 +17,6 @@ export type Choice<T> = {
   /** What to send, if anything. */
   body?: unknown;
   disabled?: boolean;
-  say: (reply: T) => Said;
 };
 
 /** What a reply means, in words. The buttons stay away, unless it failed again or CKA is still at it. */
@@ -29,6 +28,7 @@ export function Answers<T>({
   thing,
   of,
   choices,
+  say,
   became,
   refresh,
   children,
@@ -38,7 +38,8 @@ export function Answers<T>({
   thing: T;
   /** Names the thing for a screen reader, which meets each button without its card. */
   of: string;
-  choices: Choice<T>[];
+  choices: Choice[];
+  say: (reply: T) => Said;
   /** Said in place of the buttons, when nobody needs to do anything. */
   became?: string | false;
   refresh: () => void;
@@ -52,13 +53,15 @@ export function Answers<T>({
   const [said, setSaid] = useState<Said>();
   const [problem, setProblem] = useState<string>();
 
-  // The list is newer than a reply that was not the last word.
-  useEffect(() => setSaid((said) => (said?.buttons === 'when the list is read' ? undefined : said)), [thing]);
+  // The list is newer than "trying again". If the thing still waits after that, it failed again.
+  useEffect(() => {
+    setSaid((said) => (said?.buttons === 'when the list is read' ? { text: FAILED_AGAIN, buttons: 'now' } : said));
+  }, [thing]);
   useEffect(() => {
     if (became) setProblem(undefined);
   }, [became]);
 
-  const press = async ({ ask, label, body = {}, say }: Choice<T>) => {
+  const press = async ({ ask, label, body = {} }: Choice) => {
     status.current?.focus({ preventScroll: true }); // The button goes, and would take the keyboard's place with it.
     setSending(true);
     setProblem(undefined);

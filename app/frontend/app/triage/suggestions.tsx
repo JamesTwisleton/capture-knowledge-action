@@ -32,7 +32,8 @@ function List({ suggestions, refresh }: { suggestions: Suggestion[]; refresh: ()
           thing={thing}
           of={wording(thing).title}
           choices={[move(thing)]}
-          became={gone && 'CKA no longer suggests this.'}
+          say={() => ({ text: move(thing).done })}
+          became={gone && 'CKA no longer suggests this. The line may have been moved, by you or by somebody else.'}
           refresh={refresh}
         />
       )}
@@ -51,7 +52,7 @@ function wording({ kind, from, to }: Suggestion) {
     case 'RAISE_FLOOR':
       return {
         title: `Ignore everything below ${then}, and not below ${now}?`,
-        because: `People rejected or dismissed what CKA was less than ${then} sure of.`,
+        because: `People rejected the comments that CKA was less than ${then} sure of.`,
       };
     case 'CHANGE_MODEL':
       return {
@@ -61,7 +62,7 @@ function wording({ kind, from, to }: Suggestion) {
   }
 }
 
-function move({ kind, from, to }: Suggestion): Choice<unknown> {
+function move({ kind, from, to }: Suggestion): Choice & { done: string } {
   const then = percent.format(to ?? 0);
   const ask = 'PUT /api/thresholds';
   return kind === 'LOWER_THRESHOLD'
@@ -70,13 +71,13 @@ function move({ kind, from, to }: Suggestion): Choice<unknown> {
         label: `Change threshold to ${then}`,
         means: `from the next meeting, CKA posts a comment by itself when it is at least ${then} sure. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
         body: { mention: to, from },
-        say: () => ({ text: `CKA comments by itself from ${then} now.` }),
+        done: `CKA comments by itself from ${then} now.`,
       }
     : {
         ask,
         label: `Change floor to ${then}`,
         means: `from the next meeting, nobody is shown what CKA is less than ${then} sure of. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
         body: { mentionFloor: to, from },
-        say: () => ({ text: `CKA ignores everything below ${then} now.` }),
+        done: `CKA ignores everything below ${then} now.`,
       };
 }

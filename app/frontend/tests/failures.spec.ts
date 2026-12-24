@@ -64,12 +64,12 @@ test('a failed comment can be tried again, and its card says what became of it',
   state.reply = { state: 'APPLIED', error: null };
   await open(page, '/triage');
   const card = failed(page, 'Comment on ticket 138');
-  await expect(card).toContainText('Failed: GitHub answered 502. CKA tried it by itself.');
+  await expect(card).toContainText('Failed: GitHub answered 502. CKA decided this by itself.');
   await expect(card).toContainText('Try again: posts the comment, unless it did arrive the first time. No AI model is asked.');
   await expect(card).toContainText('Dismiss: CKA gives this up, and leaves the ticket as it is. This cannot be undone.');
   await card.getByRole('button', { name: 'Try again: comment on 138, from Sprint 14 refinement' }).click();
 
-  await expect(card.getByRole('status')).toHaveText('Comment posted. CKA did it by itself.');
+  await expect(card.getByRole('status')).toHaveText('Comment posted. CKA decided this by itself.');
   await expect(card.getByRole('button')).toHaveCount(0);
   await expect(card).not.toContainText('GitHub answered 502');
   await expect(failed(page, 'Comment on ticket 128').getByRole('button')).toHaveCount(2);
@@ -117,6 +117,44 @@ test('a retry stays under way while the list cannot be read', async ({ page }) =
   await page.clock.runFor(3_000);
   await expect(card).toContainText('It answered 429.');
   await expect(card.getByRole('button')).toHaveCount(3);
+  await expect(card.getByRole('status')).toHaveText('Tried again, and it failed again.');
+});
+
+test('a retry that CKA is still doing gets its buttons back if it fails', async ({ page }) => {
+  const state = await backEnd(page, { actions: [CLOSE] });
+  state.reply = { state: 'ACCEPTED' };
+  await open(page, '/triage');
+  const card = failed(page, 'Close ticket 142');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('status')).toHaveText('Accepted by Sam. CKA is doing it now.');
+  await settle(page);
+  state.actions = [CLOSE];
+  await page.clock.runFor(3_000);
+  await expect(card.getByRole('status')).toHaveText('Tried again, and it failed again.');
+  await expect(card.getByRole('button')).toHaveCount(2);
+});
+
+test('a slow answer is waited for', async ({ page }) => {
+  const state = await backEnd(page, { actions: [COMMENT] });
+  state.beforeAnswer = () => new Promise(() => {});
+  await open(page, '/triage');
+  const card = failed(page, 'Comment on ticket 138');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => state.sent).toHaveLength(1);
+  await page.clock.runFor(50_000);
+  await settle(page);
+  await expect(card.getByRole('status')).toHaveText('Sending your answer…');
+});
+
+test('an answer refused because of who gave it was not carried out, and the page does not wonder', async ({ page }) => {
+  await backEnd(page, { actions: [COMMENT] });
+  await page.route(/\/retry$/, (route) =>
+    route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 403, json: {} }),
+  );
+  await open(page, '/triage');
+  const card = failed(page, 'Comment on ticket 138');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('alert')).toHaveText('“Try again” failed. Your access does not allow this. Ask your CKA administrator.');
 });
 
 test('a lost reply is not brought up again once the list has said what happened', async ({ page }) => {
@@ -207,7 +245,7 @@ test('one that somebody else tried again says what became of it', async ({ page 
   await settle(page);
   state.actions = [{ ...COMMENT, state: 'APPLIED' }];
   await page.clock.runFor(3_000);
-  await expect(card.getByRole('status')).toHaveText('Comment posted. CKA did it by itself.');
+  await expect(card.getByRole('status')).toHaveText('Comment posted. CKA decided this by itself.');
   await expect(card.getByRole('button')).toHaveCount(0);
 });
 

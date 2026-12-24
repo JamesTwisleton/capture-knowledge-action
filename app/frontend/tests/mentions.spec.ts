@@ -34,7 +34,7 @@ async function backEnd(page: Page, things: { mentions?: Mention[]; suggestions?:
     reply: {} as Partial<Mention>,
   };
   await page.route(`${BACK_END}/api/unmatched-mentions`, (route) =>
-    route.fulfill({ json: state.mentions.filter(({ state }) => state === 'OPEN') }),
+    route.fulfill({ json: state.mentions }), // Those answered too, as the real one does.
   );
   await page.route(`${BACK_END}/api/suggestions`, (route) => route.fulfill({ json: state.suggestions }));
   await page.route(`${BACK_END}/api/work-items`, (route) => {
@@ -107,16 +107,35 @@ test('the tickets are read only when somebody wants to choose one, and once for 
   expect(state.ticketsRead).toBe(before + 1);
 });
 
-test('says why the tickets could not be read, and asks again when told to', async ({ page }) => {
-  const state = await backEnd(page);
+test('says why the tickets could not be read, once, and asks again when told to', async ({ page }) => {
+  const state = await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
   state.refused = 'GitHub answered 502';
   await open(page, '/triage');
   await card(page).getByRole('button', { name: 'Link to a ticket…' }).click();
+  await expect(section(page, 'Unmatched mentions').getByRole('alert')).toHaveCount(1);
   await expect(card(page).getByRole('alert')).toContainText('The open tickets could not be read. GitHub answered 502');
   state.refused = '';
   await card(page).getByRole('button', { name: 'Link to a ticket…' }).click();
   await expect(card(page).getByRole('combobox')).toBeVisible();
   await expect(card(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('asking for the tickets keeps the keyboard’s place, on the card that asked', async ({ page }) => {
+  await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
+  await open(page, '/triage');
+  const cards = section(page, 'Unmatched mentions').getByRole('article');
+  await cards.first().getByRole('button', { name: 'Link to a ticket…' }).press('Enter');
+  await expect(cards.nth(1).getByRole('combobox')).toBeVisible();
+  await expect(cards.first().getByRole('combobox')).toBeFocused();
+});
+
+test('says so when there is no ticket to link to', async ({ page }) => {
+  await backEnd(page);
+  await page.route(`${BACK_END}/api/work-items`, (route) => route.fulfill({ json: [] }));
+  await open(page, '/triage');
+  await card(page).getByRole('button', { name: 'Link to a ticket…' }).click();
+  await expect(card(page)).toContainText('There are no open tickets to link it to.');
+  await expect(card(page).getByRole('button')).toHaveText(['Dismiss']);
 });
 
 test('a dismissed mention says who by, and stays where it was', async ({ page }) => {
@@ -133,10 +152,19 @@ test('a mention somebody else resolved says so', async ({ page }) => {
   await open(page, '/triage');
   await expect(card(page).getByRole('button', { name: 'Dismiss' })).toBeVisible();
   await settle(page);
-  state.mentions = [];
+  state.mentions = [{ ...MENTION, state: 'DISMISSED', decidedBy: 'pat@example.com' }];
+  await page.clock.runFor(3_000);
+  await expect(card(page).getByRole('status')).toHaveText('Dismissed by pat@example.com.');
+  await expect(card(page).getByRole('button')).toHaveCount(0);
+
+  await settle(page);
+  state.mentions = []; // Only the newest are listed.
   await page.clock.runFor(3_000);
   await expect(card(page).getByRole('status')).toHaveText('This has been answered.');
-  await expect(card(page).getByRole('button')).toHaveCount(0);
+
+  state.mentions = [{ ...MENTION, state: 'LINKED', workItemId: '1', decidedBy: 'pat@example.com' }];
+  await open(page, '/triage'); // Somebody who opens the page now has nothing to answer.
+  await expect(section(page, 'Unmatched mentions')).toContainText('None.');
 });
 
 test('a refused link says why, and keeps what was chosen', async ({ page }) => {
@@ -168,6 +196,7 @@ test('raising the floor names the other line', async ({ page }) => {
   const state = await backEnd(page, { suggestions: [RAISE] });
   await open(page, '/triage');
   await expect(suggestion(page)).toContainText('Ignore everything below 65.5%, and not below 50%?');
+  await expect(suggestion(page)).toContainText('People rejected the comments that CKA was less than 65.5% sure of.');
   await expect(suggestion(page)).toContainText('Nobody will see them.');
   await suggestion(page).getByRole('button', { name: 'Change floor to 65.5%' }).click();
   await expect(suggestion(page).getByRole('status')).toHaveText('CKA ignores everything below 65.5% now.');
@@ -191,7 +220,9 @@ test('a line that somebody moved meanwhile is not moved, and its suggestion says
   await settle(page);
   state.suggestions = [];
   await page.clock.runFor(3_000);
-  await expect(suggestion(page).getByRole('status')).toHaveText('CKA no longer suggests this.');
+  await expect(suggestion(page).getByRole('status')).toHaveText(
+    'CKA no longer suggests this. The line may have been moved, by you or by somebody else.',
+  );
   await expect(suggestion(page).getByRole('button')).toHaveCount(0);
   await expect(suggestion(page, 1)).toContainText('CKA no longer suggests this.');
 });
