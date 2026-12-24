@@ -16,7 +16,7 @@ stored needed a way back that a person chooses.
 | `WorkItemsController` | `GET /api/work-items` |
 
 Each reply's example JSON is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
-Agreed and not built: the demo's reset (T19). Its path is
+Of the paths in T15's brief, only the demo's reset (T19) is not built. They are
 in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;

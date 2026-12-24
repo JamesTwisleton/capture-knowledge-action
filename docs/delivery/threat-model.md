@@ -81,7 +81,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 
 | Question | Answer today | Ticket |
 |---|---|---|
-| Can you show who approved what? | Partly. Every accept, reject, link, dismissal and moved line is recorded with a name, but it is one name for the whole installation (`CKA_USER_NAME`), whoever clicked (`api/DecidingPerson.java`) | **T26** verifies names |
+| Can you show who approved what? | Partly. Every accept, reject, retry, link, dismissal and moved line is recorded with a name, but it is one name for the whole installation (`CKA_USER_NAME`), whoever clicked (`api/DecidingPerson.java`) | **T26** verifies names |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
 | Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
