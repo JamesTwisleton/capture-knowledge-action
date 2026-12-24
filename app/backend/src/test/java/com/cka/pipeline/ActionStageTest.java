@@ -285,6 +285,27 @@ class ActionStageTest {
     }
 
     @Test
+    @DisplayName("A comment cut off as CKA stops is not a failed action, so the meeting is judged again")
+    void aCommentCutOffIsNotAFailedAction() {
+        pool = List.of(ticket("142"));
+        scores("Tom: 142.", Map.of("142", 0.95), 0);
+        doAnswer(_ -> {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Request was interrupted");
+                })
+                .when(workItems)
+                .comment(any(), any());
+
+        try {
+            assertThatThrownBy(() -> store("Tom: 142.")).hasMessage("Request was interrupted");
+        } finally {
+            Thread.interrupted(); // Or the next test starts interrupted.
+        }
+
+        assertThat(bus.published()).noneMatch(ActionFailed.class::isInstance);
+    }
+
+    @Test
     @DisplayName("A failure with no message still says what it was")
     void aFailureWithNoMessageStillSaysWhatItWas() {
         pool = List.of(ticket("142"));
