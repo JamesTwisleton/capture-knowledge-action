@@ -274,7 +274,7 @@ public class RabbitEventBus implements EventBus {
                     ? ProviderHealth.up("connected to " + describeBroker())
                     : ProviderHealth.down("channel to " + describeBroker() + " is closed");
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach " + describeBroker() + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach " + describeBroker(), e);
         }
     }
 

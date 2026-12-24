@@ -65,7 +65,12 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
                 // one would otherwise be lost and look posted.
                 .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
-                    var reason = new String(response.getBody().readNBytes(MAX_REASON), StandardCharsets.UTF_8);
+                    // The reason is stored and shown, and GitHub, or a proxy before it, may repeat the
+                    // token. Reading that much more means one that is cut short is still recognised.
+                    var answer = response.getBody().readNBytes(MAX_REASON + token.length());
+                    var reason = new String(answer, StandardCharsets.UTF_8).contains(token)
+                            ? "(its answer repeated the token)"
+                            : new String(answer, 0, Math.min(answer.length, MAX_REASON), StandardCharsets.UTF_8);
                     var status = response.getStatusCode().value();
                     throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
                 })
@@ -151,8 +156,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                             .retrieve()
                             .toBodilessEntity());
             return ProviderHealth.up("can read issues in " + repository + "; permission to write is not checked");
+        } catch (GitHubException e) {
+            return ProviderHealth.down("cannot read issues in " + repository + ": GitHub "
+                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
         } catch (Exception e) {
-            return ProviderHealth.down(e.getMessage());
+            return ProviderHealth.down("cannot read issues in " + repository, e);
         }
     }
 

@@ -647,7 +647,7 @@ class TriageServiceTest {
 
         verify(tracker, times(1)).comment(any(), any());
         assertThat(states()).containsExactly(ActionState.APPLIED);
-        assertThat(store.unmatched("default"))
+        assertThat(store.unmatched("default", 50))
                 .extracting(UnmatchedMention::state)
                 .containsExactly("LINKED", "LINKED");
     }
@@ -712,7 +712,7 @@ class TriageServiceTest {
             assertThatThrownBy(() -> triage.dismiss(id, "Sam")).hasMessage("There is no unmatched mention " + id);
         }
 
-        assertThat(store.unmatched("team-b"))
+        assertThat(store.unmatched("team-b", 50))
                 .extracting(UnmatchedMention::state)
                 .containsExactly("OPEN");
         verify(tracker, never()).comment(any(), any());

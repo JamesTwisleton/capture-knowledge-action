@@ -95,6 +95,11 @@ public class QuestionDecisionProvider implements DecisionProvider {
         return questions.checkHealth();
     }
 
+    @Override
+    public boolean checkIsPaid() {
+        return questions.checkIsPaid();
+    }
+
     private static Map<String, String> named(WorkItem item) {
         var name = new LinkedHashMap<String, String>();
         name.put("number", item.id());

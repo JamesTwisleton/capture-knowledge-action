@@ -22,7 +22,7 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 - **`retries` counts corrections only for the LLM.** LangChain4j repeats timeouts, 429 and
   5xx itself (twice by default) and does not say so. `latency` includes them.
 - **`checkHealth()` is a paid call**, and a slow one if the model hangs: three attempts of
-  `LLM_TIMEOUT_SECONDS` (180) each, or about 90 seconds in all for Jev. Mind both before polling it.
+  `LLM_TIMEOUT_SECONDS` (180) each, or about 90 seconds in all for Jev. `ProviderChecks` allows for both.
 - **A failed call reports no cost.** The exception carries no tokens, though attempts were paid for.
 - **An LLM's probabilities are not calibrated.** Live, nearly every score is close to 0 or 1. Do not tune a threshold on one provider and use it on the other.
 
