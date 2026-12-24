@@ -169,6 +169,8 @@ arrive after the transcript, and goes on without them if there are none.
 4. On **Triage**, **Waiting for an answer** holds what CKA wants you to decide: comments it was less sure about, and
    closing ticket 2, which always waits for a person. **Accept: close** closes it in GitHub at once. **Reject** leaves
    it alone.
+5. **Unmatched mentions**, on the same page, holds what sounded like a ticket when CKA could not tell which. Link it to
+   the right one, dismiss it, or leave it.
 
 That is the whole of it. If CKA linked the wrong ticket or missed one, that is worth knowing: it judges what was said,
 and can be wrong.
@@ -194,6 +196,7 @@ most ten comments a meeting without asking. The rest wait in **Triage**.
 | **Summaries** says **Not working** | The key is wrong, or the Anthropic account has no credit |
 | The meeting never appears | Its transcript must be in the folder CKA reads, or in a folder directly inside it, and end in `- Transcript`. Folders on a shared drive do not work yet |
 | There is a comment, but nothing to close | CKA needs the phrase and the ticket's number in one sentence, with the number in digits. Meet may have written "two" for "2". The note shows what it wrote |
+| Something is under **Meetings CKA could not finish**, or under **Failed** on **Triage** | The reason is beside it. Put that right, then choose **Try again** |
 | It is under **Stuck meetings** | Its note was not written within ten minutes. When the connections all work, choose **Try again** |
 | Something else | `docker logs cka-backend` prints what CKA has been doing. It includes meeting titles, so read it before you share it |
 
