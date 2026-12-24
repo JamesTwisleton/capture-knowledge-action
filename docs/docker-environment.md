@@ -5,22 +5,21 @@
 Three containers on one network: a Spring Boot **backend**, a Next.js **frontend**, and RabbitMQ
 as the **event bus**. Everything runnable lives in `app/`, so that is where you work from.
 
-Once, make the settings file and choose a password for CKA. Type it at the second command and press Enter:
+You need [Docker](https://docs.docker.com/get-docker/) and nothing else. Once, from the repository's root:
 
 ```bash
-cd app && cp .env.example .env
-(umask 077; f=data/secrets/cka.access.local-password; read -rs v && rm -f $f && printf %s "$v" > $f)
+./app/setup.sh
 ```
 
-Then, every time:
+It asks for each key, says where to get it, and makes your password for signing in. Enter skips a question, and
+running it again changes only what you answer. Then:
 
 ```bash
-docker compose up -d
+./app/start.sh
 ```
 
-Then <http://localhost:3000>. It should say the backend is connected and offer **Sign in**: the user
-name is `local`. If **Sign in** opens a blank page, there is no password yet. If the page says
-unreachable, the backend is still booting — Maven resolves dependencies on first run.
+It waits until CKA is ready, and says where it is and what is still switched off. The first time takes several
+minutes. Afterwards `docker compose up -d`, from `app/`, is enough unless you changed a key.
 
 | | Host port | Set by | What |
 |---|---|---|---|
@@ -114,18 +113,16 @@ listed under its `environment:`, so no credential reaches it.
 ### Secrets
 
 Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
-and only the backend's container can see it. To add or replace one, run this from `app/` with that
-setting's name after `data/secrets/`, paste the value and press Enter. Nothing appears as you paste.
+and only the backend's container can see it. `./setup.sh` writes them, and `./start.sh` applies them. If
+Google stops accepting CKA, run `./scripts/google-consent.sh` and then `./start.sh`. To store one that `setup.sh` does not
+ask for, run this from `app/` with its name after `data/secrets/`, paste the value and press Enter:
 
 ```bash
-(umask 077; f=data/secrets/cka.llm.api-key; read -rs v && rm -f $f && printf %s "$v" > $f)
+(umask 077; f=data/secrets/spring.security.oauth2.client.registration.company.client-secret; read -rs v && rm -f $f && printf %s "$v" > $f)
 ```
 
-Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=langchain4j` in `.env`;
-after a change there, run `docker compose up -d` instead.
-
-A key already in `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it. The file wins
-over that line, so once it is in place, delete the line. The file does **not** win over a variable
+A key in an older `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it, so `setup.sh`
+moves it to its file. The file does **not** win over a variable
 spelled like the setting itself, such as `CKA_LLM_API_KEY` or
 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET`: Spring prefers those, even blank, so never
 use them. On Linux, if your account's UID is not 1000, run
