@@ -18,7 +18,7 @@ export function MeetingList() {
               <li key={meeting.chainId} className="card">
                 <h3>
                   {meeting.state === 'STORED' ? (
-                    <Link href={`/meetings/${meeting.chainId}`}>{meeting.title}</Link>
+                    <Link className="tap" href={`/meetings/${meeting.chainId}`}>{meeting.title}</Link>
                   ) : (
                     meeting.title
                   )}

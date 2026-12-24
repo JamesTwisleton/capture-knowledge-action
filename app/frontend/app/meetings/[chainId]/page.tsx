@@ -14,7 +14,7 @@ export default function MeetingPage() {
   return (
     <>
       <p>
-        <Link href="/">All meetings</Link>
+        <Link className="tap" href="/">All meetings</Link>
       </p>
       <h1>{note.data?.title ?? 'Meeting'}</h1>
       <Section title="Note" polled={note}>

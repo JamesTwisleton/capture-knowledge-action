@@ -96,13 +96,15 @@ test('a note as CKA writes it: its title once, and a line for each thing said', 
   const note = await openNote(
     page,
     '# Stand-up\n\nCapture type: [[Sprint Refinement]] · [Recording](https://drive.example/a)\n\n' +
-      '# Summary\n\n## Items\n\n- **#142** is done\n\n# Transcript\n\nTom: close 142.\nAnn: agreed.\n',
+      '# Summary\n\n## Items\n\n### Late\n\n- **#142** is done\n\n# Transcript\n\nTom: close 142.  \nAnn: agreed.\n- Sam: and\n  149?\n',
   );
   await expect(page.getByRole('heading', { name: 'Stand-up' })).toHaveCount(1);
   await expect(note.getByRole('heading', { level: 3 })).toHaveText(['Summary', 'Transcript']);
   await expect(note.getByRole('heading', { level: 4 })).toHaveText('Items');
+  await expect(note.getByRole('heading', { level: 5 })).toHaveText('Late');
   await expect(note.locator('strong')).toHaveText('#142');
   expect(await note.getByText('Tom: close 142.').innerText()).toBe('Tom: close 142.\nAnn: agreed.');
+  expect(await note.getByText('Sam: and').innerText()).toBe('Sam: and\n149?');
 });
 
 test('HTML in a note is shown as text, and never run', async ({ page }) => {
@@ -125,6 +127,7 @@ test('only web links can be opened, and each says which site it goes to', async 
     [
       '[good](https://drive.example/a?b=1)',
       '[https://github.com](https://github.com@evil.example/x)',
+      '[](http://evil.example:444)',
       '[script](javascript:alert(1))',
       '[mixed](JaVaScRiPt:alert(1))',
       '[entity](java&#x09;script:alert(1))',
@@ -134,31 +137,60 @@ test('only web links can be opened, and each says which site it goes to', async 
       '[chat](irc://evil.example)',
       '[page](/api/captures/unstored)',
       '[other](//evil.example)',
-      '[later][ref]',
-      '',
-      '[ref]: javascript:alert(1)',
     ].join('\n\n'),
   );
   const links = note.getByRole('link');
-  await expect(links).toHaveText(['good', 'https://github.com']);
+  await expect(links).toHaveText(['good', 'https://github.com', 'link']);
   await expect(links.nth(0)).toHaveAttribute('href', 'https://drive.example/a?b=1');
   await expect(note).toContainText('good (drive.example)');
   await expect(note).toContainText('https://github.com (evil.example)');
+  await expect(note).toContainText('link (evil.example:444)');
   for (const link of await links.all()) {
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noreferrer');
   }
-  await expect(note.locator('a')).toHaveCount(2);
-  await expect(note).toContainText('later');
+  await expect(note.locator('a')).toHaveCount(3);
 });
+
+test('a hidden character cannot show the site of a link backwards', async ({ page }) => {
+  const note = await openNote(page, '[bank \u202e](https://moc.knabruoy.evil.example)');
+  const [first, last] = await note.getByText('(moc.knabruoy.evil.example)').evaluate((site) => {
+    const words = site.ownerDocument.createTreeWalker(site, NodeFilter.SHOW_TEXT);
+    const places: number[] = [];
+    for (let text = words.nextNode(); text; text = words.nextNode()) {
+      for (let i = 0; i < text.nodeValue!.length; i++) {
+        const letter = document.createRange();
+        letter.setStart(text, i);
+        letter.setEnd(text, i + 1);
+        places.push(letter.getBoundingClientRect().left);
+      }
+    }
+    return [places[1], places.at(-2)!];
+  });
+  expect(first).toBeLessThan(last);
+});
+
+test('words that look like the target of a link are still shown', async ({ page }) => {
+  const note = await openNote(page, '# Transcript\n\n[Tom]: yes\n[Ann]: javascript:alert(1)\n\nSee [Ann].');
+  for (const words of ['[Tom]: yes', '[Ann]: javascript:alert(1)', 'See [Ann].']) await expect(note).toContainText(words);
+  await expect(note.locator('a')).toHaveCount(0);
+});
+
+for (const [what, mark] of [['quotes', '>'], ['lists', '- ']]) {
+  test(`thousands of ${what} inside each other do not empty the page`, async ({ page }) => {
+    const note = await openNote(page, `${mark.repeat(5_000)}Tom`);
+    await expect(note).toContainText('Tom');
+    await expect(section(page, 'What CKA did').getByRole('listitem')).toHaveCount(5);
+  });
+}
 
 test('a picture in a note is never asked for', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (request) => asked.push(request.url()));
   const note = await openNote(
     page,
-    '![a chart](https://evil.example/a.png)\n\n![](https://evil.example/b.png)\n\n![c][c]\n\n' +
-      '[![d](https://evil.example/d.png)](https://drive.example)\n\n[c]: https://evil.example/c.png',
+    '![a chart](https://evil.example/a.png)\n\n![](https://evil.example/b.png)\n\n' +
+      '[![d](https://evil.example/d.png)](https://drive.example)',
   );
   await expect(note).toContainText('[Picture not loaded: a chart]');
   await expect(note).toContainText('[Picture not loaded]');
@@ -185,14 +217,30 @@ test('titles, details and names are shown as text', async ({ page }) => {
   await expect(page.locator('main img')).toHaveCount(0);
 });
 
-test('a note that cannot be opened says why, and the history still shows', async ({ page }) => {
-  const why = 'The note cannot be opened. It was probably moved, renamed or deleted';
-  await page.route(NOTE, (route) =>
-    route.fulfill({ status: 404, contentType: 'application/problem+json', json: { detail: why } }),
+const GONE = 'The note cannot be opened. It was probably moved, renamed or deleted';
+const noteHasGone = (page: Page) =>
+  page.route(NOTE, (route) =>
+    route.fulfill({ status: 404, contentType: 'application/problem+json', json: { detail: GONE } }),
   );
+
+test('a note that goes while it is open stays on the screen, and the page says why', async ({ page }) => {
   await page.goto(MEETING);
-  await expect(section(page, 'Note')).toContainText(why);
-  await expect(section(page, 'What CKA did').getByRole('listitem')).toHaveCount(5);
+  await expect(section(page, 'Note')).toContainText('close 142');
+  await page.waitForTimeout(200); // The answer has to be in first, or there is no timer to fire.
+  await noteHasGone(page);
+  await page.clock.runFor(3_000);
+  await expect(section(page, 'Note')).toContainText(`${GONE}. This is the last answer it gave.`);
+  await expect(section(page, 'Note')).toContainText('close 142');
+});
+
+test('a note that cannot be opened says why, and the history still shows', async ({ page }) => {
+  await answer(page, HISTORY, [
+    { step: 'ACTION_PROPOSED', recordedAt: '2026-12-22T09:00:00Z', detail: 'x', decidedBy: null, provider: null, model: null, confidence: 0.896, threshold: 0.9, promptVersion: null },
+  ]);
+  await noteHasGone(page);
+  await page.goto(MEETING);
+  await expect(section(page, 'Note')).toContainText(GONE);
+  await expect(section(page, 'What CKA did').getByRole('listitem')).toContainText('Scored 89.6%, against a line of 90%');
 });
 
 test('a back end that stops leaves the note on the screen, and says so', async ({ page }) => {
@@ -218,13 +266,15 @@ test('leaving a page stops its questions', async ({ page }) => {
   expect(asked).not.toContain(MEETINGS);
 });
 
-test('nothing is wider than the screen', async ({ page }) => {
+test('nothing is wider than the screen, and a finger can hit the links', async ({ page, isMobile }) => {
   const long = 'x'.repeat(300);
   await answer(page, MEETINGS, [row({ title: long })]);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await page.goto('/');
-  await expect(section(page, 'Meetings').getByRole('link')).toBeVisible();
+  const link = section(page, 'Meetings').getByRole('link');
+  await expect(link).toBeVisible();
   expect(await fits()).toBe(true);
+  if (isMobile) expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 
   await openNote(page, `# ${long}\n\n\`${long}\`\n\n    ${long}\n\n- ${long}\n\n[${long}](https://drive.example)`);
   expect(await fits()).toBe(true);

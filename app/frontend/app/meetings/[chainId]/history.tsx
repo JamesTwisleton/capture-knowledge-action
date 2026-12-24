@@ -23,7 +23,8 @@ export function History({ steps }: { steps: Step[] }) {
 /** ACTION_PROPOSED is "Action proposed". */
 const words = (step: string) => step[0] + step.slice(1).toLowerCase().replaceAll('_', ' ');
 
-const percent = (score: number) => `${Math.round(score * 100)}%`;
+/** One decimal when there is one, or 89.6% would look as good as a line of 90%. */
+const percent = (score: number) => `${Number((score * 100).toFixed(1))}%`;
 
 /** Who or what decided, and on what score. */
 function because({ decidedBy, provider, model, confidence, threshold, promptVersion }: Step) {

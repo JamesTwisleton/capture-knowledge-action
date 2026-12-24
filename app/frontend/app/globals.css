@@ -194,13 +194,12 @@ h3 { font-size: 15.5px; }
 /* ---------- Meetings ---------- */
 
 .meetings { list-style: none; }
+@media (pointer: coarse) { .tap { display: inline-flex; align-items: center; min-height: 44px; } }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; }
 .badges:not(:empty) { margin-top: 8px; }
 
 .note > * + * { margin-top: 12px; }
 .note h3 { font-size: 18px; margin-top: 26px; }
-/* A transcript is a line for each thing said, and Markdown would run them together. */
-.note p { white-space: pre-line; }
 .note ul, .note ol { padding-left: 22px; }
 .note pre { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
 .note code { font-family: var(--mono); font-size: 13px; }
