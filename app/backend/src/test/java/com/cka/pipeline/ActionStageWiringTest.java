@@ -20,6 +20,7 @@ import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
@@ -64,6 +65,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "CKA_MAX_AUTOMATIC_COMMENTS=2"
         })
 @Import(ActionStageWiringTest.AnEventBusThatNeedsNoBroker.class)
+@MockitoBean(types = ProviderChecks.class) // Its timer calls the mocks below while they are being set up.
 @DisplayName(
         "With a decision and a work item provider, the Action stage, the audit trail and the triage recorder start (T08, T15)")
 class ActionStageWiringTest {
