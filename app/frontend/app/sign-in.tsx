@@ -1,11 +1,21 @@
 'use client';
 
 import { Fragment, type ReactNode, useState } from 'react';
-import { API_URL, type Me, request, useMe, usePerson, usePolled } from '../lib/api';
+import { API_URL, type Me, request, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
 
 /** Starts the page again when somebody else is here, so that nothing the last person was reading stays. */
 export function ForOnePerson({ children }: { children: ReactNode }) {
-  return <Fragment key={usePerson()}>{children}</Fragment>;
+  const unsentBy = useUnsentBy();
+  return (
+    <>
+      {unsentBy && (
+        <p role="alert" className="problem">
+          The last button {unsentBy} pressed did nothing, because they were no longer signed in.
+        </p>
+      )}
+      <Fragment key={usePerson()}>{children}</Fragment>
+    </>
+  );
 }
 
 /** Who is signed in. Signing in happens on the back end's own page, which returns the browser here afterwards. */
