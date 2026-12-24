@@ -26,7 +26,7 @@ without tests.
 | T23-3 | Suggestions endpoint, changing a line | T23-1, T23-2, T08 part 1 | 350 |
 | T17-1 | Failed state, retry, dismiss (T15 B does the restart recovery) | T15 B, T13 | 500 |
 | T17-2 | Failed scoring, switch provider | T17-1, T08 parts 3 and 4 | 400 |
-| T16 | Screens, each merging after the endpoint it calls | T15, T23 | see brief |
+| T16 | Screens, each merging after the endpoint it calls | T15, T23. Part A in review: [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73) | see brief |
 | T18-1 | MCP endpoint, its key, two tools | PR 41, T26 PR 2: both configure Spring Security. In review: [PR 64](https://github.com/JamesTwisleton/capture-knowledge-action/pull/64) | 300 |
 | T18-2 | The published spec, covering every tool | T18-4 | 400 |
 | T18-3 | Read tools | T15, T18-1 | 300 |
@@ -45,6 +45,16 @@ without tests.
 | T27 PR 3 | Scanning, pinned CI actions, steadier downloads | Nothing. In review: [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) | 120 |
 | T27 PR 4 | Production images | Nothing; must fit T26 PR 2. In review: [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) | 300 |
 | PRD corrections | One PR and one version bump for the decisions the PRD contradicts | [PR 48](https://github.com/JamesTwisleton/capture-knowledge-action/pull/48), which takes v0.9.10. In review: [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57), v0.9.11 | docs |
+
+**Merging**
+
+One line, from the bottom: 41, 45, 65, 72, 42, 43, 47, 53, 52, 60, 61, 62, 66, 67, 63, 69, 70, 71. Each PR contains the ones below it, so none of them
+conflicts if they go in this order. [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73) follows 71, as do [PR 74](https://github.com/JamesTwisleton/capture-knowledge-action/pull/74) and the open PRs not listed here, once each has
+been joined to the top.
+
+- James merges, and nobody else. Before each merge, the coordinating session points that PR at `main` and marks it
+  ready. Otherwise GitHub would merge it into the branch below.
+- Use "Create a merge commit", never squash or rebase, or the conflicts come back.
 
 **Rules for builders**
 
