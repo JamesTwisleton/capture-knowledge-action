@@ -1,6 +1,6 @@
 # `com.cka.testsupport` — shared test fixtures
 
-Five classes, and only five. Everything else a test needs from a provider is a Mockito mock
+Six classes, and only six. Everything else a test needs from a provider is a Mockito mock
 declared in the test itself.
 
 | Class | Why it is a class and not a mock |
@@ -9,6 +9,7 @@ declared in the test itself.
 | `Ticket` | A stand-in for a tracker's native work item, deliberately not shaped like `WorkItem` so a mapper has real converting to do. |
 | `TicketMapper` | A mocked mapper is vacuous: stubbing `toWorkItem` to return a `WorkItem` asserts nothing, because the mapping *is* the thing under test. One real mapper over `Ticket` is what makes `WorkItemMapper` testable before T13 ships a real one. |
 | `Browser` | Every HTTP test needs a session cookie and the forged-request token, and signing in is several redirects. |
+| `SignedInAsPat` | The laptop account is always `local`, so a controller that wrote `local` instead of asking who is signed in would pass. Import this and expect `PAT`. |
 | `FakeIdentityProvider` | Spring calls a provider over HTTP and checks its signatures. A mock inside Spring Security would skip both. |
 
 ## Conventions specific to this package

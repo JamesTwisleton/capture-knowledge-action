@@ -1,5 +1,6 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.ChainId;
@@ -7,6 +8,7 @@ import com.cka.core.Thresholds;
 import com.cka.pipeline.CalibrationService;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
 import java.nio.file.Files;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(SignedInAsPat.class)
 @DisplayName("Suggestions can be read and a line moved over HTTP (T23)")
 class CalibrationControllerTest {
 
@@ -119,7 +123,7 @@ class CalibrationControllerTest {
                 .isEqualTo(JSON.readTree("{\"mention\":0.7,\"mentionFloor\":0.5,\"close\":0.9}"));
         assertThat(JSON.readTree(browser.get("/api/thresholds").body())).isEqualTo(JSON.readTree(response.body()));
         assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
-                .isEqualTo("local");
+                .isEqualTo(PAT);
     }
 
     @Test
@@ -130,6 +134,8 @@ class CalibrationControllerTest {
                 .isEqualTo(200);
 
         assertThat(thresholds.current("default").mentionFloor()).isEqualTo(0.6);
+        assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
+                .isEqualTo(PAT);
     }
 
     @ParameterizedTest

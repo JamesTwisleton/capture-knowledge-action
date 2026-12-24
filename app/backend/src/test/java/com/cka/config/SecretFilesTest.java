@@ -41,10 +41,13 @@ class SecretFilesTest {
     void winsOverDotEnv() throws IOException {
         Files.writeString(secrets.resolve("cka.llm.api-key"), "from-file");
         Files.writeString(secrets.resolve("spring.rabbitmq.username"), "cka");
+        Files.writeString(secrets.resolve("cka.access.local-password"), "from-file");
 
         assertThat(setting("cka.llm.api-key", "LLM_API_KEY=")).isEqualTo("from-file");
         assertThat(setting("cka.llm.api-key", "LLM_API_KEY=old")).isEqualTo("from-file");
         assertThat(setting("spring.rabbitmq.username", "RABBITMQ_USER=guest")).isEqualTo("cka");
+        assertThat(setting("cka.access.local-password", "CKA_LOCAL_PASSWORD=old"))
+                .isEqualTo("from-file");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +25,7 @@ import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -38,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,6 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(SignedInAsPat.class)
 @DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
@@ -130,7 +134,7 @@ class ActionsControllerTest {
         assertThat(response.statusCode()).isEqualTo(200);
         var action = JSON.readTree(response.body()).get(0);
         assertThat(action.get("state").asString()).isEqualTo("APPLIED");
-        assertThat(action.get("decidedBy").asString()).isEqualTo("local");
+        assertThat(action.get("decidedBy").asString()).isEqualTo(PAT);
         verify(tracker).close(eq("142"), anyBoolean());
         assertThat(ids(browser.get("/api/actions?state=PENDING"))).containsExactly(2);
     }
@@ -159,7 +163,7 @@ class ActionsControllerTest {
         assertThat(jdbc.queryForList(
                         "SELECT decider_name FROM audit_entry WHERE step IN ('ACTION_RETRIED', 'ACTION_DISMISSED')",
                         String.class))
-                .containsExactly("local", "local");
+                .containsExactly(PAT, PAT);
 
         for (var path : List.of("/api/actions/99/retry", "/api/actions/99/dismiss")) {
             assertThat(browser.post(path, "{}").statusCode()).isEqualTo(404);
@@ -192,9 +196,9 @@ class ActionsControllerTest {
                 "Mallory");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("\"decidedBy\":\"local\"").doesNotContain("Mallory");
+        assertThat(response.body()).contains("\"decidedBy\":\"" + PAT + "\"").doesNotContain("Mallory");
         assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry ORDER BY id DESC LIMIT 1", String.class))
-                .isEqualTo("local");
+                .isEqualTo(PAT);
     }
 
     @Test
@@ -206,7 +210,7 @@ class ActionsControllerTest {
         var controller = new ActionsController(
                 new TriageService("default", store, null, _ -> new ProviderSet(null, null, null, null), null, null));
         var refused = catchThrowableOfType(
-                Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> "local"));
+                Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> PAT));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);
     }
 
@@ -268,10 +272,10 @@ class ActionsControllerTest {
                         example("unmatched-mentions.json").get(0).propertyNames());
         assertThat(mention.get("state").asString()).isEqualTo("LINKED");
         assertThat(mention.get("workItemId").asString()).isEqualTo(ticket);
-        assertThat(mention.get("decidedBy").asString()).isEqualTo("local");
+        assertThat(mention.get("decidedBy").asString()).isEqualTo(PAT);
         verify(tracker).comment(eq(ticket), any());
         assertThat(jdbc.queryForObject("SELECT decided_by FROM action WHERE type = 'COMMENT'", String.class))
-                .isEqualTo("local");
+                .isEqualTo(PAT);
     }
 
     @Test
@@ -281,7 +285,7 @@ class ActionsControllerTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body())
-                .contains("\"state\":\"DISMISSED\"", "\"decidedBy\":\"local\"")
+                .contains("\"state\":\"DISMISSED\"", "\"decidedBy\":\"" + PAT + "\"")
                 .doesNotContain("Mallory");
     }
 

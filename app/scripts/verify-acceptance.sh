@@ -9,7 +9,7 @@
 # one failed by opening one short file, not searching one long one. Once the stack is
 # healthy most of them don't depend on each other, so they run in three phases (read-only
 # checks together, then the two that force a recompile — see run_phase below for why
-# those are split — then t04 alone, because it stops the backend): the checks were never
+# those are split — then the rest one at a time): the checks were never
 # what made this slow, the cold Docker build and Maven resolve were.
 #
 # New to bash? scripts/tests/lib.sh's header comment explains the idioms shared with
@@ -197,7 +197,7 @@ run_phase scripts/tests/t01_environment.test.sh scripts/tests/t01_debugger.test.
 # They don't touch each other's files or services, so they still run together.
 run_phase scripts/tests/t01_hot_reload_backend.test.sh scripts/tests/t03_hot_reload_frontend.test.sh
 
-# Phase 3: destructive, and therefore alone and last. t04 stops the backend container to
+# Phase 3: one at a time. t04 stops the backend container to
 # prove the page goes red, which would fail every other check in the suite if it ran
 # alongside them. It restores the backend on its way out, including on failure, so a
 # KEEP_UP=1 run still leaves a working stack behind.

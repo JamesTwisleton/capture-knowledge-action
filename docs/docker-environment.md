@@ -121,7 +121,10 @@ Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=
 after a change there, run `docker compose up -d` instead.
 
 A key already in `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it. The file wins
-over that line, so once it is in place, delete the line. On Linux, if your account's UID is not 1000, run
+over that line, so once it is in place, delete the line. The file does **not** win over a variable
+spelled like the setting itself, such as `CKA_LLM_API_KEY` or
+`SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET`: Spring prefers those, even blank, so never
+use them. On Linux, if your account's UID is not 1000, run
 `sudo chown 1000 data/secrets/cka.*`, or the backend cannot read the files.
 
 ### RabbitMQ's password
@@ -201,10 +204,10 @@ anything regressed. CI runs the same script on every push.
 
 The checks run in three phases, because they are not all equally safe to run together: the
 read-only ones in parallel, then the two that force a real recompile (Maven, Turbopack) in
-parallel, then `t26_sign_in` and `t04_connectivity`, one at a time. That last one is destructive — it stops the backend
-container to prove the page really does turn red, and restores it afterwards — so it cannot share
-the stack with anything else. Those two need a real browser: what they check happens in
-client-side JavaScript, which curl never runs.
+parallel, then `t26_sign_in`, `t04_connectivity` and `t26_broker_password`, one at a time. The last two are
+destructive: one stops the backend container to prove the page really does turn red, the other restarts the
+broker. The first two need a real browser: what they check happens in client-side JavaScript, which curl
+never runs.
 
 ## Everyday commands
 
