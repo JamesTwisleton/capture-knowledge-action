@@ -111,6 +111,7 @@ class SecurityConfiguration {
                 .requestMatchers(
                         POST,
                         "/api/actions/{id}/dismiss",
+                        "/api/demo/reset",
                         "/api/failed-steps/{id}/dismiss",
                         "/api/failed-steps/{id}/switch",
                         "/api/prompts",

@@ -420,7 +420,7 @@ MCP compatibility itself is a **specification/methodology**, published in the re
 - A real recording made by James: a call about a Sprint Refinement meeting, with the trigger phrase spoken and ticket numbers mentioned, including a deliberately wrong but real ticket number spoken, so mention detection matches an unrelated real issue with enough confidence to produce a misclassified proposal for the reject path (distinct from an unmatched mention, T08's case for a reference with no real match at all).
 - Seed synthetic GitHub issues in a dedicated demo repository.
 - A **reset button in the front end** calling a backend endpoint that undoes the GitHub actions taken, deletes the synthetic data, and repopulates it, so the demo can be run again from a clean slate.
-- The audit chain is what tells the reset which actions to undo.
+- The reset compares GitHub with the committed seed file, not with the audit chain, so it works even if the database was deleted ([brief](../delivery/briefs/T19.md)).
 - **Seed a decision history too**, not just issues: enough accepted mention proposals at known confidences, and enough resolved unmatched mentions, for T23's calibration to clear its minimum sample and produce a suggestion. Demo beat 9 shows that suggestion, and no single demo run can generate a fortnight of decisions — so this is seed data, and the reset has to restore it rather than leave the banner permanently armed from a previous run.
 
 **Relationship to T22:** this ticket carries two separable things — **seeding** the synthetic issues, and **making the recording**. T22 sits between them: the seed must run first so the script can name real ticket numbers, and the recording cannot happen until the script exists.
@@ -463,7 +463,7 @@ MCP compatibility itself is a **specification/methodology**, published in the re
 ## T20. Setup and start scripts, README
 
 **Scope**
-- `./setup.sh`, a terminal wizard: checks prerequisites (Docker and so on), then asks for the Google OAuth client ID and secret and runs the one-time consent to capture a refresh token, the GitHub token, the LLM provider key, the optional Jev key and the trigger phrase, with inline instructions and required scopes for each, and writes `.env`.
+- `./setup.sh`, a terminal wizard: checks prerequisites (Docker and so on), then asks for the Google OAuth client ID and secret and runs the one-time consent to capture a refresh token, the GitHub token, the LLM provider key, the optional Jev key and the trigger phrase, with inline instructions and required scopes for each, and stores each key in its own file in `app/data/secrets/` and the rest in `.env`.
 - `./start.sh` runs Docker Compose.
 - README: requirements (Docker, a Google account, and so on), how to create and **publish** a Google OAuth app, how to create a GitHub token, the config guide, and how to run the demo.
 - ~~Add an **Apache License 2.0** `LICENSE` file at the repo root; README includes a short License section pointing to it.~~ **Done ahead of this ticket** — pulled forward because the repository is public and describes itself as open source, so every day without a licence was a day readers had no grant of rights. The README's License section and `LICENSE` are already in place.

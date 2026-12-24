@@ -16,10 +16,10 @@ stored needed a way back that a person chooses.
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
 | `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |
+| `DemoController` | `POST /api/demo/reset` (T19). 404 unless CKA is in demo mode |
 
 Each reply's example JSON is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
-Of the paths in T15's brief, only the demo's reset (T19) is not built. They are
-in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
+The paths are in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.

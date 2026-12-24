@@ -14,6 +14,7 @@ import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.provider.ProviderChecks;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -72,6 +73,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
             "cka.provider.decision=none"
         })
 @Testcontainers
+@MockitoBean(types = ProviderChecks.class) // Its check can open a second channel, and one test needs exactly one.
 @DisplayName("A named subscriber does not lose events")
 class DurableSubscriptionTest {
 

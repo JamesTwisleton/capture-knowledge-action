@@ -171,17 +171,17 @@ class StatusControllerTest {
                         new ProviderChecks.Status("eventbus", State.UP, "Connected", checkedAt),
                         new ProviderChecks.Status("audit", State.UP, "Connected", checkedAt)));
 
-        var reply = new StatusController(checks, only(watcher)).status();
+        var reply = new StatusController(checks, only(watcher), only(null)).status();
 
         assertThat(json.readTree(json.writeValueAsString(reply)))
                 .isEqualTo(json.readTree(new ClassPathResource("api/status.json").getInputStream()));
     }
 
-    private static ObjectProvider<FolderWatcher> only(FolderWatcher watcher) {
+    private static <T> ObjectProvider<T> only(T bean) {
         return new ObjectProvider<>() {
             @Override
-            public FolderWatcher getIfAvailable() {
-                return watcher;
+            public T getIfAvailable() {
+                return bean;
             }
         };
     }
