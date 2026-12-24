@@ -38,8 +38,8 @@ compose build --quiet
 compose up --no-start
 backend=$(compose ps -aq backend)
 image=$(docker inspect -f '{{.Image}}' "$backend")
-in_folders() { # as which account, then a command
-  docker run --rm -i --network none --volumes-from "$backend" --user "$1" --entrypoint "$2" "$image" "${@:3}"
+in_folders() { # as which account, then a command. For the label, see backup.sh.
+  docker run --rm -i --network none --volumes-from "$backend" --label com.docker.compose.project= --user "$1" --entrypoint "$2" "$image" "${@:3}"
 }
 
 found=$(in_folders 0 find /data/db /data/vault -mindepth 1 -print -quit)

@@ -116,12 +116,23 @@ aged() { # minutes, then file names
 after=$(written)
 wait_for 20 growing "$after" && pass "the back end continues after a failed backup" || fail "a failed backup left the back end paused"
 
+backend=$(compose ps -q backend)
+docker pause "$backend" >/dev/null
+! scripts/backup.sh "$WORK/second" >"$WORK/second.log" 2>&1 && [ "$(docker inspect -f '{{.State.Paused}}' "$backend")" = true ] \
+  && pass "a second backup at the same time is refused, and does not wake the back end" \
+  || fail "a second backup: $(cat "$WORK/second.log")"
+docker unpause "$backend" >/dev/null
+
 before=$(written)
+since=$(date +%s)
 scripts/backup.sh "$WORK/backups" || { fail "the backup failed"; exit 1; }
 after=$(written)
 backup=$WORK/backups/$(ls -t "$WORK/backups" | head -1)
 wait_for 20 growing "$after" && pass "the back end continues after a backup" || fail "a backup left the back end paused"
 
+# Compose finds containers by a label that the image carries too.
+created=$(docker events --since "$since" --until "$(($(date +%s) + 1))" --filter event=create --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME)
+[ -z "$created" ] && pass "the container that copies is not taken for a back end" || fail "taken for a back end: $created"
 [ "$(cd "$WORK/backups" && echo *)" = "cka-20000102T000000Z.tar.gz ${backup##*/} mine.txt" ] \
   && pass "it deletes backups 14 days old, keeps newer ones and touches nothing else" \
   || fail "after a backup the folder holds: $(ls "$WORK/backups")"

@@ -30,9 +30,11 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$backend")" != false ]; then
   paused=yes
 fi
 # From the container's own folders, wherever they are, and as root, because they are not yours.
-# Only these two: certificates and .env must not be in a file that is copied elsewhere.
-docker run --rm --network none --user 0 --volumes-from "$backend:ro" --entrypoint tar \
-  "$(docker inspect -f '{{.Image}}' "$backend")" -C /data -cz db vault >"$archive.partial"
+# The image carries Compose's labels, and without the empty one this container would pass for a back end.
+# Only these two folders: certificates and .env must not be in a file that is copied elsewhere.
+docker run --rm --network none --user 0 --volumes-from "$backend:ro" \
+  --label com.docker.compose.project= --entrypoint tar "$(docker inspect -f '{{.Image}}' "$backend")" \
+  -C /data -cz db vault >"$archive.partial"
 resume
 
 scripts/restore.sh --check "$archive.partial"
