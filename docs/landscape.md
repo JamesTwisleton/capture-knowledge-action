@@ -20,9 +20,10 @@ You could also build something close in [n8n](#building-it-from-parts) and host 
 **What CKA has that we did not find stated for any one product** is a combination: open code you run and can change, and
 one record for each proposed change that keeps the words, the score, the model and the decision.
 
-That may matter to an organisation that must answer "why did this ticket change?". **Nothing in this
-repository shows that anybody has asked for it.** For most teams, buying is the better choice today. CKA is not finished: no model's accuracy has been measured in it, it has
-never run in production, and much of what is described here waits in unmerged pull requests.
+That may matter to an organisation that must answer "why did this ticket change?". **Nothing in this repository shows
+that anybody has asked for it.** For most teams, buying is the better choice today. CKA is not finished: no model's
+accuracy has been measured in it, it has never run in production, and much of what is described here waits in unmerged
+pull requests.
 
 ## The nearest three
 
@@ -84,12 +85,12 @@ a replacement.
 | **Cost** | [$20 a seat a month, paid yearly](https://claude.com/pricing), for a team, plus the meeting tool | [From $19.99 a month, paid yearly](https://zapier.com/pricing) | [Free if you host the Community edition](https://docs.n8n.io/deploy/host-n8n/community-edition-features); [from €20 a month](https://n8n.io/pricing/) hosted, paid yearly |
 | **Who runs it** | The suppliers, when somebody asks | Zapier | You, or n8n |
 
-**Is CKA just random MCP calls?** An assistant is quicker to start and more flexible. In both, a model judges which ticket
-was meant. The difference is what surrounds the model. In CKA, code makes sure every open ticket is checked against every
-passage, holds a close until it has the phrase, the number and a person's approval, and stores the evidence for every
-change it proposes. In an assistant, that depends on the prompt and on somebody asking. With "always ask" on, an assistant
-does get a person's approval. **n8n can enforce fixed rules too**, so against n8n the honest claim is only that CKA's rules
-are already written and tested.
+**Is CKA just random MCP calls?** An assistant is quicker to start and more flexible. In both, a model judges which
+ticket was meant. The difference is what surrounds the model. In CKA, code makes sure every open ticket is checked
+against every passage, holds a close until it has the phrase, the number and a person's approval, and stores the
+evidence for every change it proposes. In an assistant, that depends on the prompt and on somebody asking. With
+"always ask" on, an assistant does get a person's approval. **n8n can enforce fixed rules too**, so against n8n the
+honest claim is only that CKA's rules are already written and tested.
 
 ## Where the others are better
 
@@ -152,15 +153,15 @@ recommend a product from this page.
 ## What CKA costs
 
 An estimate from arithmetic. Nothing has been measured. A one-hour meeting is about 9,000 words, which CKA splits into
-about 54 passages. Each is sent with every open ticket, and with the title of every closed one. For 100 open tickets and no
-closed ones, that is about 1.1 million tokens:
+about 54 passages. Each is sent with every open ticket, and with the title of every closed one. For 100 open tickets
+and no closed ones, that is about 1.1 million tokens:
 
 - with Jev, at [$0.042 a million](https://typesafe.ai/pricing), **about 5 cents** (half that until 31 December 2026)
 - with Claude Sonnet 5, at [$2 a million in and $10 out](https://claude.com/pricing), **about $2.50 to $3**, plus any
   thinking the model does, which we have not estimated
 
-Twice the open tickets costs about twice as much, and 1,000 closed tickets also roughly double it. Writing the summary is
-extra but small. Somebody's time to run CKA will probably cost more than either.
+Twice the open tickets costs about twice as much, and 1,000 closed tickets also roughly double it. Writing the summary
+is extra but small. Somebody's time to run CKA will probably cost more than either.
 
 ## Two minutes, to say aloud
 
@@ -191,23 +192,25 @@ extra but small. Somebody's time to run CKA will probably cost more than either.
 ## The five hardest questions
 
 **1. Why not just buy note1 or Tactiq, or use Jira with Loom?**
-For most teams, you should. CKA is worth considering if you need to run the software yourself and keep, for each proposed
-change, the words, the score and the decision together. note1 says it has no audit log. We did not find such a record
-described for the other two, but we have not tried them.
+For most teams, you should. CKA is worth considering if you need to run the software yourself and keep, for each
+proposed change, the words, the score and the decision together. note1 says it has no audit log. We did not find such
+a record described for the other two, but we have not tried them.
 
 **2. Isn't this a few MCP calls and a prompt?**
-You could build something close, and with approval switched on it would be reasonably safe. A model decides which ticket was
-meant in both. What you would have to add is what CKA has in code: the same check on every open ticket every time, no close
-without the phrase, the number and a person, and stored evidence. In n8n you could build those too.
+You could build something close, and with approval switched on it would be reasonably safe. A model decides which
+ticket was meant in both. What you would have to add is what CKA has in code: the same check on every open ticket
+every time, no close without the phrase, the number and a person, and stored evidence. In n8n you could build those
+too.
 
 **3. How often is it wrong?**
-We don't know yet. It has been tested with stand-in models, not measured with real ones. Until it is, set automatic comments
-to 0 and connect no assistant, so that a person approves every comment CKA proposes. Tickets it wrongly ignores would still go unseen.
+We don't know yet. It has been tested with stand-in models, not measured with real ones. Until it is, set automatic
+comments to 0 and connect no assistant, so that a person approves every comment CKA proposes. Tickets it wrongly
+ignores would still go unseen.
 
 **4. Does a person approve every change?**
 Every close, yes. Every comment, no: by default CKA posts the ones it scores at 90% or above, up to 10 a meeting. One
-setting makes all of them wait. An AI assistant connected to CKA can approve comments too, but never a close. A person can accept all the waiting comments with one click, but closes only one at a
-time.
+setting makes all of them wait. An AI assistant connected to CKA can approve comments too, but never a close. A person
+can accept all the waiting comments with one click, but closes only one at a time.
 
 **5. Who has asked for this, and could an auditor rely on it?**
 *(James: change the first sentence if you know of somebody.)* Nobody that I know of; I am here to find out. And no, an
