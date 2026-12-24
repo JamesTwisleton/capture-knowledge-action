@@ -28,8 +28,11 @@ class DemoWiringTest {
     static class RealProviders {}
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-            // The build sets a provider and a vault of its own there, and these tests are about the settings.
-            .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemProperties"))
+            // The build and the container each set some of these, and these tests are about the shipped ones.
+            .withInitializer(app -> {
+                app.getEnvironment().getPropertySources().remove("systemProperties");
+                app.getEnvironment().getPropertySources().remove("systemEnvironment");
+            })
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(RealProviders.class, DemoReset.class)
             .withPropertyValues(

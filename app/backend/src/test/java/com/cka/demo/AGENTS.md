@@ -3,7 +3,7 @@
 | Class | Covers |
 |---|---|
 | `DemoResetTest` | the checks, seeding, repair and carrying on after a failure, over real HTTP |
-| `DemoWiringTest` | that the shipped `application.yaml` leaves demo mode off |
+| `DemoWiringTest` | that demo mode is off as shipped, and that the paths and repository checked are those CKA is set up with |
 | `DemoLiveTest` | a real repository; skipped unless its variables are set. **It uses up issue numbers for good** |
 
 - **`FakeDemoGitHub` remembers what is written**, unlike T13's `FakeGitHub`, because the claims here
