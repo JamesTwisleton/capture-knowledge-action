@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import com.cka.CaptureKnowledgeActionApplication;
@@ -18,6 +19,9 @@ import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.lang.reflect.InvocationTargetException;
@@ -127,7 +131,8 @@ class PipelineRestartTest {
                         "cka.subscriber.summarise",
                         "cka.subscriber.knowledge",
                         "cka.subscriber.action",
-                        "cka.subscriber.audit");
+                        "cka.subscriber.audit",
+                        "cka.subscriber.triage");
 
         // The first run's connections complain on their own threads as they close.
         await().dontCatchUncaughtExceptions()
@@ -146,6 +151,14 @@ class PipelineRestartTest {
                         comment -> assertThat(comment).contains("Refinement"),
                         comment -> assertThat(comment).contains("Planning"),
                         comment -> assertThat(comment).contains("Retro"));
+        // What people see: every meeting with its note, and a comment that was cut off as posted.
+        var triage = cka.getBean(TriageStore.class);
+        await().untilAsserted(() -> assertThat(triage.actions("default", null, 10))
+                .extracting(TriagedAction::meetingTitle, TriagedAction::state)
+                .containsExactlyInAnyOrder(
+                        tuple("Refinement", ActionState.APPLIED),
+                        tuple("Planning", ActionState.APPLIED),
+                        tuple("Retro", ActionState.APPLIED)));
         assertThat(cka.getBean(RabbitTemplate.class).receive("cka.failed"))
                 .as("set aside")
                 .isNull();

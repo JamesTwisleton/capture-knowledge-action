@@ -9,7 +9,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 | Data | Where | Protection today |
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
-| Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
+| Meeting titles, prompts, audit table, passages quoted from meetings | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password RabbitMQ makes for itself (`scripts/start-broker.sh`) |
 | Google, LLM, GitHub and broker credentials | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
@@ -83,7 +83,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 |---|---|---|
 | Can you show who approved what? | Not yet. The audit trail records what CKA does (T08), but nothing can approve until T15, and the name is whatever the caller passes (`pipeline/AuditTrail.java`) | **T15**; **T26** verifies names |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
-| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs, and in the audit table, which can also keep up to about 1,000 characters of what was said near a ticket CKA does not know | **T29** |
+| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
 | Do participants know? | CKA does nothing to tell them | T28 requires it for the trial; no ticket for the product |
 | Is data encrypted on disk? | Not by CKA | **T27**, in the cloud deployment. Otherwise the operator |

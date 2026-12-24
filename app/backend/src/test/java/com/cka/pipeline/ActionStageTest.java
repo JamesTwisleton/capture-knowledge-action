@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
+import com.cka.core.Mention;
 import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
@@ -40,6 +42,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -83,6 +86,7 @@ class ActionStageTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
+    private final TriageStore triage = mock(TriageStore.class);
     private final List<AuditEntry> audited = new ArrayList<>();
 
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
@@ -111,7 +115,8 @@ class ActionStageTest {
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
-                        audit)
+                        audit,
+                        new TriageRecorder(triage, bus))
                 .start();
     }
 
@@ -227,6 +232,13 @@ class ActionStageTest {
                 .filteredOn(entry -> entry.step() == AuditStep.MENTION_UNMATCHED)
                 .extracting(AuditEntry::confidence, AuditEntry::threshold)
                 .isEqualTo(recorded ? List.of(tuple(score, 0.5)) : List.of());
+        // And kept where a person can link it to a ticket (T23).
+        var kept = Mention.builder()
+                .excerpt("Tom: the old payments ticket.")
+                .confidence(score)
+                .scoredBy(MODEL)
+                .build();
+        verify(triage, times(recorded ? 1 : 0)).addUnmatched("team-b", CHAIN, kept);
         assertThat(bus.published()).hasSize(1);
     }
 
@@ -553,7 +565,7 @@ class ActionStageTest {
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var finished = new CountDownLatch(1);
-        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0));
+        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0.6));
         when(decision.requestedChange(any(), any())).thenAnswer(_ -> {
             try {
                 Thread.sleep(Duration.ofMinutes(1));
@@ -569,6 +581,7 @@ class ActionStageTest {
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+        verifyNoInteractions(triage);
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -138,7 +139,8 @@ class ActionDecisionChainTest {
                         Duration.ofMinutes(1),
                         new TriggerPhrase("for the rubber duck"),
                         bus,
-                        auditTrail)
+                        auditTrail,
+                        new TriageRecorder(mock(TriageStore.class), bus))
                 .start();
         when(workItems.candidatePool()).thenReturn(POOL);
     }

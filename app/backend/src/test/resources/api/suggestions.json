@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "LOWER_THRESHOLD",
+    "from": 0.9,
+    "to": 0.7,
+    "supporting": 36,
+    "decisions": 36,
+    "windowDays": 30
+  },
+  {
+    "kind": "CHANGE_MODEL",
+    "from": null,
+    "to": null,
+    "supporting": 10,
+    "decisions": 11,
+    "windowDays": 30
+  }
+]

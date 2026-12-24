@@ -5,14 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
@@ -53,6 +56,7 @@ class ActionStageProvidersTest {
                         "cka.decision.max-automatic-comments=10")
                 .withBean(EventBus.class, () -> bus)
                 .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
+                .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(Clock.class, Clock::systemUTC);
@@ -65,6 +69,9 @@ class ActionStageProvidersTest {
         runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
         verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
+        // The triage list is kept whatever is missing. The audit trail listens to every event too.
+        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2))
+                .subscribe(any(), eq(PipelineEvent.class), any());
         assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
     }
 
