@@ -13,7 +13,6 @@ import com.cka.provider.llm.LangChain4jLlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.util.List;
-import java.util.stream.Stream;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -205,10 +204,10 @@ class ProvidersConfigurationTest {
         return switch (capability) {
             case "llm" -> List.of(() -> set.llm().summarise(null));
             case "knowledge" ->
-                Stream.<Runnable>of(
-                                () -> set.knowledge().store("default", null, null),
-                                () -> set.knowledge().storedTitles("default"))
-                        .toList();
+                List.of(
+                        () -> set.knowledge().store("default", null, null),
+                        () -> set.knowledge().read("default", null, null),
+                        () -> set.knowledge().storedTitles("default"));
             case "decision" ->
                 List.of(
                         () -> set.decision().scoreMentions("", List.of()),

@@ -31,6 +31,7 @@ class QuestionProviderWiringTest {
     @CsvSource({
         "langchain4j, langchain4j, a-key, jev,",
         "langchain4j, langchain4j, '',    ,            Jev needs TYPESAFE_API_KEY",
+        "misspelt,    langchain4j, a-key, jev,",
         "Jev,         langchain4j, a-key, langchain4j,",
         "jev,         none,        a-key, ,            The LLM needs CKA_PROVIDER_LLM"
     })

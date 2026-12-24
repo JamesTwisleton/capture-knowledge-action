@@ -82,7 +82,7 @@ class LlmProviderWiringTest {
     private PromptStore prompts;
 
     @Test
-    @DisplayName("The provider bean is the LangChain4j one")
+    @DisplayName("The provider is the LangChain4j one")
     void theProviderBeanIsTheLangChain4jOne() {
         assertThat(providers.current("default").llm()).isInstanceOf(LangChain4jLlmProvider.class);
     }

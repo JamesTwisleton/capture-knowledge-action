@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import dev.langchain4j.exception.AuthenticationException;
 import dev.langchain4j.exception.InvalidRequestException;
 import dev.langchain4j.exception.RateLimitException;
+import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.ChatModel;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
@@ -30,10 +31,12 @@ class LangChain4jConfigurationTest {
                 .withProperty("cka.llm.model", "claude-test")
                 .withProperty("cka.llm.max-tokens", "123");
 
-        var asked = new LangChain4jConfiguration().chatModels().create(settings).defaultRequestParameters();
+        var model = new LangChain4jConfiguration().chatModels().create(settings);
+        var asked = model.defaultRequestParameters();
 
         assertThat(asked.modelName()).isEqualTo("claude-test");
         assertThat(asked.maxOutputTokens()).isEqualTo(123);
+        assertThat(model).as("wrapped, so that it cannot repeat the key").isNotInstanceOf(AnthropicChatModel.class);
     }
 
     @Test

@@ -55,9 +55,8 @@ ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
   the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
-- **Provider types stay registrable** (PRD 10) for free: a new type is a new interface with
-  beans implementing it. There is no registry class or enum of types to edit, and there must not
-  be one.
+- **Provider types stay registrable** (PRD 10): a new type is a new interface. If each pipeline chooses its own,
+  add it to `ProviderSet` and `ProvidersConfiguration`.
 - The stages get wired into Spring in [`com.cka.config`](../config/AGENTS.md) by the same ticket.
   T12 was the first to do it: shipping `LangChain4jLlmProvider` is what gave `SummariseStage` a
   provider to call, so the two landed together. An interface with no implementation yet is simply

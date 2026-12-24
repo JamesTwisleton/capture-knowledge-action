@@ -19,7 +19,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>It holds a {@link ChatModel}, not an Anthropic client. That interface is LangChain4j's
  * vendor-neutral one, so Claude, Gemini, OpenAI and a local Ollama model are all the same type
- * here and swapping between them is a dependency and a bean — never a change to this class
+ * here and swapping between them is a dependency and a case in
+ * {@link LangChain4jConfiguration} — never a change to this class
  * (PRD 7.2). It is also what keeps every LLM call inside one gateway, which is the claim
  * Section 3 makes and the thing J7's cost tracking counts.
  *
