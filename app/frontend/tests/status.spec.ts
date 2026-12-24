@@ -7,7 +7,11 @@ const UNSTORED = `${BACK_END}/api/captures/unstored`;
 /** Half a minute after the example's last poll, so its times mean the same whenever this runs. */
 const NOW = new Date('2026-12-22T10:06:00Z');
 
-test.beforeEach(({ page }) => page.clock.install({ time: NOW }));
+// Stopped, so that the page's timers fire only when a test calls runFor.
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: new Date(NOW.getTime() - 1_000) });
+  await page.clock.pauseAt(NOW);
+});
 
 const section = (page: Page, name: string) => page.getByRole('region', { name });
 const provider = (page: Page, name: string) =>
@@ -32,6 +36,7 @@ test('shows each connection, and when it was checked', async ({ page }) => {
   await expect(provider(page, 'Tickets')).toContainText(/Not working.*GitHub answered 502.*Checked 1 minute ago/);
   await expect(provider(page, 'Ticket matching')).toContainText('Off');
   await expect(section(page, 'Connections').getByRole('listitem')).toHaveCount(7);
+  await expect(page.getByRole('link', { name: 'Status' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('an hour-old answer says so, and one never checked is not called a fault', async ({ page }) => {
@@ -142,7 +147,7 @@ test('a back end that stops leaves the last answer, says so, and recovers', asyn
   await stopBackEnd(page);
   await page.clock.runFor(3_000);
   await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected');
-  await expect(connection(page)).toHaveText('Cannot connect');
+  await expect(connection(page)).toHaveText('Cannot connect to the back end.');
   await expect(section(page, 'Connections')).toContainText('This is the last answer it gave');
   await expect(provider(page, 'Summaries')).toBeVisible();
 
@@ -161,9 +166,20 @@ test('a back end that was never there does not leave the page loading', async ({
 
 test('a back end that hangs counts as gone after 10 seconds', async ({ page }) => {
   await page.route(`${BACK_END}/actuator/health`, () => {});
+  const asked = countAsks(page, `${BACK_END}/actuator/health`);
   await page.goto('/');
-  // The browser's own timer, which the test's clock does not move.
-  await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected', { timeout: 15_000 });
+  await expect.poll(() => asked.length).toBe(1);
+  await page.clock.runFor(9_000);
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'checking');
+  await page.clock.runFor(1_000);
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected');
+});
+
+test('a back end that answers but is unwell is not called unreachable', async ({ page }) => {
+  await page.route(`${BACK_END}/actuator/health`, (route) => route.fulfill({ status: 503, json: { status: 'DOWN' } }));
+  await page.goto('/');
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected');
+  await expect(connection(page)).toHaveText('The back end answered with an error (503).');
 });
 
 test('a page that is refused says so, while the back end is still connected', async ({ page }) => {
@@ -188,6 +204,63 @@ test('asks every 3 seconds, stops while hidden, and asks at once on return', asy
   await setHidden(page, false);
   await expect.poll(() => asked.length).toBe(2);
 });
+
+test('asking early replaces the next question, and does not add one', async ({ page }) => {
+  await page.goto('/');
+  await expect(provider(page, 'Summaries')).toBeVisible();
+  const asked = countAsks(page, STATUS);
+  const early = page.waitForResponse(STATUS);
+  await setHidden(page, false);
+  await (await early).finished();
+  await page.waitForTimeout(200);
+  await page.clock.runFor(3_000);
+  await page.waitForTimeout(200);
+  expect(asked.length).toBe(2);
+});
+
+test('hiding the tab while an answer is on its way stops the asking too', async ({ page }) => {
+  const { release } = await holdFirst(page);
+  const asked = countAsks(page, STATUS);
+  await page.goto('/');
+  await expect.poll(() => asked.length).toBe(1);
+  await setHidden(page, true);
+  release();
+  await expect(provider(page, 'First answer')).toBeVisible();
+  await page.clock.runFor(60_000);
+  expect(asked.length).toBe(1);
+});
+
+test('an answer that arrives after a newer one is ignored', async ({ page }) => {
+  const { release } = await holdFirst(page);
+  const asked = countAsks(page, STATUS);
+  await page.goto('/');
+  await expect.poll(() => asked.length).toBe(1);
+  await setHidden(page, false);
+  await expect(provider(page, 'Later answer')).toBeVisible();
+  const late = page.waitForResponse(STATUS);
+  release();
+  await (await late).finished();
+  await page.waitForTimeout(200);
+  await expect(provider(page, 'Later answer')).toBeVisible();
+});
+
+/** Holds back the first answer to the status question, until released. Later ones are answered at once. */
+async function holdFirst(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  await page.route(STATUS, async (route) => {
+    const detail = first ? 'First answer' : 'Later answer';
+    if (first) {
+      first = false;
+      await held;
+    }
+    await route.fulfill({
+      json: { polling: null, providers: [{ capability: 'llm', state: 'UP', detail, checkedAt: NOW.toISOString() }] },
+    });
+  });
+  return { release };
+}
 
 /** Headless browsers never hide a tab, so this says what a browser says when one is hidden. */
 const setHidden = (page: Page, hidden: boolean) =>

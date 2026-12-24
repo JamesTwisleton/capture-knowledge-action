@@ -15,7 +15,7 @@ export function Section<T>({
     <section aria-label={title}>
       <h2>{title}</h2>
       {problem && (
-        <p className="warning-box" role="status">
+        <p className="problem">
           {problem}
           {data !== undefined && ' This is the last answer it gave.'}
         </p>
