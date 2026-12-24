@@ -33,8 +33,9 @@ public class InMemoryEventBus implements EventBus {
         List.copyOf(subscriptions).forEach(subscription -> subscription.deliver(event));
     }
 
+    /** The name means nothing here: this bus does not outlive the test. */
     @Override
-    public <E extends PipelineEvent> void subscribe(Class<E> type, Consumer<? super E> handler) {
+    public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
         subscriptions.add(new Subscription<>(type, handler));
     }
 
