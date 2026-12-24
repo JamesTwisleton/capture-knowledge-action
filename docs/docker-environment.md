@@ -23,6 +23,12 @@ backend is still booting — Maven resolves dependencies on first run.
 | event bus | 5672 | `EVENT_BUS_PORT` | AMQP |
 | event bus | 15672 | `EVENT_BUS_MGMT_PORT` | RabbitMQ management UI |
 
+**Every port is reachable from this computer only.** Compose publishes them on `127.0.0.1`, because
+CKA has no sign-in and a debugger lets whoever attaches run code. Give any port you add the same
+`127.0.0.1:` prefix; the acceptance suite fails without it. On Linux, use Docker 28 or later: with
+[older releases](https://docs.docker.com/engine/network/port-publishing/), another machine on the
+same network segment can reach ports published this way.
+
 ## Changing code
 
 **Backend:** `./refresh-backend.sh` from `app/`. It compiles inside the container; DevTools
@@ -69,9 +75,10 @@ the one you want.
 ## Configuration
 
 `app/.env` holds everything configurable. Compose reads it twice: to substitute `${...}` in
-`docker-compose.yml`, and again via `env_file:` so the same values reach the processes inside the
-containers. Both matter — the first decides which host port is published, the second is how the
-application will read its credentials from T09 onwards.
+`docker-compose.yml`, and again via `env_file:` so the same values reach the backend. Both matter —
+the first decides which host port is published, the second is how the backend will read its
+credentials from T09 onwards. The front end gets only the variables listed under its
+`environment:`, so no credential reaches it.
 
 `.env` is **gitignored**; `.env.example` is the committed template. From T20, `./setup.sh` writes
 real credentials into `.env`, which is why it must never be tracked.
