@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and starts CKA, waits until it is ready, and says where it is and what is still off. Run
-# setup.sh first. If CKA is already running, this restarts the backend, which signs everybody out.
+# setup.sh first. If CKA is already running, this restarts it, which signs everybody out.
 set -euo pipefail
 cd "$(dirname "$0")"   # app/
 
@@ -10,6 +10,10 @@ mkdir -p data/db data/vault
 
 docker compose build
 docker compose stop backend   # because it reads the keys only when it starts
+# Docker fills the front end's package folder only when it makes it, so an old one would lack new packages.
+docker compose rm -sf frontend
+docker volume rm -f "$(docker compose config | sed -n 's/^name: //p')_frontend-node-modules" >/dev/null \
+  || echo "Docker kept the front end's old packages, so its pages may not open. The reason is above."
 docker compose up -d --wait \
   || { echo "CKA did not start. The reason is above, or near the end of: docker logs cka-backend"; exit 1; }
 

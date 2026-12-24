@@ -19,7 +19,7 @@ running it again changes only what you answer. Then:
 ```
 
 It waits until CKA is ready, and says where it is and what is still switched off. The first time takes several
-minutes. Afterwards `docker compose up -d`, from `app/`, is enough unless you changed a key.
+minutes. Afterwards `docker compose up -d`, from `app/`, is enough unless you changed a key or updated CKA.
 
 | | Host port | Set by | What |
 |---|---|---|---|

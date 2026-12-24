@@ -199,6 +199,7 @@ cat >"$tmp/bin/docker" <<'SH'
 echo "$*" >>asked
 case "$*" in
   *printenv*) echo none ;;
+  "volume rm"*) exit 1 ;;   # CKA must start even so
   "compose up"*) [ -d data/db ] && [ -d data/vault ] || echo "no data folders"; [ -z "$fail" ] ;;
 esac
 SH
@@ -217,9 +218,12 @@ check "it says why something is off" \
 check "a failed start is not reported as running" eval '! fail=1 start && ! says "is running"'
 
 # --- start.sh for real, on the stack this suite is running.
+docker compose exec -T frontend touch node_modules/from-before </dev/null
 if ./start.sh >"$tmp/shown" 2>&1; then
   check "start.sh says where CKA is, once it is ready" \
     eval 'grep -q "http://localhost:${FRONTEND_PORT:-3000}$" "$tmp/shown" && healthy backend && healthy frontend'
+  check "the front end has the new image's packages, not the ones from before" \
+    docker compose exec -T frontend sh -c '[ -d node_modules/next ] && [ ! -e node_modules/from-before ]' </dev/null
   if [ "$(docker compose exec -T backend printenv CKA_PROVIDER_LLM </dev/null)" = none ]; then
     check "it names what is off" grep -q '^Off: summaries' "$tmp/shown"
   fi
