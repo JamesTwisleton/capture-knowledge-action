@@ -136,7 +136,7 @@ docker compose exec event-bus cat /run/broker/spring.rabbitmq.password
 ```
 
 You need it only to open RabbitMQ's management page or to run the backend outside Docker. There, the
-backend does not see these files: give it `RABBITMQ_PASS`, and `LLM_API_KEY` if it is to summarise.
+backend does not see these files: give it `RABBITMQ_PASS`, `CKA_LOCAL_PASSWORD` to sign in, and `LLM_API_KEY` if it is to summarise.
 
 That page is not published, because CKA does not need it. To publish it for yourself, create
 `app/docker-compose.override.yml`, which Compose picks up and Git ignores, and run

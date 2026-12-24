@@ -3,7 +3,7 @@
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
-#                                               (set CKA_LOCAL_PASSWORD too, to sign in to it)
+#                                               (store a password first, to sign in to it)
 #
 # Each criterion is its own file under scripts/tests/, named to match — find out why
 # one failed by opening one short file, not searching one long one. Once the stack is
@@ -51,7 +51,11 @@ case "$(env_value SPRING_PROFILES_ACTIVE)" in
 esac
 # The local account's password, looked for where the backend does and in the same order: its secret
 # file, then the environment, then .env. With none, one is made up for this run, which Compose passes on.
-[ -f data/secrets/cka.access.local-password ] && CKA_LOCAL_PASSWORD=$(cat data/secrets/cka.access.local-password)
+password_file=data/secrets/cka.access.local-password
+if [ -f $password_file ]; then
+  CKA_LOCAL_PASSWORD=$(cat $password_file 2>/dev/null) && [ -n "$CKA_LOCAL_PASSWORD" ] \
+    || { echo "$password_file is empty, or you may not read it, so these checks cannot sign in."; exit 1; }
+fi
 CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(env_value CKA_LOCAL_PASSWORD)}"
 export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 

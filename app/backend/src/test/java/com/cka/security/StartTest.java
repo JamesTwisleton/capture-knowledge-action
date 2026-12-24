@@ -68,7 +68,7 @@ class StartTest {
     @DisplayName("Production refuses to start with the local account, even beside an identity provider")
     void productionRefusesTheLocalAccount() {
         assertThatThrownBy(() -> start(identityProvider(PRODUCTION, LOCAL_ACCOUNT)))
-                .hasStackTraceContaining("remove cka.access.local-password");
+                .hasStackTraceContaining("no local account (cka.access.local-password)");
     }
 
     @Test
