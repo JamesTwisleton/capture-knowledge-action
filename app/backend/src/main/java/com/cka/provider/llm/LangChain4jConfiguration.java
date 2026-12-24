@@ -4,6 +4,10 @@ import com.cka.provider.ProviderFactory;
 import com.cka.provider.prompt.PromptStore;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.ChatModel;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -41,14 +45,40 @@ class LangChain4jConfiguration {
                     + "Without it there is nothing to summarise with — set "
                     + "CKA_PROVIDER_LLM=none to start the stack without an LLM provider at all.");
         }
-        return AnthropicChatModel.builder()
-                // A stray line ending would make the HTTP client refuse the key, and print it.
-                .apiKey(apiKey.strip())
+        // A stray line ending is common in a file.
+        var key = apiKey.strip();
+        if (!key.matches("[!-~]+")) {
+            // Checked here because the HTTP client's own complaint about a bad header quotes the whole value.
+            throw new IllegalStateException(
+                    "The LLM API key in app/data/secrets/cka.llm.api-key has a character in it that no key has.");
+        }
+        var claude = AnthropicChatModel.builder()
+                .apiKey(key)
                 // The exact ID, which is recorded against every summary for the audit trail.
                 .modelName(settings.getProperty("cka.llm.model", "claude-sonnet-5"))
                 .maxTokens(settings.getProperty("cka.llm.max-tokens", Integer.class, 8192))
                 // Generous, because summarising a 40-minute transcript is not a quick call.
                 .timeout(Duration.ofSeconds(settings.getProperty("cka.llm.timeout-seconds", Long.class, 180L)))
                 .build();
+        return withoutRepeating(key, claude);
+    }
+
+    /** The same model, whose errors never hold the key: a vendor may quote the one it refused. */
+    static ChatModel withoutRepeating(String key, ChatModel model) {
+        return (ChatModel) Proxy.newProxyInstance(
+                ChatModel.class.getClassLoader(), new Class<?>[] {ChatModel.class}, (_, method, args) -> {
+                    try {
+                        return method.invoke(model, args);
+                    } catch (InvocationTargetException e) {
+                        var error = e.getCause();
+                        var everything = new StringWriter();
+                        error.printStackTrace(new PrintWriter(everything));
+                        if (everything.toString().contains(key)) {
+                            throw new IllegalStateException("The model refused, and its answer repeated the key: "
+                                    + error.getClass().getSimpleName());
+                        }
+                        throw error;
+                    }
+                });
     }
 }

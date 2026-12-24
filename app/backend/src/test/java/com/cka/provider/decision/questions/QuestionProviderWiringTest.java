@@ -1,13 +1,20 @@
 package com.cka.provider.decision.questions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.mock.env.MockEnvironment;
 
 /** Reads the shipped {@code application.yaml}, and no variable of the machine it runs on. */
 @DisplayName("Jev is reached with the settings CKA ships and the ones a person changes")
@@ -26,6 +33,20 @@ class QuestionProviderWiringTest {
             assertThat(shipped.getProperty("cka.jev.model")).matches("jev-\\d+\\.\\d+\\.\\d+");
             assertThat(shipped.getProperty("cka.jev.timeout-seconds")).isEqualTo("10");
         });
+    }
+
+    @Test
+    @DisplayName("Decisions by langchain4j are asked of the LLM, and nobody else")
+    void langchain4jAsksTheLlm() {
+        var llm = mock(ChatModel.class);
+        when(llm.chat(any(ChatRequest.class))).thenThrow(new IllegalStateException("the LLM was asked"));
+        var settings = new MockEnvironment().withProperty("cka.provider.llm", "langchain4j");
+
+        var decisions =
+                new QuestionsConfiguration().askingTheLlm(_ -> llm).create().apply(settings);
+
+        assertThat(decisions.checkHealth().up()).isFalse();
+        verify(llm).chat(any(ChatRequest.class));
     }
 
     @Test

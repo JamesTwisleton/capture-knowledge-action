@@ -60,7 +60,11 @@ class ProvidersConfigurationTest {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             // The container gets app/.env as its environment, and these tests are about the defaults.
-            .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
+            .withInitializer(app -> {
+                app.getEnvironment().getPropertySources().remove("systemEnvironment");
+                // The build switches every provider off here, which would hide what the file says.
+                app.getEnvironment().getPropertySources().remove("systemProperties");
+            })
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(ProvidersConfiguration.class, ClockConfiguration.class, EveryProvider.class)
             .withBean(PromptStore.class, () -> mock(PromptStore.class));
@@ -132,6 +136,7 @@ class ProvidersConfigurationTest {
         "cka.llm.api-key=,                  No LLM API key",
         "cka.workitem.github.token=,        GITHUB_ISSUES_TOKEN",
         "cka.provider.llm=none,             set CKA_PROVIDER_LLM=langchain4j too",
+        "cka.llm.api-key=a key,             has a character in it that no key has",
         "cka.llm.vendor=nobody,             LLM_VENDOR names a vendor CKA cannot reach"
     })
     void aMissingCredential(String setting, String says) {
@@ -142,17 +147,28 @@ class ProvidersConfigurationTest {
 
     @ParameterizedTest
     @DisplayName("A credential that cannot be used is not repeated in the error")
-    @ValueSource(strings = {"cka.workitem.github.token", "cka.jev.api-key"})
+    @ValueSource(strings = {"cka.workitem.github.token", "cka.jev.api-key", "cka.llm.api-key"})
     void aBadCredential(String property, CapturedOutput output) {
         context.withPropertyValues(EVERYTHING)
                 .withPropertyValues("cka.provider.decision=jev", property + "=" + SECRET + " and more")
                 .run(app -> {
                     assertThat(app).hasFailed();
                     assertThat(NestedExceptionUtils.getMostSpecificCause(app.getStartupFailure()))
-                            .hasMessageContaining("app/.env");
+                            .hasMessageContaining("app/");
                     assertThat(Throwables.getStackTrace(app.getStartupFailure()))
                             .doesNotContain(SECRET);
                     assertThat(output).doesNotContain(SECRET);
+                });
+    }
+
+    @Test
+    @DisplayName("Decisions made by the LLM do not stop CKA when the summariser's name is misspelt")
+    void aMisspeltLlmLeavesDecisionsAlone() {
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.llm=langchain")
+                .run(app -> {
+                    assertThat(providers(app).llm().checkHealth().up()).isFalse();
+                    assertThat(providers(app).decision()).isInstanceOf(QuestionDecisionProvider.class);
                 });
     }
 

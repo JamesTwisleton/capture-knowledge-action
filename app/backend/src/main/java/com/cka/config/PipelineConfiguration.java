@@ -30,7 +30,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextClosedEvent;
 
 /**
- * Where the pipeline is assembled: which provider bean each stage gets, and when the stages
+ * Where the pipeline is assembled: which providers the pipeline uses, and when the stages
  * start listening. The stages themselves are plain classes with constructor dependencies and no
  * Spring annotations — deliberately, and it is what lets {@code PipelineWiringTest} build the
  * whole chain out of mocks with no container at all.
@@ -64,17 +64,7 @@ public class PipelineConfiguration {
     private int maxAutomaticComments;
 
     /**
-     * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
-     * as beans conditional on their providers.
-     *
-     * <p>The obvious shape — a {@code @Bean} carrying {@code @ConditionalOnBean(LlmProvider.class)}
-     * — is quietly unreliable. {@code @ConditionalOnBean} is evaluated while configuration classes
-     * are processed, so its answer depends on whether the bean it asks about has been registered
-     * yet; Spring's own documentation limits it to auto-configuration for exactly that reason.
-     * Both this class and the providers are found by scanning, so "is there an LLM provider?"
-     * would be answered in whatever order the scan happens to produce. Asking once every bean
-     * definition exists gets one answer instead, whether from an {@link ObjectProvider} or a
-     * plain {@code Optional} parameter.
+     * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared as beans.
      *
      * <p>Nothing to start is a supported way to run: with {@code CKA_PROVIDER_LLM=none} the
      * capture and knowledge halves still work, and the log says why summarising is off rather

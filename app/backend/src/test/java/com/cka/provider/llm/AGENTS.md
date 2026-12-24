@@ -6,6 +6,7 @@ Tests for [`main/.../provider/llm`](../../../../../../main/java/com/cka/provider
 |---|---|
 | `LangChain4jLlmProviderTest` | The prompt chosen, the content sent, the attribution recorded |
 | `SummariseAcrossTheBusTest` | T12's acceptance criterion: captured content in, summarised out |
+| `LangChain4jConfigurationTest` | The settings reach the model, and its errors never repeat the key |
 | `LlmProviderWiringTest` | Selecting the provider wires it *and* leaves the stage listening |
 
 - **The `ChatModel` is mocked, and nothing here calls a model.** What this provider does is pick
@@ -24,8 +25,8 @@ Tests for [`main/.../provider/llm`](../../../../../../main/java/com/cka/provider
   to `none`, so every other `@SpringBootTest` in the repository exercises the *off* path — and
   the on path is three things that have to agree: the name finds the provider, its model
   is built, and the stage subscribes. Any of them could break with no existing test noticing,
-  because nothing else turns the provider on. The opposite mistake needs no test of its own:
-  flipping the default on fails every context load in the repository, since none supplies a key.
+  because nothing else turns the provider on. `ProvidersConfigurationTest` checks that the
+  shipped file leaves it off.
 - **It supplies `InMemoryEventBus` as the `EventBus` bean** rather than standing up a broker.
   Subscribing to RabbitMQ with no broker running throws, on purpose — see
   [`../../config/AGENTS.md`](../../../../../../main/java/com/cka/config/AGENTS.md).

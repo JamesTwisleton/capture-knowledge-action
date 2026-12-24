@@ -74,7 +74,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
 - **`CaptureStage`, `RecaptureDeletedNotes` and `ProviderChecks` still keep the provider they started with.**
-  T25-3 needs all three to change first.
+  T25-3 has to settle all three first. The check for deleted notes must not simply ask for the current
+  store: every old note would look deleted (T24).
 
 ## Gotchas
 

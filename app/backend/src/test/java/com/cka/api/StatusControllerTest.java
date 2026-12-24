@@ -48,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.provider.eventbus=none",
             "cka.provider.llm=test",
             "cka.provider.decision=test",
+            "cka.provider.workitem=misspelt",
             "cka.api.allowed-origin=http://localhost:3999"
         })
 @Import(TestProviders.class)
@@ -132,12 +133,13 @@ class StatusControllerTest {
                         "knowledge UP",
                         "llm DOWN",
                         "decision DOWN",
-                        "workitem OFF",
+                        "workitem DOWN",
                         "eventbus UP",
                         "audit UP");
         assertThat(reply.at("/providers/0/detail").asString()).isEqualTo("the folder");
         assertThat(reply.at("/providers/3/detail").asString()).isEqualTo("Not checked yet");
         assertThat(reply.at("/providers/3/checkedAt").isNull()).isTrue();
+        assertThat(reply.at("/providers/4/detail").asString()).startsWith("CKA_PROVIDER_WORKITEM names a provider");
         assertThat(reply.at("/providers/5/detail").asString()).isEqualTo("the bus");
         assertThat(reply.path("polling").isNull()).isTrue();
         assertThat(ask().body()).doesNotContain("pipeline");

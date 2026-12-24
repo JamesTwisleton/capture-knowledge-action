@@ -14,7 +14,8 @@ class QuestionsConfiguration {
     @Bean
     ProviderFactory<DecisionProvider> askingTheLlm(ChatModels models) {
         return new ProviderFactory<>("langchain4j", settings -> {
-            if (!"langchain4j".equalsIgnoreCase(settings.getProperty("cka.provider.llm"))) {
+            // Only none: a name that is wrong must not stop CKA from starting.
+            if (ProviderFactory.isNone(settings.getProperty("cka.provider.llm"))) {
                 throw new IllegalStateException("CKA_PROVIDER_DECISION=langchain4j asks the same model that "
                         + "summarises, and there is none: set CKA_PROVIDER_LLM=langchain4j too.");
             }

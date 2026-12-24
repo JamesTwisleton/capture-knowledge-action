@@ -48,8 +48,8 @@ class ProvidersConfiguration {
      */
     private static <P extends Provider> P chosen(
             Class<P> type, String capability, ObjectProvider<ProviderFactory<P>> factories, Environment settings) {
-        var name = settings.getProperty("cka.provider." + capability, "").strip();
-        if (name.isEmpty() || name.equalsIgnoreCase("none")) {
+        var name = settings.getProperty("cka.provider." + capability);
+        if (ProviderFactory.isNone(name)) {
             return null;
         }
         return factories.stream()
