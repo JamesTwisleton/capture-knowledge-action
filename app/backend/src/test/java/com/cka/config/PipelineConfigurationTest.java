@@ -1,6 +1,7 @@
 package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -9,11 +10,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
 import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.Thresholds;
+import com.cka.core.event.ContentCaptured;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
@@ -95,6 +98,21 @@ class PipelineConfigurationTest {
         started(true, _ -> {
             verify(vault).store("default", RETRO, summary);
             verify(decision).scoreMentions(RETRO.transcript(), List.of());
+        });
+    }
+
+    @Test
+    @DisplayName("An event from a pipeline that does not exist fails, and is not handled as this one's")
+    void anotherPipelinesEventIsRefused() {
+        started(false, context -> {
+            var bus = context.getBean(EventBus.class);
+            assertThatThrownBy(() -> bus.publish(ContentCaptured.builder()
+                            .pipelineId("team-b")
+                            .chainId(ChainId.next())
+                            .content(RETRO)
+                            .build()))
+                    .hasMessage("There is no pipeline called team-b");
+            verify(llm, never()).summarise(any());
         });
     }
 

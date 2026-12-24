@@ -13,6 +13,7 @@ import com.cka.core.ChainId;
 import com.cka.core.Thresholds;
 import com.cka.pipeline.CalibrationSuggestion.Kind;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.SqlThresholds.Line;
@@ -294,7 +295,7 @@ class CalibrationServiceTest {
                         "default",
                         new TriageStore(jdbc, clock),
                         new AuditTrail(entries, null, clock),
-                        mock(WorkItemProvider.class),
+                        _ -> new ProviderSet(null, null, null, mock(WorkItemProvider.class)),
                         new CommentPolicy(true),
                         transaction)
                 .accept(List.of(jdbc.queryForObject("SELECT max(id) FROM action", Long.class)), "Sam");

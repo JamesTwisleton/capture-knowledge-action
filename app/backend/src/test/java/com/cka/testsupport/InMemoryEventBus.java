@@ -5,6 +5,7 @@ import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -24,7 +25,7 @@ public class InMemoryEventBus implements EventBus {
     }
 
     private final List<Subscription<?>> subscriptions = new ArrayList<>();
-    private final List<PipelineEvent> published = new ArrayList<>();
+    private final List<PipelineEvent> published = new CopyOnWriteArrayList<>();
 
     @Override
     public void publish(PipelineEvent event) {

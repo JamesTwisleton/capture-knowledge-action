@@ -41,6 +41,7 @@ import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
@@ -108,10 +109,9 @@ class ActionStageTest {
         var audit = new AuditTrail(store, bus, Clock.systemUTC());
         audit.start();
         new ActionStage(
-                        decision,
-                        workItems,
+                        _ -> new ProviderSet(null, null, decision, workItems),
                         new CommentPolicy(true),
-                        () -> thresholds,
+                        _ -> thresholds,
                         maxAutomaticComments,
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),

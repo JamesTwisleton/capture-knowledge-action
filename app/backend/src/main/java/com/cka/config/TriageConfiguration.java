@@ -4,12 +4,12 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.Calibration;
 import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.TriageService;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
-import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +29,7 @@ class TriageConfiguration {
     TriageService triageService(
             TriageStore triage,
             ObjectProvider<AuditStore> auditStore,
-            ObjectProvider<WorkItemProvider> workItems,
+            PipelineProviders providers,
             CommentPolicy comments,
             Clock clock,
             TransactionOperations transaction) {
@@ -37,7 +37,7 @@ class TriageConfiguration {
                 PipelineConfiguration.PIPELINE_ID,
                 triage,
                 auditTrail(auditStore, clock),
-                workItems.getIfAvailable(),
+                providers,
                 comments,
                 transaction);
     }
