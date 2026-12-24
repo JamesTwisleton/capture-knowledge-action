@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,10 +25,12 @@ import com.cka.core.WorkItemType;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
+import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -189,7 +192,8 @@ class QuestionsToGatesTest {
                         Duration.ofSeconds(1),
                         new TriggerPhrase("for the rubber duck"),
                         hurried,
-                        trail)
+                        trail,
+                        new TriageRecorder(mock(TriageStore.class), hurried))
                 .start();
         var chain = ChainId.next();
 

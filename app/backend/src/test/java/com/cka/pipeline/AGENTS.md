@@ -30,8 +30,14 @@ with Mockito mocks for the providers and the real in-memory bus from
   vault already in use, and two pipelines sharing both do not mix. `PipelineWiringTest`,
   `ActionStageTest` and `AuditTrailTest` use the ID `team-b`, so that a stage that wrote `default`
   itself would fail them.
-- **`ActionStageWiringTest` proves the application starts the stage and the audit trail.** Every
+- **`TriageRecorderTest` holds the API contract.** It publishes one story and compares what comes out with
+  the example JSON the front end is built on. Change the JSON and the story together.
+- **`TriageServiceTest` is what a click does**, on a proposal or an unmatched mention, on a real database:
+  races, a stop halfway, and a save that fails. `AcceptOnGitHubTest` in `provider/workitem` repeats the important ones with the real GitHub client.
+- **`ActionStageWiringTest` proves the application starts the stage, the audit trail and the recorder.** Every
   other test here wires them by hand, which is how the trail came to be tested and never started.
+- **`PipelineRestartTest` starts and stops the real application**, cutting it off inside each stage. It
+  needs Docker. A new stage gets a new `Moment` there.
 - **Every stage gets a "runs alone" test**: publish its input event by hand, with nothing upstream
   wired, and assert on what it publishes. It is the cheapest proof that the stages are decoupled
   the way PRD 7.1 claims.

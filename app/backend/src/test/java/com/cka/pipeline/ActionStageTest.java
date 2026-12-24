@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
+import com.cka.core.Mention;
 import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
@@ -40,6 +42,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -52,7 +55,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,6 +86,7 @@ class ActionStageTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
+    private final TriageStore triage = mock(TriageStore.class);
     private final List<AuditEntry> audited = new ArrayList<>();
 
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
@@ -111,7 +115,8 @@ class ActionStageTest {
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
                         bus,
-                        audit)
+                        audit,
+                        new TriageRecorder(triage, bus))
                 .start();
     }
 
@@ -227,6 +232,13 @@ class ActionStageTest {
                 .filteredOn(entry -> entry.step() == AuditStep.MENTION_UNMATCHED)
                 .extracting(AuditEntry::confidence, AuditEntry::threshold)
                 .isEqualTo(recorded ? List.of(tuple(score, 0.5)) : List.of());
+        // And kept where a person can link it to a ticket (T23).
+        var kept = Mention.builder()
+                .excerpt("Tom: the old payments ticket.")
+                .confidence(score)
+                .scoredBy(MODEL)
+                .build();
+        verify(triage, times(recorded ? 1 : 0)).addUnmatched("team-b", CHAIN, kept, 0.5);
         assertThat(bus.published()).hasSize(1);
     }
 
@@ -444,20 +456,25 @@ class ActionStageTest {
         assertThat(actions(ActionApplied.class)).extracting(Action::workItemId).containsExactly("142", "156");
     }
 
-    @Test
-    @DisplayName("An event that cannot be published does not stop the next ticket")
-    void anEventThatCannotBePublishedDoesNotStopTheNextTicket() {
-        scores("Tom: 142 and 156.", Map.of("142", 0.95, "156", 0.95), 0);
-        var broken = new AtomicBoolean(true);
-        bus.subscribe(ActionApplied.class, _ -> {
-            if (broken.getAndSet(false)) {
+    @ParameterizedTest(name = "a comment {0}")
+    @DisplayName(
+            "A result that cannot be published does not stop the next ticket, and the event is not counted as handled")
+    @CsvSource({"posted, 0.95", "waiting for a person, 0.7"})
+    void aResultThatCannotBePublishedDoesNotStopTheNextTicket(String outcome, double score) {
+        scores("Tom: 142 and 156.", Map.of("142", score, "156", score), 0);
+        var type = outcome.equals("posted") ? ActionApplied.class : ActionProposed.class;
+        var attempts = new AtomicInteger();
+        bus.subscribe("test", type, _ -> {
+            if (attempts.incrementAndGet() == 1) {
                 throw new IllegalStateException("broker gone");
             }
         });
 
-        store("Tom: 142 and 156.");
+        assertThatThrownBy(() -> store("Tom: 142 and 156."))
+                .hasMessageContaining("1 of the meeting's results")
+                .hasRootCauseMessage("broker gone");
 
-        verify(workItems).comment(eq("156"), any());
+        assertThat(attempts).hasValue(2);
     }
 
     @ParameterizedTest
@@ -548,7 +565,7 @@ class ActionStageTest {
         judgingLimit = Duration.ofMillis(200);
         wireTheStageAlone();
         var finished = new CountDownLatch(1);
-        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0));
+        when(decision.scoreMentions(any(), any())).thenReturn(answer(Map.of("142", 1.0, "156", 1.0), 0.6));
         when(decision.requestedChange(any(), any())).thenAnswer(_ -> {
             try {
                 Thread.sleep(Duration.ofMinutes(1));
@@ -564,6 +581,7 @@ class ActionStageTest {
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
+        verifyNoInteractions(triage);
     }
 
     @Test

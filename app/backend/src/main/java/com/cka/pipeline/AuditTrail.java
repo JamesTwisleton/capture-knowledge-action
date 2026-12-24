@@ -14,7 +14,9 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -23,11 +25,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>Most of the chain arrives as events, so it is a sink on the bus — nothing waits for it, and
  * no stage knows it is there. Some steps have no event, because no stage is waiting on them:
- * {@link AuditStep} says which. "No event" is not the same as "nothing acts on it" — a person
- * can link or dismiss an unmatched mention (PRD 9.2), and T23 adds the methods for that beside
- * these ones. Those are the methods below, and a caller reaches for one
- * instead of building an entry, passing the event it is handling so that the entry lands in the
- * right chain and pipeline: that is T14's answer to the question T10 left open. Writing the
+ * {@link AuditStep} says which. Those are the methods below, and a caller reaches for one
+ * instead of building an entry, passing the event or the mention it is handling so that the entry lands
+ * in the right chain and pipeline: that is T14's answer to the question T10 left open. Writing the
  * store directly was fine while an entry was three fields; now that it is wider, two writers
  * would be two vocabularies, and the one that forgot the action type would silently cost the
  * trust ramp its data (PRD 9.2).
@@ -46,7 +46,7 @@ public class AuditTrail {
     private final Clock clock;
 
     public void start() {
-        bus.subscribe(PipelineEvent.class, event -> audit.record(entryFor(event)));
+        bus.subscribe("audit", PipelineEvent.class, event -> audit.record(entryFor(event)));
     }
 
     /**
@@ -107,6 +107,48 @@ public class AuditTrail {
         audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", human));
     }
 
+    /**
+     * CKA carried out what a person accepted. Written directly and not from an {@link ActionApplied},
+     * so that it is saved with the action's new state, or not at all.
+     *
+     * @param note anything worth adding, or {@code null}
+     */
+    public void applied(ActionProposed accepted, String note) {
+        audit.record(about(accepted, AuditStep.ACTION_APPLIED, accepted.action())
+                .detail(describe("Applied", accepted.action()) + (note == null ? "" : ": " + note))
+                .build());
+    }
+
+    /** As {@link #applied}, when it could not be carried out. */
+    public void failed(ActionProposed accepted, String error) {
+        audit.record(about(accepted, AuditStep.ACTION_FAILED, accepted.action())
+                .detail(describe("Failed", accepted.action()) + ": " + error)
+                .build());
+    }
+
+    /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
+    public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, String human) {
+        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, human)
+                .detail("Linked to " + workItemId + ": \"" + mention.excerpt() + "\"")
+                .build());
+    }
+
+    /** A person said an unmatched mention meant no ticket. */
+    public void mentionDismissed(String pipelineId, UnmatchedMention mention, String human) {
+        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_DISMISSED, human)
+                .detail("Dismissed as no ticket: \"" + mention.excerpt() + "\"")
+                .build());
+    }
+
+    private AuditEntry.AuditEntryBuilder verdict(
+            String pipelineId, UnmatchedMention mention, AuditStep step, String human) {
+        return entry(pipelineId, mention.chainId(), step)
+                .producedBy(mention.scoredBy())
+                .confidence(mention.confidence())
+                .threshold(mention.threshold())
+                .decider(Decider.human(human));
+    }
+
     private AuditEntry entryFor(PipelineEvent event) {
         return switch (event) {
             case ContentCaptured e ->
@@ -145,13 +187,17 @@ public class AuditTrail {
 
     /**
      * What every entry shares: its pipeline and chain, its step, the moment it happened, and the
-     * system as its decider. The two steps a human decides override that last one; each caller adds
+     * system as its decider. The steps a human decides override that last one; each caller adds
      * the detail.
      */
     private AuditEntry.AuditEntryBuilder entry(PipelineEvent event, AuditStep step) {
+        return entry(event.pipelineId(), event.chainId(), step);
+    }
+
+    private AuditEntry.AuditEntryBuilder entry(String pipelineId, UUID chainId, AuditStep step) {
         return AuditEntry.builder()
-                .pipelineId(event.pipelineId())
-                .chainId(event.chainId())
+                .pipelineId(pipelineId)
+                .chainId(chainId)
                 .step(step)
                 .recordedAt(clock.instant())
                 .decider(Decider.system());

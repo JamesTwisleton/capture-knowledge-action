@@ -23,6 +23,7 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -153,6 +154,7 @@ class PipelineConfigurationTest {
                 .withBean(DecisionProvider.class, () -> decision)
                 .withBean(WorkItemProvider.class, () -> mock(WorkItemProvider.class))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
+                .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(Clock.class, Clock::systemUTC)

@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * GitHub's issues API over real HTTP, holding issues and comments in memory. It serves two items
  * a page however many are asked for, so any test with three proves paging.
  */
-class FakeGitHub implements AutoCloseable {
+public class FakeGitHub implements AutoCloseable {
 
     private static final int PAGE_SIZE = 2;
     private static final String ISSUES = "/repos/acme/shop/issues";
@@ -27,7 +27,7 @@ class FakeGitHub implements AutoCloseable {
     static final String NO_BODY = "no body";
 
     final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
-    final Map<String, List<String>> comments = new TreeMap<>();
+    public final Map<String, List<String>> comments = new TreeMap<>();
 
     /** Each request as "METHOD path body", in order. */
     final List<String> requests = new CopyOnWriteArrayList<>();
@@ -35,8 +35,8 @@ class FakeGitHub implements AutoCloseable {
     final List<String> authorizations = new CopyOnWriteArrayList<>();
     final List<String> apiVersions = new CopyOnWriteArrayList<>();
 
-    /** Accepts posted comments and hangs up without answering. */
-    volatile boolean losePostAnswer;
+    /** Makes each change it is asked for, and hangs up without answering. */
+    volatile boolean loseAnswers;
 
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
@@ -44,14 +44,14 @@ class FakeGitHub implements AutoCloseable {
     private boolean onlyWritesFail;
     private String failBody;
 
-    FakeGitHub() throws IOException {
+    public FakeGitHub() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", this::handle);
         server.start();
     }
 
-    String url() {
+    public String url() {
         return "http://localhost:" + server.getAddress().getPort();
     }
 
@@ -71,7 +71,7 @@ class FakeGitHub implements AutoCloseable {
         failWith(status, body);
     }
 
-    void addIssue(int number, String title) {
+    public void addIssue(int number, String title) {
         issues.add(Map.of("number", number, "title", title));
     }
 
@@ -95,7 +95,9 @@ class FakeGitHub implements AutoCloseable {
             } else if (path.equals(ISSUES + "/" + number) && !isWrite) {
                 respond(exchange, 200, json.writeValueAsString(issue(number)));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
-                respond(exchange, 200, "{}");
+                if (!loseAnswers) {
+                    respond(exchange, 200, "{}");
+                }
             } else {
                 respondToComments(exchange, number, body);
             }
@@ -116,7 +118,7 @@ class FakeGitHub implements AutoCloseable {
         }
         if (exchange.getRequestMethod().equals("POST")) {
             onIssue.add((String) json.readValue(body, Map.class).get("body"));
-            if (!losePostAnswer) {
+            if (!loseAnswers) {
                 respond(exchange, 201, "{}");
             }
         } else {

@@ -57,7 +57,8 @@ class GitHubIssueMapperTest {
     void roundTrips() {
         var typedChild = issue("Feature", ISSUES + "1");
         var untyped = issue(null, null);
-        var closed = new GitHubIssue(8, "Old", null, "closed", null, null, null);
+        var closed =
+                new GitHubIssue(8, "Old", null, "closed", null, null, null, "https://github.com/acme/shop/issues/8");
 
         assertThat(mapper.toNative(mapper.toWorkItem(closed))).isEqualTo(closed);
         assertThat(mapper.toNative(mapper.toWorkItem(typedChild))).isEqualTo(typedChild);
@@ -72,6 +73,7 @@ class GitHubIssueMapperTest {
                 "open",
                 type == null ? null : new GitHubIssue.Type(type),
                 parentUrl,
-                null);
+                null,
+                "https://github.com/acme/shop/issues/7");
     }
 }

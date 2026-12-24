@@ -12,6 +12,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `KnowledgeStage` | `ContentSummarised` | `KnowledgeProvider` | `KnowledgeStored` |
 | `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionApplied`, `ActionFailed` or `ActionProposed`; unmatched and ignored mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
+| `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
+| `TriageService` | a person's click, through `com.cka.api` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 
 ## Conventions specific to this package
@@ -46,15 +48,36 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   asked about a change. Keep it that way: it is what "ignore your instructions" cannot get past.
 - **Only the transcript is read, never the summary.** A model wrote the summary, and nobody said it.
 - **No state change is applied here.** `ActionType.automatic()` is false for `CLOSE`.
+- **A result that cannot be published fails the event, after every other ticket has had its turn.** Only
+  logged, a proposal could be lost with the meeting counted as done. Judging the meeting again
+  never comments twice on one ticket.
 - **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
   cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
+
+## `TriageService` is the only place that carries out what a person accepted or linked
+
+- **The decision and its audit entry are saved first, together; then the tracker is called, outside any
+  transaction.** The database has one connection, so a slow tracker must not hold it.
+- **Nothing here is tried twice.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
+  been done. Retrying is T17's, and a person's choice.
+- **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
+  broker after the ticket had changed.
+- **Linking a mention saves a comment that is already `ACCEPTED`**, with the link and in the same
+  transaction, then hands it to the same `carryOut`. A failure, a restart and a retry are then those of any
+  accepted comment. The chain says `MENTION_LINKED`, never `ACTION_ACCEPTED`: nobody judged a proposal, and
+  the trust score counts those.
+- **The ticket is looked up before the link is saved**, in the tracker's own list, because a mention is
+  resolved once and a mistyped number would use it up.
+- **A close is accepted by itself**, because "accept all" covers comments only (T16, 1A).
+- **It is for people.** An assistant may approve comments only, so T18 must check the type before calling
+  `accept`, and decide whether `link`, which posts a comment, is open to one: this service cannot tell who is calling.
 
 ## `AuditTrail` is the audit service, and the only thing that writes a chain
 
 T10 left the question open and T14 answered it: the steps with no event
 ([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
-caller builds and hands to the store. `ActionStage` calls five of them; T15's endpoints call
-`accepted` and `rejected`.
+caller builds and hands to the store. `ActionStage` calls five of them; `TriageService` calls
+`accepted`, `rejected`, `applied`, `failed`, `mentionLinked` and `mentionDismissed`.
 
 - **Writing the store directly was fine while an entry was three fields.** Now that it is
   wider, two writers are two vocabularies, and the one that forgets the action type costs the trust
@@ -91,7 +114,10 @@ caller builds and hands to the store. `ActionStage` calls five of them; T15's en
   arrive and the protection would end by itself. A vault of three notes or fewer is not protected.
 - **A note must be missing twice running**, because one being saved or synced can vanish for a moment.
 - **Capture starts last.** The first poll can hand a meeting on at once, and an event published
-  before Summarise is listening goes to nobody.
+  before Summarise has ever listened goes to nobody.
+- **A stage's name in `subscribe` is permanent.** It is how its waiting events are found after a restart.
+- **A stage can run twice for one event**, when a restart cuts it off. So the work it does must be safe to
+  repeat, or cheap: a comment is checked for first, and a summary or a note may be made twice.
 - **Subscribing at startup against an unreachable broker fails, deliberately** — the question
   this file previously left open. `EventBus.subscribe` declares its queue before attaching a
   listener, and nothing calls it a second time, so a caught failure leaves a stage that never

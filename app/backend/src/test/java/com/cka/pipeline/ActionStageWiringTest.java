@@ -23,6 +23,9 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
@@ -61,7 +64,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "CKA_MAX_AUTOMATIC_COMMENTS=2"
         })
 @Import(ActionStageWiringTest.AnEventBusThatNeedsNoBroker.class)
-@DisplayName("With a decision and a work item provider, the Action stage and the audit trail start (T08)")
+@DisplayName(
+        "With a decision and a work item provider, the Action stage, the audit trail and the triage recorder start (T08, T15)")
 class ActionStageWiringTest {
 
     private static final Provenance MODEL =
@@ -72,6 +76,9 @@ class ActionStageWiringTest {
 
     @Autowired
     private AuditStore audit;
+
+    @Autowired
+    private TriageStore triage;
 
     @MockitoBean
     private DecisionProvider decision;
@@ -110,6 +117,11 @@ class ActionStageWiringTest {
                         tuple(AuditStep.KNOWLEDGE_STORED, null, null),
                         tuple(AuditStep.ACTION_PROPOSED, ActionType.COMMENT, 0.9),
                         tuple(AuditStep.ACTION_PROPOSED, ActionType.CLOSE, 0.9));
+        assertThat(triage.actions("default", ActionState.PENDING, 100))
+                .filteredOn(action -> action.chainId().equals(chainId))
+                .extracting(TriagedAction::meetingTitle, TriagedAction::type)
+                .containsExactlyInAnyOrder(
+                        tuple("Refinement", ActionType.COMMENT), tuple("Refinement", ActionType.CLOSE));
     }
 
     @Test

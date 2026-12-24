@@ -12,7 +12,8 @@ converts the provider's native items to and from the core `WorkItem`.
 | `CommentPolicy` | Builds one, and is the only place that decides whether it holds the excerpt |
 | `GitHubComment` | Writes one as Markdown, ending in the hidden marker |
 
-`CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) is what calls this package.
+`CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) and `TriageService` (T15)
+call this package.
 
 - **Every work item provider ships a mapper** (PRD 7.9, a named extension point). Native types
   stay inside the provider; only `WorkItem` crosses into the core.
@@ -34,6 +35,7 @@ converts the provider's native items to and from the core `WorkItem`.
   gets one comment, and the caller chooses which excerpt.
 - **The title identifies the meeting**, as it does in capture. The marker holds its hash, and the
   chain ID beside it is for finding what CKA wrote, never for matching.
+- **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
 - **Take a `MeetingComment` from `CommentPolicy`, not from its builder**, or the excerpt setting is
