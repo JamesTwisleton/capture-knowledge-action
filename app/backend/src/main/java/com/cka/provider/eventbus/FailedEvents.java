@@ -18,8 +18,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.support.converter.AbstractJavaTypeMapper;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Every change checks the state in the {@code UPDATE} itself, so of two retries one runs.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class FailedEvents {
@@ -40,34 +43,38 @@ public class FailedEvents {
     private final JdbcOperations jdbc;
     private final Clock clock;
 
-    /** Keeps a failed step. Nothing happens if this message is known already, whatever became of it. */
+    /** Keeps a failed step. Nothing happens if this message is known already, or another copy of it was handled. */
     public void add(String subscriber, Message message, Throwable error) {
         var properties = message.getMessageProperties();
         // As text, because one published by hand may hold anything.
         var header = properties.getHeaders().get(AbstractJavaTypeMapper.DEFAULT_CLASSID_FIELD_NAME);
         var type = header == null ? null : header.toString();
         var event = read(type, message.getBody());
+        // One published from outside CKA may have none.
+        var id = Objects.requireNonNullElseGet(
+                properties.getMessageId(),
+                () -> UUID.nameUUIDFromBytes(message.getBody()).toString());
         jdbc.update(
                 """
                 INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, type, body,
                     unsent_type, unsent_body, error, failed_provider, failed_at, state)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED')
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED'
+                WHERE NOT EXISTS (SELECT 1 FROM started_event WHERE subscriber = ? AND message_id = ? AND finished = 1)
                 ON CONFLICT (subscriber, message_id) DO NOTHING""",
                 event.map(PipelineEvent::pipelineId).orElse(null),
                 event.map(PipelineEvent::chainId).map(UUID::toString).orElse(null),
                 event.map(FailedEvents::title).orElse(null),
                 subscriber,
-                // One published from outside CKA may have none.
-                Objects.requireNonNullElseGet(
-                        properties.getMessageId(),
-                        () -> UUID.nameUUIDFromBytes(message.getBody()).toString()),
+                id,
                 type,
                 message.getBody(),
                 unsentType(error),
                 unsentBody(error),
                 reason(error),
                 failedProvider(error),
-                now());
+                now(),
+                subscriber,
+                id);
     }
 
     /** Starts it again. @return whether this call did. If not, it had not failed, or somebody already had */
@@ -77,7 +84,7 @@ public class FailedEvents {
 
     /** It worked this time. The copy of the meeting goes. */
     public void done(long id) {
-        end(id, FailedEvent.State.DONE, FailedEvent.State.RETRYING);
+        untilWritten(() -> end(id, FailedEvent.State.DONE, FailedEvent.State.RETRYING));
     }
 
     void done(String subscriber, String messageId) {
@@ -97,10 +104,29 @@ public class FailedEvents {
 
     /** It failed again. What an earlier try had made and could not hand on is kept. */
     public void failedAgain(long id, Throwable error) {
-        jdbc.update("""
+        untilWritten(() -> jdbc.update(
+                """
                 UPDATE failed_event SET state = 'FAILED', error = ?, failed_provider = ?, failed_at = ?,
                     unsent_type = COALESCE(?, unsent_type), unsent_body = COALESCE(?, unsent_body)
-                WHERE id = ? AND state = 'RETRYING'""", reason(error), failedProvider(error), now(), unsentType(error), unsentBody(error), id);
+                WHERE id = ? AND state = 'RETRYING'""", reason(error), failedProvider(error), now(), unsentType(error), unsentBody(error), id));
+    }
+
+    /** Waits for a locked database: a row left as RETRYING could be neither retried nor dismissed. */
+    private static void untilWritten(Runnable write) {
+        while (true) {
+            try {
+                write.run();
+                return;
+            } catch (DataAccessException e) {
+                log.warn("Could not save how a retry ended, so it is tried again: {}", e.getMessage());
+                try {
+                    Thread.sleep(2_000);
+                } catch (InterruptedException stopping) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
     }
 
     /** For startup: whatever was being done again when CKA stopped. */

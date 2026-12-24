@@ -3,6 +3,7 @@ package com.cka.pipeline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -29,6 +30,8 @@ import com.cka.provider.eventbus.FailedEvents;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -39,6 +42,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,9 +85,11 @@ class FailedStepsTest {
     private FailedEvents failed;
     private FailedSteps steps;
 
+    private static Path database;
+
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
-        var database = Files.createTempDirectory("cka-failed-steps-test").resolve("cka.db");
+        database = Files.createTempDirectory("cka-failed-steps-test").resolve("cka.db");
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
     }
 
@@ -359,6 +365,39 @@ class FailedStepsTest {
             assertThat(JSON.readTree(JSON.writeValueAsString(steps.open())))
                     .isEqualTo(JSON.readTree(file.readAllBytes()));
         }
+    }
+
+    @Test
+    @DisplayName("A retry that worked while the database was locked is not listed, and not done again")
+    void aRetryThatEndsWhileTheDatabaseIsLocked() throws Exception {
+        fails("action", stored(), new IllegalStateException("GitHub answered 502"));
+        steps.retry(1, "Sam");
+        try (var other = DriverManager.getConnection("jdbc:sqlite:" + database);
+                var statement = other.createStatement();
+                var retries = Executors.newSingleThreadExecutor()) {
+            statement.execute("BEGIN IMMEDIATE");
+            var retry = retries.submit(this::runRetries);
+            await().until(() -> done.contains("action"));
+            Thread.sleep(4_500); // Longer than SQLite waits by itself.
+            statement.execute("ROLLBACK");
+            retry.get(20, TimeUnit.SECONDS);
+        }
+
+        assertThat(steps.open()).isEmpty();
+        steps.retry(1, "Sam");
+        runRetries();
+        assertThat(done).containsExactly("action");
+    }
+
+    @Test
+    @DisplayName("Judging that failed on GitHub the second time no longer offers another decision provider")
+    void theLastFailureDecidesWhetherSwitchingHelps() {
+        fails("action", stored(), new ProviderFailedException("decision", "Jev answered 503", null));
+        failed.claim(1);
+
+        failed.failedAgain(1, new IllegalStateException("GitHub answered 401"));
+
+        assertThat(steps.open()).extracting(FailedStep::switchTo).containsExactly((String) null);
     }
 
     private void fails(String subscriber, PipelineEvent event, Throwable error) {

@@ -1,20 +1,20 @@
 package com.cka.provider.eventbus;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
 
-/** Which events each named subscriber has begun handling, kept across restarts. */
+/**
+ * Which events each named subscriber has begun handling, and finished. Never deleted: a person may retry a
+ * failed step months later, and what it announces again must still be recognised.
+ */
 @Component
 @RequiredArgsConstructor
 class StartedEvents {
 
     private static final int STARTS_ALLOWED = 2;
-    // Longer than a failed event is kept, so nothing still in RabbitMQ is likely to be forgotten.
-    private static final Duration KEPT = Duration.ofDays(30);
 
     private final JdbcOperations jdbc;
     private final Clock clock;
@@ -40,11 +40,5 @@ class StartedEvents {
                         subscriber,
                         messageId)
                 .isEmpty();
-    }
-
-    void forgetOld() {
-        jdbc.update(
-                "DELETE FROM started_event WHERE started_at < ?",
-                Instant.now(clock).minus(KEPT).toEpochMilli());
     }
 }

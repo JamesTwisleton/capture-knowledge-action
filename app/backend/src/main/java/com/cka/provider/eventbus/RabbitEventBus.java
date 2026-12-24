@@ -190,12 +190,6 @@ public class RabbitEventBus implements EventBus {
                 .withArgument("x-dead-letter-strategy", "at-least-once")
                 .overflow(QueueBuilder.Overflow.rejectPublish)
                 .build();
-        try {
-            startedEvents.forgetOld();
-        } catch (DataAccessException e) {
-            // Only tidying, and the next start does it again. Not worth stopping the backend for.
-            log.warn("Could not delete old records of started events: {}", e.getMessage());
-        }
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
 
@@ -285,7 +279,7 @@ public class RabbitEventBus implements EventBus {
                 .build();
     }
 
-    /** Where a person sees it, with the reason. If this fails, {@link FailedQueueReader} adds it later without one. */
+    /** Where a person sees it, with the reason. A new one that cannot be saved is added by {@link FailedQueueReader}. */
     private void keep(Optional<FailedEvent> before, String name, Message message, Throwable error) {
         try {
             before.ifPresentOrElse(
@@ -298,8 +292,9 @@ public class RabbitEventBus implements EventBus {
     /** If the database cannot be written the broker gives the event out again, and this is all that is done. */
     private void saveFinished(String name, String messageId) {
         whenWritable(name, () -> {
-            startedEvents.finished(name, messageId);
+            // In this order: if CKA is killed in between, the row alone stops the event from being handled again.
             failedEvents.done(name, messageId);
+            startedEvents.finished(name, messageId);
             return null;
         });
     }

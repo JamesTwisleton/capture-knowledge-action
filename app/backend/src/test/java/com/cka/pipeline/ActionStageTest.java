@@ -41,6 +41,7 @@ import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderFailedException;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
@@ -548,7 +549,9 @@ class ActionStageTest {
         wireTheStageAlone();
         var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
 
-        assertThatThrownBy(() -> store(transcript)).hasMessageContaining("took over 0 minutes");
+        assertThatThrownBy(() -> store(transcript))
+                .hasMessageContaining("took over 0 minutes")
+                .isInstanceOf(ProviderFailedException.class); // so another provider is offered (T17)
 
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).never()).requestedChange(any(), any());

@@ -2,6 +2,7 @@ package com.cka.provider.eventbus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -18,10 +19,7 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.sql.DriverManager;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -429,6 +427,8 @@ class DurableSubscriptionTest {
         assertThat(first.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(note);
         await().until(() -> startedEvents.isFinished(name, "KnowledgeStored " + note.chainId()));
         backend.stopListening();
+        // However long ago: a person may retry a step months later.
+        jdbc.update("UPDATE started_event SET started_at = 0");
         backend = newBackend();
         var second = new LinkedBlockingQueue<KnowledgeStored>();
         backend.subscribe(name, KnowledgeStored.class, first::add);
@@ -491,6 +491,72 @@ class DurableSubscriptionTest {
         await().atMost(Duration.ofSeconds(WAIT_SECONDS))
                 .untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
         assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("One that fails again while the database is locked can still be retried or dismissed (T17)")
+    void whatFailsAgainWhileTheDatabaseIsLockedIsNotStuck() throws Exception {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            throw new IllegalStateException("still down");
+        });
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        try (var other = DriverManager.getConnection(databaseUrl);
+                var statement = other.createStatement()) {
+            statement.execute("BEGIN IMMEDIATE");
+            finish.release(100);
+            Thread.sleep(8_000);
+            statement.execute("ROLLBACK");
+        }
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .untilAsserted(() -> assertThat(failedEvents.open("default"))
+                        .extracting(FailedEvent::state, FailedEvent::error)
+                        .containsExactly(tuple(FailedEvent.State.FAILED, "still down")));
+        assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("Killed between saving that a step is done and that its event is finished, it stays done (T17)")
+    void killedBetweenTheTwoRecords() throws Exception {
+        var id = UUID.randomUUID().toString();
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId(id);
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        jdbc.execute("CREATE TRIGGER killed BEFORE UPDATE OF finished ON started_event"
+                + " BEGIN SELECT RAISE(ABORT, 'killed'); END");
+        try {
+            backend.subscribe(name, ContentCaptured.class, inbox::add);
+            rabbitTemplate.send("", "cka.subscriber." + name, message);
+            next();
+            await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        } finally {
+            backend.stopListening();
+            jdbc.execute("DROP TRIGGER killed");
+        }
+        failedEvents.failInterrupted("CKA stopped");
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("handled again").isNull();
+        assertThat(failedEvents.open("default")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A failure that reaches the list after another copy of the event was handled is not listed (T17)")
+    void aFailureThatArrivesAfterASuccess() {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId("a");
+        startedEvents.mayStart(name, "a");
+        startedEvents.finished(name, "a");
+
+        failedEvents.add(name, message, new IllegalStateException("late"));
+
+        assertThat(failedEvents.open("default")).isEmpty();
     }
 
     @Test
@@ -732,22 +798,6 @@ class DurableSubscriptionTest {
 
         assertThat(next()).isEqualTo(published);
         assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("a repeat").isNull();
-    }
-
-    @Test
-    @DisplayName("Old records of what was started are deleted, and recent ones kept")
-    void oldRecordsOfWhatWasStartedAreDeleted() {
-        var now = Instant.now();
-        for (var age : List.of(31, 29)) {
-            var then = new StartedEvents(jdbc, Clock.fixed(now.minus(Duration.ofDays(age)), ZoneOffset.UTC));
-            then.mayStart(name, "from " + age + " days ago");
-            then.mayStart(name, "from " + age + " days ago");
-        }
-
-        backend.subscribe(name, ContentCaptured.class, inbox::add);
-
-        assertThat(startedEvents.mayStart(name, "from 31 days ago")).isTrue();
-        assertThat(startedEvents.mayStart(name, "from 29 days ago")).isFalse();
     }
 
     @Test

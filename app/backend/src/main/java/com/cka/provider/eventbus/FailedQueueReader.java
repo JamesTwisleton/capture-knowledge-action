@@ -34,8 +34,6 @@ public class FailedQueueReader {
         amqpAdmin.declareQueue(RabbitEventBus.failedQueue());
         container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueueNames(RabbitEventBus.FAILED_QUEUE);
-        // Somebody deleting the queue must not end this for good.
-        container.setMissingQueuesFatal(false);
         container.setPrefetchCount(1);
         container.setMessageListener(this::keep);
         container.start();

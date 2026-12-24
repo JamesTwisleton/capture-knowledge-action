@@ -18,7 +18,6 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -170,15 +169,12 @@ public class FailedSteps {
             } else if (!handedOn(step)) {
                 handler.accept(event);
             }
-            failed.done(step.id());
         } catch (Throwable e) {
             log.warn("The {} step failed again [chain {}]", step.subscriber(), step.chainId(), e);
-            try {
-                failed.failedAgain(step.id(), e);
-            } catch (DataAccessException unsaved) {
-                log.error("Could not save that, so it shows as being retried until CKA restarts", unsaved);
-            }
+            failed.failedAgain(step.id(), e);
+            return;
         }
+        failed.done(step.id());
     }
 
     /** CKA can stop, twice, just after a step had handed on its result. */

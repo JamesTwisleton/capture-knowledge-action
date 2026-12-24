@@ -21,6 +21,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -208,10 +209,15 @@ class PipelineRestartTest {
         assertThat(step.meetingTitle()).isEqualTo("Refinement");
         assertThat(step.error()).containsAnyOf("broken on purpose", "results could not be published");
 
+        // As when CKA is killed during a retry.
+        cka.getBean(FailedEvents.class).claim(step.id());
         cka.close();
         failing = null;
         cka = start();
-        assertThat(cka.getBean(FailedSteps.class).open()).containsExactly(step);
+        assertThat(cka.getBean(FailedSteps.class).open()).singleElement().satisfies(interrupted -> {
+            assertThat(interrupted.state()).isEqualTo(FailedEvent.State.FAILED);
+            assertThat(interrupted.error()).isEqualTo("CKA stopped while trying this again");
+        });
 
         // Two clicks.
         cka.getBean(FailedSteps.class).retry(step.id(), "Sam");
