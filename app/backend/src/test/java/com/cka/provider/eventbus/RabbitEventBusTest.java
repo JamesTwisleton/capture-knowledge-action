@@ -71,6 +71,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
             "cka.provider.capture=none",
             "cka.provider.knowledge=none",
             "cka.provider.llm=none",
+            "cka.provider.decision=none",
             "cka.provider.audit=none"
         })
 @Testcontainers
@@ -128,21 +129,33 @@ class RabbitEventBusTest {
      */
     private static final List<PipelineEvent> EVERY_KIND_OF_EVENT = List.of(
             ContentCaptured.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .content(REFINEMENT)
                     .build(),
             ContentSummarised.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .content(REFINEMENT)
                     .summary(SUMMARY)
                     .build(),
             KnowledgeStored.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .knowledge(KNOWLEDGE)
                     .build(),
-            ActionProposed.builder().chainId(ChainId.next()).action(ACTION).build(),
-            ActionApplied.builder().chainId(ChainId.next()).action(ACTION).build(),
+            ActionProposed.builder()
+                    .pipelineId("default")
+                    .chainId(ChainId.next())
+                    .action(ACTION)
+                    .build(),
+            ActionApplied.builder()
+                    .pipelineId("default")
+                    .chainId(ChainId.next())
+                    .action(ACTION)
+                    .build(),
             ActionFailed.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .action(ACTION)
                     .error("the tracker rejected the transition")
@@ -232,6 +245,7 @@ class RabbitEventBusTest {
         // than of a message still in flight.
         var parentInbox = subscribeTo(PipelineEvent.class);
         var stored = KnowledgeStored.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .knowledge(KNOWLEDGE)
                 .build();
@@ -250,6 +264,7 @@ class RabbitEventBusTest {
         var first = subscribeTo(ContentCaptured.class);
         var second = subscribeTo(ContentCaptured.class);
         var published = ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(REFINEMENT)
                 .build();
@@ -332,6 +347,7 @@ class RabbitEventBusTest {
 
     private static ContentCaptured aCapture() {
         return ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(REFINEMENT)
                 .build();

@@ -54,6 +54,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.eventbus=none",
             "cka.provider.capture=none",
             "cka.provider.llm=none",
+            "cka.provider.decision=none",
             "cka.provider.knowledge=none",
             "cka.provider.audit=sql",
             "cka.decision.trigger-phrase=for the rubber duck",
@@ -161,6 +162,7 @@ class ActionStageWiringTest {
     private UUID store(String transcript) {
         var chainId = ChainId.next();
         bus.publish(KnowledgeStored.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()

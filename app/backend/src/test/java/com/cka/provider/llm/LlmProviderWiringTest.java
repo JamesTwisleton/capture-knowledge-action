@@ -47,6 +47,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.eventbus=none",
             "cka.provider.audit=none",
             "cka.provider.capture=none",
+            "cka.provider.decision=none",
             // The Knowledge stage is wired too, and it subscribes to what the Summarise stage
             // publishes — so without this the note would land in the repository's own vault.
             "cka.vault.path=${java.io.tmpdir}/cka-wiring-test-vault"
@@ -111,6 +112,7 @@ class LlmProviderWiringTest {
         var summarised = new ArrayList<ContentSummarised>();
         bus.subscribe("test", ContentSummarised.class, summarised::add);
         bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://drive.google.com/file/refinement")

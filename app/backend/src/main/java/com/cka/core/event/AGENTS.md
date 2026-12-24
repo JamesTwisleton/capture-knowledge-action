@@ -25,6 +25,8 @@ because of them. PRD 7.1 calls the audit service a cross-cutting *sink* for this
 - **Every event carries the `chainId` of its action decision chain.** It is minted once, by
   `CaptureStage`, and copied forward by every stage. An event without it breaks traceability from
   an action back to its recording (PRD 7.8).
+- **And the `pipelineId`, copied forward the same way** (T30), so that one pipeline's meetings,
+  notes and trust are never counted as another's.
 - **An event carries what the stage handling it needs, so that stage never reaches back.**
   `ContentSummarised` carries the content as well as the summary because the knowledge provider
   stores the transcript; `KnowledgeStored` carries both because mention detection reads them.

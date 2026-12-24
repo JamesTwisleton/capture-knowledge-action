@@ -2,7 +2,6 @@ package com.cka.pipeline;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
-import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.MentionScores;
 import com.cka.core.Provenance;
@@ -17,6 +16,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,7 +24,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
-import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ActionStage {
 
+    private static final ExecutorService JUDGING = Executors.newVirtualThreadPerTaskExecutor();
+
     private final DecisionProvider decision;
     private final WorkItemProvider workItems;
     private final CommentPolicy comments;
@@ -51,6 +57,13 @@ public class ActionStage {
     /** The most comments one meeting can post without a person. The rest wait in triage. */
     private final int maxAutomaticComments;
 
+    /**
+     * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
+     * after the broker had taken its message back, then post late. The meetings queued behind it would
+     * wait all that time.
+     */
+    private final Duration judgingLimit;
+
     private final TriggerPhrase triggerPhrase;
     private final EventBus bus;
     private final AuditTrail audit;
@@ -59,12 +72,14 @@ public class ActionStage {
         bus.subscribe("action", KnowledgeStored.class, stored -> {
             Verdict verdict;
             try {
-                verdict = judge(stored);
+                var judged = judgeInTime(stored);
+                judged.auditEntries().forEach(Runnable::run);
+                verdict = judged.verdict();
             } catch (RuntimeException e) {
                 // The bus sets the event aside, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
                 log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
-                audit.judgingFailed(stored.chainId(), reason(e));
+                audit.judgingFailed(stored, reason(e));
                 throw e;
             }
             // First, so that a meeting cut off twice while posting comments still has its proposals.
@@ -72,14 +87,13 @@ public class ActionStage {
             verdict.propose()
                     .forEach(action -> publish(
                             ActionProposed.builder()
+                                    .pipelineId(stored.pipelineId())
                                     .chainId(stored.chainId())
                                     .action(action)
                                     .build(),
                             action,
                             unpublished));
-            verdict.apply()
-                    .forEach(action ->
-                            publish(apply(stored.chainId(), stored.knowledge(), action), action, unpublished));
+            verdict.apply().forEach(action -> publish(apply(stored, action), action, unpublished));
             if (!unpublished.isEmpty()) {
                 // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
                 // comments twice on one ticket, because the first comment is found there.
@@ -93,17 +107,53 @@ public class ActionStage {
     /** What to do about a meeting: what goes ahead now, highest score first, and what waits for a person. */
     private record Verdict(List<Action> apply, List<Action> propose) {}
 
-    /** Asks every question about a meeting. Nothing has been posted or proposed when it returns. */
-    private Verdict judge(KnowledgeStored stored) {
+    /**
+     * @param auditEntries what is written to the chain besides the verdict. Not written while judging,
+     *                     so that a meeting given up on cannot add to its chain afterwards
+     */
+    private record Judged(Verdict verdict, List<Runnable> auditEntries) {}
+
+    /** Judges on another thread, because a question already asked can outlast the limit by itself. */
+    private Judged judgeInTime(KnowledgeStored stored) {
+        var deadline = System.nanoTime() + judgingLimit.toNanos();
+        try {
+            // Interrupts the judging when it gives up.
+            return JUDGING.invokeAny(
+                    List.of(() -> judge(stored, deadline)), judgingLimit.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw outOfTime();
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof RuntimeException cause ? cause : new IllegalStateException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("CKA stopped while judging the meeting", e);
+        }
+    }
+
+    /** Asked before every question, because a provider may not stop when it is interrupted. */
+    private void requireTimeLeft(long deadline) {
+        if (System.nanoTime() - deadline >= 0) {
+            throw outOfTime();
+        }
+    }
+
+    private IllegalStateException outOfTime() {
+        return new IllegalStateException("judging the meeting took over " + judgingLimit.toMinutes() + " minutes");
+    }
+
+    /** Asks every question about a meeting. Nothing has been posted or recorded when it returns. */
+    private Judged judge(KnowledgeStored stored, long deadline) {
         var limits = thresholds.get();
-        var pool = workItems.candidatePool();
+        var tickets = workItems.candidatePool();
+        var pool = tickets.stream().filter(item -> !item.closed()).toList();
         var transcript = stored.knowledge().content().transcript();
 
         // One mention per ticket, so a ticket discussed all meeting gets one comment.
         var best = new LinkedHashMap<String, Mention>();
         var notListed = new ArrayList<Mention>();
         for (var passage : Transcript.passages(transcript)) {
-            var scores = decision.scoreMentions(passage, pool);
+            requireTimeLeft(deadline);
+            var scores = decision.scoreMentions(passage, tickets);
             requireOneScorePerTicket(scores, pool);
             scores.byWorkItemId()
                     .forEach((id, score) ->
@@ -115,6 +165,7 @@ public class ActionStage {
 
         var sentences = Transcript.sentences(transcript);
         var actions = new ArrayList<Action>();
+        var entries = new ArrayList<Runnable>();
         var ignored = new ArrayList<Mention>();
         for (var item : pool) {
             var mention = best.get(item.id());
@@ -126,28 +177,36 @@ public class ActionStage {
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
-                requestedChange(stored.chainId(), requests, item, limits).ifPresent(actions::add);
+                requestedChange(stored, requests, item, limits, deadline, entries)
+                        .ifPresent(actions::add);
             } else {
                 ignored.add(mention);
                 if (!requests.isEmpty()) {
-                    audit.requestNotProposed(stored.chainId(), item.id(), "it scored below the mention floor");
+                    entries.add(() -> audit.requestNotProposed(stored, item.id(), "it scored below the mention floor"));
                 }
             }
         }
 
-        notListed.forEach(mention -> audit.mentionUnmatched(stored.chainId(), mention, limits.mentionFloor()));
+        tickets.stream()
+                .filter(WorkItem::closed)
+                .filter(item -> sentences.stream().anyMatch(said -> triggerPhrase.isSaidWith(item.id(), said)))
+                .forEach(
+                        item -> entries.add(() -> audit.requestNotProposed(stored, item.id(), "it is already closed")));
+        notListed.forEach(mention -> entries.add(() -> audit.mentionUnmatched(stored, mention, limits.mentionFloor())));
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))
-                .ifPresent(closest ->
-                        audit.mentionsIgnored(stored.chainId(), ignored.size(), closest, limits.mentionFloor()));
-        return cap(stored.chainId(), actions);
+                .ifPresent(closest -> entries.add(
+                        () -> audit.mentionsIgnored(stored, ignored.size(), closest, limits.mentionFloor())));
+        // requestedChange records running out of time as one ticket's failure. It is the meeting's.
+        requireTimeLeft(deadline);
+        return new Judged(cap(stored, actions, entries), entries);
     }
 
     /**
      * Checks 1, 3 and 4, then the limit on automatic comments. The limit is on attempts: one that
      * fails still uses its place, because it may have been posted before the error.
      */
-    private Verdict cap(UUID chainId, List<Action> actions) {
+    private Verdict cap(KnowledgeStored stored, List<Action> actions, List<Runnable> entries) {
         // Only comments, while no other type is automatic.
         var automatic = actions.stream()
                 .filter(action -> action.confidence() >= action.threshold()
@@ -156,7 +215,7 @@ public class ActionStage {
                 .toList();
         var apply = automatic.stream().limit(Math.max(0, maxAutomaticComments)).toList();
         if (apply.size() < automatic.size()) {
-            audit.commentsHeldBack(chainId, automatic.size() - apply.size(), apply.size());
+            entries.add(() -> audit.commentsHeldBack(stored, automatic.size() - apply.size(), apply.size()));
         }
         return new Verdict(
                 apply,
@@ -171,7 +230,7 @@ public class ActionStage {
         missing.removeAll(scores.byWorkItemId().keySet());
         if (!invented.isEmpty() || !missing.isEmpty()) {
             throw new IllegalStateException("the decision provider scored " + invented.size()
-                    + " tickets it was not given, and left out " + missing);
+                    + " tickets it was not asked about, and left out " + missing);
         }
     }
 
@@ -210,12 +269,19 @@ public class ActionStage {
      * and a spoken request should not vanish because the mention scored 0.85. The most confident
      * sentence wins. A failure costs this ticket its proposal and no other.
      */
-    private Optional<Action> requestedChange(UUID chainId, List<String> requests, WorkItem item, Thresholds limits) {
+    private Optional<Action> requestedChange(
+            KnowledgeStored stored,
+            List<String> requests,
+            WorkItem item,
+            Thresholds limits,
+            long deadline,
+            List<Runnable> entries) {
         if (requests.isEmpty()) {
             return Optional.empty();
         }
         try {
             var change = requests.stream()
+                    .peek(_ -> requireTimeLeft(deadline))
                     .flatMap(sentence -> decision.requestedChange(sentence, item).stream()
                             .map(asked -> Action.builder()
                                     .type(asked.type())
@@ -227,34 +293,41 @@ public class ActionStage {
                                     .build()))
                     .max(Comparator.comparingDouble(Action::confidence));
             if (change.isEmpty()) {
-                audit.requestNotProposed(chainId, item.id(), "no change CKA can make was asked for");
+                entries.add(() -> audit.requestNotProposed(stored, item.id(), "no change CKA can make was asked for"));
             }
             return change;
         } catch (RuntimeException e) {
-            log.warn("Could not judge the request about {} [chain {}]", item.id(), chainId, e);
-            audit.requestNotProposed(chainId, item.id(), reason(e));
+            log.warn("Could not judge the request about {} [chain {}]", item.id(), stored.chainId(), e);
+            entries.add(() -> audit.requestNotProposed(stored, item.id(), reason(e)));
             return Optional.empty();
         }
     }
 
     /** Does it, and says how that went. */
-    private PipelineEvent apply(UUID chainId, Knowledge knowledge, Action action) {
+    private PipelineEvent apply(KnowledgeStored stored, Action action) {
         try {
             switch (action.type()) {
                 case COMMENT ->
-                    workItems.comment(action.workItemId(), comments.comment(chainId, knowledge, action.excerpt()));
+                    workItems.comment(
+                            action.workItemId(),
+                            comments.comment(stored.chainId(), stored.knowledge(), action.excerpt()));
                 // Unreachable while CLOSE is not automatic.
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }
         } catch (RuntimeException e) {
-            log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), chainId, e);
+            log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), stored.chainId(), e);
             return ActionFailed.builder()
-                    .chainId(chainId)
+                    .pipelineId(stored.pipelineId())
+                    .chainId(stored.chainId())
                     .action(action)
                     .error(reason(e))
                     .build();
         }
-        return ActionApplied.builder().chainId(chainId).action(action).build();
+        return ActionApplied.builder()
+                .pipelineId(stored.pipelineId())
+                .chainId(stored.chainId())
+                .action(action)
+                .build();
     }
 
     /** One that cannot be published does not cost the other tickets their turn. */

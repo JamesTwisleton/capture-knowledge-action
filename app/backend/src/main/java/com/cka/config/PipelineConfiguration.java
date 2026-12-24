@@ -42,8 +42,11 @@ import org.springframework.context.event.ContextClosedEvent;
 @Configuration
 class PipelineConfiguration {
 
-    /** The only pipeline there is, and the only place that names it. T30 replaces this. */
-    private static final String PIPELINE_ID = "default";
+    /** The only pipeline there is. T30 part 2 replaces this. */
+    static final String PIPELINE_ID = "default";
+
+    /** Inside RabbitMQ's 30 minutes, which it checks once a minute, leaving a few to post comments. */
+    private static final Duration JUDGING_LIMIT = Duration.ofMinutes(25);
 
     /** Whether deleting a page asks for its meeting again — see application.yaml for why. */
     @Value("${cka.capture.recapture-deleted-notes}")
@@ -139,15 +142,15 @@ class PipelineConfiguration {
                     "Capture",
                     contentListener,
                     "cka.provider.capture",
-                    listener -> new CaptureStage(listener, bus).start());
+                    listener -> new CaptureStage(PIPELINE_ID, listener, bus).start());
 
             // Needs both halves, and is off if either is absent: there is nothing to reconcile
             // without something that captures and something that stores.
             var capturing = contentListener.getIfAvailable() != null;
             var store = knowledgeProvider.getIfAvailable();
             if (capturing && store != null) {
-                var reconciler =
-                        new RecaptureDeletedNotes(capturedItems, store, reconcileInterval, recaptureDeletedNotes);
+                var reconciler = new RecaptureDeletedNotes(
+                        PIPELINE_ID, capturedItems, store, reconcileInterval, recaptureDeletedNotes);
                 reconciler.start();
                 // Tied to this context's close, because the reconciler is not a bean and so has
                 // no lifecycle of its own. Without it, DevTools closing a context on a class
@@ -211,6 +214,7 @@ class PipelineConfiguration {
                         comments,
                         () -> thresholds.current(PIPELINE_ID),
                         maxAutomaticComments,
+                        JUDGING_LIMIT,
                         phrase,
                         bus,
                         audit)

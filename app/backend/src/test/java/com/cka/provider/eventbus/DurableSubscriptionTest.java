@@ -598,6 +598,7 @@ class DurableSubscriptionTest {
 
     private static ContentCaptured aCapture() {
         return ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(CapturedContent.builder()
                         .sourceUri("memory://recordings/refinement.mp4")

@@ -28,6 +28,7 @@ public class SummariseStage {
                     summary.text().length(),
                     captured.chainId());
             bus.publish(ContentSummarised.builder()
+                    .pipelineId(captured.pipelineId())
                     .chainId(captured.chainId())
                     .content(captured.content())
                     .summary(summary)

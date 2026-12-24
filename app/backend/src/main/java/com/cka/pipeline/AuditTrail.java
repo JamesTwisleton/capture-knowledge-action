@@ -15,7 +15,6 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.eventbus.EventBus;
 import java.time.Clock;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -27,7 +26,8 @@ import lombok.RequiredArgsConstructor;
  * {@link AuditStep} says which. "No event" is not the same as "nothing acts on it" — a person
  * can link or dismiss an unmatched mention (PRD 9.2), and T23 adds the methods for that beside
  * these ones. Those are the methods below, and a caller reaches for one
- * instead of building an entry: that is T14's answer to the question T10 left open. Writing the
+ * instead of building an entry, passing the event it is handling so that the entry lands in the
+ * right chain and pipeline: that is T14's answer to the question T10 left open. Writing the
  * store directly was fine while an entry was three fields; now that it is wider, two writers
  * would be two vocabularies, and the one that forgot the action type would silently cost the
  * trust ramp its data (PRD 9.2).
@@ -53,8 +53,8 @@ public class AuditTrail {
      * A mention that matched no candidate in the pool: recorded, never proposed, never dropped
      * (PRD 9.1). It carries no action type, because there is no action.
      */
-    public void mentionUnmatched(UUID chainId, Mention mention, double floor) {
-        audit.record(entry(chainId, AuditStep.MENTION_UNMATCHED)
+    public void mentionUnmatched(PipelineEvent about, Mention mention, double floor) {
+        audit.record(entry(about, AuditStep.MENTION_UNMATCHED)
                 .detail("May refer to a ticket that is not listed: \"" + mention.excerpt() + "\"")
                 .producedBy(mention.scoredBy())
                 .confidence(mention.confidence())
@@ -66,8 +66,8 @@ public class AuditTrail {
      * The tickets that scored below the mention floor, in one entry for the meeting. The closest
      * one is named so that a floor set too high can be traced to a case.
      */
-    public void mentionsIgnored(UUID chainId, int count, Mention closest, double floor) {
-        audit.record(entry(chainId, AuditStep.MENTIONS_IGNORED)
+    public void mentionsIgnored(PipelineEvent about, int count, Mention closest, double floor) {
+        audit.record(entry(about, AuditStep.MENTIONS_IGNORED)
                 .detail("Ignored " + count + " below the mention floor; the closest was " + closest.workItemId())
                 .producedBy(closest.scoredBy())
                 .confidence(closest.confidence())
@@ -76,46 +76,46 @@ public class AuditTrail {
     }
 
     /** Judging a meeting failed, so nothing was proposed or posted, and the chain says why. */
-    public void judgingFailed(UUID chainId, String error) {
-        audit.record(entry(chainId, AuditStep.JUDGING_FAILED)
+    public void judgingFailed(PipelineEvent about, String error) {
+        audit.record(entry(about, AuditStep.JUDGING_FAILED)
                 .detail("Could not judge the meeting: " + error)
                 .build());
     }
 
     /** Somebody used the trigger phrase about this ticket, and nothing was proposed. */
-    public void requestNotProposed(UUID chainId, String workItemId, String why) {
-        audit.record(entry(chainId, AuditStep.REQUEST_NOT_PROPOSED)
+    public void requestNotProposed(PipelineEvent about, String workItemId, String why) {
+        audit.record(entry(about, AuditStep.REQUEST_NOT_PROPOSED)
                 .detail("A request about " + workItemId + " was not proposed: " + why)
                 .build());
     }
 
     /** More comments passed the threshold than one meeting may post, so the rest were proposed. */
-    public void commentsHeldBack(UUID chainId, int heldBack, int limit) {
-        audit.record(entry(chainId, AuditStep.COMMENTS_HELD_BACK)
+    public void commentsHeldBack(PipelineEvent about, int heldBack, int limit) {
+        audit.record(entry(about, AuditStep.COMMENTS_HELD_BACK)
                 .detail("Comments held back for a person: " + heldBack + ". A meeting can post at most " + limit
                         + " automatically")
                 .build());
     }
 
     /** A human accepting a proposal in triage, which is the final approval (PRD 9.1). */
-    public void accepted(UUID chainId, Action action, String human) {
-        audit.record(decision(chainId, AuditStep.ACTION_ACCEPTED, "Accepted", action, human));
+    public void accepted(ActionProposed proposal, String human) {
+        audit.record(decision(proposal, AuditStep.ACTION_ACCEPTED, "Accepted", human));
     }
 
     /** A human rejecting one. Recorded as fully as an accept: the trust ramp counts both. */
-    public void rejected(UUID chainId, Action action, String human) {
-        audit.record(decision(chainId, AuditStep.ACTION_REJECTED, "Rejected", action, human));
+    public void rejected(ActionProposed proposal, String human) {
+        audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", human));
     }
 
     private AuditEntry entryFor(PipelineEvent event) {
         return switch (event) {
             case ContentCaptured e ->
-                entry(e.chainId(), AuditStep.CONTENT_CAPTURED)
+                entry(e, AuditStep.CONTENT_CAPTURED)
                         .detail("Captured \"" + e.content().title() + "\" from "
                                 + e.content().sourceUri())
                         .build();
             case ContentSummarised e ->
-                entry(e.chainId(), AuditStep.CONTENT_SUMMARISED)
+                entry(e, AuditStep.CONTENT_SUMMARISED)
                         .detail("Summarised by " + e.summary().producedBy().provider() + "/"
                                 + e.summary().producedBy().model())
                         .producedBy(e.summary().producedBy())
@@ -125,39 +125,41 @@ public class AuditTrail {
                         .promptVersion(e.summary().promptVersion())
                         .build();
             case KnowledgeStored e ->
-                entry(e.chainId(), AuditStep.KNOWLEDGE_STORED)
+                entry(e, AuditStep.KNOWLEDGE_STORED)
                         .detail("Stored at " + e.knowledge().page().location())
                         .build();
             case ActionProposed e ->
-                about(e.chainId(), AuditStep.ACTION_PROPOSED, e.action())
+                about(e, AuditStep.ACTION_PROPOSED, e.action())
                         .detail(describe("Proposed", e.action()))
                         .build();
             case ActionApplied e ->
-                about(e.chainId(), AuditStep.ACTION_APPLIED, e.action())
+                about(e, AuditStep.ACTION_APPLIED, e.action())
                         .detail(describe("Applied", e.action()))
                         .build();
             case ActionFailed e ->
-                about(e.chainId(), AuditStep.ACTION_FAILED, e.action())
+                about(e, AuditStep.ACTION_FAILED, e.action())
                         .detail(describe("Failed", e.action()) + ": " + e.error())
                         .build();
         };
     }
 
     /**
-     * What every entry shares: its chain, its step, the moment it happened, and the system as its
-     * decider. The two steps a human decides override that last one; each caller adds the detail.
+     * What every entry shares: its pipeline and chain, its step, the moment it happened, and the
+     * system as its decider. The two steps a human decides override that last one; each caller adds
+     * the detail.
      */
-    private AuditEntry.AuditEntryBuilder entry(UUID chainId, AuditStep step) {
+    private AuditEntry.AuditEntryBuilder entry(PipelineEvent event, AuditStep step) {
         return AuditEntry.builder()
-                .chainId(chainId)
+                .pipelineId(event.pipelineId())
+                .chainId(event.chainId())
                 .step(step)
                 .recordedAt(clock.instant())
                 .decider(Decider.system());
     }
 
     /** An entry about an action, carrying what the PRD names together: type, confidence, scorer. */
-    private AuditEntry.AuditEntryBuilder about(UUID chainId, AuditStep step, Action action) {
-        return entry(chainId, step)
+    private AuditEntry.AuditEntryBuilder about(PipelineEvent event, AuditStep step, Action action) {
+        return entry(event, step)
                 .actionType(action.type())
                 .producedBy(action.decidedBy())
                 .confidence(action.confidence())
@@ -169,9 +171,9 @@ public class AuditTrail {
      * judged, which is what makes the history answerable: "we proposed this at 0.81 and they said
      * no" is the data the trust ramp and the J5 suggestion are built on.
      */
-    private AuditEntry decision(UUID chainId, AuditStep step, String verb, Action action, String human) {
-        return about(chainId, step, action)
-                .detail(describe(verb, action))
+    private AuditEntry decision(ActionProposed proposal, AuditStep step, String verb, String human) {
+        return about(proposal, step, proposal.action())
+                .detail(describe(verb, proposal.action()))
                 .decider(Decider.human(human))
                 .build();
     }
