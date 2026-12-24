@@ -5,6 +5,8 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
 
 - **A tool calls the method a controller calls**, where there is one. Note search has no controller yet, so
   the filter that hides people's own notes is in `AssistantTools`. Move it if REST gets a search.
+  `list_failures` keeps the failed meetings that `/api/captures/unstored` leaves to `/api/failed-steps`, and
+  names them, until T18-3 covers failed steps.
 - **Wrap the work in `answer(...)`.** Spring AI sends an exception's message to the assistant, paths and SQL
   included.
 - **No tool may close a ticket.** An assistant reads what people said, and somebody can say "close

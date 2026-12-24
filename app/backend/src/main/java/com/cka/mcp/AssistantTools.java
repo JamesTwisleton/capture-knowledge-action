@@ -1,6 +1,7 @@
 package com.cka.mcp;
 
 import com.cka.config.PipelineConfiguration;
+import com.cka.pipeline.FailedSteps;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -21,13 +22,14 @@ import org.springframework.stereotype.Component;
 class AssistantTools {
 
     private final CapturedItems captured;
+    private final FailedSteps failed;
     private final ObjectProvider<KnowledgeProvider> knowledge;
 
     @McpTool(
             name = "list_failures",
-            description = "Lists meetings CKA captured but has not seen a note for, with when each was captured. A"
-                    + " recent one may still be being summarised; an old one probably failed, or summarising was"
-                    + " switched off. Use it when somebody asks why a meeting is missing. It does not cover a meeting whose note was"
+            description = "Lists meetings CKA captured but has not seen a note for, with when each was captured, and"
+                    + " which of them are known to have failed. Another recent one may still be being summarised;"
+                    + " another old one probably failed, or summarising was switched off. Use it when somebody asks why a meeting is missing. It does not cover a meeting whose note was"
                     + " written and which failed later, so an empty list does not mean that nothing went wrong.",
             generateOutputSchema = true,
             annotations =
@@ -37,7 +39,9 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Failures listFailures() {
-        return answer(() -> new Failures(captured.unstored()));
+        return answer(() -> new Failures(
+                captured.unstored(),
+                failed.unfinishedMeetings().stream().sorted().toList()));
     }
 
     @McpTool(
@@ -87,7 +91,7 @@ class AssistantTools {
         }
     }
 
-    record Failures(List<UnstoredCapture> meetingsWithoutNotes) {}
+    record Failures(List<UnstoredCapture> meetingsWithoutNotes, List<String> failedTitles) {}
 
     /** @param everyNoteWasRead false when a note could not be read, so a missing title proves nothing */
     record Notes(List<String> titles, boolean everyNoteWasRead) {}

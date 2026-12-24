@@ -35,7 +35,7 @@ Roles ([PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/4
   approver? *Suggested: yes. It is the same kind of judgement as accept and reject.*
 - Only an administrator may send a meeting to the other decision provider, or read the prompts, thresholds and
   suggestions. *Suggested: keep. They are settings.*
-- Every viewer sees the status page, with the vault's folder, the repository and the broker's address. *Suggested:
+- Every viewer sees the status page, with the vault's folder, the Drive folder, the repository and the broker's address. *Suggested:
   keep. The page is the first one everybody opens.*
 - Decisions now carry an email address, which every viewer can see. *Suggested: keep.*
 

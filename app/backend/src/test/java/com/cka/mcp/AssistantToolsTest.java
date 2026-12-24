@@ -1,8 +1,10 @@
 package com.cka.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
+import com.cka.pipeline.FailedSteps;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.testsupport.Browser;
 import io.modelcontextprotocol.client.McpClient;
@@ -14,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +57,9 @@ class AssistantToolsTest {
 
     @MockitoSpyBean
     private CapturedItems captured;
+
+    @MockitoSpyBean
+    private FailedSteps failed;
 
     private McpSyncClient assistant;
 
@@ -109,15 +115,18 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("A meeting with no note is listed with when it was captured")
+    @DisplayName("A meeting with no note is listed with when it was captured, and named if it is known to have failed")
     void listFailures() {
         captured.remember("Sprint 14 refinement");
+        doReturn(Set.of("Sprint 14 refinement")).when(failed).unfinishedMeetings();
         var capturedAt = captured.unstored().getFirst().capturedAt();
 
         assertThat(call("list_failures", Map.of()).structuredContent())
                 .isEqualTo(Map.of(
                         "meetingsWithoutNotes",
-                        List.of(Map.of("title", "Sprint 14 refinement", "capturedAt", capturedAt.toString()))));
+                        List.of(Map.of("title", "Sprint 14 refinement", "capturedAt", capturedAt.toString())),
+                        "failedTitles",
+                        List.of("Sprint 14 refinement")));
     }
 
     @Test

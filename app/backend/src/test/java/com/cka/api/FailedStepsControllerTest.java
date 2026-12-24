@@ -1,5 +1,6 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +12,7 @@ import com.cka.pipeline.FailedStep;
 import com.cka.pipeline.FailedSteps;
 import com.cka.provider.eventbus.FailedEvent.State;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -23,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,6 +38,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(SignedInAsPat.class)
 @DisplayName("Failed steps can be listed, retried, switched and dismissed over HTTP (T17)")
 class FailedStepsControllerTest {
 
@@ -75,9 +79,9 @@ class FailedStepsControllerTest {
         assertThat(post("/1/switch").body()).contains("\"state\":\"DONE\"");
         assertThat(post("/1/dismiss").body()).contains("\"state\":\"DISMISSED\"");
 
-        verify(steps).retry(1, "local");
-        verify(steps).switchProvider(1, "local");
-        verify(steps).dismiss(1, "local");
+        verify(steps).retry(1, PAT);
+        verify(steps).switchProvider(1, PAT);
+        verify(steps).dismiss(1, PAT);
     }
 
     @ParameterizedTest

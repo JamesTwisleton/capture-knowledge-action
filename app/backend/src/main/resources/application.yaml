@@ -182,7 +182,6 @@ cka:
   # The key an assistant sends to /mcp (T18). Blank means nobody can call it. The production profile
   # refuses to start when this is set.
   mcp:
-    # Not "key": Spring would read CKA_MCP_KEY in an old app/.env as that, and prefer it to the file.
     assistant-key: ""
 
   # The origin the front end is served from: the only one a browser may call this API from, and
