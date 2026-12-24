@@ -155,46 +155,156 @@ class DurableSubscriptionTest {
         assertThat(next()).isEqualTo(waiting);
     }
 
-    enum Interruption {
-        BACKEND_STOPPED,
-        BROKER_RESTARTED,
-        CONNECTION_LOST,
-        BROKER_OUT_OF_PATIENCE
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @EnumSource
-    @DisplayName("An event cut off while being handled is repeated once, then set aside")
-    void anEventCutOffIsRepeatedOnceThenSetAside(Interruption interruption) throws Exception {
+    @Test
+    @DisplayName("An event cut off by a restart is repeated once, then set aside")
+    void anEventCutOffIsRepeatedOnceThenSetAside() throws Exception {
         Consumer<ContentCaptured> handler = event -> {
             inbox.add(event);
             finish.acquireUninterruptibly();
         };
-        if (interruption == Interruption.BROKER_OUT_OF_PATIENCE) {
-            setPolicy("{\"consumer-timeout\":1000}");
-        }
         backend.subscribe(name, ContentCaptured.class, handler);
         var cutOff = aCapture();
         backend.publish(cutOff);
 
         for (int delivery = 1; delivery <= 2; delivery++) {
             assertThat(next()).as("delivery " + delivery).isEqualTo(cutOff);
-            switch (interruption) {
-                case BACKEND_STOPPED -> {
-                    backend.stopListening();
-                    backend = newBackend();
-                    backend.subscribe(name, ContentCaptured.class, handler);
-                }
+            backend.stopListening();
+            backend = newBackend();
+            backend.subscribe(name, ContentCaptured.class, handler);
+        }
+
+        assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(cutOff);
+        assertThat(inbox).as("a third delivery").isEmpty();
+    }
+
+    @Test
+    @DisplayName("An event whose handler fails because CKA is stopping is repeated, not set aside")
+    void anEventInterruptedByAShutdownIsRepeated() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            throw new IllegalStateException("interrupted");
+        });
+        var interrupted = aCapture();
+        backend.publish(interrupted);
+        assertThat(next()).isEqualTo(interrupted);
+
+        var stopping = CompletableFuture.runAsync(backend::stopListening);
+        // Well inside the five seconds a handler is given.
+        Thread.sleep(2_000);
+        finish.release();
+        stopping.get(WAIT_SECONDS, TimeUnit.SECONDS);
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(next()).isEqualTo(interrupted);
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("Busy subscribers are all stopped before Docker would kill the process")
+    void busySubscribersStopTogether() throws Exception {
+        var names = Stream.of("-1", "-2", "-3", "-4").map(name::concat).toList();
+        names.forEach(each -> backend.subscribe(each, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        }));
+        backend.publish(aCapture());
+        for (var _ : names) {
+            next();
+        }
+
+        try {
+            // Five seconds for one. Docker allows ten for everything.
+            assertTimeoutPreemptively(Duration.ofSeconds(8), backend::stopListening);
+        } finally {
+            names.forEach(each -> amqpAdmin.deleteQueue("cka.subscriber." + each));
+        }
+    }
+
+    enum Interruption {
+        BROKER_RESTARTED,
+        CONNECTION_LOST,
+        BROKER_OUT_OF_PATIENCE;
+
+        void happen() throws Exception {
+            switch (this) {
                 case BROKER_RESTARTED -> restartBroker();
                 case CONNECTION_LOST -> broker("rabbitmqctl", "close_all_connections", "test");
                 case BROKER_OUT_OF_PATIENCE -> Thread.sleep(4_000);
             }
-            finish.release();
         }
+    }
 
-        var setAside = nextFailed();
-        assertThat(messageConverter.fromMessage(setAside)).isEqualTo(cutOff);
-        assertThat(inbox).as("a third delivery").isEmpty();
+    @ParameterizedTest(name = "{0}")
+    @EnumSource
+    @DisplayName("An event given out again because its answer was lost is not begun again")
+    void anEventGivenOutAgainIsNotBegunAgain(Interruption interruption) throws Exception {
+        if (interruption == Interruption.BROKER_OUT_OF_PATIENCE) {
+            setPolicy("{\"consumer-timeout\":1000}");
+        }
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var interrupted = aCapture();
+        var behind = aCapture();
+        backend.publish(interrupted);
+        backend.publish(behind);
+        assertThat(next()).isEqualTo(interrupted);
+
+        // More often than one may be begun again after a restart.
+        for (int i = 0; i < 3; i++) {
+            interruption.happen();
+            awaitBroker();
+            Thread.sleep(6_000);
+        }
+        assertThat(inbox).as("anything begun meanwhile").isEmpty();
+        finish.release(100);
+
+        assertThat(next()).isEqualTo(behind);
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("An event is begun again when the broker was away as its handler finished, and what it did was lost")
+    void anEventIsBegunAgainWhenTheBrokerWasAwayAsItFinished() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            // As every stage does with its result.
+            rabbitTemplate.execute(channel -> channel.isOpen());
+        });
+        var interrupted = aCapture();
+        backend.publish(interrupted);
+        assertThat(next()).isEqualTo(interrupted);
+
+        broker("rabbitmqctl", "stop_app");
+        finish.release(100);
+        Thread.sleep(2_000);
+        broker("rabbitmqctl", "start_app");
+
+        assertThat(next()).isEqualTo(interrupted);
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName("A handler that throws an Error costs its own event, and not the whole process")
+    void anErrorCostsOnlyItsOwnEvent() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            if (inbox.isEmpty()) {
+                inbox.add(event);
+                throw new NoClassDefFoundError("something");
+            }
+            inbox.add(event);
+        });
+        var first = aCapture();
+        var second = aCapture();
+        backend.publish(first);
+        backend.publish(second);
+
+        assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(first);
+        assertThat(List.of(next(), next())).containsExactly(first, second);
     }
 
     @Test
@@ -212,12 +322,12 @@ class DurableSubscriptionTest {
         killBroker();
         finish.release(100);
 
-        // The first was started, so it comes twice. Nobody had seen the other four.
+        var waiting = sent.subList(1, sent.size());
         var handled = new ArrayList<ContentCaptured>();
-        for (var _ : sent) {
+        for (var _ : waiting) {
             handled.add(next());
         }
-        assertThat(handled).containsExactlyInAnyOrderElementsOf(sent);
+        assertThat(handled).containsExactlyInAnyOrderElementsOf(waiting);
         assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("a repeat").isNull();
         assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
     }
@@ -358,24 +468,22 @@ class DurableSubscriptionTest {
     }
 
     @Test
-    @DisplayName("A backlog that outlasts the broker's patience is handled once each")
-    void aBacklogThatOutlastsTheBrokersPatienceIsHandledOnceEach() throws Exception {
-        setPolicy("{\"consumer-timeout\":2000}");
+    @DisplayName("A subscriber takes one event at a time, and leaves the rest with the broker")
+    void aSubscriberTakesOneEventAtATime() throws Exception {
+        // Any it held while they waited would be taken back after the broker's 30 minutes, and set
+        // aside after 20 times, though nobody had begun them.
         backend.subscribe(name, ContentCaptured.class, event -> {
             inbox.add(event);
-            sleep(800);
+            finish.acquireUninterruptibly();
         });
-        var backlog =
-                Stream.generate(DurableSubscriptionTest::aCapture).limit(6).toList();
 
-        backlog.forEach(backend::publish);
+        Stream.generate(DurableSubscriptionTest::aCapture).limit(3).forEach(backend::publish);
+        next();
 
-        var handled = new ArrayList<ContentCaptured>();
-        for (var _ : backlog) {
-            handled.add(next());
-        }
-        assertThat(handled).containsExactlyElementsOf(backlog);
-        assertThat(inbox.poll(4, TimeUnit.SECONDS)).as("nothing twice").isNull();
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .untilAsserted(() -> assertThat(broker(
+                                "rabbitmqctl", "list_queues", "name", "messages_ready", "messages_unacknowledged"))
+                        .contains("cka.subscriber." + name + "\t2\t1"));
     }
 
     @Test
@@ -427,9 +535,8 @@ class DurableSubscriptionTest {
     }
 
     @Test
-    @DisplayName("An event handled while the broker is short of disk is not handled again")
+    @DisplayName("An event handled while the broker is short of disk is not handled again after a restart")
     void anEventHandledWhileTheBrokerIsShortOfDiskIsNotHandledAgain() throws Exception {
-        setPolicy("{\"consumer-timeout\":3000}");
         backend.subscribe(name, ContentCaptured.class, event -> {
             inbox.add(event);
             finish.acquireUninterruptibly();
@@ -445,7 +552,10 @@ class DurableSubscriptionTest {
             var publishing = CompletableFuture.runAsync(() -> backend.publish(published));
             Thread.sleep(500);
             finish.release(100);
-            Thread.sleep(5_000);
+            Thread.sleep(1_000);
+            backend.stopListening();
+            backend = newBackend();
+            backend.subscribe(name, ContentCaptured.class, inbox::add);
             broker("rabbitmqctl", "set_disk_free_limit", "50000000");
             publishing.get(WAIT_SECONDS, TimeUnit.SECONDS);
         } finally {
@@ -548,7 +658,7 @@ class DurableSubscriptionTest {
         docker().startContainerCmd(BROKER.getContainerId()).exec();
     }
 
-    private void restartBroker() {
+    private static void restartBroker() {
         docker().restartContainerCmd(BROKER.getContainerId()).exec();
     }
 

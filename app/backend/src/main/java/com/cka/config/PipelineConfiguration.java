@@ -122,7 +122,7 @@ class PipelineConfiguration {
                 log.info("Audit trail listening");
             }
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
-            // published before the next stage is listening goes to nobody. Each stage is still
+            // published before the next stage has ever listened goes to nobody. Each stage is still
             // independent of the others: a vault with no capture configured stores whatever
             // reaches the bus, which is how half a pipeline can be run on its own.
             startActions(

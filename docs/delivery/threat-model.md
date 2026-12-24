@@ -10,7 +10,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
-| Whole transcripts, in transit. Once stages use T27's durable queues, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password RabbitMQ makes for itself (`scripts/start-broker.sh`) |
+| Whole transcripts, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password RabbitMQ makes for itself (`scripts/start-broker.sh`) |
 | Google, LLM, GitHub and broker credentials | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom

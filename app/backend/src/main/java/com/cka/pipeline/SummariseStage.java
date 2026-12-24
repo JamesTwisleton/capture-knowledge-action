@@ -16,7 +16,7 @@ public class SummariseStage {
     private final EventBus bus;
 
     public void start() {
-        bus.subscribe(ContentCaptured.class, captured -> {
+        bus.subscribe("summarise", ContentCaptured.class, captured -> {
             var summary = llm.summarise(captured.content());
             // The model and prompt version are what the audit chain records, so a reader can
             // match a line here against an entry there without opening the database.

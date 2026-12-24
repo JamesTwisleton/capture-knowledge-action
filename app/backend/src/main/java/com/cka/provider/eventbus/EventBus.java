@@ -25,12 +25,9 @@ public interface EventBus extends Provider {
     /**
      * Calls {@code handler} with every published event that is an instance of {@code type}.
      * Subscribing to {@link PipelineEvent} itself receives every event.
-     */
-    <E extends PipelineEvent> void subscribe(Class<E> type, Consumer<? super E> handler);
-
-    /**
-     * The same, for a subscriber that must not miss events while it is not running. {@code name}
-     * is how it is found again after a restart, so it is unique, and permanent once released.
+     *
+     * @param name how the subscriber is found again after a restart, so that it misses nothing
+     *     published meanwhile. Unique, and permanent once released.
      */
     <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler);
 
