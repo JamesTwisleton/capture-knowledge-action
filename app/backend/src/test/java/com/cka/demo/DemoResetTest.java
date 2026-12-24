@@ -4,16 +4,38 @@ import static com.cka.demo.FakeDemoGitHub.REPOSITORY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.cka.core.MentionScores;
+import com.cka.core.Provenance;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.UnknownProvider;
+import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.FolderWatcher;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.eventbus.FailedEvent;
+import com.cka.provider.eventbus.FailedEvents;
+import com.cka.provider.eventbus.RabbitEventBus;
+import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -23,33 +45,52 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Seeding and reset over real HTTP, against {@link FakeDemoGitHub}. */
-@DisplayName("Seeding and resetting the demo's GitHub issues (T19)")
+@DisplayName("Resetting the demo: its GitHub issues, then its own data (T19)")
 class DemoResetTest {
 
-    private static final String DATABASE = "jdbc:sqlite:../data/demo/cka.db";
-    private static final String VAULT = "../data/demo/vault";
+    private static final Provenance SCORER = new Provenance("test", "scorer");
 
     /** What {@code GitHubComment} writes, spelled out so that a change to it is noticed here. */
     private static final String CKAS_COMMENT = "This item was discussed in `Sprint Refinement`.\n\n<!-- cka-meeting:"
             + "0123456789abcdef".repeat(4) + " cka-chain:019b45f0-0000-7000-8000-000000000000 -->";
 
+    @TempDir
+    private Path directory;
+
     private FakeDemoGitHub github;
+    private DemoFolders folders;
+    private JdbcTemplate jdbc;
+
+    private final FolderWatcher watcher = mock();
+    private final RabbitEventBus bus = mock();
+    private final FailedEvents failed = mock();
+    private final DecisionProvider decision = mock();
+    private final AuditStore audit = mock();
 
     @BeforeEach
     void start() throws Exception {
         github = new FakeDemoGitHub();
+        folders = DemoFolders.in(directory);
+        jdbc = DemoFolders.open(folders.database());
+        when(decision.scoreMentions(any(), any())).thenReturn(new MentionScores(Map.of("1", 0.5), 0.5, SCORER));
     }
 
     @AfterEach
     void stop() {
         github.close();
+        DemoFolders.close(jdbc);
     }
 
     @Test
@@ -172,26 +213,109 @@ class DemoResetTest {
         assertThat(github.writes).isEmpty();
     }
 
-    @ParameterizedTest(name = "database {0}, vault {1}")
-    @CsvSource({
-        "jdbc:sqlite:../data/db/cka.db,       ../data/demo/vault",
-        "jdbc:sqlite:../data/demo/cka.db,     ../data/vault",
-        "jdbc:sqlite:../data/demo/cka.db,     ../data/demo/../vault",
-        "jdbc:sqlite:../data/demo/../cka.db,  ../data/demo/vault",
-        "jdbc:sqlite:../data/demo/cka.db,     /elsewhere/data/demo/vault",
-        "jdbc:sqlite:/demo/app/data/db/a.db,  /demo/app/data/vault",
-        "jdbc:sqlite:../data/demo/cka.db,     ../data/demo/..",
-        "jdbc:oracle:../data/demo/cka.db,     ../data/demo/vault"
-    })
-    @DisplayName("With a database or vault that is not the demo's, no request is sent at all")
-    void refusesWithoutTheDemosOwnData(String database, String vault) {
+    /** {@link DemoDataTest} has every way that the data can be the wrong data. */
+    @Test
+    @DisplayName("With a vault or a database that is not the demo's, no request is sent and nothing is deleted")
+    void refusesWithoutTheDemosOwnData() {
         needsRepair();
+        var before = folders.realData();
 
-        assertThatThrownBy(() -> demoReset(database, vault).reset(REPOSITORY))
+        assertThatThrownBy(() ->
+                        demoReset(provider(), folders.data().resolve("vault")).reset(REPOSITORY))
                 .hasMessageContaining("the database and the vault");
+        DemoFolders.close(jdbc);
+        jdbc = DemoFolders.open(folders.data().resolve("db/cka.db"));
+        assertThatThrownBy(this::reset).hasMessageContaining("the database and the vault");
 
         assertThat(github.reads).isEmpty();
         assertThat(github.writes).isEmpty();
+        assertThat(folders.realData()).isEqualTo(before);
+        verify(decision, times(1)).scoreMentions(any(), any());
+    }
+
+    private Stream<Runnable> waysToBeBusy() {
+        return Stream.of(
+                () -> when(watcher.titles()).thenReturn(Set.of("Sprint Refinement")),
+                () -> when(watcher.titles()).thenThrow(new IllegalArgumentException("Drive said no")),
+                () -> when(bus.isBusy()).thenReturn(true),
+                () -> when(failed.open("default"))
+                        .thenReturn(List.of(new FailedEvent(
+                                1L, null, null, "summarise", "x", false, Instant.EPOCH, FailedEvent.State.RETRYING))));
+    }
+
+    @Test
+    @DisplayName("While a recording is in the folder or being worked on, no request is sent and nothing is deleted")
+    void refusesWhileBusy() {
+        needsRepair();
+        waysToBeBusy().forEach(busy -> {
+            aNoteFromTheDemo();
+            busy.run();
+
+            assertThatThrownBy(this::reset).hasMessageContaining("no notes or history were deleted");
+
+            assertThat(github.reads).isEmpty();
+            assertThat(aNoteFromTheDemo()).exists();
+            Mockito.reset(watcher, bus, failed);
+        });
+    }
+
+    @Test
+    @DisplayName("A recording that arrives while GitHub is being reset keeps local data as it is")
+    void refusesWhenItBecomesBusy() {
+        needsRepair();
+        var note = aNoteFromTheDemo();
+        when(watcher.titles()).thenReturn(Set.of()).thenReturn(Set.of("Sprint Refinement"));
+
+        assertThatThrownBy(this::reset).hasMessageContaining("move Sprint Refinement out of the watched folder");
+
+        assertThat(github.writes).isNotEmpty();
+        assertThat(note).exists();
+        Mockito.reset(watcher);
+        reset();
+        assertThat(note).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("If GitHub fails halfway, notes and history are kept until a reset finishes")
+    void githubFirst() {
+        needsRepair();
+        var note = aNoteFromTheDemo();
+        jdbc.update("DELETE FROM meeting");
+        github.failingWrite = 1;
+
+        assertThat(catchThrowable(this::reset)).isInstanceOf(GitHubException.class);
+        assertThat(note).exists();
+        assertThat(meetings()).isZero();
+
+        reset();
+        assertThat(note).doesNotExist();
+        assertThat(meetings()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("If the history cannot be written, the old rows are kept")
+    void historyIsAllOrNothing() {
+        needsRepair();
+        jdbc.update("UPDATE meeting SET title = 'From the demo'");
+        doThrow(new IllegalStateException("disk full")).when(audit).record(any());
+
+        assertThatThrownBy(this::reset).hasMessageContaining("disk full");
+
+        assertThat(jdbc.queryForList("SELECT DISTINCT title FROM meeting", String.class))
+                .containsExactly("From the demo");
+    }
+
+    private int meetings() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM meeting", Integer.class);
+    }
+
+    private Path aNoteFromTheDemo() {
+        var note = folders.vault().resolve("From the demo.md");
+        try {
+            return Files.writeString(note, "x");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @ParameterizedTest(name = "\"{0}\"")
@@ -200,7 +324,7 @@ class DemoResetTest {
     void refusesARequestForAnotherRepository(String requested) {
         needsRepair();
 
-        assertThatThrownBy(() -> demoReset(DATABASE, VAULT).reset(requested)).hasMessageContaining("does not name");
+        assertThatThrownBy(() -> demoReset().reset(requested)).hasMessageContaining("does not name");
 
         assertThat(github.reads).isEmpty();
         assertThat(github.writes).isEmpty();
@@ -210,7 +334,7 @@ class DemoResetTest {
     @DisplayName("A provider that is not GitHub's, or none, is refused")
     void refusesAnotherTracker() {
         for (var other : new WorkItemProvider[] {null, UnknownProvider.of(WorkItemProvider.class, "no such name")}) {
-            assertThatThrownBy(() -> new DemoReset(using(other), DATABASE, VAULT).reset(REPOSITORY))
+            assertThatThrownBy(() -> demoReset(other, folders.vault()).reset(REPOSITORY))
                     .hasMessageContaining("CKA_PROVIDER_WORKITEM is not github");
         }
     }
@@ -222,7 +346,7 @@ class DemoResetTest {
         var real = new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_synthetic");
         var answers = Stream.concat(Stream.of(provider()), Stream.generate(() -> real))
                 .iterator();
-        var reset = new DemoReset(_ -> new ProviderSet(null, null, null, answers.next()), DATABASE, VAULT);
+        var reset = demoReset(_ -> using(answers.next()), folders.vault());
 
         reset.reset(REPOSITORY);
 
@@ -238,7 +362,7 @@ class DemoResetTest {
     void refusesARepositoryNotNamedAsADemo(String configured) {
         var provider = new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic");
 
-        assertThatThrownBy(() -> new DemoReset(using(provider), DATABASE, VAULT).reset(configured))
+        assertThatThrownBy(() -> demoReset(provider, folders.vault()).reset(configured))
                 .hasMessageContaining("is not named cka-demo");
 
         assertThat(github.reads).isEmpty();
@@ -330,7 +454,7 @@ class DemoResetTest {
     @Test
     @DisplayName("Two presses at the same moment on an empty repository seed it once")
     void twoPressesSeedOnce() {
-        var reset = demoReset(DATABASE, VAULT);
+        var reset = demoReset();
 
         try (var presses = Executors.newFixedThreadPool(2)) {
             IntStream.range(0, 2).forEach(i -> presses.execute(() -> reset.reset(REPOSITORY)));
@@ -356,7 +480,10 @@ class DemoResetTest {
         github.comments.put(1, CKAS_COMMENT);
         var started = System.nanoTime();
 
-        new DemoReset(using(provider()), DATABASE, VAULT).reset(REPOSITORY);
+        var reset = demoReset();
+        reset.pauseAfterWriteMillis =
+                new DemoReset(null, null, null, null, null, null, null, null).pauseAfterWriteMillis;
+        reset.reset(REPOSITORY);
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(3));
         assertThat(github.writes).hasSize(3);
@@ -371,17 +498,39 @@ class DemoResetTest {
     }
 
     private void reset() {
-        demoReset(DATABASE, VAULT).reset(REPOSITORY);
+        demoReset().reset(REPOSITORY);
     }
 
-    private DemoReset demoReset(String database, String vault) {
-        var reset = new DemoReset(using(provider()), database, vault);
+    private DemoReset demoReset() {
+        return demoReset(provider(), folders.vault());
+    }
+
+    private DemoReset demoReset(WorkItemProvider workItems, Path vault) {
+        return demoReset(_ -> using(workItems), vault);
+    }
+
+    private DemoReset demoReset(PipelineProviders providers, Path vault) {
+        var beans = new StaticListableBeanFactory(Map.of("watcher", watcher, "bus", bus));
+        var reset = new DemoReset(
+                providers,
+                jdbc,
+                new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())),
+                audit,
+                failed,
+                beans.getBeanProvider(FolderWatcher.class),
+                beans.getBeanProvider(RabbitEventBus.class),
+                Clock.systemUTC());
+        reset.vault = vault.toString();
         reset.pauseAfterWriteMillis = 0;
         return reset;
     }
 
-    static PipelineProviders using(WorkItemProvider workItems) {
-        return _ -> new ProviderSet(null, null, null, workItems);
+    private ProviderSet using(WorkItemProvider workItems) {
+        return new ProviderSet(
+                null,
+                new MarkdownVaultKnowledgeProvider(folders.vault().toString(), Clock.systemUTC()),
+                decision,
+                workItems);
     }
 
     private GitHubWorkItemProvider provider() {

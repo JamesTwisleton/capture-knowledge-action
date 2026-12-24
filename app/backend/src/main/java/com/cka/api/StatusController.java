@@ -1,5 +1,6 @@
 package com.cka.api;
 
+import com.cka.demo.DemoReset;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.capture.PollingStatus;
@@ -16,14 +17,17 @@ class StatusController {
 
     private final ProviderChecks checks;
     private final ObjectProvider<FolderWatcher> watcher;
+    private final ObjectProvider<DemoReset> demo;
 
     @GetMapping("/api/status")
     Status status() {
         var watching = watcher.getIfAvailable();
-        // Demo mode is T19's.
-        return new Status(false, watching == null ? null : watching.status(), checks.latest());
+        return new Status(demo.getIfAvailable() != null, watching == null ? null : watching.status(), checks.latest());
     }
 
-    /** @param polling {@code null} if nothing is being watched */
+    /**
+     * @param demo whether the data is the demo's, and can be reset
+     * @param polling {@code null} if nothing is being watched
+     */
     record Status(boolean demo, PollingStatus polling, List<ProviderChecks.Status> providers) {}
 }

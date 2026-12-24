@@ -77,8 +77,8 @@ export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 # bind-mount source itself at `up` time and owns it as root, which the UID-1000 container then
 # cannot write to. The backend dies during Flyway's migration with SQLITE_CANTOPEN, never
 # becomes healthy, and every check after it fails naming something other than the real cause.
-mkdir -p data/db data/vault
-chmod -R o+rwX backend frontend data/db data/vault # not data/secrets
+mkdir -p data/db data/vault data/demo
+chmod -R o+rwX backend frontend data/db data/vault data/demo # not data/secrets
 
 echo "Building and starting the stack…"
 # Try up to three times: 1, then 2, then 3.

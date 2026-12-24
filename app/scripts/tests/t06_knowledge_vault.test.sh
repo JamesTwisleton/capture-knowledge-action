@@ -86,4 +86,11 @@ if note_written; then
   docker compose exec -T backend rm -f "${VAULT_PATH:-/data/vault}/${TITLE}.md"     && pass "the note was removed again, leaving the vault as it was"     || fail "could not remove $NOTE — it will be left in the vault"
 fi
 
+# The demo's data has a mount of its own (T19). Without it the demo's notes would exist only in the container.
+MARK="mounted-$$"
+docker compose exec -T backend touch "/data/demo/$MARK" && [ -e "data/demo/$MARK" ] \
+  && pass "data/demo is mounted, for the demo's own database and vault" \
+  || fail "a file written to /data/demo did not reach data/demo on the host"
+docker compose exec -T backend rm -f "/data/demo/$MARK"
+
 exit $(( FAILURES > 0 ))

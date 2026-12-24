@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageListener;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
@@ -73,6 +75,9 @@ public class RabbitEventBus implements EventBus {
     // Written at startup, read by the shutdown thread and by health checks.
     private final List<SimpleMessageListenerContainer> containers = new CopyOnWriteArrayList<>();
     private final Set<String> names = ConcurrentHashMap.newKeySet();
+    /** Events being handled at this moment. */
+    private final AtomicInteger handling = new AtomicInteger();
+
     private volatile boolean stopping;
 
     RabbitEventBus(
@@ -201,7 +206,7 @@ public class RabbitEventBus implements EventBus {
         // Since this process started, by message ID.
         Set<String> handled = ConcurrentHashMap.newKeySet();
         container.setQueues(queue);
-        container.setMessageListener(message -> {
+        MessageListener listener = message -> {
             // One published from outside CKA may have no ID, and there is no telling it from another.
             var id = message.getMessageProperties().getMessageId();
             var before = Optional.<FailedEvent>empty();
@@ -242,6 +247,14 @@ public class RabbitEventBus implements EventBus {
             if (id != null) {
                 handled.add(id);
                 saveFinished(name, id);
+            }
+        };
+        container.setMessageListener(message -> {
+            handling.incrementAndGet();
+            try {
+                listener.onMessage(message);
+            } finally {
+                handling.decrementAndGet();
             }
         });
         // One at a time. The default hands over 250 at once, and each that waits longer than the
@@ -315,6 +328,15 @@ public class RabbitEventBus implements EventBus {
             throw new ImmediateRequeueAmqpException(
                     "Could not record that " + name + " is starting an event, so it waits", e);
         }
+    }
+
+    /** Whether an event is waiting or being handled. One the broker is just handing over can be missed. */
+    public boolean isBusy() {
+        // The queues first: an event leaves its queue before it is counted here.
+        return names.stream()
+                        .map(name -> amqpAdmin.getQueueInfo(QUEUE_PREFIX + name))
+                        .anyMatch(queue -> queue != null && queue.getMessageCount() > 0)
+                || handling.get() > 0;
     }
 
     /** Down when a subscriber has stopped, too: publishing can work while nobody is listening. */
