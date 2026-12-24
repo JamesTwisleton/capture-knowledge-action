@@ -22,8 +22,8 @@ Tests for [`main/.../provider/llm`](../../../../../../main/java/com/cka/provider
   reaching a bus nobody listens to and simply stopping.
 - **It needs a context of its own because the provider ships off.** `cka.provider.llm` defaults
   to `none`, so every other `@SpringBootTest` in the repository exercises the *off* path — and
-  the on path is three things that have to agree: the provider bean appears, the `ChatModel`
-  bean builds, and the stage subscribes. Any of them could break with no existing test noticing,
+  the on path is three things that have to agree: the name finds the provider, its model
+  is built, and the stage subscribes. Any of them could break with no existing test noticing,
   because nothing else turns the provider on. The opposite mistake needs no test of its own:
   flipping the default on fails every context load in the repository, since none supplies a key.
 - **It supplies `InMemoryEventBus` as the `EventBus` bean** rather than standing up a broker.

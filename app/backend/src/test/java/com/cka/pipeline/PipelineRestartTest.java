@@ -13,7 +13,9 @@ import com.cka.core.Provenance;
 import com.cka.core.RequestedChange;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
@@ -24,6 +26,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.TestProviders;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -189,6 +192,7 @@ class PipelineRestartTest {
                     context.registerBean(ContentListener.class, Listener::new);
                     context.registerBean(LlmProvider.class, Llm::new);
                     context.registerBean(DecisionProvider.class, Decider::new);
+                    context.registerBean(TestProviders.class);
                     context.registerBean(CutOff.class, CutOff::new);
                 })
                 .run(
@@ -199,8 +203,8 @@ class PipelineRestartTest {
                         "--spring.rabbitmq.password=" + BROKER.getAdminPassword(),
                         "--cka.vault.path=" + data.resolve("vault"),
                         "--cka.provider.capture=none",
-                        "--cka.provider.llm=none",
-                        "--cka.provider.decision=none",
+                        "--cka.provider.llm=test",
+                        "--cka.provider.decision=test",
                         "--cka.provider.workitem=github",
                         "--cka.workitem.github.api-url=" + github.url(),
                         "--cka.workitem.github.repository=acme/shop",
@@ -291,26 +295,32 @@ class PipelineRestartTest {
     private class CutOff implements BeanPostProcessor {
         @Override
         public Object postProcessAfterInitialization(Object bean, String name) {
-            return switch (bean) {
-                case KnowledgeProvider vault -> after(KnowledgeProvider.class, vault, "store", Moment.NOTE_WRITTEN);
-                case WorkItemProvider tracker ->
-                    after(WorkItemProvider.class, tracker, "comment", Moment.COMMENT_POSTED);
-                default -> bean;
+            if (!(bean instanceof PipelineProviders real)) {
+                return bean;
+            }
+            return (PipelineProviders) pipeline -> {
+                var set = real.current(pipeline);
+                return new ProviderSet(
+                        set.llm(),
+                        after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
+                        set.decision(),
+                        after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED));
             };
         }
 
-        private Object after(Class<?> type, Object bean, String method, Moment moment) {
-            return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (_, called, arguments) -> {
-                try {
-                    var result = called.invoke(bean, arguments);
-                    if (called.getName().equals(method)) {
-                        reached(moment);
-                    }
-                    return result;
-                } catch (InvocationTargetException e) {
-                    throw e.getCause();
-                }
-            });
+        private <P> P after(Class<P> type, P bean, String method, Moment moment) {
+            return type.cast(Proxy.newProxyInstance(
+                    type.getClassLoader(), new Class<?>[] {type}, (_, called, arguments) -> {
+                        try {
+                            var result = called.invoke(bean, arguments);
+                            if (called.getName().equals(method)) {
+                                reached(moment);
+                            }
+                            return result;
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    }));
         }
     }
 

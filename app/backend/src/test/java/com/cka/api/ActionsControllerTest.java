@@ -23,6 +23,7 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -38,11 +39,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,8 +54,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.user-name=Sam", "cka.api.allowed-origin=http://localhost:3000"
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.provider.workitem=test",
+            "cka.user-name=Sam",
+            "cka.api.allowed-origin=http://localhost:3000"
         })
+@Import(TestProviders.class)
 @DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
@@ -171,12 +177,11 @@ class ActionsControllerTest {
     @Test
     @DisplayName("Without a tracker there are no tickets to list, and accepting is a 503")
     void withoutATracker() {
-        var none = new StaticListableBeanFactory().getBeanProvider(WorkItemProvider.class);
-        assertThat(new WorkItemsController(none).list()).isEmpty();
+        var none = new ProviderSet(null, null, null, null);
+        assertThat(new WorkItemsController(_ -> none).list()).isEmpty();
 
         var controller = new ActionsController(
-                new TriageService("default", store, null, _ -> new ProviderSet(null, null, null, null), null, null),
-                new DecidingPerson("Sam"));
+                new TriageService("default", store, null, _ -> none, null, null), new DecidingPerson("Sam"));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L))));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);

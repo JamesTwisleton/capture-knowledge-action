@@ -34,15 +34,24 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 
 ## Selecting an implementation
 
-Implementations are Spring beans, chosen by configuration through DI (PRD 8.1). The convention,
-for the first ticket that adds one:
+Each implementation declares a `ProviderFactory` bean: the name that chooses it, and how to build it from
+the settings (T25). It is always registered, and building it twice with different settings gives two
+providers. `ProvidersConfiguration` builds the ones the settings name.
 
 ```java
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "knowledge", havingValue = "markdown-vault")
-public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
+@Bean
+ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
+    return new ProviderFactory<>("markdown-vault", settings -> new MarkdownVaultKnowledgeProvider(…));
+}
 ```
 
+- **The LLM, knowledge, decision and work item providers are not beans.** Ask `PipelineProviders`. The
+  others, capture included, are beans with `@ConditionalOnProperty`.
+- **Building one fails if a setting is missing, and says which.** That stops CKA from starting. The message
+  must never hold a credential's value.
+- **A name CKA does not have gives an `UnknownProvider`.** CKA starts, and each meeting fails at that step
+  with the names that can be chosen. The message leaves out the name that was set, in case it is a key
+  pasted on the wrong line.
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
   the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
@@ -65,7 +74,7 @@ request. So providers can change while CKA runs, and two pipelines can differ.
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
 - **These still keep the provider they started with:** the content listener, `RecaptureDeletedNotes` and
-  `WorkItemsController`. T25-3 needs them to change before it can switch anything.
+  `ProviderChecks`. T25-3 needs them to change before it can switch anything.
 
 ## Gotchas
 

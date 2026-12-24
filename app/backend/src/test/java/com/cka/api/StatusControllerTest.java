@@ -16,6 +16,7 @@ import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -35,6 +36,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -42,7 +44,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.api.allowed-origin=http://localhost:3999"})
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.provider.llm=test",
+            "cka.provider.decision=test",
+            "cka.api.allowed-origin=http://localhost:3999"
+        })
+@Import(TestProviders.class)
 @DisplayName("Provider status is answered at once, and asking for it costs nothing")
 class StatusControllerTest {
 

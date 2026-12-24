@@ -35,9 +35,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -61,8 +58,6 @@ import org.yaml.snakeyaml.resolver.Resolver;
  * and is safe to change.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "knowledge", havingValue = "markdown-vault")
 public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /**
@@ -145,7 +140,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     /** Injected rather than {@code Instant.now()}, as {@code AuditTrail}'s is, so a test can pin it. */
     private final Clock clock;
 
-    public MarkdownVaultKnowledgeProvider(@Value("${cka.vault.path}") String vaultPath, Clock clock) {
+    public MarkdownVaultKnowledgeProvider(String vaultPath, Clock clock) {
         this.vault = Path.of(vaultPath).toAbsolutePath().normalize();
         this.clock = clock;
     }

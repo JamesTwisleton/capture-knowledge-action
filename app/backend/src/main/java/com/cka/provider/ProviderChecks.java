@@ -1,12 +1,9 @@
 package com.cka.provider;
 
+import com.cka.config.PipelineConfiguration;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
-import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
-import com.cka.provider.knowledge.KnowledgeProvider;
-import com.cka.provider.llm.LlmProvider;
-import com.cka.provider.workitem.WorkItemProvider;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
@@ -64,10 +61,7 @@ public class ProviderChecks {
     @Autowired
     ProviderChecks(
             ObjectProvider<ContentListener> capture,
-            ObjectProvider<KnowledgeProvider> knowledge,
-            ObjectProvider<LlmProvider> llm,
-            ObjectProvider<DecisionProvider> decision,
-            ObjectProvider<WorkItemProvider> workItems,
+            PipelineProviders pipelines,
             ObjectProvider<EventBus> eventBus,
             ObjectProvider<AuditStore> audit,
             Clock clock) {
@@ -79,10 +73,11 @@ public class ProviderChecks {
                 // Not virtual: a hung disk would block the few real threads those share, this timer's too.
                 task -> Thread.ofPlatform().daemon().start(task));
         add("capture", capture.getIfAvailable());
-        add("knowledge", knowledge.getIfAvailable());
-        add("llm", llm.getIfAvailable());
-        add("decision", decision.getIfAvailable());
-        add("workitem", workItems.getIfAvailable());
+        var chosen = pipelines.current(PipelineConfiguration.PIPELINE_ID);
+        add("knowledge", chosen.knowledge());
+        add("llm", chosen.llm());
+        add("decision", chosen.decision());
+        add("workitem", chosen.workItems());
         add("eventbus", eventBus.getIfAvailable());
         add("audit", audit.getIfAvailable());
     }

@@ -11,8 +11,6 @@ import dev.langchain4j.model.chat.ChatModel;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * The LLM provider on LangChain4j (T12): captured content in, a {@link Summary} out, written to
@@ -28,8 +26,6 @@ import org.springframework.stereotype.Component;
  * provider's, against the real candidate pool — and nothing is written to the knowledge
  * provider: {@code SummariseStage} publishes the result and T06 picks it up off the bus.
  */
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "llm", havingValue = "langchain4j")
 @RequiredArgsConstructor
 public class LangChain4jLlmProvider implements LlmProvider {
 

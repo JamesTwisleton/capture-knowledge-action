@@ -9,6 +9,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.Decider;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.SqlCapturedItems;
@@ -47,8 +48,12 @@ class PipelineIdTest {
     @Autowired
     private CapturedItems captured;
 
-    @Autowired
     private KnowledgeProvider vault;
+
+    @Autowired
+    void theConfiguredVault(PipelineProviders providers) {
+        vault = providers.current("default").knowledge();
+    }
 
     @Autowired
     private JdbcOperations jdbc;

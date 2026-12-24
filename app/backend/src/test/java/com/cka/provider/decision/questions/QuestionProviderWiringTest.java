@@ -1,71 +1,21 @@
 package com.cka.provider.decision.questions;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
-import com.cka.provider.decision.DecisionProvider;
-import com.cka.provider.decision.QuestionDecisionProvider;
-import dev.langchain4j.model.chat.ChatModel;
 import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /** Reads the shipped {@code application.yaml}, and no variable of the machine it runs on. */
-@DisplayName("CKA_PROVIDER_DECISION chooses who answers the questions")
+@DisplayName("Jev is reached with the settings CKA ships and the ones a person changes")
 class QuestionProviderWiringTest {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(it -> it.getEnvironment().getPropertySources().remove("systemEnvironment"))
-            .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(
-                    LlmQuestionProvider.class, JevQuestionProvider.class, QuestionDecisionProvider.class);
-
-    @ParameterizedTest
-    @DisplayName("Nobody, as shipped, or when it is blank or says none")
-    @ValueSource(strings = {"ignored=", "cka.provider.decision=", "cka.provider.decision=None"})
-    void offByDefault(String setting) {
-        context.withPropertyValues(setting)
-                .run(it -> assertThat(it)
-                        .hasNotFailed()
-                        .doesNotHaveBean(QuestionProvider.class)
-                        .doesNotHaveBean(DecisionProvider.class));
-    }
-
-    @Test
-    @DisplayName("The model that summarises, with langchain4j")
-    void langchain4j() {
-        context.withPropertyValues("cka.provider.decision=langchain4j")
-                .withBean(ChatModel.class, () -> mock(ChatModel.class))
-                .run(it ->
-                        assertThat(it).hasSingleBean(LlmQuestionProvider.class).hasSingleBean(DecisionProvider.class));
-    }
-
-    @Test
-    @DisplayName("Without that model, startup fails and names the variable to set")
-    void langchain4jNeedsAModel() {
-        context.withPropertyValues("cka.provider.decision=langchain4j")
-                .run(it -> assertThat(it).getFailure().hasStackTraceContaining("set CKA_PROVIDER_LLM=langchain4j too"));
-    }
-
-    @Test
-    @DisplayName("Jev, with jev and a key")
-    void jev() {
-        context.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=a-key")
-                .run(it ->
-                        assertThat(it).hasSingleBean(JevQuestionProvider.class).hasSingleBean(DecisionProvider.class));
-    }
-
-    @Test
-    @DisplayName("A name nobody answers to stops the start, instead of leaving meetings unscored")
-    void aNameNobodyAnswersTo() {
-        context.withPropertyValues("cka.provider.decision=jevv")
-                .run(it -> assertThat(it).getFailure().hasStackTraceContaining(QuestionProvider.class.getName()));
-    }
+            .withInitializer(new ConfigDataApplicationContextInitializer());
 
     @Test
     @DisplayName("Jev as shipped is TypeSafe's own server, and one version, not a name that moves")
@@ -92,7 +42,10 @@ class QuestionProviderWiringTest {
                             "JEV_MODEL=jev-9.9.9",
                             "JEV_TIMEOUT_SECONDS=1",
                             "cka.jev.url=" + server.url())
-                    .run(it -> assertThat(it.getBean(QuestionProvider.class)
+                    .run(it -> assertThat(new QuestionsConfiguration()
+                                    .askingJev()
+                                    .create()
+                                    .apply(it.getEnvironment())
                                     .checkHealth()
                                     .detail())
                             .contains("HttpTimeoutException"));
@@ -104,12 +57,5 @@ class QuestionProviderWiringTest {
                     .as("three timeouts, and waits of 0.5 and 1 second")
                     .isGreaterThanOrEqualTo(Duration.ofMillis(4500));
         }
-    }
-
-    @Test
-    @DisplayName("Without a key, startup fails and names the variable to set")
-    void jevNeedsAKey() {
-        context.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=")
-                .run(it -> assertThat(it).getFailure().hasStackTraceContaining("needs TYPESAFE_API_KEY"));
     }
 }

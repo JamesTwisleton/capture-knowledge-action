@@ -7,7 +7,7 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 | | |
 |---|---|
 | Selected by | `cka.provider.decision` (`CKA_PROVIDER_DECISION`), **`none` by default** |
-| `langchain4j` | `LlmQuestionProvider`, on the `ChatModel` that `cka.provider.llm=langchain4j` supplies |
+| `langchain4j` | `LlmQuestionProvider`, on the model that `cka.llm` describes. Needs `cka.provider.llm=langchain4j` too |
 | `jev` | `JevQuestionProvider`, on TypeSafe's HTTP API. Needs `TYPESAFE_API_KEY` |
 
 - **All or nothing.** Every question is answered or `UnansweredQuestionsException` is thrown. A

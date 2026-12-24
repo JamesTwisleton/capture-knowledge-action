@@ -13,14 +13,10 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
-import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
-import com.cka.provider.knowledge.KnowledgeProvider;
-import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
-import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -66,29 +62,6 @@ public class PipelineConfiguration {
     /** Past this many, one meeting's comments wait for a person. */
     @Value("${cka.decision.max-automatic-comments}")
     private int maxAutomaticComments;
-
-    /**
-     * The one pipeline's providers: the beans the settings chose, which stay until CKA stops. T25-3 lets
-     * them change.
-     */
-    @Bean
-    PipelineProviders pipelineProviders(
-            ObjectProvider<LlmProvider> llm,
-            ObjectProvider<KnowledgeProvider> knowledge,
-            ObjectProvider<DecisionProvider> decision,
-            ObjectProvider<WorkItemProvider> workItems) {
-        var chosen = new ProviderSet(
-                llm.getIfAvailable(),
-                knowledge.getIfAvailable(),
-                decision.getIfAvailable(),
-                workItems.getIfAvailable());
-        return pipelineId -> {
-            if (!pipelineId.equals(PIPELINE_ID)) {
-                throw new IllegalStateException("There is no pipeline called " + pipelineId);
-            }
-            return chosen;
-        };
-    }
 
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
