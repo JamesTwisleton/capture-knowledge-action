@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -158,6 +159,11 @@ public class FolderWatcher implements ContentListener {
     @Override
     public ProviderHealth checkHealth() {
         return folder.checkHealth();
+    }
+
+    /** The meetings with a file in the folder now, whether or not they have been handed on. */
+    public Set<String> titles() {
+        return meetingsIn(folder.list()).keySet();
     }
 
     /** What this watcher has been doing, for the activity log (T16). */

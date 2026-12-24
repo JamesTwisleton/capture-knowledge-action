@@ -49,8 +49,8 @@ class JevQuestionProvider implements QuestionProvider {
     JevQuestionProvider(String url, String apiKey, String model, Duration timeout, Duration firstWait) {
         // Checked here because the JDK's own complaint about a bad header quotes the whole value.
         if (!apiKey.matches("[!-~]+")) {
-            throw new IllegalStateException("CKA_PROVIDER_DECISION=jev needs TYPESAFE_API_KEY in app/.env, "
-                    + "and it is missing or has a character in it that no key has.");
+            throw new IllegalStateException("CKA_PROVIDER_DECISION=jev needs a key, and it is missing or has a "
+                    + "character in it that no key has. Run app/setup.sh, or set TYPESAFE_API_KEY.");
         }
         var requests = new JdkClientHttpRequestFactory();
         requests.setReadTimeout(timeout);

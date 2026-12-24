@@ -5,22 +5,21 @@
 Three containers on one network: a Spring Boot **backend**, a Next.js **frontend**, and RabbitMQ
 as the **event bus**. Everything runnable lives in `app/`, so that is where you work from.
 
-Once, make the settings file and choose a password for CKA. Type it at the second command and press Enter:
+You need [Docker](https://docs.docker.com/get-docker/) and nothing else. Once, from the repository's root:
 
 ```bash
-cd app && cp .env.example .env
-(umask 077; f=data/secrets/cka.access.local-password; read -rs v && rm -f $f && printf %s "$v" > $f)
+./app/setup.sh
 ```
 
-Then, every time:
+It asks for each key, says where to get it, and makes your password for signing in. Enter skips a question, and
+running it again changes only what you answer. Then:
 
 ```bash
-docker compose up -d
+./app/start.sh
 ```
 
-Then <http://localhost:3000>. It should say the backend is connected and offer **Sign in**: the user
-name is `local`. If **Sign in** opens a blank page, there is no password yet. If the page says
-unreachable, the backend is still booting — Maven resolves dependencies on first run.
+It waits until CKA is ready, and says where it is and what is still switched off. The first time takes several
+minutes. Afterwards `docker compose up -d`, from `app/`, is enough unless you changed a key or updated CKA.
 
 | | Host port | Set by | What |
 |---|---|---|---|
@@ -93,6 +92,18 @@ One consequence worth knowing: the dependency cache is baked into the image, not
 jar fetched at runtime is lost when the container is recreated and will be downloaded again.
 Rebuild the image to bake it in properly.
 
+### A new front end package
+
+Rebuilding the image is not enough. `node_modules` is a named volume, and Docker fills one from the image
+only when it creates it, so the old packages stay and the page fails with `Module not found`.
+`./app/start.sh` replaces the volume. To do only that, from `app/`:
+
+```bash
+docker compose rm -sf frontend && docker volume rm capture-knowledge-action_frontend-node-modules && docker compose up -d --build frontend
+```
+
+It holds nothing but downloaded packages.
+
 ## Attaching a debugger
 
 **Backend** — the JVM listens on 5005 from startup, so attach whenever. IntelliJ: *Run → Edit
@@ -114,22 +125,22 @@ listed under its `environment:`, so no credential reaches it.
 ### Secrets
 
 Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
-and only the backend's container can see it. To add or replace one, run this from `app/` with that
-setting's name after `data/secrets/`, paste the value and press Enter. Nothing appears as you paste.
+and only the backend's container can see it. `./app/setup.sh` writes them, and `./app/start.sh` applies them. If
+Google stops accepting CKA, run `./app/scripts/google-consent.sh` and then `./app/start.sh`. To store one that `setup.sh` does not
+ask for, run this from `app/` with its name after `data/secrets/`, paste the value and press Enter:
 
 ```bash
-(umask 077; f=data/secrets/cka.llm.api-key; read -rs v && rm -f $f && printf %s "$v" > $f)
+(umask 077; f=data/secrets/spring.security.oauth2.client.registration.company.client-secret; read -rs v && rm -f $f && printf %s "$v" > $f)
 ```
 
-Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=langchain4j` in `.env`;
-after a change there, run `docker compose up -d` instead.
-
-A key already in `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it. The file wins
-over that line, so once it is in place, delete the line. The file does **not** win over a variable
+A key in an older `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it, so `setup.sh`
+moves it to its file. The file does **not** win over a variable
 spelled like the setting itself, such as `CKA_LLM_API_KEY` or
 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET`: Spring prefers those, even blank, so never
-use them. On Linux, if your account's UID is not 1000, run
-`sudo chown 1000 data/secrets/*`, or the backend cannot read the files.
+use them.
+
+On Linux, CKA works only for the account with UID 1000 (`id -u` shows yours), because its containers run as that
+one and share these folders.
 
 ### RabbitMQ's password
 
@@ -181,21 +192,16 @@ instead: disposable, and keeping them out of the bind mount stops host copies sh
 container's.
 
 **Versions are pinned and scanned, not assumed.** `maven:3.9.16-eclipse-temurin-25-noble` gives
-Java 25 — the current LTS as of 2026-09-25, check before assuming it still is — and scans at
-zero critical and zero high, where the Alpine variant carried 5 and 59. Spring Boot is on its
-latest release with Tomcat pinned ahead of it: Boot 4.1.1 manages Tomcat 11.0.24, which still
-carries CVEs fixed in 11.0.25, so `tomcat.version` is overridden to 11.0.26. Delete that override
-once Boot catches up — tracked in [#26](https://github.com/JamesTwisleton/capture-knowledge-action/issues/26).
-Lombok gets the same treatment: Boot 4.1.1 manages 1.18.46, whose annotation processor silently
-does nothing under Java 25 (no error — generated members just don't appear), so `lombok.version`
-is overridden to 1.18.48. Delete that override once Boot catches up too — tracked in
-[#27](https://github.com/JamesTwisleton/capture-knowledge-action/issues/27).
+Java 25 — the current LTS as of 2026-09-25, check before assuming it still is. CI scans both images
+for critical vulnerabilities (`.github/workflows/scan.yml`). Spring Boot 4.1.4
+manages Tomcat, Spring Security and Lombok versions that are clean and work under Java 25, so `pom.xml`
+overrides none of them.
 
-**Lombok needs an explicit processor path.** Separately from the version above: `javac` 25 dropped
+**Lombok needs an explicit processor path.** `javac` 25 dropped
 its fallback that discovered annotation processors from `-classpath` alone, so `pom.xml` configures
 `maven-compiler-plugin`'s `annotationProcessorPaths` explicitly rather than relying on Lombok being
-merely present as a dependency. Skip this and the symptom is identical to the version issue above —
-silent, error-free non-generation — which is exactly why both are called out here.
+merely present as a dependency. Skip this and the generated members are missing, with no
+error to say why. A Lombok older than 1.18.48 does the same under Java 25.
 
 ## Checking it still works
 
@@ -206,12 +212,12 @@ silent, error-free non-generation — which is exactly why both are called out h
 Brings the stack up, runs every check under `scripts/tests/`, tears it down, and fails loudly if
 anything regressed. CI runs the same script on every push.
 
-The checks run in three phases, because they are not all equally safe to run together: the
-read-only ones in parallel, then the two that force a real recompile (Maven, Turbopack) in
-parallel, then `t26_sign_in`, `t04_connectivity` and `t26_broker_password`, one at a time. The last two are
-destructive: one stops the backend container to prove the page really does turn red, the other restarts the
-broker. The first two need a real browser: what they check happens in client-side JavaScript, which curl
-never runs.
+The checks run in phases, because they are not all equally safe to run together: the read-only ones
+in parallel, then the two that force a real recompile (Maven, Turbopack) in parallel, then
+`t20_google_consent`, which compiles too, `t26_sign_in`, `t04_connectivity` and `t26_broker_password`, one
+at a time. The last two are destructive: one stops the backend container to prove the page really does turn
+red, the other restarts the broker. `t26_sign_in` and `t04_connectivity` need a real browser: what they check
+happens in client-side JavaScript, which curl never runs.
 
 ## Everyday commands
 

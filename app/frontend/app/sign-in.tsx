@@ -1,66 +1,57 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
+import { API_URL, type Me, NotSent, request, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
 
-type Me = {
-  name: string;
-  role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
-  csrfToken: string;
-};
+/** Starts the page again when somebody else is here, so that nothing the last person was reading stays. */
+export function ForOnePerson({ children }: { children: ReactNode }) {
+  const unsentBy = useUnsentBy();
+  return (
+    <>
+      {unsentBy && (
+        <p role="alert" className="problem">
+          The last button {unsentBy} pressed did nothing, because they were no longer signed in.
+        </p>
+      )}
+      <Fragment key={usePerson()}>{children}</Fragment>
+    </>
+  );
+}
 
-// Shown once the backend answers. Signing in happens on the backend's own page, so no password
-// passes through this code; the backend sends the browser back here afterwards.
-export function SignIn({ apiUrl }: { apiUrl: string }) {
-  // undefined until the backend has said, so that "Sign in" does not flash at somebody signed in.
-  const [me, setMe] = useState<Me | null>();
-
-  const refresh = useCallback(async () => {
-    try {
-      // The session is a cookie for the backend's origin; without "include" fetch leaves it out.
-      const res = await fetch(`${apiUrl}/api/me`, { credentials: 'include' });
-      if (res.ok) setMe(await res.json());
-      else if (res.status === 401) setMe(null);
-    } catch {
-      // The connection indicator already reports a backend that cannot be reached.
-    }
-  }, [apiUrl]);
-
-  useEffect(() => {
-    refresh();
-    // The session can end while the page is open, so ask again when somebody comes back to it. Not
-    // on a timer: each question counts as activity, and would stop an idle session ever ending.
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [refresh]);
+/** Who is signed in. Signing in happens on the back end's own page, which returns the browser here afterwards. */
+export function SignIn() {
+  usePolled<Me>('/api/me'); // Another tab or window may have signed out, or signed somebody else in.
+  const me = useMe();
+  const [leaving, setLeaving] = useState(false);
 
   const signOut = async () => {
+    setLeaving(true);
     try {
-      await fetch(`${apiUrl}/logout`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-CSRF-TOKEN': me!.csrfToken },
-      });
-    } finally {
-      // Ask rather than assume, so the page never says "signed out" over a live session.
-      await refresh();
+      await request('/logout', {});
+    } catch (e) {
+      // The page has started again by now, and says so. Loading it would lose the message.
+      if (e instanceof NotSent) return setLeaving(false);
     }
+    // Leaves nothing that they were reading, and asks who is signed in now rather than assuming that it worked.
+    window.location.reload();
   };
 
   if (me === undefined) return null;
   if (me === null) {
     return (
-      <p data-signed-in-as="">
-        <a href={`${apiUrl}/login`} style={{ color: '#58a6ff' }}>Sign in</a>
+      <p className="who" data-signed-in-as="">
+        <a href={`${API_URL}/login`}>Sign in</a>
       </p>
     );
   }
   return (
-    <p data-signed-in-as={me.name}>
-      Signed in as <strong>{me.name}</strong>
-      {me.role
-        ? ` (${me.role.toLowerCase()}) `
-        : '. You have not been given access yet: ask your CKA administrator. '}
-      <button onClick={signOut}>Sign out</button>
+    <p className="who" data-signed-in-as={me.name}>
+      <span>
+        {me.name} {me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}
+      </span>
+      <button className="btn" onClick={signOut} disabled={leaving}>
+        {leaving ? 'Signing out…' : 'Sign out'}
+      </button>
     </p>
   );
 }
