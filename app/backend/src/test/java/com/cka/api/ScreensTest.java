@@ -10,7 +10,9 @@ import com.cka.core.Action;
 import com.cka.core.ActionType;
 import com.cka.core.ChainId;
 import com.cka.core.Mention;
+import com.cka.core.Prompt;
 import com.cka.core.Provenance;
+import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -61,6 +63,9 @@ class ScreensTest {
 
     @Autowired
     private JdbcOperations jdbc;
+
+    @Autowired
+    private PromptStore prompts;
 
     @MockitoBean
     private WorkItemProvider tracker;
@@ -116,6 +121,11 @@ class ScreensTest {
         assertThat(jdbc.queryForList(
                         "SELECT decider_name FROM audit_entry WHERE step = 'ACTION_RETRIED'", String.class))
                 .containsExactly("approver@example.com", "approver@example.com");
+        for (var project : List.of("desktop", "iphone")) {
+            assertThat(prompts.versions("Planning on " + project))
+                    .extracting(Prompt::instructions)
+                    .containsExactly("What was planned?", "Who does what?", "What was planned?");
+        }
     }
 
     /** Each project in tests-real/playwright.config.ts dismisses its own. */
