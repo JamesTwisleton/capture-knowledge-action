@@ -68,7 +68,8 @@ for expected in CKA_PROVIDER_LLM=langchain4j CKA_PROVIDER_DECISION=jev CKA_PROVI
 done
 check "Bash reads the same phrase" bash_reads CKA_TRIGGER_PHRASE "$phrase"
 keys=(-e made-up-a -e made-up-j -e made-up-g -e made-up-cl -e "$(cat "$secrets"/cka.access.*)" -e "$(cat "$secrets"/cka.mcp.*)")
-check "the warning says what is sent, and to whom" eval 'grep -q "your tickets.* titles, and the descriptions" "$app/shown" && grep -q "to Anthropic, and to TypeSafe" "$app/shown"'
+check "the warning says what is sent, and to whom" eval 'tr -s "\n " " " <"$app/shown" \
+  | grep -q "CKA will send what is said in your meetings.* titles, and the descriptions .* to Anthropic, and to TypeSafe"'
 check "no key is shown" not grep -Fq "${keys[@]}" "$app/shown"
 check "no key is on a command line" \
   eval 'grep -q "sed.*owner/name" "$tmp/arguments" && ! grep -Fq "${keys[@]}" "$tmp/arguments"'
@@ -213,8 +214,8 @@ check "a failed start is not reported as running" eval '! fail=1 start && ! says
 
 # --- start.sh for real, on the stack this suite is running.
 started() { docker inspect -f '{{.State.StartedAt}}' "$(docker compose ps -q backend)"; }
-before=$(started)
-if ./start.sh >"$tmp/shown" 2>&1; then
+# Twice, because the first can also replace the backend's container, which would hide a missing restart.
+if ./start.sh >"$tmp/shown" 2>&1 && before=$(started) && ./start.sh >"$tmp/shown" 2>&1; then
   check "start.sh says where CKA is, once it is ready" \
     eval 'grep -q "http://localhost:${FRONTEND_PORT:-3000}$" "$tmp/shown" && healthy backend && healthy frontend'
   check "it restarts the backend, so that new keys are read" [ "$(started)" != "$before" ]
