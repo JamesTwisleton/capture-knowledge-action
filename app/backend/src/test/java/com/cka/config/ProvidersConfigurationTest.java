@@ -9,13 +9,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.Provider;
+import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.QuestionDecisionProvider;
+import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
+import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import com.cka.provider.workitem.WorkItemProvider;
 import java.util.List;
 import java.util.Locale;
 import org.assertj.core.util.Throwables;
@@ -26,10 +32,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.core.NestedExceptionUtils;
@@ -176,6 +184,51 @@ class ProvidersConfigurationTest {
                             .doesNotContain(SECRET);
                     assertThat(output).doesNotContain(SECRET);
                 });
+    }
+
+    @Test
+    @DisplayName("Another capability's provider is an unknown name here, and a factory is given only recorded settings")
+    void fromTheVersion() {
+        context.withPropertyValues("cka.provider.workitem=jev")
+                .run(app -> assertThat(app.getBean(PipelineSettings.class).values())
+                        .containsEntry("cka.provider.workitem", "unknown"));
+        for (var capability : List.of("llm", "knowledge", "decision", "workitem")) {
+            context.withUserConfiguration(NosyFactories.class)
+                    .withPropertyValues("cka.provider." + capability + "=nosy")
+                    .run(app -> assertThat(app).getFailure().hasStackTraceContaining("no version would record it"));
+        }
+    }
+
+    /** Each reads a setting that Spring knows and no version records. */
+    @TestConfiguration
+    static class NosyFactories {
+
+        @Bean
+        ProviderFactory<LlmProvider> llm() {
+            return nosy();
+        }
+
+        @Bean
+        ProviderFactory<KnowledgeProvider> knowledge() {
+            return nosy();
+        }
+
+        @Bean
+        ProviderFactory<DecisionProvider> decision() {
+            return nosy();
+        }
+
+        @Bean
+        ProviderFactory<WorkItemProvider> workItem() {
+            return nosy();
+        }
+
+        private static <P extends Provider> ProviderFactory<P> nosy() {
+            return new ProviderFactory<>("nosy", settings -> {
+                settings.getProperty("cka.api.allowed-origin");
+                return null;
+            });
+        }
     }
 
     @Test

@@ -53,6 +53,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +89,7 @@ class TriageServiceTest {
     private final UUID chain = ChainId.next();
     private TriageStore store;
     private TriageService triage;
-    private boolean sameTracker = true;
+    private Predicate<Instant> sameTracker = _ -> true;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
@@ -135,7 +136,10 @@ class TriageServiceTest {
         propose(ActionType.COMMENT, "149");
         propose(ActionType.COMMENT, "150");
         store.addAction("default", chain, action(ActionType.CLOSE, "149"), ActionState.FAILED, "Timed out");
-        sameTracker = false;
+        // Only the first is from after the change.
+        jdbc.update("UPDATE action SET created_at = 1000 WHERE id > 1");
+        sameTracker = at -> at.toEpochMilli() > 1000;
+        triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
                 .isInstanceOfSatisfying(
@@ -153,6 +157,25 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state)
                 .containsOnly(ActionState.REJECTED);
         assertThat(triage.retry(3, "Sam").state()).isEqualTo(ActionState.DISMISSED);
+    }
+
+    @ParameterizedTest
+    @DisplayName("A mention is not linked to a number this meeting has a comment on in the tracker before (T25)")
+    @EnumSource(
+            value = ActionState.class,
+            names = {"APPLIED", "FAILED", "PENDING"})
+    void aLinkIsNotTakenForAnOldComment(ActionState before) {
+        store.addAction("default", chain, action(ActionType.COMMENT, "149"), before, null);
+        store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
+        sameTracker = _ -> false;
+        triage = service(entries, tracker);
+
+        assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessageContaining("149 of the tracker CKA used before");
+
+        assertThat(mention().state()).isEqualTo("OPEN");
+        verify(tracker, never()).comment(any(), any());
     }
 
     @Test
@@ -1132,7 +1155,7 @@ class TriageServiceTest {
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
                 _ -> new ProviderSet(null, null, null, workItems.get()),
-                _ -> sameTracker,
+                sameTracker,
                 new CommentPolicy(true),
                 transaction);
     }

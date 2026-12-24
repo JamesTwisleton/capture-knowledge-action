@@ -89,9 +89,10 @@ class ConfigurationVersions {
     }
 
     private static Map<String, String> tracker(Version version) {
+        var name = version.settings().get("cka.provider.workitem");
         return version.settings().entrySet().stream()
                 .filter(setting -> setting.getKey().equals("cka.provider.workitem")
-                        || setting.getKey().startsWith("cka.workitem."))
+                        || setting.getKey().startsWith("cka.workitem." + name + "."))
                 // GitHub does not mind which case a repository is written in.
                 .collect(Collectors.toMap(
                         Map.Entry::getKey, setting -> setting.getValue().toLowerCase(Locale.ROOT)));

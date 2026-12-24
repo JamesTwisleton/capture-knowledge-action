@@ -207,6 +207,7 @@ class ConfigurationVersionsTest {
         // The first start after an upgrade happened to have no tracker.
         use(1000, "none", "github.com", "acme/shop", "one");
         assertThat(sameTracker(500)).isTrue();
+        use(1500, "unknown", "github.com", "acme/shop", "one");
         use(2000, "github", "github.com", "acme/shop", "one");
         assertThat(sameTracker(500)).isTrue();
         use(3000, "unknown", "github.com", "acme/shop", "one");
@@ -229,6 +230,7 @@ class ConfigurationVersionsTest {
                 "cka.provider.workitem", tracker,
                 "cka.workitem.github.api-url", address,
                 "cka.workitem.github.repository", repository,
+                "cka.workitem.jira.url", model, // Of a tracker that is not chosen.
                 "cka.llm.model", model);
         versionsAt(at).use("default", settings, "settings");
     }

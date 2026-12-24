@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +27,7 @@ class PipelineSettingsTest {
             .withProperty("cka.llm.max-tokens", "123");
 
     private PipelineSettings settings() {
-        return PipelineSettings.from(installation, List.of("langchain4j"));
+        return PipelineSettings.from(installation, Map.of("llm", List.of("langchain4j")));
     }
 
     @Test
@@ -97,6 +98,16 @@ class PipelineSettingsTest {
     }
 
     @Test
+    @DisplayName("A key pasted where a number belongs is not repeated in the error")
+    void aKeyForANumber() {
+        installation.setProperty("cka.llm.max-tokens", "unrecognised-key");
+
+        assertThatThrownBy(() -> settings().getProperty("cka.llm.max-tokens", Integer.class))
+                .hasMessage("cka.llm.max-tokens is not a value CKA can use: a number is expected")
+                .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain("unrecognised-key"));
+    }
+
+    @Test
     @DisplayName("Every setting in application.yaml is in a version, or is the whole installation's")
     void everySetting() throws Exception {
         var shipped = new YamlPropertySourceLoader()
@@ -109,6 +120,10 @@ class PipelineSettingsTest {
         shipped.forEach(name -> installation.setProperty(name, "x"));
 
         assertThat(settings().values()).containsOnlyKeys(shipped);
+        assertThat(settings().values())
+                .allSatisfy((name, kept) -> assertThat(kept.equals(name))
+                        .as(name + " is kept by name")
+                        .isEqualTo(name.matches(".*(key|secret|token)")));
     }
 
     @Test

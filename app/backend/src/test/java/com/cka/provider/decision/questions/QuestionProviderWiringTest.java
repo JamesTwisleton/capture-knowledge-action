@@ -12,6 +12,7 @@ import dev.langchain4j.model.chat.request.ChatRequest;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,9 +42,9 @@ class QuestionProviderWiringTest {
         context.withPropertyValues(
                         "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "cka.jev.api-key=" + jevKey)
                 .run(it -> {
+                    var names = Map.of("llm", List.of("langchain4j"), "decision", List.of("langchain4j", "jev"));
                     var other = new OtherQuestionProvider(
-                                    PipelineSettings.from(it.getEnvironment(), List.of("langchain4j", "jev")),
-                                    _ -> mock(ChatModel.class))
+                                    PipelineSettings.from(it.getEnvironment(), names), _ -> mock(ChatModel.class))
                             .find();
 
                     assertThat(other.name()).isEqualTo(name);

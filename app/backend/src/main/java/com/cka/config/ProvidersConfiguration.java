@@ -10,9 +10,9 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -25,10 +25,23 @@ import org.springframework.core.env.Environment;
 class ProvidersConfiguration {
 
     @Bean
-    PipelineSettings pipelineSettings(Environment installation, ObjectProvider<ProviderFactory<?>> factories) {
-        // Capture has no factory until T25-3.
-        var names = Stream.concat(Stream.of("google-drive"), factories.stream().map(ProviderFactory::name));
-        return PipelineSettings.from(installation, names.toList());
+    PipelineSettings pipelineSettings(
+            Environment installation,
+            ObjectProvider<ProviderFactory<LlmProvider>> llm,
+            ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge,
+            ObjectProvider<ProviderFactory<DecisionProvider>> decision,
+            ObjectProvider<ProviderFactory<WorkItemProvider>> workItems) {
+        var names = Map.of(
+                "capture", List.of("google-drive"), // It has no factory until T25-3.
+                "llm", names(llm),
+                "knowledge", names(knowledge),
+                "decision", names(decision),
+                "workitem", names(workItems));
+        return PipelineSettings.from(installation, names);
+    }
+
+    private static <P extends Provider> List<String> names(ObjectProvider<ProviderFactory<P>> factories) {
+        return factories.stream().map(ProviderFactory::name).sorted().toList();
     }
 
     @Bean
@@ -72,10 +85,7 @@ class ProvidersConfiguration {
                     // Not what it does say: a key pasted on the wrong line would be in every log and failure.
                     var reason = "CKA_PROVIDER_" + capability.toUpperCase(Locale.ROOT)
                             + " names a provider that CKA does not have. It can be none, or one of: "
-                            + factories.stream()
-                                    .map(ProviderFactory::name)
-                                    .sorted()
-                                    .collect(Collectors.joining(", "));
+                            + String.join(", ", names(factories));
                     log.warn("Every meeting that reaches this step will fail: {}", reason);
                     return UnknownProvider.of(type, reason);
                 });

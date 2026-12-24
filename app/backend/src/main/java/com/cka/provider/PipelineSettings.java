@@ -1,11 +1,11 @@
 package com.cka.provider;
 
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import org.springframework.core.convert.ConversionException;
 import org.springframework.core.env.AbstractPropertyResolver;
 import org.springframework.core.env.PropertyResolver;
 
@@ -63,16 +63,18 @@ public final class PipelineSettings extends AbstractPropertyResolver {
 
     /**
      * @param installation what CKA was started with
-     * @param providers    every name a provider has. Any other is kept as {@code unknown}, because it may be
-     *                     a key pasted on the wrong line
+     * @param providers    the names that can be chosen for each capability. Any other is kept as
+     *                     {@code unknown}, because it may be a key pasted on the wrong line
      * @throws IllegalStateException if another setting holds a secret, naming the setting and not its value
      */
-    public static PipelineSettings from(PropertyResolver installation, Collection<String> providers) {
+    public static PipelineSettings from(PropertyResolver installation, Map<String, List<String>> providers) {
         var values = new TreeMap<String, String>();
         for (var setting : PLAIN) {
             var value = installation.getProperty(setting);
             if (setting.startsWith(PROVIDER)) {
-                values.put(setting, providerName(value, providers));
+                values.put(
+                        setting,
+                        providerName(value, providers.getOrDefault(setting.substring(PROVIDER.length()), List.of())));
             } else if (value != null) {
                 refuseSecret(setting, value, installation);
                 values.put(setting, value);
@@ -82,7 +84,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         return new PipelineSettings(values, installation);
     }
 
-    private static String providerName(String name, Collection<String> providers) {
+    private static String providerName(String name, List<String> providers) {
         if (ProviderFactory.isNone(name)) {
             return "none";
         }
@@ -96,8 +98,8 @@ public final class PipelineSettings extends AbstractPropertyResolver {
                 .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));
         if (holdsOne || A_KEY.matcher(value).lookingAt()) {
             throw new IllegalStateException(setting + " holds what looks like a key. CKA keeps this setting in its "
-                    + "database, where no key may be. Put the key in app/data/secrets, and correct the setting:"
-                    + " application.yaml shows which variable in app/.env it comes from");
+                    + "database, where no key may be. Correct it: it is in app/data/secrets/" + setting
+                    + " if there is such a file, and otherwise in app/.env");
         }
     }
 
@@ -128,7 +130,12 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         if (value != null && SECRET.contains(setting)) {
             value = secret(value, secrets);
         }
-        return value == null ? null : convertValueIfNecessary(value, type);
+        try {
+            return value == null ? null : convertValueIfNecessary(value, type);
+        } catch (ConversionException e) {
+            // Without its cause, which quotes the value, and that may be a key on the wrong line.
+            throw new IllegalStateException(setting + " is not a value CKA can use: a number is expected");
+        }
     }
 
     @Override

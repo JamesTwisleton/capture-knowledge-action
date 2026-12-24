@@ -22,8 +22,6 @@ exists only with `CKA_DEMO_MODE=true`.
 - **A path is not enough either**, because Docker can mount the wrong folder at the right path. So data that
   does not carry the demo's mark is refused, unless it is empty. The marks are SQLite's `application_id` and a
   file in the vault. Changing either locks out a demo that is already set up.
-- **The reset keeps the versions of the settings (T25).** They are the installation's, and the database refuses to
-  delete one.
 - **A migration that adds rows** needs the same rows left by `DemoData.wipe`. `leavesANewDatabase` fails until it does.
 - **Never insert, remove or reorder the seed issues.** GitHub numbers them in the order they are
   created and never reuses a number, and the recorded meeting says the numbers aloud.

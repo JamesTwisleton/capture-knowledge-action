@@ -238,6 +238,14 @@ public class TriageService {
         audit.mentionLinked(pipelineId, mention, workItemId, person);
         var added = triage.addLinked(pipelineId, mention, workItemId, person);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
+        if (!added && !sameTracker.test(comment.createdAt())) {
+            // Thrown inside the transaction, so the mention stays open.
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "This meeting already has a comment on ticket " + workItemId
+                            + " of the tracker CKA used before, and"
+                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this");
+        }
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
             case APPLIED -> null;
