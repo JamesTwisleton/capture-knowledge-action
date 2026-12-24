@@ -106,7 +106,7 @@ public class TriageStore {
     /**
      * Records a person's decision, if the action still waits for one.
      *
-     * @param inBulk whether one click decided this and others. T23 learns from single decisions only
+     * @param inBulk whether one click decided this and others, or an assistant did. T23 learns from neither
      * @return whether this call decided it. If not, somebody already had, or there is no such action
      */
     public boolean decide(String pipelineId, long actionId, boolean accept, String person, boolean inBulk) {

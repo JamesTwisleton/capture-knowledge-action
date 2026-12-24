@@ -236,13 +236,23 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("Every tool says it only reads, and describes its answer")
+    @DisplayName(
+            "Every tool describes its answer, and a client is told which only read, so that it can ask about the rest")
     void tools() {
         assertThat(assistant.listTools().tools()).isNotEmpty().allSatisfy(tool -> {
-            assertThat(tool.annotations().readOnlyHint()).isTrue();
-            assertThat(tool.annotations().destructiveHint()).isFalse();
+            assertThat(tool.annotations().destructiveHint())
+                    .isNotEqualTo(tool.annotations().readOnlyHint());
             assertThat(tool.outputSchema()).isNotEmpty();
         });
+        assertThat(assistant.listTools().tools().stream()
+                        .filter(tool -> !tool.annotations().readOnlyHint())
+                        .map(McpSchema.Tool::name))
+                .containsExactlyInAnyOrder(
+                        "approve_comment",
+                        "reject_proposal",
+                        "resolve_unmatched_mention",
+                        "retry_failure",
+                        "dismiss_failure");
     }
 
     @Test
@@ -277,18 +287,42 @@ class AssistantToolsTest {
         assertThat(waiting.at("/item/ticket").asString()).isEqualTo("142");
         assertThat(waiting.path("quotedPassage").asString()).isEqualTo("Priya: 142 is merged.");
         assertThat(waiting.path("scoreToActAlone").asDouble()).isEqualTo(0.9);
-        assertThat(waiting.path("state").asString()).isEqualTo("PENDING");
-        assertThat(waiting.path("decidedByAPerson").asBoolean()).isFalse();
+        assertThat(waiting.at("/item/state").asString()).isEqualTo("PENDING");
+        assertThat(waiting.path("ckaActedAlone").asBoolean()).isFalse();
 
         store.decide(PIPELINE, id, false, "pat@example.com", false);
         var decided = json("get_review_item", Map.of("itemId", id));
-        assertThat(decided.path("state").asString()).isEqualTo("REJECTED");
-        assertThat(decided.path("decidedByAPerson").asBoolean()).isTrue();
+        assertThat(decided.at("/item/state").asString()).isEqualTo("REJECTED");
+        assertThat(decided.path("ckaActedAlone").asBoolean()).isFalse();
 
         propose(ActionType.COMMENT, "143", ActionState.APPLIED);
         var byItself = json("get_review_item", Map.of("itemId", id + 1));
-        assertThat(byItself.path("state").asString()).isEqualTo("APPLIED");
-        assertThat(byItself.path("decidedByAPerson").asBoolean()).isFalse();
+        assertThat(byItself.at("/item/state").asString()).isEqualTo("APPLIED");
+        assertThat(byItself.path("ckaActedAlone").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Asked why CKA commented on a ticket, an assistant finds the finished comment and its passage")
+    void whyDidCkaComment() {
+        propose(ActionType.COMMENT, "142", ActionState.APPLIED);
+        propose(ActionType.CLOSE, "142", ActionState.REJECTED);
+        propose(ActionType.COMMENT, "1420", ActionState.APPLIED);
+
+        for (var written : List.of("142", " #142")) {
+            var items =
+                    json("list_items_about_ticket", Map.of("ticket", written)).path("items");
+            assertThat(items.valueStream()
+                            .map(item -> item.path("type").asString()
+                                    + item.path("state").asString()))
+                    .containsExactly("CLOSEREJECTED", "COMMENTAPPLIED");
+            var why = json(
+                    "get_review_item", Map.of("itemId", items.at("/1/itemId").asLong()));
+            assertThat(why.path("quotedPassage").asString()).isEqualTo("Priya: 142 is merged.");
+        }
+        assertThat(json("list_items_about_ticket", Map.of("ticket", "7"))
+                        .path("items")
+                        .size())
+                .isZero();
     }
 
     @Test
@@ -308,7 +342,7 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("A meeting's history is told in order, with the scores, and says whether a person decided")
+    @DisplayName("A meeting's history is told in order, with the scores, and says who or what decided")
     void getDecisionHistory() {
         audit.record(step(AuditStep.CONTENT_CAPTURED).detail("Captured").build());
         audit.record(step(AuditStep.ACTION_PROPOSED)
@@ -322,14 +356,18 @@ class AssistantToolsTest {
                 .detail("Rejected COMMENT on 142")
                 .decider(Decider.human("pat@example.com"))
                 .build());
+        audit.record(step(AuditStep.ACTION_ACCEPTED)
+                .detail("Accepted COMMENT on 143")
+                .decider(Decider.assistantFor("pat@example.com"))
+                .build());
 
         var steps = json("get_decision_history", Map.of("meetingId", REFINEMENT.toString()))
                 .path("steps");
 
         assertThat(steps.valueStream().map(step -> step.path("step").asString()))
-                .containsExactly("CONTENT_CAPTURED", "ACTION_PROPOSED", "ACTION_REJECTED");
-        assertThat(steps.valueStream().map(step -> step.path("byAPerson").asBoolean()))
-                .containsExactly(false, false, true);
+                .containsExactly("CONTENT_CAPTURED", "ACTION_PROPOSED", "ACTION_REJECTED", "ACTION_ACCEPTED");
+        assertThat(steps.valueStream().map(step -> step.path("decidedBy").asString()))
+                .containsExactly("SYSTEM", "SYSTEM", "HUMAN", "ASSISTANT");
         assertThat(steps.at("/1/quotedDetail").asString()).isEqualTo("Proposed COMMENT on 142");
         assertThat(steps.at("/1/confidence").asDouble()).isEqualTo(0.7);
         assertThat(steps.at("/1/threshold").asDouble()).isEqualTo(0.9);
@@ -353,8 +391,9 @@ class AssistantToolsTest {
         assertThat(answer.path("failedSteps")
                         .valueStream()
                         .map(step -> step.path("step").asString()
-                                + step.path("beingTriedAgain").asBoolean()))
-                .containsExactly("actiontrue", "summarisefalse");
+                                + step.path("state").asString()))
+                .containsExactly("actionRETRYING", "summariseFAILED");
+        assertThat(answer.at("/failedSteps/0/stepId").asLong()).isEqualTo(2);
         assertThat(answer.at("/failedSteps/0/quotedMeetingTitle").asString()).isEqualTo("Sprint 14 refinement");
         assertThat(answer.path("failedItems")
                         .valueStream()
@@ -585,7 +624,7 @@ class AssistantToolsTest {
     }
 
     @Test
-    @DisplayName("When something breaks, the log says what and the assistant is not told, whatever the tool")
+    @DisplayName("When something breaks, the log says what and the assistant is not told, whichever tool asks")
     void errorsKeepTheirDetails(CapturedOutput log) {
         var failure = new IllegalStateException("SELECT made_up", new IllegalStateException("/made/up/path"));
         doThrow(failure).when(captured).allTitles();
@@ -597,9 +636,13 @@ class AssistantToolsTest {
         doThrow(failure).when(audit).chain(any());
         doThrow(failure).when(checks).latest();
 
-        var tools = assistant.listTools().tools();
+        // Those that act are in ActingToolsTest: this CKA has no tracker, so they would be refused first.
+        var tools = assistant.listTools().tools().stream()
+                .filter(tool -> tool.annotations().readOnlyHint())
+                .toList();
         for (var tool : tools) {
-            var answer = call(tool.name(), Map.of("title", "a", "itemId", 1, "meetingId", REFINEMENT.toString()));
+            var answer = call(
+                    tool.name(), Map.of("title", "a", "ticket", "1", "itemId", 1, "meetingId", REFINEMENT.toString()));
 
             assertThat(answer.isError()).as(tool.name()).isTrue();
             assertThat(answer.content().toString())

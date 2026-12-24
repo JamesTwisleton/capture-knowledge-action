@@ -34,7 +34,11 @@ class AssistantKeyConfiguration {
     /** Long enough not to be guessed, and no longer than bcrypt reads. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{32,72}");
 
-    private static final String ASSISTANT = "assistant";
+    /**
+     * Whom an assistant with this key acts for, as its decisions will say: the laptop's own account, because
+     * whoever made the key can read that password too.
+     */
+    private static final String OWNER = "local";
 
     private final InMemoryApiKeyEntityRepository<ApiKeyEntityImpl> keys = new InMemoryApiKeyEntityRepository<>();
 
@@ -45,17 +49,14 @@ class AssistantKeyConfiguration {
         if (environment.acceptsProfiles(Profiles.of("production"))) {
             throw new IllegalStateException(
                     "The production profile does not allow an assistant key (cka.mcp.assistant-key):"
-                            + " everybody who has it can read about every meeting, and nothing records who did.");
+                            + " everybody who has it can read about every meeting and post comments, and nothing records which of them did.");
         }
         if (!KEY.matcher(key).matches()) {
             throw new IllegalStateException(
                     "The assistant key, cka.mcp.assistant-key, must be 32 to 72 letters, digits, hyphens or underscores");
         }
-        keys.addApiKey(ApiKeyEntityImpl.builder()
-                .id(ASSISTANT)
-                .name(ASSISTANT)
-                .secret(key)
-                .build());
+        keys.addApiKey(
+                ApiKeyEntityImpl.builder().id(OWNER).name(OWNER).secret(key).build());
     }
 
     @Bean
@@ -87,7 +88,7 @@ class AssistantKeyConfiguration {
     private static Authentication sentKey(String header) {
         var key = header.regionMatches(true, 0, "Bearer ", 0, 7) ? header.substring(7) : "";
         return KEY.matcher(key).matches()
-                ? ApiKeyAuthenticationToken.unauthenticated(ApiKeyImpl.from(ASSISTANT + "." + key))
+                ? ApiKeyAuthenticationToken.unauthenticated(ApiKeyImpl.from(OWNER + "." + key))
                 : null;
     }
 }

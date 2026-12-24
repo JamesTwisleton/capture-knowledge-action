@@ -25,7 +25,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
   leaves out both kinds by that rule: the line did not hold them back.
 - **`Verdicts` reads back what people decided**, for calibration, and writes nothing. It takes any decided comment
   that is not `REJECTED` as accepted, so a later state must keep `decided_by`, `decided_at` and `decided_in_bulk`.
-- **`decided_in_bulk` is stored and not sent.**
+- **`decided_in_bulk` is stored and not sent.** It is also 1 for what an assistant decided, which may have been
+  told "all of them".
 - **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a
   path. Part C reads the note by the first, and an accepted comment needs the second. The second is null
   if the meeting's own row could not be written: accepting must then fail with a reason, not a 500.

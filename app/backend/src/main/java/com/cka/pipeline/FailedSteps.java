@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import com.cka.core.AuditStep;
+import com.cka.core.Decider;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.TriageService.Refused;
@@ -103,28 +104,49 @@ public class FailedSteps {
 
     /** Has a failed step done again. @return it as it now stands, unchanged if somebody was quicker */
     public FailedStep retry(long id, String person) {
-        var step = find(id);
-        return again(step, steps.get(step.subscriber()), person, null);
+        return retry(id, Decider.human(person));
     }
 
-    /** As {@link #retry}, by the other provider and only this once: the setting stays as it is. */
+    /** An assistant may have a meeting judged again, and no other step (T18). */
+    public FailedStep retry(long id, Decider by) {
+        var step = find(id, by);
+        if (by.isAssistant() && !step.subscriber().equals(JUDGING)) {
+            throw new Refused(
+                    Refused.Why.NEEDS_A_PERSON,
+                    "An assistant may only have a meeting judged again. A person retries this step on CKA's own page");
+        }
+        return again(step, steps.get(step.subscriber()), by, null);
+    }
+
+    /**
+     * As {@link #retry}, by the other provider and only this once: the setting stays as it is. Only for a
+     * person who is signed in, never for an assistant (T18).
+     */
     public FailedStep switchProvider(long id, String person) {
         var step = find(id);
         var shown = shown(step);
         if (shown.switchTo() == null) {
             throw new Refused(Refused.Why.CONFLICT, shown.whyNotSwitch());
         }
-        return again(step, event -> judge.accept((KnowledgeStored) event, other.provider()), person, shown.switchTo());
+        return again(
+                step,
+                event -> judge.accept((KnowledgeStored) event, other.provider()),
+                Decider.human(person),
+                shown.switchTo());
     }
 
     /** Gives a failed step up. @return as for {@link #retry} */
     public FailedStep dismiss(long id, String person) {
+        return dismiss(id, Decider.human(person));
+    }
+
+    public FailedStep dismiss(long id, Decider by) {
         requireAudit();
         transaction.executeWithoutResult(_ -> {
-            var step = find(id);
+            var step = find(id, by);
             // One that cannot be read belongs to no meeting CKA knows, so there is no chain to write to.
             if (failed.dismiss(id) && step.chainId() != null) {
-                audit.stepDismissed(pipelineId, step, person);
+                audit.stepDismissed(pipelineId, step, by);
             }
         });
         return shown(find(id));
@@ -142,7 +164,7 @@ public class FailedSteps {
         }
     }
 
-    private FailedStep again(FailedEvent step, Consumer<PipelineEvent> handler, String person, String provider) {
+    private FailedStep again(FailedEvent step, Consumer<PipelineEvent> handler, Decider by, String provider) {
         requireAudit();
         if (step.state() != FailedEvent.State.FAILED) {
             return shown(step);
@@ -157,7 +179,7 @@ public class FailedSteps {
             if (!failed.claim(step.id())) {
                 return false;
             }
-            audit.stepRetried(event, step.subscriber(), provider, person);
+            audit.stepRetried(event, step.subscriber(), provider, by);
             return true;
         });
         if (claimed) {
@@ -208,9 +230,21 @@ public class FailedSteps {
                 whyNot);
     }
 
+    /** One that cannot be read may be another pipeline's, so an assistant is not told of it. */
+    private FailedEvent find(long id, Decider by) {
+        var step = find(id);
+        if (by.isAssistant() && step.chainId() == null) {
+            throw unknown(id);
+        }
+        return step;
+    }
+
     private FailedEvent find(long id) {
-        return failed.find(pipelineId, id)
-                .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no failed step " + id));
+        return failed.find(pipelineId, id).orElseThrow(() -> unknown(id));
+    }
+
+    private static Refused unknown(long id) {
+        return new Refused(Refused.Why.UNKNOWN, "There is no failed step " + id);
     }
 
     private void requireAudit() {

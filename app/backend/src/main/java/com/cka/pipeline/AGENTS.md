@@ -13,8 +13,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionApplied`, `ActionFailed` or `ActionProposed`; unmatched and ignored mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
 | `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
-| `TriageService` | a person's click, through `com.cka.api` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
-| `FailedSteps` | a person's click, through `com.cka.api` | `FailedEvents`, `AuditTrail`, then the step that failed | whatever that step publishes |
+| `TriageService` | a person's click, through `com.cka.api`, or an assistant's call, through `com.cka.mcp` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
+| `FailedSteps` | the same | `FailedEvents`, `AuditTrail`, then the step that failed | whatever that step publishes |
 | `Meetings` | a person's or an assistant's question, through `com.cka.api` or `com.cka.mcp` | `TriageStore`, `AuditStore`, `KnowledgeProvider`, `CapturedItems`, `FailedSteps` | nothing; it only reads |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 | `CalibrationService` | a person's request, through `com.cka.api` | `Calibration`, `SqlThresholds`, `Verdicts`, `AuditTrail` | nothing; returns suggestions, and moves a mention line when asked |
@@ -79,8 +79,11 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **The ticket is looked up before the link is saved**, in the tracker's own list, because a mention is
   resolved once and a mistyped number would use it up.
 - **A close is accepted by itself**, because "accept all" covers comments only (T16, 1A).
-- **It is for people.** An assistant may approve comments only, so T18 must check the type before calling
-  `accept`, and decide whether `link`, which posts a comment, is open to one: this service cannot tell who is calling.
+- **It knows when an assistant is asking** (T18). A name as text is a person who is signed in; a `Decider` can be an
+  assistant, and then only a comment is accepted or retried. `FailedSteps` lets one have a meeting judged again, and
+  no other step. `switchProvider` and `CalibrationService.move` take only a name, because no assistant may call them.
+- **A `Refused` that holds an error or a name needs a second wording for assistants.** What they are told goes to
+  another company.
 
 ## `FailedSteps` runs one step again, and only that one (T17)
 
