@@ -41,7 +41,7 @@ compose build --quiet
 compose up --no-start
 backend=$(compose ps -aq backend)
 image=$(docker inspect -f '{{.Image}}' "$backend")
-in_folders() { # as which account, then a command.
+in_folders() { # as which account, then a command
   docker run --rm -i --network none --volumes-from "$backend" --user "$1" --entrypoint "$2" "$image" "${@:3}"
 }
 

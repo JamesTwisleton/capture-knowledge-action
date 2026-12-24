@@ -132,7 +132,9 @@ docker pause "$backend" >/dev/null
   && pass "a second backup at the same time is refused, and does not wake the back end" \
   || fail "a second backup: $(cat "$WORK/second.log")"
 docker unpause "$backend" >/dev/null
+now=$(date +%s); while [ "$(date +%s)" = "$now" ]; do sleep 0.05; done   # early in a second
 scripts/backup.sh "$WORK/together" >/dev/null 2>&1 & first=$!
+sleep 0.3   # so that the first is copying when the second gives up
 scripts/backup.sh "$WORK/together" >/dev/null 2>&1 || true
 wait $first || true
 ls "$WORK/together" | has 'tar.gz$' && pass "two started in the same second leave one backup" || fail "two started together left none"
