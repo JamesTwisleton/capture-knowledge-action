@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.testsupport.Browser;
 import com.cka.testsupport.FakeIdentityProvider;
+import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The whole flow over HTTP, against {@link FakeIdentityProvider}. */
 @SpringBootTest(
@@ -151,6 +153,7 @@ class IdentityProviderSignInTest {
         people.put("administrator@example.com", Role.ADMINISTRATOR);
         people.forEach((email, role) -> {
             var browser = signedInAs(email);
+            var may = browser.get("/api/me").body();
             LOWEST_ROLE.forEach((endpoint, lowest) -> {
                 var call = endpoint.split(" ");
                 // "none" is not a number or a meeting, and an empty request changes nothing, so each answers 400.
@@ -159,6 +162,10 @@ class IdentityProviderSignInTest {
                 assertThat(status != 403)
                         .as("%s: %s gave %s", email, endpoint, status)
                         .isEqualTo(role != null && role.compareTo(lowest) >= 0);
+                // What the front end is told, so that it offers nothing that would be refused.
+                assertThat(may.contains("\"" + endpoint + "\""))
+                        .as("%s is told that they may %s", email, endpoint)
+                        .isEqualTo(status != 403 && call[1].startsWith("/api/"));
                 assertThat(status).as(endpoint).isNotIn(401, 405, 415).isLessThan(500);
             });
         });
@@ -169,6 +176,19 @@ class IdentityProviderSignInTest {
     void theNameIsTheVerifiedAddress() {
         assertThat(signedInAs("APPROVER@example.com").get("/api/me").body())
                 .contains("\"name\":\"approver@example.com\"", "\"role\":\"APPROVER\"");
+    }
+
+    @Test
+    @DisplayName("me.json, which the front end is built against, is what an administrator gets")
+    void theExampleIsReal() throws IOException {
+        var json = JsonMapper.builder().build();
+        var example = json.readTree(Path.of("src/test/resources/api/me.json"));
+
+        var me = json.readTree(
+                signedInAs("administrator@example.com").get("/api/me").body());
+
+        assertThat(me.propertyNames()).containsExactlyElementsOf(example.propertyNames());
+        assertThat(me.get("may")).isEqualTo(example.get("may"));
     }
 
     @Test

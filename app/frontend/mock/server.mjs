@@ -16,6 +16,7 @@ const ANSWERS = {
   'GET /api/meetings': 'meetings.json',
   [`GET /api/meetings/${CHAIN}/note`]: 'note.json',
   [`GET /api/meetings/${CHAIN}/chain`]: 'chain.json',
+  'GET /api/failed-steps': 'failed-steps.json',
   'GET /api/captures/unstored': 'unstored.json',
   'POST /api/captures/unstored/retry': 204,
   'GET /api/actions': 'actions.json',
@@ -40,8 +41,11 @@ createServer(async (request, response) => {
   if (pathname === '/actuator/health') return response.end('{"status":"UP"}');
   if (pathname === '/api/me') {
     const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
-    return response.end(JSON.stringify({ name: `${name}@example.com`, role: 'ADMINISTRATOR', csrfToken: 'mock-token' }));
+    const me = JSON.parse(await readFile(new URL('me.json', EXAMPLES)));
+    return response.end(JSON.stringify({ ...me, name: `${name}@example.com` }));
   }
+  // One thing somebody retried, switched or dismissed.
+  if (request.method === 'POST' && /\/\d+\/\w+$/.test(pathname)) return response.writeHead(204).end();
   const answer = ANSWERS[`${request.method} ${pathname}`] ?? 404;
   if (typeof answer === 'number') return response.writeHead(answer).end();
   const example = await readFile(new URL(answer, EXAMPLES));

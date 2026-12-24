@@ -191,6 +191,11 @@ h3 { font-size: 15.5px; }
 }
 .proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
 
+/* The buttons on what failed, with what each costs above them. */
+.answers .p-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.answers strong { color: var(--ink-2); }
+.answers > * + *:not(:empty) { margin-top: 6px; }
+
 /* Over the page, because a message inside it would push the buttons down. It must take the taps on it: the button
    that it covers may close a ticket. */
 .over-the-page {

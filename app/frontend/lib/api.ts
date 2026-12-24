@@ -62,12 +62,25 @@ export type Action = {
   provider: string;
   model: string;
   createdAt: string;
-  /** ACCEPTED is being carried out now. DISMISSED comes with PR 71. */
+  /** ACCEPTED is being carried out now. DISMISSED failed, and somebody gave it up. */
   state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
   error: string | null;
   /** Null when nobody has decided, or when CKA acted by itself. */
   decidedBy: string | null;
   decidedAt: string | null;
+};
+
+/** A step CKA could not finish for a whole meeting. The null title is of an event CKA cannot read. */
+export type FailedStep = {
+  id: number;
+  meetingTitle: string | null;
+  step: string;
+  error: string;
+  failedAt: string;
+  state: 'FAILED' | 'RETRYING' | 'DONE' | 'DISMISSED';
+  /** The other provider that could do it, or null and then why not. */
+  switchTo: string | null;
+  whyNotSwitch: string | null;
 };
 
 export type Ticket = { id: string; title: string; url: string | null };
@@ -79,6 +92,8 @@ export type Me = {
   name: string;
   /** Null for somebody whom no administrator has given access. */
   role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
+  /** Each request that the back end will not refuse them, such as "POST /api/actions/{id}/retry". */
+  may: string[];
   csrfToken: string;
 };
 
@@ -122,10 +137,10 @@ export const useUnsentBy = () =>
     () => undefined,
   );
 
-/** Whether to show the buttons that accept, reject and try again. */
-export function useMayDecide() {
-  const role = useMe()?.role;
-  return role === 'APPROVER' || role === 'ADMINISTRATOR';
+/** Whether the back end would let them, for whether to offer it. The list of who may do what is the back end's. */
+export function useMay() {
+  const me = useMe();
+  return (request: string) => !!me?.may.includes(request);
 }
 
 /** Refused because of who is asking, so nothing was done. */

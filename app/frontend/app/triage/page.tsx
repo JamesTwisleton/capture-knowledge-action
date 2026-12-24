@@ -1,10 +1,9 @@
 'use client';
 
-import { ProposalCard } from '../../components/ProposalCard';
 import { Section } from '../../components/Section';
 import { type Action, type Trust, usePolled } from '../../lib/api';
+import { Failed } from './failed';
 import { History } from './history';
-import { outcome } from './outcome';
 import { TrackRecord } from './track-record';
 import { useTickets } from '../../lib/use-tickets';
 import { Waiting } from './waiting';
@@ -41,17 +40,7 @@ export default function TriagePage() {
       </Section>
 
       <Section title="Failed" polled={failed}>
-        {(actions) =>
-          actions.length ? (
-            actions.map((action) => (
-              <ProposalCard key={action.id} action={action} tickets={tickets}>
-                <p className="problem">{outcome(action)}</p>
-              </ProposalCard>
-            ))
-          ) : (
-            <p className="muted">None.</p>
-          )
-        }
+        {(actions) => <Failed failed={actions} newest={newest.data} tickets={tickets} refresh={refresh} />}
       </Section>
 
       <Section title="Closing tickets: how often people agreed" polled={trust}>

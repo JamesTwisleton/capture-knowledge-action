@@ -1,0 +1,27 @@
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+
+export type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
+
+const EVERYTHING: string[] = JSON.parse(readFileSync('../backend/src/test/resources/api/me.json', 'utf8')).may;
+const SETTINGS = ['prompts', 'suggestions', 'thresholds', 'work-items'];
+const APPROVING = ['actions/accept', 'actions/reject', 'actions/{id}/retry', 'captures/unstored/retry', 'failed-steps/{id}/retry'];
+
+/** What each may ask for today. The back end decides, so a test of the page may give somebody more, or less. */
+const may = (role: Role) =>
+  EVERYTHING.filter((request) => {
+    const [method, path] = request.replace('/api/', '').split(' ');
+    if (role === 'ADMINISTRATOR' || path === 'me') return true;
+    if (method === 'GET') return !!role && !SETTINGS.includes(path);
+    return role === 'APPROVER' && APPROVING.includes(path);
+  });
+
+export const me = (role: Role, name = 'pat@example.com', more: string[] = []) => ({
+  name,
+  role,
+  may: [...may(role), ...more],
+  csrfToken: `token of ${name}`,
+});
+
+export const signedInAs = (page: Page, role: Role, name?: string, more?: string[]) =>
+  page.route('http://localhost:8180/api/me', (route) => route.fulfill({ json: me(role, name, more) }));
