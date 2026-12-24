@@ -15,6 +15,7 @@ import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.Thresholds;
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.MeetingDeletion;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
@@ -26,6 +27,7 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.DeletedMeetings;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -160,6 +162,9 @@ class PipelineConfigurationTest {
                 .withBean(SqlThresholds.class, () -> thresholds)
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
+                .withBean(
+                        MeetingDeletion.class,
+                        () -> new MeetingDeletion("default", mock(DeletedMeetings.class), null, null, null))
                 .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();

@@ -39,7 +39,9 @@ public enum AuditStep {
     ACTION_APPLIED,
     ACTION_FAILED,
     /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
-    THRESHOLD_CHANGED;
+    THRESHOLD_CHANGED,
+    /** An administrator deleted the meeting. The steps before it stay, without what was said. */
+    MEETING_DELETED;
 
     /**
      * Static, not an instance member: initialised after the constants, which is what lets it

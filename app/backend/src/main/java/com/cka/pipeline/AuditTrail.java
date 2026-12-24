@@ -159,6 +159,52 @@ public class AuditTrail {
                 .build());
     }
 
+    /** An administrator deleted this meeting: its steps stay, without what was said. Once, however often it is done. */
+    public void meetingDeleted(String pipelineId, UUID chainId, String human) {
+        audit.rewriteDetails(chainId, AuditTrail::withoutWords);
+        if (audit.chain(chainId).stream().noneMatch(entry -> entry.step() == AuditStep.MEETING_DELETED)) {
+            audit.record(entry(pipelineId, chainId, AuditStep.MEETING_DELETED)
+                    .detail("Deleted the meeting, and what CKA held of its words")
+                    .decider(Decider.human(human))
+                    .build());
+        }
+    }
+
+    /**
+     * What somebody said, and an error, which can repeat it, come last and after a colon. No default, so that a
+     * new step does not compile until somebody has decided.
+     */
+    private static String withoutWords(AuditEntry entry) {
+        return switch (entry.step()) {
+            case CONTENT_CAPTURED -> "Captured a meeting";
+            case KNOWLEDGE_STORED -> "Stored its note";
+            case MENTION_UNMATCHED,
+                    MENTION_LINKED,
+                    MENTION_DISMISSED,
+                    JUDGING_FAILED,
+                    STEP_DISMISSED,
+                    REQUEST_NOT_PROPOSED,
+                    ACTION_APPLIED,
+                    ACTION_DISMISSED,
+                    ACTION_FAILED -> entry.detail().replaceFirst("(?s): .*", ": removed");
+            case CONTENT_SUMMARISED,
+                    MENTIONS_IGNORED,
+                    STEP_RETRIED,
+                    COMMENTS_HELD_BACK,
+                    ACTION_PROPOSED,
+                    ACTION_ACCEPTED,
+                    ACTION_REJECTED,
+                    ACTION_RETRIED,
+                    THRESHOLD_CHANGED,
+                    MEETING_DELETED -> entry.detail();
+        };
+    }
+
+    /** How the entry about capturing a meeting begins. */
+    static String captured(String title) {
+        return "Captured \"" + title + "\" from ";
+    }
+
     private static String inWords(String step) {
         return switch (step) {
             case "summarise" -> "summarising the meeting";
@@ -220,8 +266,7 @@ public class AuditTrail {
         return switch (event) {
             case ContentCaptured e ->
                 entry(e, AuditStep.CONTENT_CAPTURED)
-                        .detail("Captured \"" + e.content().title() + "\" from "
-                                + e.content().sourceUri())
+                        .detail(captured(e.content().title()) + e.content().sourceUri())
                         .build();
             case ContentSummarised e ->
                 entry(e, AuditStep.CONTENT_SUMMARISED)

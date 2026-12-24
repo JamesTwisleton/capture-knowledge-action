@@ -4,6 +4,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.PageReference;
 import com.cka.core.Summary;
 import com.cka.provider.Provider;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -25,6 +26,15 @@ public interface KnowledgeProvider extends Provider {
      * @return empty if that page is not there any more
      */
     Optional<String> read(String pipelineId, String pageId, String title);
+
+    /**
+     * Deletes every page this store wrote for a meeting, and any copy it can find. A page somebody else wrote
+     * stays, whatever its title.
+     *
+     * @return pages that could not be read, so that one of them may be this meeting's
+     * @throws java.io.UncheckedIOException if a page is there and cannot be deleted
+     */
+    List<String> delete(String pipelineId, String title);
 
     /**
      * The titles this store currently holds a page for in one pipeline.

@@ -5,6 +5,7 @@ import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.decision.DecisionFailedException;
+import com.cka.provider.triage.DeletedMeetings;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -43,7 +44,10 @@ public class FailedEvents {
     private final JdbcOperations jdbc;
     private final Clock clock;
 
-    /** Keeps a failed step. Nothing happens if this message is known already, or another copy of it was handled. */
+    /**
+     * Keeps a failed step. Nothing happens if this message is known already, another copy of it was handled, or
+     * its meeting was deleted.
+     */
     public void add(String subscriber, Message message, Throwable error) {
         var properties = message.getMessageProperties();
         // As text, because one published by hand may hold anything.
@@ -54,16 +58,21 @@ public class FailedEvents {
         var id = Objects.requireNonNullElseGet(
                 properties.getMessageId(),
                 () -> UUID.nameUUIDFromBytes(message.getBody()).toString());
+        var pipelineId = event.map(PipelineEvent::pipelineId).orElse(null);
+        var chainId = event.map(PipelineEvent::chainId).map(UUID::toString).orElse(null);
+        var title = event.map(FailedEvents::title).orElse(null);
         untilWritten(() -> jdbc.update(
                 """
                 INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, type, body,
                     unsent_type, unsent_body, error, decision_failed, failed_at, state)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED'
                 WHERE NOT EXISTS (SELECT 1 FROM started_event WHERE subscriber = ? AND message_id = ? AND finished = 1)
+                    AND NOT EXISTS (SELECT 1 FROM deleted_meeting
+                        WHERE chain_id = ? OR (pipeline_id = ? AND fingerprint = ?))
                 ON CONFLICT (subscriber, message_id) DO NOTHING""",
-                event.map(PipelineEvent::pipelineId).orElse(null),
-                event.map(PipelineEvent::chainId).map(UUID::toString).orElse(null),
-                event.map(FailedEvents::title).orElse(null),
+                pipelineId,
+                chainId,
+                title,
                 subscriber,
                 id,
                 type,
@@ -74,7 +83,10 @@ public class FailedEvents {
                 error instanceof DecisionFailedException,
                 now(),
                 subscriber,
-                id));
+                id,
+                chainId,
+                pipelineId,
+                title == null ? null : DeletedMeetings.fingerprint(pipelineId, title)));
     }
 
     /** Starts it again. @return whether this call did. If not, it had not failed, or somebody already had */
@@ -215,7 +227,8 @@ public class FailedEvents {
                 FailedEvent.State.valueOf(row.getString("state")));
     }
 
-    private static String title(PipelineEvent event) {
+    /** The meeting's, or {@code null} if this event does not carry it. */
+    public static String title(PipelineEvent event) {
         return switch (event) {
             case ContentCaptured e -> e.content().title();
             case ContentSummarised e -> e.content().title();

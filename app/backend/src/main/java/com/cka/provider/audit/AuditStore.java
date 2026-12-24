@@ -7,11 +7,18 @@ import com.cka.provider.Provider;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Persists the action decision chain (PRD 7.8, 9.3). */
 public interface AuditStore extends Provider {
 
     void record(AuditEntry entry);
+
+    /**
+     * Replaces what every entry of one chain says, and nothing else about it. Only for deleting a meeting: an
+     * entry is otherwise never changed.
+     */
+    void rewriteDetails(UUID chainId, Function<AuditEntry, String> detail);
 
     /** Every entry recorded for one chain, in the order they were recorded. */
     List<AuditEntry> chain(UUID chainId);

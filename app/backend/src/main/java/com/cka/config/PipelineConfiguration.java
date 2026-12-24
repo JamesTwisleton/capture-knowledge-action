@@ -5,6 +5,7 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
 import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.KnowledgeStage;
+import com.cka.pipeline.MeetingDeletion;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
 import com.cka.pipeline.TriageRecorder;
@@ -93,6 +94,7 @@ public class PipelineConfiguration {
             TriageStore triageStore,
             Clock clock,
             FailedSteps failedSteps,
+            MeetingDeletion deletion,
             ObjectProvider<OtherQuestionProvider> other,
             ObjectProvider<FailedQueueReader> failedQueue,
             ObjectProvider<EventBus> eventBus) {
@@ -104,7 +106,8 @@ public class PipelineConfiguration {
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
-            var bus = failedSteps.remembering(realBus);
+            // In this order, so that a retry is guarded too.
+            var bus = deletion.guarding(failedSteps.remembering(realBus));
             // Before every stage, so that it is listening when they publish.
             var auditing = auditStore.getIfAvailable();
             var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);

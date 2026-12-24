@@ -37,6 +37,7 @@ services:
       # The Markdown vault (T06), on the volume mounted below for the same reason as the
       # database: the notes outlive the container and open in Obsidian from the host.
       - VAULT_PATH=${VAULT_PATH:-/data/vault}
+      - DELETED_MEETINGS_PATH=/data/deleted/meetings.tsv
       # The laptop trial's account (T26), for the acceptance checks, which make a password up for each
       # run. Yours is a file in data/secrets, which wins over this.
       - CKA_LOCAL_PASSWORD=${CKA_LOCAL_PASSWORD:-}
@@ -50,6 +51,8 @@ services:
       # database in any SQL client.
       - ./data/vault:/data/vault
       - ./data/db:/data/db
+      # Which meetings were deleted: apart from the two above, so that restoring them cannot undo it.
+      - ./data/deleted:/data/deleted
       # The demo's own database and vault (T19), used only when .env says so.
       - ./data/demo:/data/demo
       # The backend reads every file in these two as the Spring setting it is named after.

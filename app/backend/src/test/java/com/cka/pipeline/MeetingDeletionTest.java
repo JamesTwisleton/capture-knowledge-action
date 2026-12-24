@@ -1,0 +1,536 @@
+package com.cka.pipeline;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import com.cka.core.Action;
+import com.cka.core.ActionType;
+import com.cka.core.AuditEntry;
+import com.cka.core.AuditStep;
+import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
+import com.cka.core.Knowledge;
+import com.cka.core.Mention;
+import com.cka.core.PageReference;
+import com.cka.core.Provenance;
+import com.cka.core.Summary;
+import com.cka.core.event.ActionApplied;
+import com.cka.core.event.ActionFailed;
+import com.cka.core.event.ActionProposed;
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.ContentSummarised;
+import com.cka.core.event.KnowledgeStored;
+import com.cka.core.event.PipelineEvent;
+import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.eventbus.FailedEvents;
+import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.DeletedMeeting;
+import com.cka.provider.triage.DeletedMeetings;
+import com.cka.provider.triage.TriageStore;
+import com.cka.testsupport.InMemoryEventBus;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.util.FileSystemUtils;
+import tools.jackson.databind.json.JsonMapper;
+
+/** On a real database file and vault. {@code PipelineRestartTest} has the real broker. */
+@SpringBootTest(properties = {"cka.provider.eventbus=none", "cka.provider.knowledge=markdown-vault"})
+@DisplayName("An administrator deletes one meeting from every place CKA controls")
+class MeetingDeletionTest {
+
+    private static final String TITLE = "Zanzibar \"review\"";
+    /** Each is somewhere else in the meeting, and none is in CKA itself. */
+    private static final List<String> WORDS =
+            List.of("Zanzibar", "xylophone", "quokka", "marzipan", "wombat", "tangerine", "narwhal", "pangolin");
+
+    private static final String PERSON = "ada@example.com";
+    private static final Provenance MODEL =
+            Provenance.builder().provider("test").model("test").build();
+
+    @TempDir
+    private static Path data;
+
+    @Autowired
+    private MeetingDeletion deletion;
+
+    @Autowired
+    private DeletedMeetings deleted;
+
+    @Autowired
+    private JdbcOperations jdbc;
+
+    @Autowired
+    private AuditStore audit;
+
+    @Autowired
+    private TriageStore triage;
+
+    @Autowired
+    private FailedEvents failed;
+
+    @Autowired
+    private CapturedItems captured;
+
+    @Autowired
+    private PipelineProviders providers;
+
+    @Autowired
+    private TransactionOperations transaction;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + data.resolve("cka.db"));
+        registry.add("cka.vault.path", () -> data.resolve("vault").toString());
+        registry.add("cka.deleted-meetings.file", () -> file().toString());
+    }
+
+    private static Path file() {
+        return data.resolve("deleted/meetings.tsv");
+    }
+
+    @BeforeEach
+    void nothingYet() throws IOException {
+        List.of(
+                        "failed_event",
+                        "meeting",
+                        "action",
+                        "unmatched_mention",
+                        "captured_item",
+                        "audit_entry",
+                        "deleted_meeting")
+                .forEach(table -> jdbc.update("DELETE FROM " + table));
+        FileSystemUtils.deleteRecursively(data.resolve("vault"));
+        FileSystemUtils.deleteRecursively(file().getParent());
+        Files.createDirectories(data.resolve("vault"));
+    }
+
+    @Test
+    @DisplayName("None of its words is left in any file: not the notes, the database, or the space SQLite freed")
+    void noneOfItsWordsIsLeft() throws IOException {
+        var first = aMeetingWithEverything(TITLE);
+        var again = aMeetingWithEverything(TITLE);
+        assertThat(filesHolding(WORDS)).as("before").isNotEmpty();
+
+        var result = deletion.delete(TITLE, true, PERSON);
+
+        assertThat(filesHolding(WORDS)).isEmpty();
+        assertThat(result.chainIds()).containsExactlyInAnyOrder(first, again);
+        assertThat(result.ticketsCommentedOn()).containsExactly("142", "143");
+        assertThat(result.notesNotRead()).isEmpty();
+        assertThat(result.notDeleted()).isEqualTo(MeetingDeletion.NOT_DELETED);
+    }
+
+    @Test
+    @DisplayName("A table added later has to be looked at here: does it hold what people said?")
+    void everyTableIsKnown() {
+        assertThat(jdbc.queryForList(
+                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'",
+                        String.class))
+                .containsExactlyInAnyOrder(
+                        // Emptied of the meeting, and in the test above.
+                        "action",
+                        "audit_entry",
+                        "captured_item",
+                        "failed_event",
+                        "meeting",
+                        "unmatched_mention",
+                        // Never hold a meeting's words.
+                        "action_threshold",
+                        "deleted_meeting",
+                        "flyway_schema_history",
+                        "pipeline_configuration",
+                        "prompt",
+                        "started_event");
+    }
+
+    @Test
+    @DisplayName("Every audit step stays, with its order, time, person and score, and says who deleted the meeting")
+    void theChainStays() {
+        var chain = aMeetingWithEverything(TITLE);
+        var before = audit.chain(chain);
+
+        deletion.delete(TITLE, true, PERSON);
+
+        var after = audit.chain(chain);
+        assertThat(after.subList(0, before.size()))
+                .usingRecursiveFieldByFieldElementComparatorIgnoringFields("detail")
+                .containsExactlyElementsOf(before);
+        assertThat(after.getLast().step()).isEqualTo(AuditStep.MEETING_DELETED);
+        assertThat(after.getLast().decider().name()).isEqualTo(PERSON);
+        assertThat(after.subList(0, before.size()))
+                .extracting(AuditEntry::detail)
+                .containsExactly(
+                        "Captured a meeting",
+                        "Summarised by test/test",
+                        "Stored its note",
+                        "Applied COMMENT on 142",
+                        "Failed COMMENT on 143: removed",
+                        "Proposed CLOSE on 144",
+                        "Accepted CLOSE on 144",
+                        "Applied CLOSE on 144: removed",
+                        "Dismissed COMMENT on 143, which had failed: removed",
+                        "May refer to a ticket that is not listed: removed",
+                        "Linked to 142: removed",
+                        "Dismissed as no ticket: removed",
+                        "Could not judge the meeting: removed",
+                        "A request about 145 was not proposed: removed",
+                        "Gave up judging the meeting, which had failed: removed");
+    }
+
+    @Test
+    @DisplayName("Another meeting, and a person's own note with the same title, are left as they were")
+    void nothingElseGoes() throws IOException {
+        aMeetingWithEverything(TITLE);
+        var other = aMeetingWithEverything("Planning");
+        var own = Files.writeString(data.resolve("vault/mine.md"), "---\ntitle: 'Zanzibar \"review\"'\n---\nMine\n");
+        var history = audit.chain(other);
+
+        deletion.delete(TITLE, true, PERSON);
+
+        assertThat(own).exists();
+        assertThat(audit.chain(other)).isEqualTo(history);
+        assertThat(triage.meetings("default", 10))
+                .extracting(meeting -> meeting.title())
+                .containsExactly("Planning");
+        assertThat(triage.actions("default", null, 10)).hasSize(3);
+        assertThat(triage.unmatched("default", 10)).hasSize(1);
+        assertThat(failed.open("default")).extracting(step -> step.title()).containsExactly("Planning");
+        assertThat(captured.allTitles()).containsExactly("Planning");
+        assertThat(providers
+                        .current("default")
+                        .knowledge()
+                        .storedTitles("default")
+                        .titles())
+                .containsExactlyInAnyOrder("Planning", TITLE);
+    }
+
+    @Test
+    @DisplayName("Without the confirmation, or with a title that is not exact, nothing is deleted")
+    void aMistakeDeletesNothing() throws IOException {
+        aMeetingWithEverything(TITLE);
+        var before = filesHolding(WORDS);
+
+        assertRefused(TITLE, false, Refused.Why.INVALID, "cannot be undone");
+        assertRefused(null, true, Refused.Why.INVALID, "exact title");
+        assertRefused("Zanzibar", true, Refused.Why.UNKNOWN, "no meeting with exactly this title");
+
+        assertThat(filesHolding(WORDS)).isEqualTo(before);
+        assertThat(deletion.all()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A meeting CKA is working on is not deleted: a step, a retry or an accepted action")
+    void notWhileItIsWorkedOn() {
+        var chain = aMeetingWithEverything(TITLE);
+        var busy = "CKA is working on this meeting now";
+        var bus = new InMemoryEventBus();
+        var said = new ArrayList<String>();
+        deletion.guarding(bus).subscribe("summarise", ContentCaptured.class, _ -> {
+            assertRefused(TITLE, true, Refused.Why.CONFLICT, busy);
+            said.add("refused");
+        });
+        // Another capture of the same meeting, so only its title says that it is the same.
+        bus.publish(captured(ChainId.next(), TITLE));
+        assertThat(said).containsExactly("refused");
+
+        jdbc.update("UPDATE failed_event SET state = 'RETRYING' WHERE chain_id = ?", chain.toString());
+        assertRefused(TITLE, true, Refused.Why.CONFLICT, busy);
+        jdbc.update("UPDATE failed_event SET state = 'FAILED'");
+        jdbc.update("UPDATE action SET state = 'ACCEPTED' WHERE chain_id = ?", chain.toString());
+        assertRefused(TITLE, true, Refused.Why.CONFLICT, busy);
+        jdbc.update("UPDATE action SET state = 'APPLIED'");
+
+        assertThat(deletion.delete(TITLE, true, PERSON).chainIds()).containsExactly(chain);
+    }
+
+    @Test
+    @DisplayName("Its files in the source folder do not bring it back, even when they were being read meanwhile")
+    void theSourceFolderDoesNotBringItBack() {
+        aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+
+        assertThat(captured.alreadyCaptured(TITLE)).isTrue();
+        assertThat(captured.remember(TITLE)).isFalse();
+        assertThat(captured.retry(TITLE)).isFalse();
+        assertThat(captured.allTitles()).isEmpty();
+        assertThat(captured.remember("Planning")).isTrue();
+    }
+
+    @Test
+    @DisplayName("No step is given an event still on its way, and one set aside is not listed")
+    void whatIsOnItsWayIsThrownAway() {
+        var chain = aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        var bus = new InMemoryEventBus();
+        var handled = new ArrayList<PipelineEvent>();
+        deletion.guarding(bus).subscribe("audit", PipelineEvent.class, handled::add);
+
+        var comment = new ActionProposed("default", chain, action("142", ActionType.COMMENT));
+        bus.publish(comment);
+        var other = captured(ChainId.next(), "Planning");
+        bus.publish(other);
+        // One that CKA had not heard of, so only the title tells.
+        bus.publish(captured(ChainId.next(), TITLE));
+        fail(captured(ChainId.next(), TITLE));
+        fail(comment);
+
+        assertThat(handled).containsExactly(other);
+        assertThat(failed.open("default")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A restored backup brings it back, and the next start says so until it is deleted again")
+    void aRestoredBackupIsNoticed() throws IOException {
+        var chain = aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        assertThat(deletion.all())
+                .extracting(DeletedMeeting::chainId, DeletedMeeting::deletedBy, DeletedMeeting::cameBackAs)
+                .containsExactly(tuple(chain, PERSON, null));
+
+        // What a restored database is like: the meeting, and nothing about its deletion.
+        jdbc.update("DELETE FROM deleted_meeting");
+        jdbc.update("DELETE FROM audit_entry");
+        everythingAbout(chain, TITLE);
+        deletion.start();
+
+        assertThat(deletion.all())
+                .extracting(DeletedMeeting::chainId, DeletedMeeting::cameBackAs)
+                .containsExactly(tuple(chain, TITLE));
+        deletion.delete(TITLE, true, "grace@example.com");
+        assertThat(deletion.all()).extracting(DeletedMeeting::cameBackAs).containsOnlyNulls();
+        assertThat(filesHolding(WORDS)).isEmpty();
+        assertThat(audit.chain(chain).getLast().decider().name()).isEqualTo("grace@example.com");
+        assertThat(Files.readString(file()).strip().lines()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("A note that comes back by itself, as from another computer's copy, is noticed too")
+    void aNoteThatComesBackIsNoticed() {
+        aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        store(TITLE);
+
+        assertThat(deletion.all()).extracting(DeletedMeeting::cameBackAs).containsExactly(TITLE);
+    }
+
+    @Test
+    @DisplayName("If the deletion cannot also be recorded outside the database, nothing is deleted")
+    void notWithoutTheRecord() throws IOException {
+        aMeetingWithEverything(TITLE);
+        var before = filesHolding(WORDS);
+        Files.writeString(file().getParent(), "a file where the folder should be");
+
+        assertRefused(TITLE, true, Refused.Why.CONFLICT, "The meeting is not deleted");
+
+        assertThat(filesHolding(WORDS)).isEqualTo(before);
+        assertThat(deletion.all()).isEmpty();
+        Files.delete(file().getParent());
+    }
+
+    @Test
+    @DisplayName("Deleting it twice changes nothing, and is recorded once")
+    void twiceIsOnce() {
+        var chain = aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        deletion.delete(TITLE, true, "grace@example.com");
+
+        assertThat(audit.chain(chain))
+                .filteredOn(entry -> entry.step() == AuditStep.MEETING_DELETED)
+                .extracting(entry -> entry.decider().name())
+                .containsExactly(PERSON);
+    }
+
+    @Test
+    @DisplayName(
+            "A meeting of which CKA has only the title, or only the note, can be deleted, and the chain says by whom")
+    void hardlyAnythingIsKnown() {
+        captured.remember("Only captured");
+        store("Only a note");
+
+        for (var title : List.of("Only captured", "Only a note")) {
+            var chain = deletion.delete(title, true, PERSON).chainIds().getFirst();
+
+            assertThat(audit.chain(chain)).extracting(AuditEntry::step).containsExactly(AuditStep.MEETING_DELETED);
+            assertThat(captured.remember(title)).isFalse();
+        }
+        assertThat(providers
+                        .current("default")
+                        .knowledge()
+                        .storedTitles("default")
+                        .titles())
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("A meeting without a note can be deleted before there is a vault, and one with a note cannot")
+    void withoutAVault() throws IOException {
+        captured.remember("No note");
+        captured.remember("Noted");
+        captured.confirmStored("Noted");
+        FileSystemUtils.deleteRecursively(data.resolve("vault"));
+
+        assertThat(deletion.delete("No note", true, PERSON).chainIds()).hasSize(1);
+        assertRefused("Noted", true, Refused.Why.CONFLICT, "not deleted");
+        assertThat(captured.allTitles()).containsExactly("Noted");
+    }
+
+    @Test
+    @DisplayName("The demo keeps no file, because its reset brings its meetings back on purpose")
+    void theDemoKeepsNoFile() {
+        aMeetingWithEverything(TITLE);
+        new MeetingDeletion(
+                        "default",
+                        new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), true),
+                        providers,
+                        new AuditTrail(audit, null, Clock.systemUTC()),
+                        transaction)
+                .delete(TITLE, true, PERSON);
+
+        assertThat(file()).doesNotExist();
+    }
+
+    private void assertRefused(String title, boolean confirmed, Refused.Why why, String says) {
+        assertThatThrownBy(() -> deletion.delete(title, confirmed, PERSON))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.why()).isEqualTo(why))
+                .hasMessageContaining(says);
+    }
+
+    private UUID aMeetingWithEverything(String title) {
+        var chain = ChainId.next();
+        everythingAbout(chain, title);
+        return chain;
+    }
+
+    /** As the pipeline would leave it: every table, every step that quotes somebody, and notes in odd places. */
+    private void everythingAbout(UUID chain, String title) {
+        captured.remember(title);
+        captured.confirmStored(title);
+        var page = store(title);
+        fileAway(title);
+        var stored = new KnowledgeStored("default", chain, new Knowledge(page, content(title), summary()));
+        var bus = new InMemoryEventBus();
+        var trail = new AuditTrail(audit, bus, Clock.systemUTC());
+        trail.start();
+        new TriageRecorder(triage, bus).start();
+        bus.publish(captured(chain, title));
+        bus.publish(new ContentSummarised("default", chain, content(title), summary()));
+        bus.publish(stored);
+        bus.publish(new ActionApplied("default", chain, action("142", ActionType.COMMENT)));
+        bus.publish(new ActionFailed("default", chain, action("143", ActionType.COMMENT), "GitHub said: tangerine"));
+        var close = new ActionProposed("default", chain, action("144", ActionType.CLOSE));
+        bus.publish(close);
+        trail.accepted(close, "sam@example.com");
+        trail.applied(close, "tangerine");
+        trail.dismissed(
+                new ActionProposed("default", chain, action("143", ActionType.COMMENT)),
+                "a\ntangerine",
+                "sam@example.com");
+        var mention = new Mention("narwhal", null, 0.7, MODEL);
+        trail.mentionUnmatched(stored, mention, 0.5);
+        triage.addUnmatched("default", chain, mention, 0.5);
+        var listed = triage.unmatched("default", 1).getFirst();
+        trail.mentionLinked("default", listed, "142", "sam@example.com");
+        trail.mentionDismissed("default", listed, "sam@example.com");
+        trail.judgingFailed(stored, "tangerine");
+        trail.requestNotProposed(stored, "145", "tangerine");
+        fail(stored);
+        trail.stepDismissed("default", failed.open("default").getFirst(), "sam@example.com");
+        // One that an older version wrote, so CKA cannot read whose it is.
+        jdbc.update(
+                "INSERT INTO failed_event (subscriber, message_id, type, body, error, decision_failed, failed_at, state)"
+                        + " VALUES ('action', ?, 'OldEvent', ?, 'x', 0, 0, 'DISMISSED')",
+                UUID.randomUUID().toString(),
+                new JsonMapper().writeValueAsBytes(List.of(title, "pangolin")));
+        assertThat(jdbc.queryForList("SELECT state FROM action WHERE chain_id = ?", String.class, chain.toString()))
+                .containsExactlyInAnyOrder(
+                        ActionState.APPLIED.name(), ActionState.FAILED.name(), ActionState.PENDING.name());
+    }
+
+    private void fail(PipelineEvent event) {
+        var properties = new MessageProperties();
+        properties.setMessageId(UUID.randomUUID().toString());
+        properties.setHeader("__TypeId__", event.getClass().getSimpleName());
+        failed.add(
+                "action",
+                new Message(new JsonMapper().writeValueAsBytes(event), properties),
+                new IllegalStateException("tangerine"));
+    }
+
+    private PageReference store(String title) {
+        return providers.current("default").knowledge().store("default", content(title), summary());
+    }
+
+    /** One in a folder a person made, one Obsidian deleted, and one CKA was cut off while writing. */
+    private void fileAway(String title) {
+        try {
+            for (var place : List.of("Archive/2026/a note.md", ".trash/a note.md", ".cka-writing-1.tmp")) {
+                var page = data.resolve("vault").resolve(store(title).id());
+                var to = data.resolve("vault").resolve(place);
+                Files.createDirectories(to.getParent());
+                if (Files.notExists(to)) {
+                    Files.move(page, to);
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static ContentCaptured captured(UUID chain, String title) {
+        return new ContentCaptured("default", chain, content(title));
+    }
+
+    private static CapturedContent content(String title) {
+        return new CapturedContent("https://drive/" + "wombat", title, "General", "Tom: xylophone.", "quokka");
+    }
+
+    private static Summary summary() {
+        return new Summary("marzipan", MODEL, 1);
+    }
+
+    private static Action action(String ticket, ActionType type) {
+        return new Action(type, ticket, "xylophone", 0.95, 0.9, MODEL);
+    }
+
+    private static List<String> filesHolding(List<String> words) throws IOException {
+        try (var files = Files.walk(data)) {
+            return files.filter(Files::isRegularFile)
+                    .filter(file -> words.stream().anyMatch(word -> holds(file, word)))
+                    .map(Path::toString)
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    private static boolean holds(Path file, String word) {
+        try {
+            return file.toString().contains(word)
+                    || new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1).contains(word);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

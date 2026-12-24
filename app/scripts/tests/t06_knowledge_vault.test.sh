@@ -88,9 +88,11 @@ fi
 
 # The demo's data has a mount of its own (T19). Without it the demo's notes would exist only in the container.
 MARK="mounted-$$"
-docker compose exec -T backend touch "/data/demo/$MARK" && [ -e "data/demo/$MARK" ] \
-  && pass "data/demo is mounted, for the demo's own database and vault" \
-  || fail "a file written to /data/demo did not reach data/demo on the host"
-docker compose exec -T backend rm -f "/data/demo/$MARK"
+for folder in demo deleted; do
+  docker compose exec -T backend touch "/data/$folder/$MARK" && [ -e "data/$folder/$MARK" ] \
+    && pass "data/$folder is mounted, so what CKA writes there outlives the container" \
+    || fail "a file written to /data/$folder did not reach data/$folder on the host"
+  docker compose exec -T backend rm -f "/data/$folder/$MARK"
+done
 
 exit $(( FAILURES > 0 ))

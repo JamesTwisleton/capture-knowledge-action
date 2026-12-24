@@ -309,6 +309,46 @@ class PipelineRestartTest {
         assertThat(notesNamed("Refinement")).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("A deleted meeting does not come back from a waiting message, cka.failed or a restart")
+    void aDeletedMeetingStaysDeleted() throws Exception {
+        github = new FakeGitHub();
+        github.addIssue(142, "Login bug");
+        failing = Failure.WRITING_THE_NOTE;
+        cka = start();
+        cka.getBean(FailedQueueReader.class).stop();
+        capture.accept(meeting("Refinement"));
+        var step = awaitFailedStep("knowledge");
+        await().until(() ->
+                cka.getBean(AmqpAdmin.class).getQueueInfo("cka.failed").getMessageCount() == 1);
+
+        assertThat(cka.getBean(MeetingDeletion.class)
+                        .delete("Refinement", true, "Ada")
+                        .chainIds())
+                .containsExactly(step.chainId());
+        failing = null;
+        // Captured just before the deletion, and announced just after it.
+        capture.accept(meeting("Refinement"));
+        cka.close();
+        cka = start();
+        capture.accept(meeting("Planning"));
+
+        // Each step takes its events in order, so whatever was waiting has been seen by the time this is done.
+        await().untilAsserted(() ->
+                assertThat(github.comments.getOrDefault("142", List.of())).hasSize(1));
+        await().untilAsserted(() -> assertThat(
+                        cka.getBean(AmqpAdmin.class).getQueueInfo("cka.failed").getMessageCount())
+                .isZero());
+        assertThat(summaries).as("one before the deletion, and Planning's").hasValue(2);
+        assertThat(notesNamed("Refinement")).isZero();
+        assertThat(cka.getBean(FailedSteps.class).open()).isEmpty();
+        assertThat(cka.getBean(TriageStore.class).meetings("default", 10))
+                .extracting(meeting -> meeting.title())
+                .containsExactly("Planning");
+        assertThat(chains().get(step.chainId()))
+                .containsExactly(AuditStep.CONTENT_CAPTURED, AuditStep.CONTENT_SUMMARISED, AuditStep.MEETING_DELETED);
+    }
+
     private FailedStep awaitFailedStep(String step) {
         return await().atMost(Duration.ofSeconds(30))
                 .until(
@@ -355,6 +395,7 @@ class PipelineRestartTest {
                         "--spring.rabbitmq.username=" + BROKER.getAdminUsername(),
                         "--spring.rabbitmq.password=" + BROKER.getAdminPassword(),
                         "--cka.vault.path=" + data.resolve("vault"),
+                        "--cka.deleted-meetings.file=" + data.resolve("deleted/meetings.tsv"),
                         "--cka.provider.capture=none",
                         "--cka.provider.llm=test",
                         "--cka.provider.decision=test",

@@ -414,7 +414,8 @@ class AssistantTools {
                         ACTION_ACCEPTED,
                         ACTION_REJECTED,
                         ACTION_RETRIED,
-                        ACTION_APPLIED -> entry.detail();
+                        ACTION_APPLIED,
+                        MEETING_DELETED -> entry.detail();
             };
         }
 

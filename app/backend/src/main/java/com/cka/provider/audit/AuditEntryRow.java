@@ -7,6 +7,7 @@ import com.cka.core.Decider;
 import com.cka.core.Provenance;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.With;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -46,7 +47,7 @@ record AuditEntryRow(
         String chainId,
         AuditStep step,
         long recordedAt,
-        String detail,
+        @With String detail,
         ActionType actionType,
         String provider,
         String model,
