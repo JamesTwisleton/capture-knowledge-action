@@ -66,7 +66,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
 - **`CaptureStage` and `RecaptureDeletedNotes` still keep the provider they started with**.
   `ProviderChecks`, `WorkItemsController` and `MeetingsController` ask Spring instead of `PipelineProviders`.
-  T25-3 needs all five to change first.
+  T25-3 has to settle all five first. The check for deleted notes must not simply ask for the current
+  store: every old note would look deleted (T24).
 
 ## Gotchas
 

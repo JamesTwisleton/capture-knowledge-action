@@ -34,7 +34,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextClosedEvent;
 
 /**
- * Where the pipeline is assembled: which provider bean each stage gets, and when the stages
+ * Where the pipeline is assembled: which providers the pipeline uses, and when the stages
  * start listening. The stages themselves are plain classes with constructor dependencies and no
  * Spring annotations — deliberately, and it is what lets {@code PipelineWiringTest} build the
  * whole chain out of mocks with no container at all.
