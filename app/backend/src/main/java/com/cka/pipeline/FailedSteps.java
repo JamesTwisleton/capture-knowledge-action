@@ -93,11 +93,11 @@ public class FailedSteps {
         return failed.open(pipelineId).stream().map(this::shown).toList();
     }
 
-    /** The titles of meetings whose summary or note failed and is still to be retried or dismissed. */
+    /** The source IDs of meetings whose summary or note failed and is still to be retried or dismissed. */
     public Set<String> unfinishedMeetings() {
         return failed.open(pipelineId).stream()
-                .filter(step -> LEAVES.containsKey(step.subscriber()) && step.title() != null)
-                .map(FailedEvent::title)
+                .filter(step -> LEAVES.containsKey(step.subscriber()) && step.sourceId() != null)
+                .map(FailedEvent::sourceId)
                 .collect(Collectors.toSet());
     }
 

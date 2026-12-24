@@ -103,8 +103,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         var issue = issue(workItemId, doing);
         var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
-                .anyMatch(existing ->
-                        existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
+                .anyMatch(existing -> existing.body() != null && GitHubComment.isAbout(comment, existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }

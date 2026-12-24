@@ -85,10 +85,10 @@ final class DemoHistory {
                 .decider(Decider.system())
                 .build());
         var note = note(meeting, at);
-        // Without this an assistant's search leaves the note out, as one a person wrote.
+        // Without this, deleting the note in Obsidian would do nothing.
         var captured = new SqlCapturedItems(PIPELINE_ID, jdbc, clock);
-        captured.remember(note.content().title());
-        captured.confirmStored(note.content().title());
+        captured.remember(note.content().sourceId(), note.content().title());
+        captured.confirmStored(note.content().sourceId(), note.page());
         triage.addNote(PIPELINE_ID, chain, note);
         for (var comment : meeting.comments()) {
             var action = Action.builder()

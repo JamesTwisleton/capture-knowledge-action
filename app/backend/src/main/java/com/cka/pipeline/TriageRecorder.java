@@ -8,6 +8,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -23,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TriageRecorder {
 
     private final TriageStore triage;
+    private final CapturedItems captured;
     private final EventBus bus;
 
     public void start() {
@@ -47,7 +49,11 @@ public class TriageRecorder {
         switch (event) {
             case ContentCaptured e -> triage.addMeeting(pipeline, chain, e.content());
             case ContentSummarised _ -> {} // The note comes next, and is what a person can open.
-            case KnowledgeStored e -> triage.addNote(pipeline, chain, e.knowledge());
+            case KnowledgeStored e -> {
+                triage.addNote(pipeline, chain, e.knowledge());
+                captured.confirmStored(
+                        e.knowledge().content().sourceId(), e.knowledge().page());
+            }
             case ActionProposed e -> triage.addAction(pipeline, chain, e.action(), ActionState.PENDING, null);
             case ActionApplied e -> triage.addAction(pipeline, chain, e.action(), ActionState.APPLIED, null);
             case ActionFailed e -> triage.addAction(pipeline, chain, e.action(), ActionState.FAILED, e.error());

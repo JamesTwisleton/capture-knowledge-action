@@ -1,9 +1,9 @@
 package com.cka.provider.capture;
 
+import com.cka.core.PageReference;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 
@@ -26,71 +26,72 @@ public class SqlCapturedItems implements CapturedItems {
     private final Clock clock;
 
     @Override
-    public Set<String> allTitles() {
-        return Set.copyOf(
-                jdbc.queryForList("SELECT title FROM captured_item WHERE pipeline_id = ?", String.class, pipelineId));
-    }
-
-    /** Only the first sighting is kept, so {@code stored_at} says when the note appeared. */
-    @Override
-    public void confirmStored(String title) {
-        jdbc.update(
-                "UPDATE captured_item SET stored_at = ? WHERE pipeline_id = ? AND title = ? AND stored_at IS NULL",
-                Instant.now(clock).toEpochMilli(),
+    public boolean alreadyCaptured(String sourceId) {
+        var count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM captured_item WHERE pipeline_id = ? AND source_id = ?",
+                Integer.class,
                 pipelineId,
-                title);
+                sourceId);
+        return count != null && count > 0;
+    }
+
+    /** The primary key decides between two polls that both read a meeting as new. */
+    @Override
+    public boolean remember(String sourceId, String title) {
+        return jdbc.update(
+                        "INSERT INTO captured_item (pipeline_id, source_id, title, captured_at) VALUES (?, ?, ?, ?)"
+                                + " ON CONFLICT (pipeline_id, source_id) DO NOTHING",
+                        pipelineId,
+                        sourceId,
+                        title,
+                        clock.millis())
+                > 0;
     }
 
     @Override
-    public Set<String> confirmedStored() {
-        return Set.copyOf(jdbc.queryForList(
-                "SELECT title FROM captured_item WHERE pipeline_id = ? AND stored_at IS NOT NULL",
-                String.class,
-                pipelineId));
+    public void confirmStored(String sourceId, PageReference page) {
+        jdbc.update(
+                "UPDATE captured_item SET stored_at = COALESCE(stored_at, ?), page_store = ?, page_id = ?"
+                        + " WHERE pipeline_id = ? AND source_id = ?",
+                clock.millis(),
+                page.store(),
+                page.id(),
+                pipelineId,
+                sourceId);
+    }
+
+    @Override
+    public List<StoredCapture> storedIn(String store) {
+        return jdbc.query(
+                "SELECT source_id, title, page_id FROM captured_item WHERE pipeline_id = ? AND page_store = ?",
+                (row, n) ->
+                        new StoredCapture(row.getString("source_id"), row.getString("title"), row.getString("page_id")),
+                pipelineId,
+                store);
     }
 
     @Override
     public List<UnstoredCapture> unstored() {
         return jdbc.query(
-                "SELECT title, captured_at FROM captured_item WHERE pipeline_id = ? AND stored_at IS NULL",
-                (row, n) ->
-                        new UnstoredCapture(row.getString("title"), Instant.ofEpochMilli(row.getLong("captured_at"))),
+                "SELECT source_id, title, captured_at FROM captured_item WHERE pipeline_id = ? AND stored_at IS NULL",
+                (row, n) -> new UnstoredCapture(
+                        row.getString("source_id"),
+                        row.getString("title"),
+                        Instant.ofEpochMilli(row.getLong("captured_at"))),
                 pipelineId);
     }
 
     @Override
-    public boolean retry(String title) {
+    public boolean retry(String sourceId) {
         return jdbc.update(
-                        "DELETE FROM captured_item WHERE pipeline_id = ? AND title = ? AND stored_at IS NULL",
+                        "DELETE FROM captured_item WHERE pipeline_id = ? AND source_id = ? AND stored_at IS NULL",
                         pipelineId,
-                        title)
+                        sourceId)
                 > 0;
     }
 
     @Override
-    public void forget(String title) {
-        jdbc.update("DELETE FROM captured_item WHERE pipeline_id = ? AND title = ?", pipelineId, title);
-    }
-
-    @Override
-    public boolean alreadyCaptured(String title) {
-        var count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM captured_item WHERE pipeline_id = ? AND title = ?",
-                Integer.class,
-                pipelineId,
-                title);
-        return count != null && count > 0;
-    }
-
-    /** The primary key decides between two polls that both read a title as new. */
-    @Override
-    public boolean remember(String title) {
-        return jdbc.update(
-                        "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, ?)"
-                                + " ON CONFLICT (pipeline_id, title) DO NOTHING",
-                        pipelineId,
-                        title,
-                        Instant.now(clock).toEpochMilli())
-                > 0;
+    public void forget(String sourceId) {
+        jdbc.update("DELETE FROM captured_item WHERE pipeline_id = ? AND source_id = ?", pipelineId, sourceId);
     }
 }

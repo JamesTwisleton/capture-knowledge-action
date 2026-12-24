@@ -98,7 +98,7 @@ public class TriageService {
             return mention;
         }
         // A mention is linked once, so what is known to stop the comment is looked for before anything is saved.
-        if (triage.pageLocation(mention.chainId()).isEmpty()) {
+        if (triage.noted(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
         requireOpenTicket(workItemId, tracker);
@@ -326,13 +326,18 @@ public class TriageService {
     }
 
     private void comment(TriagedAction action, WorkItemProvider tracker) {
-        var notes = triage.pageLocation(action.chainId());
+        var notes = triage.noted(action.chainId());
         if (notes.isEmpty()) {
             throw new IllegalStateException(NO_NOTES);
         }
         tracker.comment(
                 action.workItemId(),
-                comments.comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
+                comments.comment(
+                        action.chainId(),
+                        notes.get().sourceId(),
+                        action.meetingTitle(),
+                        notes.get().pageLocation(),
+                        action.excerpt()));
     }
 
     /** How it went and its audit entry, together. */

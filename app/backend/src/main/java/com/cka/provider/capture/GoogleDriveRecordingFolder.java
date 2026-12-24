@@ -15,8 +15,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * One Google Drive folder, as {@link FolderWatcher} sees it (T09, second pass). Everything that
- * knows Drive exists is here; everything that decides anything is in the watcher.
+ * One Google Drive folder, as {@link GoogleMeetSource} sees it (T09, second pass). Everything that
+ * knows Drive exists is here; nothing here decides anything.
  *
  * <p>Read-only, and one folder with the folders directly inside it. The OAuth scope is
  * {@code drive.readonly} and every query is fenced to those, so the worst a bug here can do is
@@ -40,7 +40,7 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      * {@code NullPointerException} in the watcher, a layer away from its cause.
      */
     private static final String FIELDS =
-            "nextPageToken, files(id, name, mimeType, webViewLink, shortcutDetails(targetId, targetMimeType))";
+            "nextPageToken, files(id, name, parents, mimeType, webViewLink, shortcutDetails(targetId, targetMimeType))";
 
     private static final String FOLDER = "application/vnd.google-apps.folder";
 
@@ -133,9 +133,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      */
     private FolderFile folderFile(File file) {
         var shortcut = file.getShortcutDetails();
+        var parent = file.getParents() == null ? "" : file.getParents().getFirst();
         return shortcut == null
-                ? new FolderFile(file.getId(), file.getName(), linkFor(file), file.getMimeType())
-                : new FolderFile(shortcut.getTargetId(), file.getName(), linkFor(file), shortcut.getTargetMimeType());
+                ? new FolderFile(file.getId(), parent, file.getName(), linkFor(file), file.getMimeType())
+                : new FolderFile(
+                        shortcut.getTargetId(), parent, file.getName(), linkFor(file), shortcut.getTargetMimeType());
     }
 
     /**

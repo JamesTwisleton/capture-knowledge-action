@@ -6,6 +6,7 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
+import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.TriageStore;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +31,15 @@ public class Meetings {
     public Note note(UUID chainId) {
         var page =
                 triage.page(pipelineId, chainId).orElseThrow(() -> unknown("There is no note for meeting " + chainId));
-        return Optional.ofNullable(providers.current(pipelineId).knowledge())
+        var knowledge = Optional.ofNullable(providers.current(pipelineId).knowledge());
+        if (page.store() != null
+                && knowledge
+                        .map(KnowledgeProvider::storeId)
+                        .filter(page.store()::equals)
+                        .isEmpty()) {
+            throw unknown("The note is where CKA kept notes before its settings changed, and it no longer looks there");
+        }
+        return knowledge
                 .flatMap(store -> store.read(pipelineId, page.id(), page.title()))
                 .map(markdown -> new Note(page.title(), markdown))
                 .orElseThrow(() -> unknown("The note cannot be opened. It was probably moved, renamed or deleted"));
@@ -49,11 +58,11 @@ public class Meetings {
         return steps;
     }
 
-    /** Captured with no note seen, except those that {@link FailedSteps} lists with the step that failed. */
+    /** Captured and with no note yet, except those that {@link FailedSteps} lists with the step that failed. */
     public List<UnstoredCapture> unstored() {
         var failing = failed.unfinishedMeetings();
         return captured.unstored().stream()
-                .filter(meeting -> !failing.contains(meeting.title()))
+                .filter(meeting -> !failing.contains(meeting.sourceId()))
                 .toList();
     }
 

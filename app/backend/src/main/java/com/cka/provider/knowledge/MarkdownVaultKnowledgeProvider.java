@@ -25,11 +25,16 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -52,8 +57,8 @@ import org.yaml.snakeyaml.resolver.Resolver;
  * so the vault opens in it, in any text editor, and directly in an LLM's context window. That is
  * the PRD's reason for choosing a folder of files over a database (7.3).
  *
- * <p>CKA itself uses only the title and the pipeline it wrote, to notice a deleted note
- * ({@link #storedTitles}); {@link #read} hands the rest to a person. Mention detection works from the {@code Knowledge} that
+ * <p>CKA itself uses only the ID and the pipeline it wrote, to find a note wherever a person has put it
+ * ({@link #notes}); {@link #read} hands the rest to a person. Mention detection works from the {@code Knowledge} that
  * {@code KnowledgeStage} puts on the bus, so the rest of the format serves people and Obsidian,
  * and is safe to change.
  */
@@ -106,7 +111,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /**
      * Reads every value as the text that was written. YAML would otherwise turn an unquoted
-     * {@code 1:1} into 61 and {@code 2026-11-08} into a date, and the note would seem deleted.
+     * {@code 1:1} into 61 and {@code 2026-11-08} into a date, and the ID or title would not match.
      */
     private static final Supplier<Yaml> AS_TEXT = () -> new Yaml(
             new SafeConstructor(new LoaderOptions()),
@@ -125,6 +130,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /** Prefixed, because a person's own {@code pipeline} property would make the note seem deleted. */
     private static final String PIPELINE_PROPERTY = "cka-pipeline";
+
+    /** Prefixed for the same reason. It is what a note is known by, because its file name changes. */
+    private static final String ID_PROPERTY = "cka-id";
 
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
@@ -152,7 +160,8 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         try {
             Files.createDirectories(vault);
             note = claimFilename(filenameFor(content.title()));
-            partial = writeToTempFile(render(pipelineId, content, summary));
+            var id = UUID.randomUUID().toString();
+            partial = writeToTempFile(render(id, pipelineId, content, summary));
             // ATOMIC_MOVE alone: every other option is ignored when it is present, and on every
             // filesystem this runs on it replaces the target — which is the empty file claimed
             // above, never somebody else's note.
@@ -161,7 +170,8 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
             var written = note;
             note = null;
             return PageReference.builder()
-                    .id(vault.relativize(written).toString())
+                    .store(storeId())
+                    .id(id)
                     .location(written.toUri().toString())
                     .build();
         } catch (IOException e) {
@@ -187,27 +197,40 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         }
     }
 
+    @Override
+    public String storeId() {
+        return "markdown-vault:" + vault;
+    }
+
+    /** One note that cannot be read may be any of them, so then none is known to be deleted. */
+    @Override
+    public Set<String> deleted(String pipelineId, Set<String> pageIds) {
+        var notes = notes(pipelineId);
+        return notes.complete()
+                ? pageIds.stream().filter(id -> !notes.byId().containsKey(id)).collect(Collectors.toSet())
+                : Set.of();
+    }
+
     /**
-     * Read back out of the notes themselves, from the {@code title} the front matter records,
-     * rather than from the filenames. A filename is this provider's own invention — illegal
-     * characters replaced, a clashing one given a timestamp — so deriving a title from one would
-     * be undoing a transformation that is deliberately not reversible. The front matter holds
-     * the title exactly as it arrived.
+     * One pipeline's notes, by the ID in their front matter. A copy somebody made of a note has the same ID,
+     * so there may be several, in the order of their paths.
      *
-     * <p>Every note on every call, subfolders included, because filing a note into a folder is
+     * @param complete false if something could not be read, which may be a note that seems to be missing
+     */
+    private record Notes(Map<String, SortedSet<Path>> byId, boolean complete) {}
+
+    /**
+     * Every note on every call, subfolders included, because filing a note into a folder is
      * an ordinary thing to do in a vault and must not read as deleting it. Folders whose name
      * starts with a dot are skipped — {@code .obsidian} is configuration and {@code .trash} is
      * where Obsidian puts what a person deleted. A vault is a few hundred files, read once per
-     * poll interval, and a cache would be a second thing to keep true about a folder whose
-     * entire point is that a person edits it behind CKA's back.
+     * poll interval and when a person opens a note, and a cache would be a second thing to keep true about
+     * a folder whose entire point is that a person edits it behind CKA's back.
      *
-     * <p>Throws for a vault that is not there. A note that cannot be read, or whose front matter
-     * does not parse, makes the answer incomplete instead: the titles that were read still
-     * count, and one odd note of somebody's own does not hide every other.
+     * <p>Throws for a vault that is not there.
      */
-    @Override
-    public StoredTitles storedTitles(String pipelineId) {
-        var titles = new HashSet<String>();
+    private Notes notes(String pipelineId) {
+        var byId = new HashMap<String, SortedSet<Path>>();
         var unreadable = new HashSet<Path>();
         try {
             // Links followed, because a vault or a folder in it may be one, and a note filed into
@@ -228,9 +251,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                             }
                             if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
                                 try {
-                                    var title = titleOf(file, pipelineId);
-                                    if (title != null) {
-                                        titles.add(title);
+                                    if (frontMatter(file, pipelineId).get(ID_PROPERTY) instanceof String id) {
+                                        byId.computeIfAbsent(id, _ -> new TreeSet<>())
+                                                .add(file);
                                     }
                                 } catch (IOException | YAMLException e) {
                                     couldNotRead(file, e);
@@ -267,65 +290,71 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the vault at " + vault, e);
         }
-        return new StoredTitles(Set.copyOf(titles), unreadable.isEmpty());
+        return new Notes(byId, unreadable.isEmpty());
     }
 
-    /**
-     * Links are resolved before the check, so one that leads out of the vault is refused, and so is a
-     * page ID with {@code ..} in it. {@link #storedTitles} does follow such a link: it gives away
-     * no more than whether a title exists.
-     */
     @Override
     public Optional<String> read(String pipelineId, String pageId, String title) {
         try {
-            var note = vault.resolve(pageId).toRealPath();
-            if (!note.startsWith(vault.toRealPath()) || !title.equals(titleOf(note, pipelineId))) {
-                return Optional.empty();
+            for (var note : notes(pipelineId).byId().getOrDefault(pageId, Collections.emptySortedSet())) {
+                var text = textOf(note);
+                if (text.isPresent()) {
+                    return text;
+                }
             }
-            var lines = new String(Files.readAllBytes(note), StandardCharsets.UTF_8)
-                    .lines()
-                    .toList();
-            return Optional.of(lines.stream()
-                    .skip(frontMatterEnd(lines) + 1)
-                    .dropWhile(String::isBlank)
-                    .collect(Collectors.joining("\n", "", "\n")));
+            // A note from before T24 has no ID in it, and is known by its path in the vault.
+            var note = vault.resolve(pageId);
+            var properties = frontMatter(note, pipelineId);
+            return title.equals(properties.get("title")) && !properties.containsKey(ID_PROPERTY)
+                    ? textOf(note)
+                    : Optional.empty();
         } catch (NoSuchFileException e) {
             return Optional.empty();
-        } catch (IOException | InvalidPathException | YAMLException e) {
+        } catch (IOException | UncheckedIOException | InvalidPathException | YAMLException e) {
             log.warn("Could not read the note {}: {}", pageId, e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
 
     /**
-     * The front matter's {@code title}, or {@code null} for a note with no front matter or no
-     * title in it — somebody's own note — or for another pipeline's. Read as YAML rather than
-     * matched as a line, because Obsidian rewrites the front matter whenever a property is edited
-     * in its panel, and it writes a plain title unquoted.
+     * Empty for a note outside the vault. Links are resolved before the check, so one that leads out is
+     * refused, and so is a path with {@code ..} in it. {@link #notes} does follow such a link: it gives
+     * away no more than whether a note exists.
+     */
+    private Optional<String> textOf(Path note) throws IOException {
+        var file = note.toRealPath();
+        if (!file.startsWith(vault.toRealPath())) {
+            return Optional.empty();
+        }
+        var lines = new String(Files.readAllBytes(file), StandardCharsets.UTF_8)
+                .lines()
+                .toList();
+        return Optional.of(lines.stream()
+                .skip(frontMatterEnd(lines) + 1)
+                .dropWhile(String::isBlank)
+                .collect(Collectors.joining("\n", "", "\n")));
+    }
+
+    /**
+     * A note's front matter, or empty for a note that has none — somebody's own — or that is another
+     * pipeline's. Read as YAML rather than matched as lines, because Obsidian rewrites the front matter
+     * whenever a property is edited in its panel, and it writes plain values unquoted.
      *
      * <p>Decoded leniently: the scan stops at a byte count, which can fall inside a character,
-     * and a stray byte further down a transcript has nothing to do with the title.
+     * and a stray byte further down a transcript has nothing to do with the front matter.
      */
-    private String titleOf(Path note, String pipelineId) throws IOException {
+    private Map<?, ?> frontMatter(Path note, String pipelineId) throws IOException {
         String head;
         try (var in = Files.newInputStream(note)) {
             head = new String(in.readNBytes(FRONT_MATTER_SCAN_BYTES), StandardCharsets.UTF_8).replace("\uFEFF", "");
         }
         var lines = head.lines().toList();
-        if (lines.isEmpty() || !lines.getFirst().strip().equals("---")) {
-            return null;
-        }
-        var end = frontMatterEnd(lines);
-        if (end < 0) {
-            return null;
-        }
-        Object frontMatter = AS_TEXT.get().load(String.join("\n", lines.subList(1, end)));
-        if (frontMatter instanceof Map<?, ?> properties
-                && properties.get("title") != null
-                && pipelineId.equals(pipelineOf(properties))) {
-            return String.valueOf(properties.get("title"));
-        }
-        return null;
+        var end = lines.isEmpty() || !lines.getFirst().strip().equals("---") ? -1 : frontMatterEnd(lines);
+        return end > 0
+                        && AS_TEXT.get().load(String.join("\n", lines.subList(1, end))) instanceof Map<?, ?> properties
+                        && pipelineId.equals(pipelineOf(properties))
+                ? properties
+                : Map.of();
     }
 
     /** The line that closes the front matter, or -1. */
@@ -427,7 +456,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * top of a file; then the summary, which is what a person came for; then the transcript it
      * was made from.
      */
-    private String render(String pipelineId, CapturedContent content, Summary summary) {
+    private String render(String id, String pipelineId, CapturedContent content, Summary summary) {
         var sb = new StringBuilder();
         sb.append("---\n")
                 .append("content-type: ")
@@ -448,6 +477,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 .append('\n')
                 .append(PIPELINE_PROPERTY + ": ")
                 .append(yaml(pipelineId))
+                .append('\n')
+                .append(ID_PROPERTY + ": ")
+                .append(yaml(id))
                 .append('\n')
                 .append("---\n\n");
 
