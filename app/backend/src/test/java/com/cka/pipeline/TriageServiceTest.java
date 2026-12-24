@@ -496,6 +496,8 @@ class TriageServiceTest {
         find("the old payments ticket");
 
         assertThat(triage.link(1, "149", "Priya")).isEqualTo(mention());
+        // Already answered, so what the ticket is no longer matters.
+        assertThat(triage.link(1, "no such ticket", "Priya")).isEqualTo(mention());
         assertThat(triage.dismiss(1, "Priya")).isEqualTo(mention());
         assertThat(mention())
                 .extracting(UnmatchedMention::state, UnmatchedMention::decidedBy)

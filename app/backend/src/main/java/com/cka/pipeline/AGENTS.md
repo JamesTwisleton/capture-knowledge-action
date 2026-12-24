@@ -51,7 +51,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
   cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
 
-## `TriageService` is the only place that carries out what a person accepted
+## `TriageService` is the only place that carries out what a person accepted or linked
 
 - **The decision and its audit entry are saved first, together; then the tracker is called, outside any
   transaction.** The database has one connection, so a slow tracker must not hold it.
@@ -59,16 +59,22 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   been done. Retrying is T17's, and a person's choice.
 - **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
   broker after the ticket had changed.
+- **Linking a mention saves a comment that is already `ACCEPTED`**, with the link and in the same
+  transaction, then hands it to the same `carryOut`. A failure, a restart and a retry are then those of any
+  accepted comment. The chain says `MENTION_LINKED`, never `ACTION_ACCEPTED`: nobody judged a proposal, and
+  the trust score counts those.
+- **The ticket is looked up before the link is saved**, in the tracker's own list, because a mention is
+  resolved once and a mistyped number would use it up.
 - **A close is accepted by itself**, because "accept all" covers comments only (T16, 1A).
 - **It is for people.** An assistant may approve comments only, so T18 must check the type before calling
-  `accept`: this service cannot tell who is calling.
+  `accept`, and decide whether `link`, which posts a comment, is open to one: this service cannot tell who is calling.
 
 ## `AuditTrail` is the audit service, and the only thing that writes a chain
 
 T10 left the question open and T14 answered it: the steps with no event
 ([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
 caller builds and hands to the store. `ActionStage` calls five of them; `TriageService` calls
-`accepted`, `rejected`, `applied` and `failed`.
+`accepted`, `rejected`, `applied`, `failed`, `mentionLinked` and `mentionDismissed`.
 
 - **Writing the store directly was fine while an entry was three fields.** Now that it is
   wider, two writers are two vocabularies, and the one that forgets the action type costs the trust
