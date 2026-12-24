@@ -12,20 +12,26 @@ import com.cka.core.CapturedContent;
 import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
-import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.core.event.ActionProposed;
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.KnowledgeStored;
+import com.cka.pipeline.AuditTrail;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -45,6 +51,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -80,14 +87,16 @@ class WhatAssistantsReceiveTest {
     private static final String THEIR_SPEECH = "Said in the other team's meeting";
 
     /** What an error in its own words can hold. */
-    private static final String SECRET = "sk-made-up-secret in /made/up/path at https://drive.example/made-up";
+    private static final String SECRET = "sk-made-up-secret in /made/up/path at https://internal.example/x";
+
+    private static final String RECORDING = "https://drive.example/recording";
 
     private static final String PERSON = "pat@example.com";
 
-    /** Items 1 and 2 are ours, and 3 and 4 are theirs. */
+    /** Items 1 and 2 are ours, and 3 and 4 are theirs. Of each two, the second failed, after a person accepted it. */
     private static final Map<String, Map<String, Object>> EVERY_TOOL = Map.of(
             "get_decision_history", Map.of("meetingId", OURS.toString()),
-            "get_review_item", Map.of("itemId", 1),
+            "get_review_item", Map.of("itemId", 2),
             "get_status", Map.of(),
             "list_failures", Map.of(),
             "list_items_to_review", Map.of(),
@@ -108,7 +117,7 @@ class WhatAssistantsReceiveTest {
     private AuditStore audit;
 
     @Autowired
-    private CapturedItems captured;
+    private PipelineProviders providers;
 
     @Autowired
     private JdbcOperations jdbc;
@@ -133,6 +142,7 @@ class WhatAssistantsReceiveTest {
                         "captured_item",
                         "sqlite_sequence")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
+        FileSystemUtils.deleteRecursively(directory.resolve("vault"));
         doReturn(List.of(new ProviderChecks.Status("llm", ProviderChecks.State.DOWN, SECRET, Instant.EPOCH)))
                 .when(checks)
                 .latest();
@@ -144,30 +154,21 @@ class WhatAssistantsReceiveTest {
 
     private void holds(String pipeline, UUID chain, String speech) throws Exception {
         var content = CapturedContent.builder()
-                .title(speech)
+                .title(title(speech))
                 .contentType("Unknown")
-                .sourceUri(SECRET)
+                .sourceUri(RECORDING)
                 .transcript(speech)
                 .build();
-        var file = pipeline + ".md";
-        Files.createDirectories(directory.resolve("vault"));
-        Files.writeString(
-                directory.resolve("vault").resolve(file),
-                "---\ntitle: " + JSON.writeValueAsString(speech) + "\ncka-pipeline: " + pipeline + "\nsource: "
-                        + JSON.writeValueAsString(SECRET) + "\n---\n# Transcript\n\n" + speech + "\n");
-        triage.addNote(
-                pipeline,
-                chain,
-                Knowledge.builder()
-                        .page(PageReference.builder().id(file).location(SECRET).build())
-                        .content(content)
-                        .summary(Summary.builder()
-                                .text(speech)
-                                .producedBy(MODEL)
-                                .promptVersion(1)
-                                .build())
-                        .build());
-        for (var title : List.of(speech, speech + " with no note")) {
+        var summary = Summary.builder()
+                .text(speech)
+                .producedBy(MODEL)
+                .promptVersion(1)
+                .build();
+        // Written by CKA itself, so that this is what a note really holds.
+        var page = providers.current(PIPELINE).knowledge().store(pipeline, content, summary);
+        var stored = new KnowledgeStored(pipeline, chain, new Knowledge(page, content, summary));
+        triage.addNote(pipeline, chain, stored.knowledge());
+        for (var title : List.of(content.title(), content.title() + " with no note")) {
             jdbc.update(
                     "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, 0)", pipeline, title);
         }
@@ -185,43 +186,54 @@ class WhatAssistantsReceiveTest {
                 0.5);
         failedStep(pipeline, chain, speech);
 
+        // Those whose wording holds an error, an address or a path are worded by CKA itself.
+        var bus = new InMemoryEventBus();
+        var trail = new AuditTrail(audit, bus, Clock.systemUTC());
+        trail.start();
+        bus.publish(new ContentCaptured(pipeline, chain, content));
+        bus.publish(stored);
+        trail.judgingFailed(stored, SECRET);
+        trail.requestNotProposed(stored, "142", SECRET);
+        var proposal = new ActionProposed(pipeline, chain, action(speech, "142"));
+        trail.failed(proposal, SECRET);
+        trail.dismissed(proposal, SECRET, PERSON);
+        trail.stepDismissed(
+                pipeline,
+                new FailedEvent(1, chain, speech, "action", SECRET, false, Instant.EPOCH, FailedEvent.State.FAILED),
+                PERSON);
+        var worded = audit.chain(chain).stream().map(AuditEntry::step).toList();
         for (var step : AuditStep.values()) {
-            audit.record(AuditEntry.builder()
-                    .pipelineId(pipeline)
-                    .chainId(chain)
-                    .step(step)
-                    .recordedAt(Instant.now())
-                    .detail(
-                            switch (step) {
-                                // As AuditTrail writes them: an address, a path, or an error in its own words.
-                                case CONTENT_CAPTURED,
-                                        KNOWLEDGE_STORED,
-                                        JUDGING_FAILED,
-                                        STEP_DISMISSED,
-                                        REQUEST_NOT_PROPOSED,
-                                        ACTION_DISMISSED,
-                                        ACTION_FAILED -> SECRET;
-                                default -> speech;
-                            })
-                    .decider(Decider.human(PERSON))
-                    .build());
+            if (!worded.contains(step)) {
+                audit.record(AuditEntry.builder()
+                        .pipelineId(pipeline)
+                        .chainId(chain)
+                        .step(step)
+                        .recordedAt(Instant.now())
+                        .detail(step == AuditStep.THRESHOLD_CHANGED ? SECRET : speech)
+                        .decider(Decider.human(PERSON))
+                        .build());
+            }
         }
     }
 
+    /** A title is one line. */
+    private static String title(String speech) {
+        return speech.replace('\n', ' ');
+    }
+
+    private static Action action(String speech, String ticket) {
+        return Action.builder()
+                .type(ActionType.CLOSE)
+                .workItemId(ticket)
+                .excerpt(speech)
+                .confidence(0.7)
+                .threshold(0.9)
+                .decidedBy(MODEL)
+                .build();
+    }
+
     private void act(String pipeline, UUID chain, String speech, String ticket, ActionState state, String error) {
-        triage.addAction(
-                pipeline,
-                chain,
-                Action.builder()
-                        .type(ActionType.CLOSE)
-                        .workItemId(ticket)
-                        .excerpt(speech)
-                        .confidence(0.7)
-                        .threshold(0.9)
-                        .decidedBy(MODEL)
-                        .build(),
-                state,
-                error);
+        triage.addAction(pipeline, chain, action(speech, ticket), state, error);
         jdbc.update("UPDATE action SET decided_by = ?, decided_at = 0 WHERE state = 'FAILED'", PERSON);
     }
 
@@ -322,7 +334,7 @@ class WhatAssistantsReceiveTest {
             assertThat(speech).as(tool).allSatisfy(field -> {
                 assertThat(field.getKey().substring(field.getKey().lastIndexOf('/') + 1))
                         .startsWith("quoted");
-                assertThat(field.getValue()).contains(SPEECH);
+                assertThat(title(field.getValue())).contains(title(SPEECH));
             });
             assertThat(speech.isEmpty()).as(tool).isEqualTo(tool.equals("get_status"));
             // The same answer is sent as text, for clients that read only that.
@@ -345,11 +357,14 @@ class WhatAssistantsReceiveTest {
     }
 
     @Test
-    @DisplayName("No key, error text, path, address or person's name is in any answer")
+    @DisplayName("No key, error text, path, address or person's name is in any answer, but for a note's own link")
     void nothingSecret() {
-        fromEveryTool((tool, answer) -> assertThat(answer.toString())
-                .as(tool)
-                .doesNotContain("sk-made-up", "/made/up", "drive.example", PERSON, KEY, directory.toString()));
+        fromEveryTool((tool, answer) -> {
+            assertThat(answer.toString())
+                    .as(tool)
+                    .doesNotContain("sk-made-up", "/made/up", "internal.example", PERSON, KEY, directory.toString());
+            assertThat(answer.toString().contains(RECORDING)).as(tool).isEqualTo(tool.equals("read_meeting_note"));
+        });
     }
 
     @Test

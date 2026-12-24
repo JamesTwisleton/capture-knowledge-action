@@ -24,6 +24,8 @@ import com.cka.pipeline.FailedSteps;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.FolderWatcher;
+import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.testsupport.Browser;
@@ -103,6 +105,9 @@ class AssistantToolsTest {
     /** Not the real one: its timer would call the spies while a test is setting them up. */
     @MockitoBean
     private ProviderChecks checks;
+
+    @MockitoBean
+    private FolderWatcher watcher;
 
     @Autowired
     private JdbcOperations jdbc;
@@ -384,6 +389,52 @@ class AssistantToolsTest {
     }
 
     @Test
+    @DisplayName("Status says whether CKA is watching for recordings, before the first look has ended and after")
+    void watching() {
+        assertThat(json("get_status", Map.of()).has("watching")).isFalse();
+
+        doReturn(new PollingStatus(0, 0, null)).when(watcher).status();
+        assertThat(json("get_status", Map.of()).path("watching"))
+                .isEqualTo(JSON.valueToTree(Map.of("looks", 0, "meetingsCaptured", 0)));
+
+        doReturn(new PollingStatus(3, 2, Instant.EPOCH)).when(watcher).status();
+        assertThat(json("get_status", Map.of()).path("watching"))
+                .isEqualTo(JSON.valueToTree(
+                        Map.of("looks", 3, "meetingsCaptured", 2, "lastLookedAt", "1970-01-01T00:00:00Z")));
+    }
+
+    @Test
+    @DisplayName("The history names the ticket that a request or a failure was about, without the reason")
+    void reasonsAreLeftOut() {
+        for (var detail : List.of("A request about 142 was not proposed: it is closed", "Worded some other way")) {
+            audit.record(step(AuditStep.REQUEST_NOT_PROPOSED).detail(detail).build());
+        }
+
+        var steps = json("get_decision_history", Map.of("meetingId", REFINEMENT.toString()))
+                .path("steps");
+
+        assertThat(steps.at("/0/quotedDetail").asString()).isEqualTo("A request about 142 was not proposed");
+        assertThat(steps.at("/1").has("quotedDetail")).isFalse();
+    }
+
+    @Test
+    @DisplayName("What belongs to a meeting whose title is not known is listed without one")
+    void titleNotKnown() {
+        propose(ActionType.COMMENT, "142", ActionState.PENDING);
+        store.addUnmatched(PIPELINE, REFINEMENT, mention("the token thing"), 0.5);
+        failedStep(PIPELINE, REFINEMENT, "action", "FAILED", "x");
+        jdbc.update("DELETE FROM meeting");
+        jdbc.update("UPDATE failed_event SET title = NULL");
+
+        assertThat(json("list_items_to_review", Map.of()).at("/items/0").has("quotedMeetingTitle"))
+                .isFalse();
+        assertThat(json("list_unmatched_mentions", Map.of()).at("/mentions/0").has("quotedMeetingTitle"))
+                .isFalse();
+        assertThat(json("list_failures", Map.of()).at("/failedSteps/0").has("quotedMeetingTitle"))
+                .isFalse();
+    }
+
+    @Test
     @DisplayName("A list too long for an assistant is cut to 50, and says so")
     void longListsAreCut() throws Exception {
         for (var i = 0; i < 50; i++) {
@@ -428,8 +479,12 @@ class AssistantToolsTest {
         for (var i = 0; i < 51; i++) {
             captured.remember("Meeting " + i);
         }
+        jdbc.update("UPDATE captured_item SET captured_at = 9999999999999 WHERE title = 'Meeting 50'");
         var notes = json("list_failures", Map.of());
         assertThat(notes.path("meetingsWithoutNotes").size()).isEqualTo(50);
+        assertThat(notes.at("/meetingsWithoutNotes/0/quotedTitle").asString())
+                .as("the newest")
+                .isEqualTo("Meeting 50");
         assertThat(notes.path("thereAreMore").asBoolean()).isTrue();
     }
 

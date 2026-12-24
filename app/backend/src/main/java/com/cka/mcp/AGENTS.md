@@ -17,10 +17,12 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
   own notes is in `AssistantTools`. Move it if REST gets a search.
 - **What a person said or typed goes in a field whose name starts with `quoted`**, titles included, and the
   tool's description ends with `QUOTED`. The name is the mark, so speech that imitates CKA stays inside it.
-- **An assistant gets less than a viewer.** No error text, path, address or person's name: it goes to
+- **An assistant gets less than a viewer.** CKA adds no error text, path, address or person's name: it goes to
   the company that runs the assistant, and an error can hold anything. A tool says that something failed, and
-  CKA's page says why. Give a record its own fields; never return one of the API's.
-- **A new `AuditStep` does not compile until `isFitToSend` lists it.** Say no if its detail can hold an error.
+  CKA's page says why. Give a record its own fields; never return one of the API's. A note is the exception: it
+  is sent as written, with its link to the recording.
+- **A new `AuditStep` does not compile until `fitToSend` lists it.** If its detail can hold an error, the error
+  must come last, after `": "`, as `AuditTrail` words it now.
 - **`WhatAssistantsReceiveTest` calls every tool** with hostile speech, secrets and another pipeline's data in
   the database, and fails until a new tool is added to it. T18-4's tools change things, so its
   `nothingChanges` must then keep to those that only read.

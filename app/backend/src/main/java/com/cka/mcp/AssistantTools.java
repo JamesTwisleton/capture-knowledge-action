@@ -46,8 +46,9 @@ import org.springframework.stereotype.Component;
 /**
  * What somebody's own assistant can ask CKA (T18). The descriptions are how it picks a tool.
  *
- * <p>Whatever a person said or typed goes in a field whose name starts with {@code quoted}. No error text,
- * path, address or person's name goes in any: the records below leave them out.
+ * <p>Whatever a person said or typed goes in a field whose name starts with {@code quoted}. CKA adds no error
+ * text, path, address or person's name: the records below leave them out. A note is sent as it is written, so
+ * with its link to the recording.
  */
 @Slf4j
 @Component
@@ -132,8 +133,8 @@ class AssistantTools {
             name = "get_decision_history",
             description = "Tells step by step what CKA and people did with one meeting, oldest first, with the scores"
                     + " behind each decision. Use it when somebody asks why CKA did something, or did not. It says"
-                    + " that a step failed but not why, and that a person decided but not who: CKA's own page shows"
-                    + " both." + QUOTED,
+                    + " that something failed or was not proposed but not why, and that a person decided but not"
+                    + " who: CKA's own page shows both." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -228,6 +229,7 @@ class AssistantTools {
                 checks.latest().stream().map(Connection::of).toList(),
                 Optional.ofNullable(watcher.getIfAvailable())
                         .map(FolderWatcher::status)
+                        .map(Watching::of)
                         .orElse(null)));
     }
 
@@ -255,7 +257,9 @@ class AssistantTools {
                     .filter(step -> step.chainId() != null)
                     .toList();
             var items = triage.actions(ActionState.FAILED, MOST + 1);
-            var unstored = meetings.unstored();
+            var unstored = meetings.unstored().stream()
+                    .sorted(Comparator.comparing(UnstoredCapture::capturedAt).reversed())
+                    .toList();
             return new Failures(
                     first(steps, Failure::of),
                     first(items, Item::of),
@@ -379,7 +383,7 @@ class AssistantTools {
                     entry.step(),
                     entry.recordedAt(),
                     entry.decider().kind() == Decider.Kind.HUMAN,
-                    isFitToSend(entry.step()) ? entry.detail() : null,
+                    fitToSend(entry),
                     entry.confidence(),
                     entry.threshold(),
                     by.map(Provenance::provider).orElse(null),
@@ -387,18 +391,12 @@ class AssistantTools {
         }
 
         /** No default, so that a new step does not compile until somebody has decided. */
-        private static boolean isFitToSend(AuditStep step) {
-            return switch (step) {
-                // An address, a path, or an error in its own words.
-                case CONTENT_CAPTURED,
-                        KNOWLEDGE_STORED,
-                        JUDGING_FAILED,
-                        STEP_DISMISSED,
-                        REQUEST_NOT_PROPOSED,
-                        ACTION_DISMISSED,
-                        ACTION_FAILED -> false;
-                // About a setting and not a meeting.
-                case THRESHOLD_CHANGED -> false;
+        private static @Nullable String fitToSend(AuditEntry entry) {
+            return switch (entry.step()) {
+                // An address, a path, or a setting that belongs to no meeting.
+                case CONTENT_CAPTURED, KNOWLEDGE_STORED, THRESHOLD_CHANGED -> null;
+                case JUDGING_FAILED, STEP_DISMISSED, REQUEST_NOT_PROPOSED, ACTION_DISMISSED, ACTION_FAILED ->
+                    withoutReason(entry.detail());
                 case CONTENT_SUMMARISED,
                         MENTION_UNMATCHED,
                         MENTION_LINKED,
@@ -410,8 +408,14 @@ class AssistantTools {
                         ACTION_ACCEPTED,
                         ACTION_REJECTED,
                         ACTION_RETRIED,
-                        ACTION_APPLIED -> true;
+                        ACTION_APPLIED -> entry.detail();
             };
+        }
+
+        /** The reason can be an error in its own words. It comes last, after a colon, or nothing is sent. */
+        private static @Nullable String withoutReason(String detail) {
+            var reason = detail.indexOf(": ");
+            return reason < 0 ? null : detail.substring(0, reason);
         }
     }
 
@@ -437,7 +441,17 @@ class AssistantTools {
 
     /** @param watching missing when no folder is watched */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Status(List<Connection> connections, @Nullable PollingStatus watching) {}
+    record Status(List<Connection> connections, @Nullable Watching watching) {}
+
+    /** @param lastLookedAt missing until the first look has ended */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Watching(
+            int looks, int meetingsCaptured, @Nullable Instant lastLookedAt) {
+
+        static Watching of(PollingStatus status) {
+            return new Watching(status.polls(), status.captured(), status.lastPolledAt());
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Connection(
