@@ -159,6 +159,8 @@ class DemoWiringTest {
         var realVault = folders.data().resolve("vault");
         var link = Files.createSymbolicLink(
                 directory.resolve("link"), folders.data().resolve("demo"));
+        var leadsOut = Files.createSymbolicLink(
+                folders.data().resolve("demo/out"), Files.createDirectories(directory.resolve("deep/er")));
         var mountedElsewhere = Files.createDirectory(directory.resolve("mounted"));
         Files.createFile(mountedElsewhere.resolve(DemoData.VAULT_MARK));
 
@@ -168,7 +170,7 @@ class DemoWiringTest {
         jdbc.execute("PRAGMA application_id = " + DemoData.DATABASE_MARK);
         DemoFolders.close(jdbc);
         // SQLite follows the link before it applies "..", so this is in data/demo.
-        var throughALink = Files.createSymbolicLink(directory.resolve("deep"), folders.vault())
+        var throughALink = Files.createSymbolicLink(directory.resolve("through"), folders.vault())
                 .resolve("../cka.db");
         for (var database : List.of(folders.database(), throughALink, databaseElsewhere)) {
             assertThatThrownBy(() -> start(database, realVault))
@@ -180,7 +182,8 @@ class DemoWiringTest {
         for (var vault : List.of(
                 folders.vault(),
                 folders.vault().resolve("Work"),
-                folders.data().resolve("vault/../demo/vault"),
+                // CKA's vault removes ".." before it follows the link, so this is in data/demo.
+                leadsOut.resolve("../vault"),
                 link.resolve("vault"),
                 mountedElsewhere,
                 mountedElsewhere.resolve("Work"))) {
