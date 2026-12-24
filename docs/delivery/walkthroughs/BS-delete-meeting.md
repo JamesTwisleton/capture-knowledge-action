@@ -23,6 +23,9 @@ capture the meeting again, and copies stay in the database. Now an administrator
 | Database file: SQLite leaves deleted text in the file | The file is written again without it |
 | Messages waiting in RabbitMQ, or set aside there | Thrown away when their turn comes, before any step sees them |
 
+**The audit chain is not tamper-evident**, before this or after it: anybody who can write to the database file can change
+it unnoticed. Nothing in CKA checks it.
+
 **What CKA cannot delete.** The answer to the request says this too.
 
 - Comments already on tickets. It names the tickets.
@@ -76,13 +79,13 @@ Somebody who guesses the title can check the guess, so it is not a secret.
 1. `V22__deleted_meeting.sql`, then `DeletedMeetings.delete`.
 2. `MeetingDeletion`: `delete`, then `guarding`.
 3. `AuditTrail.withoutWords`, for what is left of each step.
+   People cannot type a reason anywhere, and an entry names a ticket by its ID, never by its title.
 4. `MeetingDeletionTest.noneOfItsWordsIsLeft`, which reads every file on the disk.
 
 ## Still weak
 
-- **Nothing on this line proves that an audit chain was not tampered with**, so "still verifies" means what the tests
-  check: every step is there, in order, with its time, person, score and model. If signatures are added later, a
-  deletion has to sign the changed steps again.
+- **Whoever adds hashes to the audit chain must allow for this.** Deleting a meeting replaces the words in its entries, so
+  a hash over those words would then fail. Hash the words apart from the rest, or sign the replacement.
 - **A transcript waiting for a provider that is switched off stays in RabbitMQ** until that provider is on again.
 - **A new meeting with a deleted title is never captured.** Rename its files first.
 - **The logs keep the title**, and so does whoever has a copy of the vault.

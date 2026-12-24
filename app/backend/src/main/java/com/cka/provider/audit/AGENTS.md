@@ -45,3 +45,4 @@ and the record to everything PRD 9.3 requires and added the decision history.
   queries rather than string matches.
 - **An entry is changed in one case only: its meeting is deleted.** `rewriteDetails` replaces `detail` and nothing else,
   so the chain keeps every step, its order, time, person, score and model.
+  Nothing hashes the chain today. Whoever adds that has to allow for this replacement.
