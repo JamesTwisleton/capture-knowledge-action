@@ -51,9 +51,12 @@ class AllowedHostsTest {
                 "[::1]:8080",
                 "cka.example.com",
                 "CKA.Example.com:443",
-                "other.example.com"
+                "other.example.com",
+                // A final dot only marks a name as complete: DNS treats both spellings as one name.
+                "localhost.",
+                "cka.example.com.:443"
             })
-    @DisplayName("CKA's own names are answered, in any case and with any port")
+    @DisplayName("CKA's own names are answered, in any case, with any port or a final dot")
     void ownName(String host) throws IOException {
         assertThat(get("/actuator/health", "Host: " + host))
                 .startsWith("HTTP/1.1 200")
@@ -68,7 +71,9 @@ class AllowedHostsTest {
                 "localhost.evil.example",
                 "evil.localhost",
                 "sub.cka.example.com",
-                "localhost.",
+                "evil.example.",
+                "localhost.evil.example.",
+                "evil.localhost.",
                 "0.0.0.0",
                 "127.1",
                 "[::]",
@@ -98,9 +103,10 @@ class AllowedHostsTest {
     }
 
     @Test
-    @DisplayName("no Host, two Hosts, or an address line that disagrees with it are refused")
+    @DisplayName("no Host, two Hosts, two final dots, or an address line that disagrees with it are refused")
     void malformed() throws IOException {
         assertThat(get("/actuator/health", "Accept: */*")).startsWith("HTTP/1.1 400");
+        assertThat(get("/actuator/health", "Host: localhost..")).startsWith("HTTP/1.1 400");
         assertThat(get("/actuator/health", "Host: localhost\r\nHost: evil.example"))
                 .startsWith("HTTP/1.1 400");
         assertThat(get("http://localhost/actuator/health", "Host: evil.example"))
