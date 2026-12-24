@@ -51,6 +51,19 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
   provider to call, so the two landed together. An interface with no implementation yet is simply
   a stage not started, which the log says on boot rather than leaving to be inferred.
 
+## Looking providers up
+
+A stage never holds a provider (T25). It asks `PipelineProviders` for the event's pipeline when it starts
+an event, and uses that `ProviderSet` until the event is finished. `TriageService` does the same for each
+request. So providers can change while CKA runs, and two pipelines can differ.
+
+- **Ask once.** Asking again halfway could judge a meeting against one tracker's tickets and comment in another.
+- **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
+  by the new provider. An event given out again after a restart looks again too.
+- **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
+- **These still keep the provider they started with:** the content listener, `RecaptureDeletedNotes` and
+  the controllers in `com.cka.api`. T25-3 needs them to change before it can switch anything.
+
 ## Gotchas
 
 - **`checkHealth()` is not an Actuator `HealthIndicator`, deliberately.** Actuator rolls every

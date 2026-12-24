@@ -20,6 +20,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 
 - **An event carries its pipeline's ID, and a stage copies it to what it publishes** (T30). Never
   write one in a stage: a constant would file one pipeline's work under another.
+- **A stage asks for its providers once per event, and never holds one** (T25). See
+  [`provider/AGENTS.md`](../provider/AGENTS.md#looking-providers-up).
 - **Framework-free, like `core`.** Stages are plain classes with constructor injection
   (`@RequiredArgsConstructor`) and a `start()` that subscribes. Spring wiring lives in
   `com.cka.config` once there are real providers to wire — see

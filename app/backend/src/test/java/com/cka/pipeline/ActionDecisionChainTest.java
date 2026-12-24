@@ -21,6 +21,7 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.ActionApplied;
 import com.cka.core.event.ActionProposed;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
@@ -106,6 +107,8 @@ class ActionDecisionChainTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
 
+    private final ProviderSet providers = new ProviderSet(llm, knowledge, decision, workItems);
+
     private AuditTrail auditTrail;
 
     @DynamicPropertySource
@@ -128,13 +131,12 @@ class ActionDecisionChainTest {
         // event before the stage reacting to it publishes the next one.
         auditTrail.start();
         new CaptureStage("default", listener, bus).start();
-        new SummariseStage(llm, bus).start();
-        new KnowledgeStage(knowledge, bus).start();
+        new SummariseStage(_ -> providers, bus).start();
+        new KnowledgeStage(_ -> providers, bus).start();
         new ActionStage(
-                        decision,
-                        workItems,
+                        _ -> providers,
                         new CommentPolicy(false),
-                        () -> thresholds.current("default"),
+                        thresholds::current,
                         10,
                         Duration.ofMinutes(1),
                         new TriggerPhrase("for the rubber duck"),
