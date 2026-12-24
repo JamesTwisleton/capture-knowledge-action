@@ -65,7 +65,7 @@ ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
 
 ## Looking providers up
 
-A stage never holds a provider (T25). It asks `PipelineProviders` for the event's pipeline when it starts
+No stage but Capture holds a provider (T25). It asks `PipelineProviders` for the event's pipeline when it starts
 an event, and uses that `ProviderSet` until the event is finished. `TriageService` does the same for each
 request. So providers can change while CKA runs, and two pipelines can differ.
 
@@ -73,8 +73,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **These still keep the provider they started with:** the content listener, `RecaptureDeletedNotes` and
-  `ProviderChecks`. T25-3 needs them to change before it can switch anything.
+- **`CaptureStage`, `RecaptureDeletedNotes` and `ProviderChecks` still keep the provider they started with.**
+  T25-3 needs all three to change first.
 
 ## Gotchas
 

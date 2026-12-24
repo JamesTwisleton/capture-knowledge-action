@@ -73,9 +73,8 @@ public class PipelineConfiguration {
      * yet; Spring's own documentation limits it to auto-configuration for exactly that reason.
      * Both this class and the providers are found by scanning, so "is there an LLM provider?"
      * would be answered in whatever order the scan happens to produce. Asking once every bean
-     * definition exists gets one answer instead — which an {@link ObjectProvider} read while a
-     * bean is built does, or inside the listener, and so would a plain {@code Optional} parameter; what matters is only
-     * that the question is not asked while configuration classes are still being processed.
+     * definition exists gets one answer instead, whether from an {@link ObjectProvider} or a
+     * plain {@code Optional} parameter.
      *
      * <p>Nothing to start is a supported way to run: with {@code CKA_PROVIDER_LLM=none} the
      * capture and knowledge halves still work, and the log says why summarising is off rather

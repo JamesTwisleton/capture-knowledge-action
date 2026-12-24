@@ -201,7 +201,7 @@ class ProvidersConfigurationTest {
                 List.of(
                         () -> set.workItems().candidatePool(),
                         () -> set.workItems().comment("1", null),
-                        () -> set.workItems().close("1"));
+                        () -> set.workItems().close("1", false));
         };
     }
 }

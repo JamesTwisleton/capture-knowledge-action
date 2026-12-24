@@ -8,7 +8,7 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
 |---|---|
 | `scoreMentions` | one passage in; a yes/no probability per open ticket, and one for "a ticket that is not listed" |
 | `requestedChange` | one sentence and one ticket in; the change asked for and how sure, or nothing |
-| Table | `action_threshold`, one row per pipeline, created by `V5__action_threshold.sql`, which seeds `default` |
+| Table | `action_threshold`, one row per pipeline, created by `V5__action_threshold.sql`, which seeds `default`; `V10` adds when each line moved |
 
 - **Each score is its own `Noul`, TypeSafe's yes/no question.** Scores do not share a total, so two
   tickets in one passage can both be near 1. Do not normalise them.
@@ -16,8 +16,10 @@ and whichever model `CKA_PROVIDER_DECISION` selects answers, through [`questions
   `ActionStage` reject the whole meeting.
 - **Thresholds are not a provider's job.** It reports confidences and `ActionStage` compares them,
   so the same gates apply whichever provider scored.
-- **`SqlThresholds.current` is read on every run.** T23 lets a person change the row while CKA
-  runs. The database refuses a floor above the threshold.
+- **`SqlThresholds.current` is read once for each meeting**, when judging starts, because a person can move a
+  line while CKA runs. `move` refuses to let the two mention lines cross or meet, in the `UPDATE` itself. The
+  database refuses only crossing.
+- **There is no way to move the close line**, because every close waits for a person whatever it scores.
 - **Ticket titles and descriptions are untrusted text.** Anyone who can open an issue wrote them.
 - **An exception must not quote the passage or the model's answer.** Its message is written to the
   log and to the audit chain.

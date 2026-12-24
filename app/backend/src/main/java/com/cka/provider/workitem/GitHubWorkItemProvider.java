@@ -24,8 +24,8 @@ import org.springframework.web.client.RestClientException;
 /**
  * One GitHub repository's issues (T13): list them, comment on one, close one.
  *
- * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here;
- * T17 decides that.
+ * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here:
+ * that is a person's choice.
  */
 @Slf4j
 public class GitHubWorkItemProvider implements WorkItemProvider {
@@ -119,10 +119,20 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public boolean close(String workItemId) {
+    public boolean close(String workItemId, boolean retry) {
         var doing = "close issue " + workItemId;
         if (CLOSED.equals(issue(workItemId, doing).state())) {
             return false;
+        }
+        // Reopened at any time: this computer's clock may be minutes off, so times cannot be compared safely.
+        if (retry
+                && everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
+                        .anyMatch(event -> "reopened".equals(event.event()))) {
+            throw new GitHubException(
+                    "Could not " + doing + ": somebody has reopened it, and a retry never closes a reopened ticket."
+                            + " Close it on GitHub, or dismiss this",
+                    null,
+                    null);
         }
         change(
                 doing,
@@ -202,8 +212,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         } catch (GitHubException e) {
             throw e.status() != null && e.status() < 500
                     ? e
-                    : new GitHubException(
-                            e.getMessage() + ". It may have been done, so check the ticket", e.status(), e);
+                    : new GitHubException(e.getMessage() + ". It " + MAY_BE_DONE, e.status(), e);
         }
     }
 
@@ -220,4 +229,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     private record Body(String body) {}
+
+    private record Event(String event) {}
 }

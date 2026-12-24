@@ -29,6 +29,9 @@ public class FakeGitHub implements AutoCloseable {
     final List<Map<String, Object>> issues = new CopyOnWriteArrayList<>();
     public final Map<String, List<String>> comments = new TreeMap<>();
 
+    /** What has happened to issue 1, oldest first. Every other issue has only been labelled. */
+    final List<Map<String, Object>> events = new CopyOnWriteArrayList<>();
+
     /** Each request as "METHOD path body", in order. */
     final List<String> requests = new CopyOnWriteArrayList<>();
 
@@ -94,6 +97,8 @@ public class FakeGitHub implements AutoCloseable {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
             } else if (path.equals(ISSUES + "/" + number) && !isWrite) {
                 respond(exchange, 200, json.writeValueAsString(issue(number)));
+            } else if (path.endsWith("/events")) {
+                respondWithPage(exchange, number.equals("1") ? events : List.of(Map.of("event", "labeled")));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
                 if (!loseAnswers) {
                     respond(exchange, 200, "{}");

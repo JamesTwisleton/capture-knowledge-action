@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -50,6 +51,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +72,8 @@ import org.springframework.transaction.support.TransactionOperations;
 @SpringBootTest(properties = "cka.provider.eventbus=none")
 @DisplayName("What a person accepts or links is done once, and the list says how it went (T15, T23)")
 class TriageServiceTest {
+
+    private static final String TIMED_OUT = "Timed out. It may have been done, so check the ticket";
 
     @Autowired
     private JdbcOperations jdbc;
@@ -98,7 +102,7 @@ class TriageServiceTest {
         store = new TriageStore(jdbc, Clock.systemUTC());
         store.addNote("default", chain, notes());
         triage = service(entries, tracker);
-        when(tracker.close(any())).thenReturn(true);
+        when(tracker.close(any(), anyBoolean())).thenReturn(true);
         when(tracker.candidatePool())
                 .thenReturn(List.of(ticket("149", false), ticket("150", false), ticket("7", true)));
     }
@@ -122,6 +126,51 @@ class TriageServiceTest {
             assertThat(entry.confidence()).isEqualTo(0.7);
             assertThat(entry.producedBy()).isEqualTo(scorer());
         });
+    }
+
+    @Test
+    @DisplayName("A comment points to its own meeting's notes, and not to another's")
+    void aCommentPointsToItsOwnNotes() {
+        var other = ChainId.next();
+        store.addNote(
+                "default",
+                other,
+                Knowledge.builder()
+                        .page(PageReference.builder()
+                                .id("other.md")
+                                .location("file:///vault/other.md")
+                                .build())
+                        .content(notes().content())
+                        .summary(notes().summary())
+                        .build());
+        propose(ActionType.COMMENT, "149");
+        jdbc.update("UPDATE action SET chain_id = ?", other.toString());
+
+        triage.accept(List.of(1L), "Sam");
+
+        verify(tracker)
+                .comment(
+                        "149",
+                        new CommentPolicy(true)
+                                .comment(other, notes().content().title(), "file:///vault/other.md", "about 149"));
+    }
+
+    @Test
+    @DisplayName("An action whose end is recorded already gets no second end")
+    void anActionEndsOnce() {
+        propose(ActionType.COMMENT, "149");
+        // As when a second CKA starts on the same database while the first is still posting.
+        doAnswer(_ -> {
+                    service(entries, tracker).failInterrupted();
+                    return null;
+                })
+                .when(tracker)
+                .comment(any(), any());
+
+        triage.accept(List.of(1L), "Sam");
+
+        assertThat(steps()).containsExactly(AuditStep.ACTION_ACCEPTED, AuditStep.ACTION_FAILED);
+        assertThat(triage.actions(null, 10)).extracting(TriagedAction::state).containsExactly(ActionState.FAILED);
     }
 
     @Test
@@ -184,7 +233,7 @@ class TriageServiceTest {
         }
 
         var accepted = triage.actions(null, 1).getFirst().state() == ActionState.APPLIED;
-        verify(tracker, times(accepted ? 1 : 0)).close("142");
+        verify(tracker, times(accepted ? 1 : 0)).close(eq("142"), anyBoolean());
         assertThat(steps())
                 .containsExactly(
                         accepted
@@ -263,7 +312,11 @@ class TriageServiceTest {
         find("the login ticket");
         var next = mock(WorkItemProvider.class);
         var current = new AtomicReference<>(tracker);
-        var service = serviceAsking(entries, current::get);
+        var lookups = new AtomicInteger();
+        var service = serviceAsking(entries, () -> {
+            lookups.incrementAndGet();
+            return current.get();
+        });
         doAnswer(_ -> {
                     current.set(next);
                     return null;
@@ -284,6 +337,16 @@ class TriageServiceTest {
         });
         service.link(1, "160", "Sam");
         verify(next).comment(eq("160"), any());
+
+        propose(ActionType.COMMENT, "152");
+        var failed = triage.actions(null, 1).getFirst().id();
+        doThrow(new IllegalStateException("GitHub is down"))
+                .doNothing()
+                .when(tracker)
+                .comment(eq("152"), any());
+        service.accept(List.of(failed), "Sam");
+        assertThat(service.retry(failed, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        assertThat(lookups).as("one for each request").hasValue(5);
     }
 
     @Test
@@ -321,7 +384,7 @@ class TriageServiceTest {
     @DisplayName("A ticket somebody had already closed counts as closed, and the chain says it was not CKA")
     void anAlreadyClosedTicketSaysSo() {
         propose(ActionType.CLOSE, "142");
-        when(tracker.close("142")).thenReturn(false);
+        when(tracker.close(eq("142"), anyBoolean())).thenReturn(false);
 
         assertThat(triage.accept(List.of(1L), "Sam"))
                 .extracting(TriagedAction::state)
@@ -669,7 +732,7 @@ class TriageServiceTest {
     @DisplayName("A comment on that ticket that waits, failed or was rejected is not overridden: the link is refused")
     @EnumSource(
             value = ActionState.class,
-            names = {"PENDING", "REJECTED", "FAILED"})
+            names = {"PENDING", "REJECTED", "FAILED", "DISMISSED"})
     void aLinkNeverOverridesTheMeetingsComment(ActionState state) {
         find("the old payments ticket");
         propose(ActionType.COMMENT, "149");
@@ -681,7 +744,8 @@ class TriageServiceTest {
                         + switch (state) {
                             case PENDING -> "is waiting for a decision. Decide that first";
                             case REJECTED -> "was rejected by Priya";
-                            default -> "was not confirmed: GitHub answered 500";
+                            case DISMISSED -> "was dismissed after it failed";
+                            default -> "was not confirmed: GitHub answered 500. Retry that first";
                         });
 
         assertThat(states()).containsExactly(state);
@@ -699,7 +763,7 @@ class TriageServiceTest {
         triage.link(1, "149", "Sam");
 
         assertThat(states()).containsExactly(ActionState.APPLIED, ActionState.PENDING);
-        verify(tracker, never()).close(any());
+        verify(tracker, never()).close(any(), anyBoolean());
     }
 
     @Test
@@ -744,6 +808,257 @@ class TriageServiceTest {
         assertThatThrownBy(() -> service(null, tracker).dismiss(1, "Sam")).hasMessageContaining("CKA_PROVIDER_AUDIT");
 
         assertNothingLinked();
+    }
+
+    @Test
+    @DisplayName("A retry carries out what failed, and the first approval stands")
+    void aRetryCarriesItOut() {
+        propose(ActionType.CLOSE, "142");
+        failOnce(new IllegalStateException("Bad credentials")).close(any(), anyBoolean());
+        triage.accept(List.of(1L), "Sam");
+
+        assertThat(triage.retry(1L, "Priya"))
+                .extracting(TriagedAction::state, TriagedAction::error, TriagedAction::decidedBy)
+                .containsExactly(ActionState.APPLIED, null, "Sam");
+
+        verify(tracker).close("142", false);
+        // Only the second says it is a retry, which must leave a reopened ticket open.
+        verify(tracker).close("142", true);
+        assertThat(entries.chain(chain))
+                .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
+                .containsExactly(
+                        tuple(AuditStep.ACTION_ACCEPTED, "Sam", "Accepted CLOSE on 142"),
+                        tuple(AuditStep.ACTION_FAILED, null, "Failed CLOSE on 142: Bad credentials"),
+                        tuple(AuditStep.ACTION_RETRIED, "Priya", "Retried CLOSE on 142"),
+                        tuple(AuditStep.ACTION_APPLIED, null, "Applied CLOSE on 142"));
+        assertThat(AuditStep.humanDecisions())
+                .containsExactlyInAnyOrder(AuditStep.ACTION_ACCEPTED, AuditStep.ACTION_REJECTED);
+    }
+
+    @Test
+    @DisplayName("What a person decided about a proposal stays as calibration will read it (T23)")
+    void theVerdictOnTheProposalStays() {
+        propose(ActionType.COMMENT, "149");
+        propose(ActionType.COMMENT, "150");
+        doThrow(new IllegalStateException("Bad credentials")).when(tracker).comment(any(), any());
+        triage.accept(List.of(1L, 2L), "Sam");
+        var columns = "SELECT decided_by, decided_at, decided_in_bulk, confidence, threshold FROM action ORDER BY id";
+        var before = jdbc.queryForList(columns);
+
+        triage.retry(1L, "Priya");
+        triage.dismissFailed(2L, "Priya");
+
+        assertThat(jdbc.queryForList(columns)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("A comment CKA tried by itself can be retried, and is still nobody's decision")
+    void anAutomaticCommentCanBeRetried() {
+        fail("149", "GitHub answered 502");
+
+        assertThat(triage.retry(1L, "Sam"))
+                .extracting(TriagedAction::state, TriagedAction::decidedBy)
+                .containsExactly(ActionState.APPLIED, null);
+        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "about 149"));
+    }
+
+    @Test
+    @Timeout(20)
+    @DisplayName("Two clicks on retry try once: the second is told it is under way")
+    void twoRetriesTryOnce() throws Exception {
+        fail("149", "GitHub answered 502");
+        var posting = new CountDownLatch(1);
+        var secondAnswered = new CountDownLatch(1);
+        doAnswer(_ -> {
+                    posting.countDown();
+                    secondAnswered.await();
+                    return null;
+                })
+                .when(tracker)
+                .comment(any(), any());
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = clicks.submit(() -> triage.retry(1L, "Sam"));
+            posting.await();
+            try {
+                assertThat(triage.retry(1L, "Sam"))
+                        .extracting(TriagedAction::state, TriagedAction::error)
+                        .containsExactly(ActionState.ACCEPTED, null);
+                assertThat(triage.dismissFailed(1L, "Sam").state()).isEqualTo(ActionState.ACCEPTED);
+            } finally {
+                secondAnswered.countDown();
+            }
+            assertThat(first.get().state()).isEqualTo(ActionState.APPLIED);
+        }
+
+        verify(tracker, times(1)).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.ACTION_RETRIED, AuditStep.ACTION_APPLIED);
+    }
+
+    @Test
+    @DisplayName("Retry and dismiss racing do one or the other, once")
+    void aRaceOverAFailureHasOneWinner() {
+        fail("149", "GitHub answered 502");
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var click = 0; click < 20; click++) {
+                var retries = click % 2 == 0;
+                clicks.submit(() -> retries ? triage.retry(1L, "Sam") : triage.dismissFailed(1L, "Priya"));
+            }
+        }
+
+        var retried = states().equals(List.of(ActionState.APPLIED));
+        verify(tracker, times(retried ? 1 : 0)).comment(any(), any());
+        assertThat(steps())
+                .containsExactly(
+                        retried
+                                ? new AuditStep[] {AuditStep.ACTION_RETRIED, AuditStep.ACTION_APPLIED}
+                                : new AuditStep[] {AuditStep.ACTION_DISMISSED});
+    }
+
+    @Test
+    @DisplayName(
+            "A retry that fails again says why, can be retried, and never forgets that an earlier try may have arrived")
+    void aRetryCanFailAgain() {
+        fail("149", TIMED_OUT);
+        doThrow(new IllegalStateException("Bad credentials"), new IllegalStateException("Still bad"))
+                .doNothing()
+                .when(tracker)
+                .comment(any(), any());
+
+        var expected = List.of(
+                "Bad credentials. An earlier try may have been done, so check the ticket",
+                "Still bad. An earlier try may have been done, so check the ticket");
+        for (var error : expected) {
+            assertThat(triage.retry(1L, "Sam"))
+                    .extracting(TriagedAction::state, TriagedAction::error)
+                    .containsExactly(ActionState.FAILED, error);
+        }
+
+        assertThat(triage.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        assertThat(steps())
+                .containsExactly(
+                        AuditStep.ACTION_RETRIED,
+                        AuditStep.ACTION_FAILED,
+                        AuditStep.ACTION_RETRIED,
+                        AuditStep.ACTION_FAILED,
+                        AuditStep.ACTION_RETRIED,
+                        AuditStep.ACTION_APPLIED);
+    }
+
+    @Test
+    @DisplayName("A retry says it may have been done only if some try may have been")
+    void aPlainFailureStaysPlain() {
+        fail("149", "Bad credentials");
+        doThrow(new IllegalStateException("Still bad"), new IllegalStateException(TIMED_OUT))
+                .when(tracker)
+                .comment(any(), any());
+
+        assertThat(triage.retry(1L, "Sam").error()).isEqualTo("Still bad");
+        assertThat(triage.retry(1L, "Sam").error()).isEqualTo(TIMED_OUT);
+        // And it is said once.
+        assertThat(triage.retry(1L, "Sam").error()).isEqualTo(TIMED_OUT);
+    }
+
+    @Test
+    @DisplayName("CKA stopping during a retry leaves a failure that can be retried after the restart")
+    void aCrashDuringARetry() {
+        fail("149", "Bad credentials");
+        doThrow(new Error("killed")).doNothing().when(tracker).comment(any(), any());
+        assertThatThrownBy(() -> triage.retry(1L, "Sam")).hasMessage("killed");
+
+        var restarted = service(entries, tracker);
+        restarted.failInterrupted();
+        assertThat(restarted.actions(null, 1).getFirst().error())
+                .isEqualTo("CKA stopped before this finished. It may have been done, so check the ticket");
+
+        assertThat(restarted.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+    }
+
+    @Test
+    @DisplayName(
+            "A dismissed failure is never tried again, keeps its reason, and stays dismissed whatever arrives later")
+    void aDismissedFailureStaysDismissed() {
+        fail("149", TIMED_OUT);
+
+        assertThat(triage.dismissFailed(1L, "Sam"))
+                .extracting(TriagedAction::state, TriagedAction::error, TriagedAction::decidedBy)
+                .containsExactly(ActionState.DISMISSED, TIMED_OUT, null);
+
+        triage.retry(1L, "Priya");
+        triage.dismissFailed(1L, "Priya");
+        service(entries, tracker).failInterrupted();
+        fail("149", "Again");
+        store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.PENDING, null);
+        store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
+
+        assertThat(states()).containsExactly(ActionState.DISMISSED);
+        assertThat(entries.chain(chain).getFirst())
+                .extracting(AuditEntry::actionType, AuditEntry::confidence, AuditEntry::producedBy)
+                .containsExactly(ActionType.COMMENT, 0.7, scorer());
+        verifyNoInteractions(tracker);
+        assertThat(entries.chain(chain))
+                .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
+                .containsExactly(tuple(
+                        AuditStep.ACTION_DISMISSED, "Sam", "Dismissed COMMENT on 149, which had failed: " + TIMED_OUT));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ActionState.class,
+            names = {"FAILED"},
+            mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("Only a failure can be retried or dismissed")
+    void onlyAFailureCanBeRetriedOrDismissed(ActionState state) {
+        store.addAction("default", chain, action(ActionType.COMMENT, "149"), state, null);
+
+        assertThat(triage.retry(1L, "Sam").state()).isEqualTo(state);
+        assertThat(triage.dismissFailed(1L, "Sam").state()).isEqualTo(state);
+
+        verifyNoInteractions(tracker);
+        assertThat(entries.chain(chain)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Another pipeline's failure, or one that does not exist, is unknown")
+    void anUnknownFailureIsRefused() {
+        fail("149", "GitHub answered 502");
+        jdbc.update("UPDATE action SET pipeline_id = 'team-b'");
+
+        assertThatThrownBy(() -> triage.retry(1L, "Sam")).hasMessage("There is no action 1");
+        assertThatThrownBy(() -> triage.dismissFailed(1L, "Sam")).hasMessage("There is no action 1");
+        assertThat(store.retry("default", 1L)).isFalse();
+        assertThat(store.dismiss("default", 1L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A retry or a dismissal that cannot be recorded is not made, and one that cannot work is refused")
+    void aRetryAndItsEntryAreSavedTogether() {
+        fail("149", "GitHub answered 502");
+        var failing = mock(AuditStore.class);
+        doThrow(new IllegalStateException("disk full")).when(failing).record(any());
+
+        assertThatThrownBy(() -> service(failing, tracker).retry(1L, "Sam")).hasMessage("disk full");
+        assertThatThrownBy(() -> service(failing, tracker).dismissFailed(1L, "Sam"))
+                .hasMessage("disk full");
+        assertThatThrownBy(() -> service(entries, null).retry(1L, "Sam")).hasMessageContaining("CKA_PROVIDER_WORKITEM");
+        assertThatThrownBy(() -> service(null, tracker).retry(1L, "Sam")).hasMessageContaining("CKA_PROVIDER_AUDIT");
+        assertThatThrownBy(() -> service(null, tracker).dismissFailed(1L, "Sam"))
+                .hasMessageContaining("CKA_PROVIDER_AUDIT");
+
+        assertThat(states()).containsExactly(ActionState.FAILED);
+        verifyNoInteractions(tracker);
+        // Giving up needs no tracker.
+        assertThat(service(entries, null).dismissFailed(1L, "Sam").state()).isEqualTo(ActionState.DISMISSED);
+    }
+
+    /** An automatic comment that failed. */
+    private void fail(String ticket, String error) {
+        store.addAction("default", chain, action(ActionType.COMMENT, ticket), ActionState.FAILED, error);
+    }
+
+    private WorkItemProvider failOnce(RuntimeException failure) {
+        return doThrow(failure).doReturn(true).when(tracker);
     }
 
     private void assertNothingLinked() {
@@ -795,19 +1110,18 @@ class TriageServiceTest {
     }
 
     private void propose(ActionType type, String ticket) {
-        store.addAction(
-                "default",
-                chain,
-                Action.builder()
-                        .type(type)
-                        .workItemId(ticket)
-                        .excerpt("about " + ticket)
-                        .confidence(0.7)
-                        .threshold(0.9)
-                        .decidedBy(scorer())
-                        .build(),
-                ActionState.PENDING,
-                null);
+        store.addAction("default", chain, action(type, ticket), ActionState.PENDING, null);
+    }
+
+    private static Action action(ActionType type, String ticket) {
+        return Action.builder()
+                .type(type)
+                .workItemId(ticket)
+                .excerpt("about " + ticket)
+                .confidence(0.7)
+                .threshold(0.9)
+                .decidedBy(scorer())
+                .build();
     }
 
     /** Newest first. */

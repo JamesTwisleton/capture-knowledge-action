@@ -39,7 +39,7 @@ class GitHubLiveTest {
         assertThat(provider.candidatePool()).extracting(WorkItem::id).contains(issue);
         provider.comment(issue, comment);
         provider.comment(issue, comment);
-        provider.close(issue);
+        provider.close(issue, false);
 
         assertThat(read("/comments?per_page=100")).containsOnlyOnce(meeting);
         assertThat(read("")).contains("\"state\":\"closed\"");

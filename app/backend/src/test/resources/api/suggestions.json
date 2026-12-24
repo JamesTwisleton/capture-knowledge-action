@@ -5,7 +5,8 @@
     "to": 0.7,
     "supporting": 36,
     "decisions": 36,
-    "windowDays": 30
+    "windowDays": 30,
+    "caution": "Every decision counted here agreed, but that can be luck, and each new decision is another chance for a lucky run. In simulations, up to 6 teams in 10 were told within a year to lower a line that should have stayed. Nobody reviews automatic comments, so CKA cannot tell you later if this was wrong."
   },
   {
     "kind": "CHANGE_MODEL",
@@ -13,6 +14,7 @@
     "to": null,
     "supporting": 10,
     "decisions": 11,
-    "windowDays": 30
+    "windowDays": 30,
+    "caution": "This says that tickets are being missed, not that another model would find them. It can also be luck: in simulations where only half of these mentions were real tickets, up to 2 teams in 3 still saw this within a year."
   }
 ]

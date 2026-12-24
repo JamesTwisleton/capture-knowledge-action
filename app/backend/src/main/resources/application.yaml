@@ -221,6 +221,10 @@ cka:
     # The most comments one meeting can post without a person. The rest go to triage.
     max-automatic-comments: ${CKA_MAX_AUTOMATIC_COMMENTS:10}
 
+  calibration:
+    # How many decisions must agree before CKA suggests moving a mention line (T23). It never moves one.
+    minimum-decisions: ${CKA_CALIBRATION_MINIMUM_DECISIONS:36}
+
   # TypeSafe's Jev, which only answers yes/no questions (T08).
   jev:
     url: https://api.typesafe.ai
