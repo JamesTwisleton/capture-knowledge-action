@@ -2,6 +2,9 @@ package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,29 +15,35 @@ import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.Knowledge;
-import com.cka.core.Mention;
+import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.core.Thresholds;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.TriageStore;
+import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import com.cka.testsupport.Ticket;
 import com.cka.testsupport.TicketMapper;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -45,6 +54,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * T05's acceptance criterion: the core wired with a stand-in for every provider interface,
@@ -58,7 +69,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * <p>Everything here travels over that bus. No stage is handed another stage, which is what
  * lets the second test drive the Action stage alone by publishing the event it listens for.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @DisplayName("The core runs a fake event through every stage (T05)")
 class PipelineWiringTest {
 
@@ -102,22 +113,17 @@ class PipelineWiringTest {
             .map(new TicketMapper()::toWorkItem)
             .toList();
 
-    private static final Mention LOGIN_BUG_MENTION = Mention.builder()
-            .excerpt("the login bug is a duplicate")
-            .workItemId("CKA-7")
-            .confidence(0.72)
-            .scoredBy(DECIDER)
-            .build();
-    private static final Mention PAYMENTS_MENTION = Mention.builder()
-            .excerpt("the old payments ticket")
-            .confidence(0)
+    private static final MentionScores LOGIN_BUG_MENTIONED = MentionScores.builder()
+            .byWorkItemId(Map.of("CKA-1", 0.02, "CKA-7", 0.72))
+            .notListed(0.0)
             .scoredBy(DECIDER)
             .build();
     private static final Action PROPOSED_COMMENT = Action.builder()
             .type(ActionType.COMMENT)
             .workItemId("CKA-7")
-            .excerpt("the login bug is a duplicate")
+            .excerpt("We agreed the login bug is a duplicate.\nSomeone mentioned the old payments ticket.")
             .confidence(0.72)
+            .threshold(0.9)
             .decidedBy(DECIDER)
             .build();
 
@@ -149,19 +155,19 @@ class PipelineWiringTest {
 
     @Test
     @DisplayName("Captured content runs through every stage and is audited as one chain")
-    void capturedContentRunsThroughEveryStageAndIsAuditedAsOneChain() {
+    void capturedContentRunsThroughEveryStageAndIsAuditedAsOneChain(CapturedOutput output) {
         when(llm.summarise(REFINEMENT)).thenReturn(SUMMARY);
-        when(knowledge.store(REFINEMENT, SUMMARY)).thenReturn(PAGE);
+        when(knowledge.store("team-b", REFINEMENT, SUMMARY)).thenReturn(PAGE);
         when(workItems.candidatePool()).thenReturn(POOL);
-        when(decision.detectMentions(KNOWLEDGE, POOL)).thenReturn(List.of(LOGIN_BUG_MENTION));
+        when(decision.scoreMentions(any(), eq(POOL))).thenReturn(LOGIN_BUG_MENTIONED);
 
         // The audit trail subscribes first so that, on this synchronous bus, it records each
         // event before the stage reacting to it publishes the next one.
         new AuditTrail(audit, bus, clock()).start();
-        new CaptureStage(listener, bus).start();
-        new SummariseStage(llm, bus).start();
-        new KnowledgeStage(knowledge, bus).start();
-        new ActionStage(decision, workItems, bus, auditTrail()).start();
+        new CaptureStage("team-b", listener, bus).start();
+        new SummariseStage(_ -> providers(), bus).start();
+        new KnowledgeStage(_ -> providers(), bus).start();
+        actionStage().start();
 
         // CaptureStage registered a consumer with the listener; a real one would call it on
         // finding a recording, so calling it here is what "a fake event" means for this stage.
@@ -173,19 +179,25 @@ class PipelineWiringTest {
                         ContentCaptured.class, ContentSummarised.class, KnowledgeStored.class, ActionProposed.class);
         var chainId = bus.published().getFirst().chainId();
         assertThat(bus.published()).extracting(PipelineEvent::chainId).containsOnly(chainId);
+        assertThat(bus.published()).extracting(PipelineEvent::pipelineId).containsOnly("team-b");
+        // Nobody with one pipeline should learn that there could be more.
+        assertThat(output).contains(chainId.toString()).doesNotContain("team-b");
         assertThat(bus.published().getLast())
                 .isEqualTo(ActionProposed.builder()
+                        .pipelineId("team-b")
                         .chainId(chainId)
                         .action(PROPOSED_COMMENT)
                         .build());
 
-        verify(audit, times(4)).record(auditEntries.capture());
+        verify(audit, times(5)).record(auditEntries.capture());
         assertThat(auditEntries.getAllValues())
                 .extracting(AuditEntry::chainId, AuditEntry::step)
                 .containsExactly(
                         tuple(chainId, AuditStep.CONTENT_CAPTURED),
                         tuple(chainId, AuditStep.CONTENT_SUMMARISED),
                         tuple(chainId, AuditStep.KNOWLEDGE_STORED),
+                        // The other ticket in the pool, which nobody mentioned.
+                        tuple(chainId, AuditStep.MENTIONS_IGNORED),
                         tuple(chainId, AuditStep.ACTION_PROPOSED));
     }
 
@@ -193,39 +205,23 @@ class PipelineWiringTest {
     @DisplayName("The Action stage runs alone, on a knowledge-stored event from anywhere")
     void theActionStageRunsAloneOnAKnowledgeStoredEventFromAnywhere() {
         when(workItems.candidatePool()).thenReturn(POOL);
-        when(decision.detectMentions(KNOWLEDGE, POOL)).thenReturn(List.of(LOGIN_BUG_MENTION));
-        new ActionStage(decision, workItems, bus, auditTrail()).start();
+        when(decision.scoreMentions(any(), eq(POOL))).thenReturn(LOGIN_BUG_MENTIONED);
+        actionStage().start();
         var chainId = UUID.randomUUID();
 
-        bus.publish(
-                KnowledgeStored.builder().chainId(chainId).knowledge(KNOWLEDGE).build());
+        bus.publish(KnowledgeStored.builder()
+                .pipelineId("team-b")
+                .chainId(chainId)
+                .knowledge(KNOWLEDGE)
+                .build());
 
         assertThat(bus.published())
                 .last()
                 .isEqualTo(ActionProposed.builder()
+                        .pipelineId("team-b")
                         .chainId(chainId)
                         .action(PROPOSED_COMMENT)
                         .build());
-    }
-
-    @Test
-    @DisplayName("A mention matching no candidate is audited, and never proposed")
-    void aMentionMatchingNoCandidateIsAuditedAndNeverProposed() {
-        when(workItems.candidatePool()).thenReturn(POOL);
-        when(decision.detectMentions(KNOWLEDGE, POOL)).thenReturn(List.of(PAYMENTS_MENTION));
-        new ActionStage(decision, workItems, bus, auditTrail()).start();
-        var chainId = UUID.randomUUID();
-
-        bus.publish(
-                KnowledgeStored.builder().chainId(chainId).knowledge(KNOWLEDGE).build());
-
-        assertThat(bus.published()).noneMatch(ActionProposed.class::isInstance);
-        verify(audit).record(auditEntries.capture());
-        // That it is audited at all, and against this chain. What the entry itself carries is
-        // AuditTrailTest's subject, not this test's.
-        assertThat(auditEntries.getValue())
-                .extracting(AuditEntry::chainId, AuditEntry::step)
-                .containsExactly(chainId, AuditStep.MENTION_UNMATCHED);
     }
 
     /**
@@ -234,6 +230,27 @@ class PipelineWiringTest {
      */
     private static Clock clock() {
         return Clock.fixed(Instant.parse("2026-10-07T09:15:00Z"), ZoneOffset.UTC);
+    }
+
+    private ProviderSet providers() {
+        return new ProviderSet(llm, knowledge, decision, workItems);
+    }
+
+    private ActionStage actionStage() {
+        return new ActionStage(
+                _ -> providers(),
+                new CommentPolicy(false),
+                _ -> Thresholds.builder()
+                        .mention(0.9)
+                        .mentionFloor(0.5)
+                        .close(0.9)
+                        .build(),
+                10,
+                Duration.ofMinutes(1),
+                new TriggerPhrase("for the rubber duck"),
+                bus,
+                auditTrail(),
+                new TriageRecorder(mock(TriageStore.class), bus));
     }
 
     /** The audit service in front of the mocked store, which is what a stage is handed. */

@@ -1,11 +1,13 @@
 package com.cka.provider.capture;
 
 import com.cka.provider.ProviderHealth;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -64,27 +66,32 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      * The folder's own files and those one level down. Since July 2026 Meet puts each meeting in
      * its own folder inside "Google Meet", and moves the old "Meet Recordings" in beside them, so
      * the configured folder may hold nothing but folders.
+     *
+     * <p>Shortcuts last, because the watcher keeps the first of two files with one name, and a
+     * shortcut may point at something this account cannot open.
      */
     @Override
     public List<FolderFile> list() {
         try {
-            var files = new ArrayList<FolderFile>();
+            var files = new ArrayList<File>();
             var folders = new ArrayList<String>();
             for (var file : filesIn(List.of(folderId))) {
                 if (FOLDER.equals(file.getMimeType())) {
                     folders.add(file.getId());
                 } else {
-                    files.add(folderFile(file));
+                    files.add(file);
                 }
             }
             for (int from = 0; from < folders.size(); from += FOLDERS_PER_QUERY) {
                 var batch = folders.subList(from, Math.min(from + FOLDERS_PER_QUERY, folders.size()));
                 filesIn(batch).stream()
                         .filter(file -> !FOLDER.equals(file.getMimeType()))
-                        .map(this::folderFile)
                         .forEach(files::add);
             }
-            return List.copyOf(files);
+            return files.stream()
+                    .sorted(Comparator.comparing(file -> file.getShortcutDetails() != null))
+                    .map(this::folderFile)
+                    .toList();
         } catch (IOException e) {
             // Unchecked, because ContentListener's contract has no checked exception and the
             // watcher is the one place that decides what a failed look means — it logs and polls
@@ -149,8 +156,7 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
                 return new String(bytes.readAllBytes(), StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
-            // Thrown, so the watcher tries the whole meeting again next poll. Reported as absent,
-            // one failed read of the notes handed the meeting on without them for good.
+            // Thrown, not reported as empty, so the watcher can tell a failure from no text.
             throw new IllegalStateException("Could not read \"" + file.name() + "\" from Drive", e);
         }
     }
@@ -165,8 +171,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         try {
             var folder = drive.files().get(folderId).setFields("id, name").execute();
             return ProviderHealth.up("watching the Drive folder \"" + folder.getName() + "\"");
+        } catch (HttpResponseException e) {
+            return ProviderHealth.down(
+                    "cannot reach the Drive folder " + folderId + ": Google answered " + e.getStatusCode());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach the Drive folder " + folderId + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach the Drive folder " + folderId, e);
         }
     }
 

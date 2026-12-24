@@ -9,7 +9,7 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 | Drive | `GoogleDriveRecordingFolder`, built by `GoogleDriveConfiguration` from a refresh token |
 | Consent | `GoogleConsent`, run once through `app/scripts/google-consent.sh` to get that token |
 | Gemini | `GeminiNotes`, which splits a notes document into its summary and transcript tabs |
-| Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table) |
+| Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table), one for each pipeline |
 | Never stored | `CapturedItems.unstored()` and `retry()`, served by `api/UnstoredCapturesController` |
 | Interval | `cka.capture.poll-interval`, measured from the end of the previous poll |
 | Status | `FolderWatcher.status()`, a `PollingStatus` for T16's activity log |
@@ -56,12 +56,15 @@ is a `RecordingFolder` implementation and nothing else.
 - **A meeting is claimed before it is handed on**, and the claim is given back if the hand-off
   throws, so that is retried. Claimed afterwards, a database that could be read but not written
   handed the same meeting on every poll, a paid summary each time. The price is a crash between
-  the two: the meeting is then on the unstored list for a person rather than retried by itself.
+  the two: the meeting is then on the unstored list for a person rather than retried by itself. An
+  `EventBus.UnconfirmedException` keeps the claim for the same reason: the event may have arrived.
 - **A transcript waits up to `cka.capture.notes-wait` for Gemini's notes**, which arrive
   separately. A meeting is never looked at again once handed on, so without the wait late notes
   were lost.
-- **A file that cannot be read throws; it does not read as absent.** Absent notes are handed on
-  without; unreadable ones mean trying again.
+- **A file that cannot be read throws; it does not read as empty.** An unreadable transcript means
+  trying again. Unreadable notes are waited for like late ones, then gone without.
+- **The first of two files with one name is kept, and shortcuts are listed last**, so one that
+  cannot be opened does not hide a real file.
 - **The configured folder and the folders directly inside it.** Since July 2026 Meet gives each
   meeting its own folder in "Google Meet" and moves "Meet Recordings" in beside them
   ([announcement](https://workspaceupdates.googleblog.com/2026/07/google-meet-now-organizes-your-meeting-notes-transcripts-and-recordings-in-your-Google-Drive.html)).

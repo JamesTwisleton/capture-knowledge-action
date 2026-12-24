@@ -74,11 +74,12 @@ class RecaptureDeletedNotesTest {
     private final KnowledgeProvider knowledge = mock(KnowledgeProvider.class);
 
     {
-        when(knowledge.storedTitles()).thenAnswer(_ -> new StoredTitles(Set.copyOf(inTheStore), everyNoteWasReadable));
+        when(knowledge.storedTitles("team-b"))
+                .thenAnswer(_ -> new StoredTitles(Set.copyOf(inTheStore), everyNoteWasReadable));
     }
 
     private final RecaptureDeletedNotes reconciler =
-            new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), true);
+            new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), true);
 
     @Test
     @DisplayName("A meeting whose note has been deleted is forgotten, so the next poll captures it")
@@ -88,6 +89,7 @@ class RecaptureDeletedNotesTest {
         reconciler.reconcileOnce();
 
         inTheStore.remove("Sprint Refinement");
+        reconciler.reconcileOnce();
         reconciler.reconcileOnce();
 
         assertThat(remembered).containsExactly("Retro");
@@ -115,7 +117,7 @@ class RecaptureDeletedNotesTest {
         // new rather than being a bean, so when DevTools closed the context on a class change
         // the old thread kept polling a connection pool that had shut down — "Failed to obtain
         // JDBC Connection", once an interval, forever, and another thread on the next change.
-        var fast = new RecaptureDeletedNotes(captured, knowledge, Duration.ofMillis(20), true);
+        var fast = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMillis(20), true);
         remembered.add("Sprint Refinement");
         confirmed.add("Sprint Refinement");
 
@@ -139,44 +141,60 @@ class RecaptureDeletedNotesTest {
         // because a vault was briefly unreadable.
         remembered.addAll(Set.of("Sprint Refinement", "Retro"));
         confirmed.addAll(Set.of("Sprint Refinement", "Retro"));
-        when(knowledge.storedTitles()).thenThrow(new IllegalStateException("the vault is unreachable"));
+        when(knowledge.storedTitles("team-b")).thenThrow(new IllegalStateException("the vault is unreachable"));
 
+        reconciler.reconcileOnce();
         reconciler.reconcileOnce();
 
         assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
     }
 
     @Test
-    @DisplayName("A store that has lost most of its notes at once forgets nothing")
-    void aStoreThatHasLostMostOfItsNotesForgetsNothing() {
-        // A volume that did not mount leaves an empty folder that reads perfectly well. The
-        // next meeting to be stored makes it not quite empty, and must not undo the protection.
-        for (int i = 1; i <= 10; i++) {
-            remembered.add("Meeting " + i);
-            confirmed.add("Meeting " + i);
+    @DisplayName("A store missing more than a few notes forgets nothing, however many new ones arrive")
+    void aStoreMissingManyNotesForgetsNothingHoweverManyArrive() {
+        // A volume that did not mount leaves an empty folder that reads perfectly well. New
+        // meetings are stored in it, and must not wear the protection down.
+        lost(4);
+        for (int i = 1; i <= 50; i++) {
+            remembered.add("New " + i);
+            inTheStore.add("New " + i);
+            reconciler.reconcileOnce();
         }
-        reconciler.reconcileOnce();
-        assertThat(remembered).hasSize(10);
 
-        inTheStore.add("Meeting 1");
-        reconciler.reconcileOnce();
-        assertThat(remembered).hasSize(10);
+        assertThat(remembered).hasSize(54);
     }
 
     @Test
-    @DisplayName("Several notes deleted together by a person are all captured again")
-    void severalNotesDeletedTogetherAreCapturedAgain() {
-        for (int i = 1; i <= 10; i++) {
-            remembered.add("Meeting " + i);
-            confirmed.add("Meeting " + i);
-            if (i > 5) {
-                inTheStore.add("Meeting " + i);
-            }
-        }
+    @DisplayName("A few notes deleted together by a person are all captured again")
+    void aFewNotesDeletedTogetherAreCapturedAgain() {
+        lost(3);
 
         reconciler.reconcileOnce();
+        reconciler.reconcileOnce();
 
-        assertThat(remembered).containsExactlyInAnyOrderElementsOf(inTheStore);
+        assertThat(remembered).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A note missing for a moment, while it is saved or synced, is not taken for deleted")
+    void aNoteMissingForAMomentIsKept() {
+        lost(1);
+        for (int i = 0; i < 3; i++) {
+            inTheStore.remove("Lost 1");
+            reconciler.reconcileOnce();
+            inTheStore.add("Lost 1");
+            reconciler.reconcileOnce();
+        }
+
+        assertThat(remembered).containsExactly("Lost 1");
+    }
+
+    /** Meetings whose notes were seen and are not there now. */
+    private void lost(int notes) {
+        for (int i = 1; i <= notes; i++) {
+            remembered.add("Lost " + i);
+            confirmed.add("Lost " + i);
+        }
     }
 
     @Test
@@ -187,6 +205,7 @@ class RecaptureDeletedNotesTest {
         inTheStore.add("Retro");
         everyNoteWasReadable = false;
 
+        reconciler.reconcileOnce();
         reconciler.reconcileOnce();
 
         assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
@@ -201,7 +220,9 @@ class RecaptureDeletedNotesTest {
         confirmed.add("Sprint Refinement");
         inTheStore.add("Retro");
 
-        new RecaptureDeletedNotes(captured, knowledge, Duration.ofMinutes(1), false).reconcileOnce();
+        var switchedOff = new RecaptureDeletedNotes("team-b", captured, knowledge, Duration.ofMinutes(1), false);
+        switchedOff.reconcileOnce();
+        switchedOff.reconcileOnce();
 
         assertThat(remembered).containsExactlyInAnyOrder("Sprint Refinement", "Retro");
         assertThat(confirmed).contains("Retro");
@@ -212,6 +233,6 @@ class RecaptureDeletedNotesTest {
     void withNothingCapturedTheStoreIsNotRead() {
         reconciler.reconcileOnce();
 
-        verify(knowledge, never()).storedTitles();
+        verify(knowledge, never()).storedTitles("team-b");
     }
 }

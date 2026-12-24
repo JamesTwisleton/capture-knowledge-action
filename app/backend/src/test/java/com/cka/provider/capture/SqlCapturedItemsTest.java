@@ -6,10 +6,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -28,6 +30,9 @@ class SqlCapturedItemsTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @Autowired
+    private JdbcOperations jdbc;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
@@ -97,6 +102,31 @@ class SqlCapturedItemsTest {
 
         captured.confirmStored("Demo 2026-11-08");
         assertThat(captured.unstored()).extracting(UnstoredCapture::title).doesNotContain("Demo 2026-11-08");
+    }
+
+    @Test
+    @DisplayName("Two pipelines that captured a meeting with the same title each keep their own record of it")
+    void twoPipelinesKeepTheirOwnRecords() {
+        var title = "Weekly 2026-11-08";
+        var others = new SqlCapturedItems("team-b", jdbc, Clock.systemUTC());
+
+        assertThat(captured.remember(title)).isTrue();
+        assertThat(others.alreadyCaptured(title)).isFalse();
+        assertThat(others.allTitles()).isEmpty();
+        assertThat(others.unstored()).isEmpty();
+
+        assertThat(others.remember(title)).isTrue();
+        captured.confirmStored(title);
+        assertThat(others.confirmedStored()).isEmpty();
+        others.confirmStored(title);
+
+        captured.forget(title);
+        assertThat(others.confirmedStored()).containsExactly(title);
+
+        captured.remember(title);
+        others.forget(title);
+        assertThat(others.retry(title)).isFalse();
+        assertThat(captured.alreadyCaptured(title)).isTrue();
     }
 
     @Test

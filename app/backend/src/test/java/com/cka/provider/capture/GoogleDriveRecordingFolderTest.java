@@ -3,6 +3,7 @@ package com.cka.provider.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.cka.provider.ProviderHealth;
 import com.google.api.client.http.LowLevelHttpRequest;
 import com.google.api.client.http.LowLevelHttpResponse;
 import com.google.api.client.json.gson.GsonFactory;
@@ -40,6 +41,10 @@ class GoogleDriveRecordingFolderTest {
         public LowLevelHttpRequest buildRequest(String method, String url) {
             var readable = URLDecoder.decode(url, StandardCharsets.UTF_8);
             asked.add(readable);
+            if (readable.contains("in parents")) {
+                // Drive returns only the fields asked for; the answers below would hide a missing one.
+                assertThat(readable).contains("nextPageToken", "shortcutDetails(targetId, targetMimeType)", "mimeType");
+            }
             return new MockLowLevelHttpRequest(url) {
                 @Override
                 public LowLevelHttpResponse execute() {
@@ -69,6 +74,17 @@ class GoogleDriveRecordingFolderTest {
     }
 
     @Test
+    @DisplayName("A refusal is reported by its status, and Google's own words are not passed on")
+    void aRefusalIsNotQuoted() {
+        answers.put(
+                "/files/google-meet",
+                new MockLowLevelHttpResponse().setStatusCode(401).setContent("invalid token ya29.secret"));
+
+        assertThat(folder.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot reach the Drive folder google-meet: Google answered 401"));
+    }
+
+    @Test
     @DisplayName("Every page is read, and nothing in the bin is asked for")
     void everyPageIsReadAndNothingInTheBin() {
         answer("pageToken=second", "{'files': [{'id': '2', 'name': 'Retro - Transcript'}]}");
@@ -83,8 +99,9 @@ class GoogleDriveRecordingFolderTest {
     @DisplayName("Files in each meeting's own folder are found beside those in the folder itself")
     void filesInEachMeetingsOwnFolderAreFound() {
         // How Meet has filed recordings since July 2026: a folder per meeting in "Google Meet".
+        answer("pageToken=second", "{'files': [{'id': '3', 'name': 'Old - Transcript'}]}");
         answer("'retro' in parents or 'legacy' in parents", """
-                {'files': [{'id': '2', 'name': 'Retro - Transcript'}, {'id': '3', 'name': 'Old - Transcript'}]}""");
+                {'nextPageToken': 'second', 'files': [{'id': '2', 'name': 'Retro - Transcript'}]}""");
         answer("'google-meet' in parents", """
                 {'files': [{'id': 'retro', 'name': 'Retro', 'mimeType': 'application/vnd.google-apps.folder'},
                            {'id': '1', 'name': 'Loose - Transcript'},
@@ -117,6 +134,19 @@ class GoogleDriveRecordingFolderTest {
         answers.put("/files/doc/export", new MockLowLevelHttpResponse().setContent("Priya: done."));
 
         assertThat(folder.read(folder.list().getFirst())).isEqualTo("Priya: done.");
+    }
+
+    @Test
+    @DisplayName("Shortcuts are listed after real files, so a dead one does not hide the file")
+    void shortcutsAreListedLast() {
+        answer("'google-meet' in parents", """
+                {'files': [{'id': 'retro', 'mimeType': 'application/vnd.google-apps.folder'}]}""");
+        answer("'retro' in parents", """
+                {'files': [{'id': 's', 'name': 'Retro - Transcript',
+                            'shortcutDetails': {'targetId': 'dead', 'targetMimeType': '%s'}},
+                           {'id': 'real', 'name': 'Retro - Transcript'}]}""".formatted(MEET_DOC));
+
+        assertThat(folder.list()).extracting(FolderFile::id).containsExactly("real", "dead");
     }
 
     @Test

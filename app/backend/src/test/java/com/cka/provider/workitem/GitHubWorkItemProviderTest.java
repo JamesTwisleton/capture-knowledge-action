@@ -3,8 +3,10 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
+import com.cka.provider.ProviderHealth;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -56,6 +58,40 @@ class GitHubWorkItemProviderTest {
                 .isEqualTo("GET /repos/acme/shop/issues?state=all&direction=asc&per_page=100");
         assertThat(github.apiVersions).containsOnly("2026-03-10");
         assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
+    }
+
+    @Test
+    @DisplayName("Says which issues are closed")
+    void saysWhichIssuesAreClosed() {
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+        github.issues.add(Map.of("number", 2, "title", "To do", "state", "open"));
+
+        assertThat(provider.candidatePool())
+                .extracting(WorkItem::id, WorkItem::closed)
+                .containsExactly(tuple("1", true), tuple("2", false));
+    }
+
+    @Test
+    @DisplayName("An issue closed since it was listed gets no comment, and the failure says why")
+    void anIssueClosedSinceGetsNoComment() {
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+
+        assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("it has been closed");
+        assertThat(github.requests).noneMatch(request -> request.startsWith("POST"));
+    }
+
+    @Test
+    @DisplayName("A closed issue that already has this meeting's comment is not a failure")
+    void aClosedIssueWithThisMeetingsCommentIsNotAFailure() {
+        var comment = commentAbout("Sprint Refinement");
+        github.issues.add(Map.of("number", 1, "title", "Finished", "state", "closed"));
+        github.comments.put("1", new CopyOnWriteArrayList<>(List.of(GitHubComment.text(comment))));
+
+        provider.comment("1", comment);
+
+        assertThat(github.comments.get("1")).hasSize(1);
     }
 
     @Test
@@ -162,7 +198,7 @@ class GitHubWorkItemProviderTest {
     void aRetryAfterALostAnswerDoesNotPostAgain() {
         github.addIssue(1, "Discussed once");
         var comment = commentAbout("Sprint Refinement");
-        github.losePostAnswer = true;
+        github.loseAnswers = true;
 
         assertThatThrownBy(() -> provider.comment("1", comment))
                 .isInstanceOfSatisfying(
@@ -173,11 +209,55 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName(
+            "A change whose answer is lost or garbled may have been made, and the failure says so. A refusal does not")
+    void anUncertainChangeSaysSo() {
+        github.addIssue(1, "One");
+        github.loseAnswers = true;
+        assertUncertain(true);
+        github.failWritesWith(504, "Gateway Timeout");
+        assertUncertain(true);
+        github.failWritesWith(403, "No");
+        assertUncertain(false);
+    }
+
+    private void assertUncertain(boolean uncertain) {
+        // Another meeting each time, or the marker would stop the second comment.
+        var meeting = "Meeting " + github.requests.size();
+        for (var failure : List.of(
+                catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
+                catchThrowable(() -> provider.close("1", false)))) {
+            assertThat(failure.getMessage().contains("It may have been done"))
+                    .as(failure.getMessage())
+                    .isEqualTo(uncertain);
+        }
+    }
+
+    @Test
+    @DisplayName("A retry never closes an issue somebody has reopened. A person who agrees to close it now can")
+    void aRetryLeavesAReopenedIssueOpen() {
+        github.addIssue(1, "Reopened");
+        github.addIssue(2, "Never closed");
+        // On GitHub's second page, and not the last thing that happened.
+        for (var event : List.of("labeled", "closed", "reopened", "labeled")) {
+            github.events.add(Map.of("event", event));
+        }
+
+        assertThatThrownBy(() -> provider.close("1", true))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("somebody has reopened it");
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+
+        assertThat(provider.close("1", false)).isTrue();
+        assertThat(provider.close("2", true)).isTrue();
+    }
+
+    @Test
     @DisplayName("Closes an issue")
     void closesAnIssue() {
         github.addIssue(1, "Done");
 
-        provider.close("1");
+        assertThat(provider.close("1", false)).isTrue();
 
         assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
     }
@@ -191,7 +271,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("2", commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
-        assertThatThrownBy(() -> provider.close("2"))
+        assertThatThrownBy(() -> provider.close("2", false))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
 
@@ -207,7 +287,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
-        assertThatThrownBy(() -> provider.close("1"))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
     }
@@ -224,7 +304,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"#1", "", "1/../2", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
-        assertThatThrownBy(() -> provider.close(identifier)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);
         assertThatThrownBy(() -> provider.comment(identifier, commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class);
 
@@ -241,7 +321,7 @@ class GitHubWorkItemProviderTest {
         for (var failure : List.of(
                 catchThrowable(() -> provider.candidatePool()),
                 catchThrowable(() -> provider.comment("1", commentAbout("Sprint Refinement"))),
-                catchThrowable(() -> provider.close("1")))) {
+                catchThrowable(() -> provider.close("1", false)))) {
             assertThat(failure)
                     .isInstanceOfSatisfying(
                             GitHubException.class, e -> assertThat(e.status()).isEqualTo(status))
@@ -256,7 +336,7 @@ class GitHubWorkItemProviderTest {
         github.failWith(200, "");
 
         assertThatThrownBy(provider::candidatePool).isInstanceOf(GitHubException.class);
-        assertThatThrownBy(() -> provider.close("1")).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close("1", false)).isInstanceOf(GitHubException.class);
     }
 
     @Test
@@ -264,7 +344,7 @@ class GitHubWorkItemProviderTest {
     void unreachableHasNoStatus() {
         github.close();
 
-        assertThatThrownBy(() -> provider.close("1"))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isNull())
                 .hasMessageContaining("close issue 1 in acme/shop");
@@ -293,6 +373,19 @@ class GitHubWorkItemProviderTest {
         assertThat(thrown.toString()).contains("Bad credentials").doesNotContain(TOKEN);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 200, 290})
+    @DisplayName("An answer that repeats the token is not kept, even where it is cut short in the middle of one")
+    void anEchoedTokenIsRemoved(int before) {
+        github.failWith(502, "é".repeat(before / 2) + TOKEN + "x".repeat(70) + TOKEN);
+
+        assertThatThrownBy(provider::candidatePool)
+                .hasMessageContaining("GitHub answered 502")
+                .extracting(Throwable::getMessage)
+                .asString()
+                .doesNotContain("github_pat");
+    }
+
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
     @ParameterizedTest(name = "{index}")
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
@@ -317,10 +410,15 @@ class GitHubWorkItemProviderTest {
     void healthReportsRatherThanThrows() {
         assertThat(provider.checkHealth().up()).isTrue();
 
-        github.failWith(401, "{\"message\":\"Bad credentials\"}");
+        github.failWith(401, "{\"message\":\"Bad credentials: " + TOKEN + "\"}");
 
-        assertThat(provider.checkHealth().up()).isFalse();
-        assertThat(provider.checkHealth().detail()).contains("401").contains("Bad credentials");
+        // The status and not GitHub's words, because the browser is sent this.
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub answered 401"));
+
+        github.close();
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub did not answer"));
     }
 
     private static MeetingComment commentAbout(String meeting) {

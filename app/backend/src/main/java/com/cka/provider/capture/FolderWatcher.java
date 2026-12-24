@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -208,7 +209,7 @@ public class FolderWatcher implements ContentListener {
                     // the next poll tries again.
                     continue;
                 }
-                if (speech.summary() == null && stillWaitingForNotes(meeting.title())) {
+                if (speech.summary() == null && stillWaiting(meeting.title())) {
                     continue;
                 }
                 if (handOn(contentFor(meeting, speech), onContent)) {
@@ -224,8 +225,9 @@ public class FolderWatcher implements ContentListener {
 
     /**
      * Claims the meeting, then hands it on. A failed hand-off gives the claim back, so the next
-     * poll tries again. A crash between the two leaves the claim, and the meeting on the unstored
-     * list for a person to retry, rather than summarised and paid for twice.
+     * poll tries again. A crash between the two, or a hand-off that may have worked, leaves the
+     * claim, and the meeting on the unstored list for a person to retry, rather than summarised
+     * and paid for again on every poll.
      */
     private boolean handOn(CapturedContent content, Consumer<CapturedContent> onContent) {
         if (!captured.remember(content.title())) {
@@ -233,6 +235,11 @@ public class FolderWatcher implements ContentListener {
         }
         try {
             onContent.accept(content);
+        } catch (EventBus.UnconfirmedException e) {
+            log.warn(
+                    "\"{}\" may not have been handed on; if no note appears, retry it: {}",
+                    content.title(),
+                    e.getMessage());
         } catch (RuntimeException e) {
             captured.forget(content.title());
             throw e;
@@ -240,7 +247,7 @@ public class FolderWatcher implements ContentListener {
         return true;
     }
 
-    private boolean stillWaitingForNotes(String title) {
+    private boolean stillWaiting(String title) {
         var since = waitingSince.computeIfAbsent(title, _ -> Instant.now());
         return Instant.now().isBefore(since.plus(notesWait));
     }
@@ -266,16 +273,11 @@ public class FolderWatcher implements ContentListener {
      */
     private Speech speechOf(Meeting meeting) {
         if (meeting.transcript() != null) {
-            var transcript = GeminiNotes.cleaned(folder.read(meeting.transcript()));
+            var transcript = transcriptFrom(meeting);
             if (!transcript.isBlank()) {
                 // The notes parsed even here, because Gemini's document carries the transcript as
                 // a second tab — read whole, the platform's summary would be the transcript again.
-                return new Speech(
-                        transcript,
-                        meeting.notes() == null
-                                ? null
-                                : GeminiNotes.parse(folder.read(meeting.notes()))
-                                        .summary());
+                return new Speech(transcript, summaryFrom(meeting));
             }
         }
         if (meeting.notes() != null) {
@@ -285,6 +287,37 @@ public class FolderWatcher implements ContentListener {
             }
         }
         return null;
+    }
+
+    /** Empty when it cannot be read and there are notes, which may hold the transcript as well. */
+    private String transcriptFrom(Meeting meeting) {
+        try {
+            return GeminiNotes.cleaned(folder.read(meeting.transcript()));
+        } catch (RuntimeException e) {
+            // Waited for first: one passing error would otherwise settle for the notes for good.
+            if (meeting.notes() == null || stillWaiting(meeting.title())) {
+                throw e;
+            }
+            log.warn("Could not read the transcript of \"{}\": {}", meeting.title(), reasonFor(e));
+            return "";
+        }
+    }
+
+    /**
+     * The platform's summary, or null when there is none <em>or it cannot be read</em>. Both wait
+     * the same time and then go on without: notes this account may never open must not hold back
+     * a transcript it can.
+     */
+    private String summaryFrom(Meeting meeting) {
+        if (meeting.notes() == null) {
+            return null;
+        }
+        try {
+            return GeminiNotes.parse(folder.read(meeting.notes())).summary();
+        } catch (RuntimeException e) {
+            log.warn("Could not read the notes for \"{}\": {}", meeting.title(), reasonFor(e));
+            return null;
+        }
     }
 
     /**
@@ -389,19 +422,19 @@ public class FolderWatcher implements ContentListener {
         }
     }
 
-    /** One meeting's files, as far as the folder has them. */
+    /** One meeting's files, as far as the folder has them. The first of each kind listed is kept. */
     private record Meeting(String title, FolderFile transcript, FolderFile notes, FolderFile recording) {
 
         Meeting withTranscript(FolderFile file) {
-            return new Meeting(title, file, notes, recording);
+            return transcript != null ? this : new Meeting(title, file, notes, recording);
         }
 
         Meeting withNotes(FolderFile file) {
-            return new Meeting(title, transcript, file, recording);
+            return notes != null ? this : new Meeting(title, transcript, file, recording);
         }
 
         Meeting withRecording(FolderFile file) {
-            return new Meeting(title, transcript, notes, file);
+            return recording != null ? this : new Meeting(title, transcript, notes, file);
         }
 
         /** Whether there is anything here that might yield speech, before reading any of it. */

@@ -3,7 +3,6 @@ package com.cka.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,14 +10,28 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 
 /** The real application.yaml. Without the bean there is nothing that could be asked to reset. */
 @DisplayName("Demo mode as application.yaml configures it (T19)")
 class DemoWiringTest {
 
+    /** How the application builds GitHub's provider from its settings. */
+    @ComponentScan(
+            basePackages = "com.cka",
+            useDefaultFilters = false,
+            includeFilters =
+                    @ComponentScan.Filter(
+                            type = FilterType.REGEX,
+                            pattern = ".*\\.(ProvidersConfiguration|GitHubConfiguration)"))
+    static class RealProviders {}
+
     private final ApplicationContextRunner context = new ApplicationContextRunner()
+            // The build sets a provider and a vault of its own there, and these tests are about the settings.
+            .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemProperties"))
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(GitHubWorkItemProvider.class, DemoReset.class)
+            .withUserConfiguration(RealProviders.class, DemoReset.class)
             .withPropertyValues(
                     "cka.provider.workitem=github", "GITHUB_ISSUES_REPOSITORY=acme/cka-demo", "GITHUB_ISSUES_TOKEN=x");
 
@@ -58,5 +71,21 @@ class DemoWiringTest {
                 .run(app -> assertThatThrownBy(
                                 () -> app.getBean(DemoReset.class).reset("acme/other"))
                         .hasMessageContaining("does not name"));
+    }
+
+    @Test
+    @DisplayName("The provider built from the settings is the one that is checked: the real repository is refused")
+    void checksTheRepositoryTheProviderWasBuiltFor() {
+        context.withPropertyValues(
+                        "CKA_DEMO_MODE=true",
+                        "GITHUB_ISSUES_REPOSITORY=acme/shop",
+                        "DB_PATH=../data/demo/cka.db",
+                        "VAULT_PATH=../data/demo/vault")
+                .run(app -> {
+                    var reset = app.getBean(DemoReset.class);
+                    assertThatThrownBy(() -> reset.reset("acme/cka-demo"))
+                            .hasMessageContaining("does not name acme/shop");
+                    assertThatThrownBy(() -> reset.reset("acme/shop")).hasMessageContaining("is not named cka-demo");
+                });
     }
 }

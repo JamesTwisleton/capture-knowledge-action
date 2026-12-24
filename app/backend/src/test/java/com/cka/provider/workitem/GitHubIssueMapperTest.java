@@ -57,13 +57,23 @@ class GitHubIssueMapperTest {
     void roundTrips() {
         var typedChild = issue("Feature", ISSUES + "1");
         var untyped = issue(null, null);
+        var closed =
+                new GitHubIssue(8, "Old", null, "closed", null, null, null, "https://github.com/acme/shop/issues/8");
 
+        assertThat(mapper.toNative(mapper.toWorkItem(closed))).isEqualTo(closed);
         assertThat(mapper.toNative(mapper.toWorkItem(typedChild))).isEqualTo(typedChild);
         assertThat(mapper.toNative(mapper.toWorkItem(untyped))).isEqualTo(untyped);
     }
 
     private static GitHubIssue issue(String type, String parentUrl) {
         return new GitHubIssue(
-                7, "Login fails", "On Safari", type == null ? null : new GitHubIssue.Type(type), parentUrl, null);
+                7,
+                "Login fails",
+                "On Safari",
+                "open",
+                type == null ? null : new GitHubIssue.Type(type),
+                parentUrl,
+                null,
+                "https://github.com/acme/shop/issues/7");
     }
 }

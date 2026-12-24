@@ -1,5 +1,7 @@
 package com.cka.provider.workitem;
 
+import static com.cka.provider.workitem.GitHubIssue.CLOSED;
+
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import java.net.URI;
@@ -13,25 +15,20 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
  * One GitHub repository's issues (T13): list them, comment on one, close one.
  *
- * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here;
- * T17 decides that.
+ * <p>Every request that fails or is refused is a {@link GitHubException}. Nothing is retried here:
+ * that is a person's choice.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "workitem", havingValue = "github")
 public class GitHubWorkItemProvider implements WorkItemProvider {
 
     private static final Pattern NEXT_PAGE = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
@@ -45,10 +42,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final GitHubIssueMapper mapper;
     private final RestClient github;
 
-    public GitHubWorkItemProvider(
-            @Value("${cka.workitem.github.api-url}") String apiUrl,
-            @Value("${cka.workitem.github.repository}") String repository,
-            @Value("${cka.workitem.github.token}") String token) {
+    public GitHubWorkItemProvider(String apiUrl, String repository, String token) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
@@ -66,7 +60,12 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to
                 // one would otherwise be lost and look posted.
                 .defaultStatusHandler(status -> !status.is2xxSuccessful(), (request, response) -> {
-                    var reason = new String(response.getBody().readNBytes(MAX_REASON), StandardCharsets.UTF_8);
+                    // The reason is stored and shown, and GitHub, or a proxy before it, may repeat the
+                    // token. Reading that much more means one that is cut short is still recognised.
+                    var answer = response.getBody().readNBytes(MAX_REASON + token.length());
+                    var reason = new String(answer, StandardCharsets.UTF_8).contains(token)
+                            ? "(its answer repeated the token)"
+                            : new String(answer, 0, Math.min(answer.length, MAX_REASON), StandardCharsets.UTF_8);
                     var status = response.getStatusCode().value();
                     throw new GitHubException("GitHub answered " + status + ": " + reason, status, null);
                 })
@@ -80,7 +79,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    /** Open and closed, because a closed issue still gets discussed. */
+    /** Open and closed: without the closed ones, a mention of one would look like a ticket that does not exist. */
     @Override
     public List<WorkItem> candidatePool() {
         // Oldest first, so an issue opened while the pages are read lands at the end.
@@ -101,14 +100,19 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
-        var url = issueUrl(workItemId, doing) + "/comments";
+        var issue = issue(workItemId, doing);
+        var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
                 .anyMatch(existing ->
                         existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }
-        attempt(
+        // It was open when the meeting was judged, which can be a while ago.
+        if (CLOSED.equals(issue.state())) {
+            throw new GitHubException("Could not " + doing + ": it has been closed", null, null);
+        }
+        change(
                 doing,
                 () -> github.post()
                         .uri(URI.create(url))
@@ -118,16 +122,29 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public void close(String workItemId) {
+    public boolean close(String workItemId, boolean retry) {
         var doing = "close issue " + workItemId;
-        var url = issueUrl(workItemId, doing);
-        attempt(
+        if (CLOSED.equals(issue(workItemId, doing).state())) {
+            return false;
+        }
+        // Reopened at any time: this computer's clock may be minutes off, so times cannot be compared safely.
+        if (retry
+                && everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
+                        .anyMatch(event -> "reopened".equals(event.event()))) {
+            throw new GitHubException(
+                    "Could not " + doing + ": somebody has reopened it, and a retry never closes a reopened ticket."
+                            + " Close it on GitHub, or dismiss this",
+                    null,
+                    null);
+        }
+        change(
                 doing,
                 () -> github.patch()
-                        .uri(URI.create(url))
-                        .body(Map.of("state", "closed"))
+                        .uri(URI.create(issuesUrl + "/" + workItemId))
+                        .body(Map.of("state", CLOSED))
                         .retrieve()
                         .toBodilessEntity());
+        return true;
     }
 
     /**
@@ -144,8 +161,11 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                             .retrieve()
                             .toBodilessEntity());
             return ProviderHealth.up("can read issues in " + repository + "; permission to write is not checked");
+        } catch (GitHubException e) {
+            return ProviderHealth.down("cannot read issues in " + repository + ": GitHub "
+                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
         } catch (Exception e) {
-            return ProviderHealth.down(e.getMessage());
+            return ProviderHealth.down("cannot read issues in " + repository, e);
         }
     }
 
@@ -188,20 +208,19 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     /**
-     * The address of an issue that is about to be changed. The identifier may come from a model or
+     * Reads an issue that is about to be changed. The identifier may come from a model or
      * a person, so it must be a number, and must not be a pull request's: GitHub numbers the two
      * together and would accept either.
      */
-    private String issueUrl(String workItemId, String doing) {
+    private GitHubIssue issue(String workItemId, String doing) {
         if (!workItemId.matches("[0-9]+")) {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
-        var url = issuesUrl + "/" + workItemId;
-        var issue = read(doing, url, GitHubIssue.class).getBody();
+        var issue = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class).getBody();
         if (issue.pullRequest() != null) {
             throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
         }
-        return url;
+        return issue;
     }
 
     /** Follows GitHub's own link to each next page, as its documentation asks. */
@@ -227,6 +246,17 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         return response;
     }
 
+    /** One request that changes something. GitHub may have done it although its answer was lost, or was a 5xx. */
+    private void change(String doing, Supplier<?> request) {
+        try {
+            attempt(doing, request);
+        } catch (GitHubException e) {
+            throw e.status() != null && e.status() < 500
+                    ? e
+                    : new GitHubException(e.getMessage() + ". It " + MAY_BE_DONE, e.status(), e);
+        }
+    }
+
     /** Runs one request, and says what was being attempted if it fails. */
     private <T> T attempt(String doing, Supplier<T> request) {
         var could = "Could not " + doing + " in " + repository + ". ";
@@ -240,4 +270,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     private record Body(String body) {}
+
+    private record Event(String event) {}
 }

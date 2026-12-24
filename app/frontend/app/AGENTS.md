@@ -19,6 +19,9 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
   headers block the read is indistinguishable from a stopped one *from this code's position*, and
   claiming otherwise is exactly the bug #24 had to fix. Report what you can actually observe.
 
+`sign-in.tsx` shows who is signed in. Signing in itself happens on the backend's own page, so no
+password passes through the front end. `t26_sign_in.test.sh` reads its `data-signed-in-as` attribute.
+
 ## Two couplings in `page.tsx` that are easy to break by accident
 
 Both are asserted by checks in [`app/scripts/tests/`](../../scripts/tests/), so breaking either

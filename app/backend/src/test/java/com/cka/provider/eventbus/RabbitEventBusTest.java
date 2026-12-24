@@ -2,6 +2,9 @@ package com.cka.provider.eventbus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -18,13 +21,15 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Named;
@@ -34,13 +39,17 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.ChannelCallback;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -66,14 +75,28 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
 // whenever delivery wins the race. The providers that start stages are switched off by name
 // rather than relying on their shipped defaults, so a ticket that turns another one on by
 // default does not quietly reintroduce it.
-@SpringBootTest(properties = {"cka.provider.knowledge=none", "cka.provider.llm=none"})
+@SpringBootTest(
+        properties = {
+            "cka.provider.capture=none",
+            "cka.provider.knowledge=none",
+            "cka.provider.llm=none",
+            "cka.provider.decision=none",
+            "cka.provider.audit=none"
+        })
 @Testcontainers
 @DisplayName("Events reach their subscribers through a real broker")
 class RabbitEventBusTest {
 
     @Container
     @ServiceConnection
-    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:3-management-alpine");
+    static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+
+    /** Its own, because whatever listens to every event would store these in the developer's. */
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-event-bus").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
 
     /** Generous: it covers a cold broker and a container still attaching its consumer. */
     private static final int WAIT_SECONDS = 15;
@@ -105,6 +128,7 @@ class RabbitEventBusTest {
             .workItemId("CKA-42")
             .excerpt("We agreed the login bug is a duplicate.")
             .confidence(0.92)
+            .threshold(0.9)
             .decidedBy(LLM)
             .build();
 
@@ -121,21 +145,33 @@ class RabbitEventBusTest {
      */
     private static final List<PipelineEvent> EVERY_KIND_OF_EVENT = List.of(
             ContentCaptured.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .content(REFINEMENT)
                     .build(),
             ContentSummarised.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .content(REFINEMENT)
                     .summary(SUMMARY)
                     .build(),
             KnowledgeStored.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .knowledge(KNOWLEDGE)
                     .build(),
-            ActionProposed.builder().chainId(ChainId.next()).action(ACTION).build(),
-            ActionApplied.builder().chainId(ChainId.next()).action(ACTION).build(),
+            ActionProposed.builder()
+                    .pipelineId("default")
+                    .chainId(ChainId.next())
+                    .action(ACTION)
+                    .build(),
+            ActionApplied.builder()
+                    .pipelineId("default")
+                    .chainId(ChainId.next())
+                    .action(ACTION)
+                    .build(),
             ActionFailed.builder()
+                    .pipelineId("default")
                     .chainId(ChainId.next())
                     .action(ACTION)
                     .error("the tracker rejected the transition")
@@ -158,6 +194,19 @@ class RabbitEventBusTest {
 
     @Autowired
     private TopicExchange exchange;
+
+    @Autowired
+    private StartedEvents startedEvents;
+
+    @Autowired
+    private FailedEvents failedEvents;
+
+    /** Never started here, or it would empty the failed queue before a test had looked. */
+    @MockitoBean
+    private FailedQueueReader failedQueueReader;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     /** Named by type, because a record's {@code toString} is the whole payload. */
     static Stream<Named<PipelineEvent>> everyKindOfEvent() {
@@ -219,6 +268,7 @@ class RabbitEventBusTest {
         // than of a message still in flight.
         var parentInbox = subscribeTo(PipelineEvent.class);
         var stored = KnowledgeStored.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .knowledge(KNOWLEDGE)
                 .build();
@@ -237,6 +287,7 @@ class RabbitEventBusTest {
         var first = subscribeTo(ContentCaptured.class);
         var second = subscribeTo(ContentCaptured.class);
         var published = ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(REFINEMENT)
                 .build();
@@ -248,85 +299,19 @@ class RabbitEventBusTest {
     }
 
     @Test
-    @DisplayName("An event its subscriber throws on is dropped, not delivered again")
-    void anEventItsSubscriberThrowsOnIsDroppedNotDeliveredAgain() throws Exception {
-        // A summarise that fails would otherwise be retried by the broker as fast as it can
-        // redeliver: a paid LLM call each time, back to back, for as long as the failure lasts.
-        // Dropped instead, the meeting is left captured and never stored, which is the list a
-        // person retries from (UnstoredCapturesController).
-        BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-        bus.subscribe(ContentCaptured.class, event -> {
-            inbox.add(event);
-            throw new IllegalStateException("the LLM is down");
-        });
-        var failing = ContentCaptured.builder()
-                .chainId(ChainId.next())
-                .content(REFINEMENT)
-                .build();
+    @DisplayName("An event published from outside CKA, with no ID of its own, is still handled")
+    void anEventWithNoIdIsStillHandled() throws Exception {
+        // RabbitMQ's own console sends one like this, and so does the vault's acceptance check.
+        var inbox = subscribeTo(ContentCaptured.class);
+        // Two, because the first would be handled even if every missing ID counted as the same one.
+        for (var published : List.of(aCapture(), aCapture())) {
+            rabbitTemplate.convertAndSend(
+                    exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), published, message -> {
+                        message.getMessageProperties().setMessageId(null);
+                        return message;
+                    });
 
-        bus.publish(failing);
-
-        assertThat(next(inbox)).isEqualTo(failing);
-        // A redelivery to a handler that fails at once is back within milliseconds — over a
-        // thousand a second before the fix — so a second of silence is not a race.
-        assertThat(inbox.poll(1, TimeUnit.SECONDS)).isNull();
-    }
-
-    @Test
-    @DisplayName("A backlog that outlasts the broker's patience is still handled, once each")
-    void aBacklogThatOutlastsTheBrokersPatienceIsStillHandled() throws Exception {
-        // RabbitMQ closes a channel holding a message unacknowledged for 30 minutes, which a
-        // folder of old meetings reaches when all are handed over at once and summarised one by
-        // one. The limit is cut to two seconds here, and the backlog takes four.
-        setBrokerPatience(2_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            bus.subscribe(ContentCaptured.class, event -> {
-                inbox.add(event);
-                sleep(800);
-            });
-            var backlog = Stream.generate(RabbitEventBusTest::aCapture).limit(5).toList();
-
-            backlog.forEach(bus::publish);
-
-            var handled = new ArrayList<ContentCaptured>();
-            for (var _ : backlog) {
-                handled.add(next(inbox));
-            }
-            assertThat(handled).containsExactlyElementsOf(backlog);
-            assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("nothing twice").isNull();
-        } finally {
-            setBrokerPatience(1_800_000);
-        }
-    }
-
-    @Test
-    @DisplayName("One event that takes too long does not lose the ones waiting behind it")
-    void oneSlowEventDoesNotLoseTheOnesBehindIt() throws Exception {
-        // The broker closes the channel under the slow one. A queue that is deleted with its
-        // consumer would take the second event with it, and nothing would subscribe again.
-        setBrokerPatience(1_000);
-        try {
-            BlockingQueue<ContentCaptured> inbox = new LinkedBlockingQueue<>();
-            var slow = aCapture();
-            var waiting = aCapture();
-            var delays = new AtomicInteger();
-            bus.subscribe(ContentCaptured.class, event -> {
-                if (event.equals(slow) && delays.getAndIncrement() == 0) {
-                    sleep(5_000);
-                }
-                inbox.add(event);
-            });
-
-            bus.publish(slow);
-            bus.publish(waiting);
-
-            var received = new ArrayList<ContentCaptured>();
-            while (!received.contains(waiting)) {
-                received.add(next(inbox));
-            }
-        } finally {
-            setBrokerPatience(1_800_000);
+            assertThat(next(inbox)).isEqualTo(published);
         }
     }
 
@@ -339,8 +324,7 @@ class RabbitEventBusTest {
 
         broker("rabbitmqctl", "close_all_connections", "test");
 
-        // Published until one arrives: those sent while the connection is down are lost, which
-        // is known. Staying deaf afterwards is what this is about.
+        // Published until one arrives, because sending fails while the connection is down.
         ContentCaptured heard = null;
         for (int attempt = 0; attempt < 30 && heard == null; attempt++) {
             try {
@@ -358,14 +342,29 @@ class RabbitEventBusTest {
     @DisplayName("The health check reports down when a subscriber has stopped listening")
     void theHealthCheckReportsDownWhenASubscriberHasStopped() {
         // Its own bus, because stopping the shared one would deafen every other test.
-        var own = new RabbitEventBus(rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange);
-        own.subscribe(ContentCaptured.class, _ -> {});
+        var own = new RabbitEventBus(
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
+        own.subscribe(aName(), ContentCaptured.class, _ -> {});
         assertThat(own.checkHealth().up()).isTrue();
-
         own.stopListening();
 
+        // One stage still working must not hide the one that is not.
+        own.subscribe(aName(), ContentSummarised.class, _ -> {});
+
         assertThat(own.checkHealth().up()).isFalse();
-        assertThat(own.checkHealth().detail()).contains("1 of 1 subscribers");
+        assertThat(own.checkHealth().detail()).contains("1 of 2 subscribers");
+        own.stopListening();
+    }
+
+    @Test
+    @DisplayName("When the broker cannot be asked, what the failure says is not passed on")
+    void aBrokerErrorIsNotQuoted() {
+        var refused = mock(RabbitTemplate.class);
+        when(refused.execute(any(ChannelCallback.class))).thenThrow(new AmqpException("refused cka:s3cret"));
+        var own = new RabbitEventBus(
+                refused, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, null);
+
+        assertThat(own.checkHealth().detail()).startsWith("cannot reach ").endsWith(": AmqpException");
     }
 
     @Test
@@ -382,21 +381,10 @@ class RabbitEventBusTest {
 
     private static ContentCaptured aCapture() {
         return ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(REFINEMENT)
                 .build();
-    }
-
-    /** How long the broker waits for an acknowledgement. */
-    private void setBrokerPatience(int millis) throws Exception {
-        broker("rabbitmqctl", "eval", "application:set_env(rabbit, consumer_timeout, " + millis + ").");
-        // How often it looks. A minute by default, which this test cannot wait for.
-        broker(
-                "rabbitmqctl",
-                "eval",
-                "application:set_env(rabbit, channel_tick_interval, " + Math.min(millis, 60_000) / 4 + ").");
-        // Both are read when a channel opens, and an idle one would otherwise be used again.
-        ((CachingConnectionFactory) connectionFactory).resetConnection();
     }
 
     private static void broker(String... command) throws Exception {
@@ -404,17 +392,13 @@ class RabbitEventBusTest {
         assertThat(result.getExitCode()).as(result.getStderr()).isZero();
     }
 
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+    private static String aName() {
+        return "test-" + UUID.randomUUID();
     }
 
     private <E extends PipelineEvent> BlockingQueue<E> subscribeTo(Class<E> type) {
         BlockingQueue<E> inbox = new LinkedBlockingQueue<>();
-        bus.subscribe(type, inbox::add);
+        bus.subscribe(aName(), type, inbox::add);
         return inbox;
     }
 

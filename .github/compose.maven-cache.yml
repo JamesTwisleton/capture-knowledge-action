@@ -1,0 +1,6 @@
+# CI only. Added to app/docker-compose.yml so the backend image starts with the downloads CI has cached.
+services:
+  backend:
+    build:
+      additional_contexts:
+        maven-repository: ${HOME}/.m2/repository

@@ -31,7 +31,7 @@ class DemoLiveTest {
         // The checks on demo mode, the paths and the request are met by construction here.
         // Nothing opens the database or the vault.
         new DemoReset(
-                        new GitHubWorkItemProvider(API, repository, token),
+                        DemoResetTest.using(new GitHubWorkItemProvider(API, repository, token)),
                         "jdbc:sqlite:../data/demo/cka.db",
                         "../data/demo/vault")
                 .reset(repository);

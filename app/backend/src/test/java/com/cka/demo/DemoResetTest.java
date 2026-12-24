@@ -5,8 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
+import com.cka.provider.UnknownProvider;
 import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -202,6 +206,31 @@ class DemoResetTest {
         assertThat(github.writes).isEmpty();
     }
 
+    @Test
+    @DisplayName("A provider that is not GitHub's, or none, is refused")
+    void refusesAnotherTracker() {
+        for (var other : new WorkItemProvider[] {null, UnknownProvider.of(WorkItemProvider.class, "no such name")}) {
+            assertThatThrownBy(() -> new DemoReset(using(other), DATABASE, VAULT).reset(REPOSITORY))
+                    .hasMessageContaining("CKA_PROVIDER_WORKITEM is not github");
+        }
+    }
+
+    @Test
+    @DisplayName("A provider changed during a reset is not used: the one that was checked does all of it")
+    void keepsTheProviderItChecked() {
+        needsRepair();
+        var real = new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_synthetic");
+        var answers = Stream.concat(Stream.of(provider()), Stream.generate(() -> real))
+                .iterator();
+        var reset = new DemoReset(_ -> new ProviderSet(null, null, null, answers.next()), DATABASE, VAULT);
+
+        reset.reset(REPOSITORY);
+
+        assertThat(github.writes).containsExactly(patch(37));
+        assertThatThrownBy(() -> reset.reset(REPOSITORY)).hasMessageContaining("does not name acme/shop");
+        assertThat(github.writes).hasSize(1);
+    }
+
     /** Its other checks could all be met by a private repository that holds code and no issues. */
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"acme/shop", "cka-demo/shop", "acme/not-cka-demo", "acme/cka-demolition"})
@@ -209,7 +238,7 @@ class DemoResetTest {
     void refusesARepositoryNotNamedAsADemo(String configured) {
         var provider = new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic");
 
-        assertThatThrownBy(() -> new DemoReset(provider, DATABASE, VAULT).reset(configured))
+        assertThatThrownBy(() -> new DemoReset(using(provider), DATABASE, VAULT).reset(configured))
                 .hasMessageContaining("is not named cka-demo");
 
         assertThat(github.reads).isEmpty();
@@ -327,7 +356,7 @@ class DemoResetTest {
         github.comments.put(1, CKAS_COMMENT);
         var started = System.nanoTime();
 
-        new DemoReset(provider(), DATABASE, VAULT).reset(REPOSITORY);
+        new DemoReset(using(provider()), DATABASE, VAULT).reset(REPOSITORY);
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(3));
         assertThat(github.writes).hasSize(3);
@@ -346,9 +375,13 @@ class DemoResetTest {
     }
 
     private DemoReset demoReset(String database, String vault) {
-        var reset = new DemoReset(provider(), database, vault);
+        var reset = new DemoReset(using(provider()), database, vault);
         reset.pauseAfterWriteMillis = 0;
         return reset;
+    }
+
+    static PipelineProviders using(WorkItemProvider workItems) {
+        return _ -> new ProviderSet(null, null, null, workItems);
     }
 
     private GitHubWorkItemProvider provider() {

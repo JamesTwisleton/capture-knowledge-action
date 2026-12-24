@@ -1,5 +1,7 @@
 package com.cka.demo;
 
+import com.cka.config.PipelineConfiguration;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +20,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "cka.demo.mode", havingValue = "true")
 public class DemoReset {
 
-    private final GitHubWorkItemProvider github;
+    private final PipelineProviders providers;
     private final String databaseUrl;
     private final String vault;
 
@@ -26,10 +28,10 @@ public class DemoReset {
     long pauseAfterWriteMillis = 1000;
 
     DemoReset(
-            GitHubWorkItemProvider github,
+            PipelineProviders providers,
             @Value("${spring.datasource.url}") String databaseUrl,
             @Value("${cka.vault.path}") String vault) {
-        this.github = github;
+        this.providers = providers;
         this.databaseUrl = databaseUrl;
         this.vault = vault;
     }
@@ -42,6 +44,12 @@ public class DemoReset {
      * @throws IllegalStateException if a check fails, or GitHub does not do what it was asked
      */
     public synchronized void reset(String repository) {
+        // Asked once, because the providers can change while CKA runs: the one checked is the one written to.
+        if (!(providers.current(PipelineConfiguration.PIPELINE_ID).workItems()
+                instanceof GitHubWorkItemProvider github)) {
+            throw new IllegalStateException(
+                    "Demo reset refused, and nothing was changed: CKA_PROVIDER_WORKITEM is not github.");
+        }
         var demo = DemoRepository.afterEveryCheck(github, pauseAfterWriteMillis, repository, databaseUrl, vault);
         SeedIssue.all().forEach(demo::restore);
         demo.deleteCkasComments();

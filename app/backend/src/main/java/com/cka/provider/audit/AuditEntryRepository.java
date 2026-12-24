@@ -21,17 +21,17 @@ interface AuditEntryRepository extends CrudRepository<AuditEntryRow, Long> {
     List<AuditEntryRow> findByChainIdOrderByIdAsc(String chainId);
 
     /**
-     * The trust window. Long in the name and short in the SQL: an equality on the action type, a
-     * lower bound on the timestamp, a set of steps, newest first.
+     * The trust window. Long in the name and short in the SQL: equalities on the pipeline and the action
+     * type, a lower bound on the timestamp, a set of steps, newest first.
      *
      * <p><strong>The name is the query.</strong> Spring Data parses it at startup against
-     * {@link AuditEntryRow}'s property names, so it reads in pieces: {@code ActionType} with no
-     * keyword after it is an equality; {@code StepIn} is an {@code IN} over the collection
+     * {@link AuditEntryRow}'s property names, so it reads in pieces: {@code PipelineId} and
+     * {@code ActionType} with no keyword after them are equalities; {@code StepIn} is an {@code IN} over the collection
      * argument; {@code RecordedAtGreaterThanEqual} is the lower bound; and
      * {@code OrderByRecordedAtDescIdDesc} is the sort. What it renders is this, and only this:
      *
      * <pre>{@code
-     * WHERE action_type = ? AND step IN (?, ?) AND recorded_at >= ?
+     * WHERE pipeline_id = ? AND action_type = ? AND step IN (?, ?) AND recorded_at >= ?
      * ORDER BY recorded_at DESC, id DESC
      * }</pre>
      *
@@ -54,6 +54,6 @@ interface AuditEntryRepository extends CrudRepository<AuditEntryRow, Long> {
      * recorded in the same millisecond still come back in the order they were recorded rather
      * than in whichever order the database felt like.
      */
-    List<AuditEntryRow> findByActionTypeAndStepInAndRecordedAtGreaterThanEqualOrderByRecordedAtDescIdDesc(
-            ActionType actionType, Collection<AuditStep> step, long recordedAt);
+    List<AuditEntryRow> findByPipelineIdAndActionTypeAndStepInAndRecordedAtGreaterThanEqualOrderByRecordedAtDescIdDesc(
+            String pipelineId, ActionType actionType, Collection<AuditStep> step, long recordedAt);
 }
