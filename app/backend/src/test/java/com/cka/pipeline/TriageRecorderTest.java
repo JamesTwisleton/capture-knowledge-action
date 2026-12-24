@@ -2,6 +2,7 @@ package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -94,6 +95,20 @@ class TriageRecorderTest {
         assertSentAs("actions.json", triage.actions("default", null, 100));
         assertSentAs("unmatched-mentions.json", triage.unmatched("default"));
         assertSentAs("unstored.json", List.of(new UnstoredCapture("Stand-up", Instant.parse("2026-12-22T10:05:30Z"))));
+    }
+
+    @Test
+    @DisplayName("An event that cannot be stored is not counted as handled")
+    void aFailedWriteFailsItsEvent() {
+        var broken = mock(TriageStore.class);
+        doThrow(new IllegalStateException("the database is locked"))
+                .when(broken)
+                .addMeeting(any(), any(), any());
+        var brokenBus = new InMemoryEventBus();
+        new TriageRecorder(broken, brokenBus).start();
+
+        assertThatThrownBy(() -> brokenBus.publish(captured(REFINEMENT, "Refinement")))
+                .hasMessage("the database is locked");
     }
 
     @Test
