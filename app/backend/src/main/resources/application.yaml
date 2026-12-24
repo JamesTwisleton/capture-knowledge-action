@@ -200,7 +200,7 @@ cka:
 
   # How the folder watcher reaches Google Drive (T09). The client id and secret come from a
   # published Desktop-app OAuth client; the refresh token from running GoogleConsent once.
-  # ./app/scripts/google-consent.sh does that and prints the line to add.
+  # ./app/scripts/google-consent.sh does that and writes the token to app/.env.
   capture:
     # The unit is appended here rather than being part of the variable's name, so .env keeps a
     # plain number and Spring still gets a Duration it can parse.

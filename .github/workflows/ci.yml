@@ -87,7 +87,7 @@ jobs:
         working-directory: app/frontend
 
   acceptance:
-    name: Acceptance criteria (T01–T10, T14, T26)
+    name: Acceptance criteria (T01–T10, T14, T20, T26)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

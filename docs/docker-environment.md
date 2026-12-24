@@ -201,12 +201,12 @@ error to say why. A Lombok older than 1.18.48 does the same under Java 25.
 Brings the stack up, runs every check under `scripts/tests/`, tears it down, and fails loudly if
 anything regressed. CI runs the same script on every push.
 
-The checks run in three phases, because they are not all equally safe to run together: the
-read-only ones in parallel, then the two that force a real recompile (Maven, Turbopack) in
-parallel, then `t26_sign_in`, `t04_connectivity` and `t26_broker_password`, one at a time. The last two are
-destructive: one stops the backend container to prove the page really does turn red, the other restarts the
-broker. The first two need a real browser: what they check happens in client-side JavaScript, which curl
-never runs.
+The checks run in phases, because they are not all equally safe to run together: the read-only ones
+in parallel, then the two that force a real recompile (Maven, Turbopack) in parallel, then
+`t20_google_consent`, which compiles too, `t26_sign_in`, `t04_connectivity` and `t26_broker_password`, one
+at a time. The last two are destructive: one stops the backend container to prove the page really does turn
+red, the other restarts the broker. `t26_sign_in` and `t04_connectivity` need a real browser: what they check
+happens in client-side JavaScript, which curl never runs.
 
 ## Everyday commands
 
