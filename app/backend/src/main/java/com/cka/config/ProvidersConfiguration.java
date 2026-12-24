@@ -44,7 +44,7 @@ class ProvidersConfiguration {
                 chosen(KnowledgeProvider.class, "knowledge", knowledge, settings),
                 chosen(DecisionProvider.class, "decision", decision, settings),
                 chosen(WorkItemProvider.class, "workitem", workItems, settings));
-        // Not before: settings CKA cannot start with were never in use.
+        // Not before: with settings that build no provider, CKA does not start.
         versions.use(PipelineConfiguration.PIPELINE_ID, settings.values(), ConfigurationVersions.FROM_SETTINGS);
         return pipelineId -> {
             if (!pipelineId.equals(PipelineConfiguration.PIPELINE_ID)) {

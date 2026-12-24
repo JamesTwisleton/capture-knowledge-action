@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Every version of each pipeline's settings. The database refuses to change or delete one. */
+/** Every version of each pipeline's settings. The database refuses an UPDATE or a DELETE of one. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -61,9 +61,7 @@ class ConfigurationVersions {
                 madeBy,
                 json.writeValueAsString(settings));
         var changed = new TreeSet<>(settings.keySet());
-        changed.addAll(before.keySet());
-        changed.removeIf(
-                name -> settings.containsKey(name) && settings.get(name).equals(before.get(name)));
+        changed.removeIf(name -> settings.get(name).equals(before.get(name)));
         log.info(
                 "Settings version {} is in use{}",
                 number,
@@ -71,16 +69,23 @@ class ConfigurationVersions {
     }
 
     /**
-     * Whether the tickets of an action made then are in the tracker that is in use now. One from before there
-     * were versions counts as the first version's.
+     * Whether the tickets of an action recorded then are in the tracker that is in use now. One from before
+     * there were versions counts as the first tracker's.
      */
     boolean sameTracker(String pipelineId, Instant then) {
         var versions = all(pipelineId);
-        var used = versions.stream()
+        var newest = tracker(versions.getFirst());
+        // With no tracker, or a misspelt one, nothing can have been proposed.
+        var withOne = versions.stream()
+                .filter(version ->
+                        !List.of("none", "unknown").contains(version.settings().get("cka.provider.workitem")))
+                .toList();
+        return withOne.stream()
                 .filter(version -> !version.madeAt().isAfter(then))
                 .findFirst()
-                .orElseGet(versions::getLast);
-        return tracker(used).equals(tracker(versions.getFirst()));
+                .or(() -> withOne.reversed().stream().findFirst())
+                .map(used -> tracker(used).equals(newest))
+                .orElse(true);
     }
 
     private static Map<String, String> tracker(Version version) {

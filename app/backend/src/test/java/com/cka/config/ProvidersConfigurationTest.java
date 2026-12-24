@@ -2,7 +2,10 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.cka.provider.PipelineProviders;
@@ -99,7 +102,7 @@ class ProvidersConfigurationTest {
     @DisplayName("Each name chooses its own provider, in any case")
     void eachByName() {
         context.withPropertyValues(EVERYTHING)
-                .withPropertyValues("cka.provider.workitem=GitHub")
+                .withPropertyValues("cka.provider.workitem=GitHub", "cka.provider.capture=Google-Drive")
                 .run(app -> {
                     var all = providers(app);
                     assertThat(all.llm()).isInstanceOf(LangChain4jLlmProvider.class);
@@ -108,6 +111,12 @@ class ProvidersConfigurationTest {
                     assertThat(providers(app))
                             .as("built once, not for each event")
                             .isSameAs(all);
+                    verify(versions)
+                            .use(
+                                    eq("default"),
+                                    argThat(kept ->
+                                            kept.get("cka.provider.capture").equals("google-drive")),
+                                    eq("settings"));
                 });
     }
 

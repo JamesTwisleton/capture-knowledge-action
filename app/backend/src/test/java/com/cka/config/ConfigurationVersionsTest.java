@@ -13,7 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -30,6 +32,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The whole application, started again and again on one database that was in use before there were versions. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -170,53 +175,65 @@ class ConfigurationVersionsTest {
         }
     }
 
-    @Test
-    @DisplayName("The database refuses to change or delete a version")
-    void neverEdited() {
-        start("acme/shop", TOKEN, app -> {
-            var jdbc = app.getBean(JdbcOperations.class);
-            assertThatThrownBy(() -> jdbc.update("UPDATE pipeline_configuration SET settings = '{}'"))
-                    .hasStackTraceContaining("never edited");
-            assertThatThrownBy(() -> jdbc.update("DELETE FROM pipeline_configuration"))
-                    .hasStackTraceContaining("never deleted");
-        });
+    /** On the same database, without the application. */
+    private ConfigurationVersions versionsAt(long now) {
+        Flyway.configure().dataSource(url, null, null).load().migrate();
+        return new ConfigurationVersions(
+                new JdbcTemplate(new DriverManagerDataSource(url)),
+                new JsonMapper(),
+                Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC));
     }
 
     @Test
-    @DisplayName("Another pipeline has its own versions, counted from 1")
-    void anotherPipeline() {
-        start("acme/shop", TOKEN, app -> {
-            var versions = app.getBean(ConfigurationVersions.class);
-            versions.use("team-b", Map.of("cka.llm.model", "other"), "sam@example.com");
+    @DisplayName("Each pipeline has its own versions, counted from 1, and the database refuses to change or delete one")
+    void ofEachPipelineAndNeverEdited() {
+        var versions = versionsAt(1000);
+        versions.use("team-a", Map.of("cka.llm.model", "one"), "settings");
+        versions.use("team-b", Map.of("cka.llm.model", "other"), "sam@example.com");
 
-            assertThat(versions.all("team-b")).singleElement().satisfies(first -> {
-                assertThat(first.number()).isEqualTo(1);
-                assertThat(first.madeBy()).isEqualTo("sam@example.com");
-            });
-            assertThat(versions(app)).hasSize(1);
-        });
+        assertThat(versions.all("team-b"))
+                .containsExactly(new ConfigurationVersions.Version(
+                        1, Instant.ofEpochMilli(1000), "sam@example.com", Map.of("cka.llm.model", "other")));
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url));
+        assertThatThrownBy(() -> jdbc.update("UPDATE pipeline_configuration SET settings = '{}'"))
+                .hasStackTraceContaining("never edited");
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM pipeline_configuration"))
+                .hasStackTraceContaining("never deleted");
     }
 
     @Test
-    @DisplayName("An action belongs to the tracker of the version in use when it was made, whatever else changed since")
+    @DisplayName("An action belongs to the tracker in use when it was recorded, whatever else changed since")
     void whichTracker() {
-        start("acme/shop", TOKEN, app -> {
-            var jdbc = app.getBean(JdbcOperations.class);
-            var at = new long[] {1000, 2000, 3000};
-            var repositories = List.of("acme/shop", "acme/other", "Acme/Shop");
-            for (var n = 0; n < 3; n++) {
-                jdbc.update(
-                        "INSERT INTO pipeline_configuration VALUES ('team-b', ?, ?, 'settings', ?)",
-                        n + 1,
-                        at[n],
-                        "{\"cka.workitem.github.repository\": \"" + repositories.get(n) + "\", \"cka.llm.model\": \""
-                                + n + "\"}");
-            }
-            var versions = app.getBean(ConfigurationVersions.class);
+        // The first start after an upgrade happened to have no tracker.
+        use(1000, "none", "github.com", "acme/shop", "one");
+        assertThat(sameTracker(500)).isTrue();
+        use(2000, "github", "github.com", "acme/shop", "one");
+        assertThat(sameTracker(500)).isTrue();
+        use(3000, "unknown", "github.com", "acme/shop", "one");
+        assertThat(sameTracker(500)).isFalse();
+        assertThat(sameTracker(2000)).isFalse();
+        use(4000, "github", "github.com", "Acme/Shop", "two");
+        assertThat(sameTracker(500)).isTrue();
+        assertThat(sameTracker(2999)).isTrue();
+        use(5000, "github", "github.com", "acme/other", "two");
+        assertThat(sameTracker(4999)).isFalse();
+        assertThat(sameTracker(5000)).isTrue();
+        use(6000, "github", "github.example", "acme/shop", "two");
+        assertThat(sameTracker(4999)).isFalse();
+        use(7000, "another", "github.com", "acme/shop", "two");
+        assertThat(sameTracker(4999)).isFalse();
+    }
 
-            assertThat(List.of(1L, 1000L, 1999L, 2000L, 2999L, 3000L))
-                    .extracting(made -> versions.sameTracker("team-b", Instant.ofEpochMilli(made)))
-                    .containsExactly(true, true, true, false, false, true);
-        });
+    private void use(long at, String tracker, String address, String repository, String model) {
+        var settings = Map.of(
+                "cka.provider.workitem", tracker,
+                "cka.workitem.github.api-url", address,
+                "cka.workitem.github.repository", repository,
+                "cka.llm.model", model);
+        versionsAt(at).use("default", settings, "settings");
+    }
+
+    private boolean sameTracker(long recorded) {
+        return versionsAt(0).sameTracker("default", Instant.ofEpochMilli(recorded));
     }
 }

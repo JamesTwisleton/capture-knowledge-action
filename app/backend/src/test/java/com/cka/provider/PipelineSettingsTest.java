@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
 @DisplayName("A version of a pipeline's settings holds the name of a secret, and never the secret (T25)")
@@ -57,18 +61,54 @@ class PipelineSettingsTest {
     @CsvSource({
         "cka.llm.model,                       " + KEY,
         "cka.jev.url,                         https://jev.example/?key=" + KEY,
-        "cka.llm.vendor,                      sk-ant-made-up",
-        "cka.workitem.github.repository,      ghp_madeup",
+        "cka.vault.path,                      sk-ant-made-up",
         "cka.workitem.github.repository,      github_pat_madeup",
+        "cka.workitem.github.repository,      ghp_madeup",
         "cka.capture.google-drive.client-id,  GOCSPX-made-up",
         "cka.capture.google-drive.folder-id,  1//made-up"
     })
     void aMisplacedKey(String setting, String key) {
+        installation.setProperty("cka.llm.api-key", KEY + "\n"); // As a file often has it.
         installation.setProperty(setting, key);
 
         assertThatThrownBy(this::settings)
                 .hasMessageStartingWith(setting + " holds what looks like a key")
                 .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain(key));
+    }
+
+    @Test
+    @DisplayName("A dummy value used twice, and a folder whose name only looks like a key, stop nothing")
+    void noFalseAlarm() {
+        installation.setProperty("cka.capture.google-drive.client-id", "changeme");
+        installation.setProperty("cka.capture.google-drive.client-secret", "changeme");
+        installation.setProperty("cka.vault.path", "sk-notes");
+
+        assertThat(settings().values()).containsEntry("cka.vault.path", "sk-notes");
+    }
+
+    @Test
+    @DisplayName("A key Spring cannot read is not repeated in the error")
+    void anUnreadableKey() {
+        installation.setProperty("cka.jev.api-key", KEY + "${more}");
+
+        assertThatThrownBy(this::settings)
+                .hasMessageStartingWith("cka.jev.api-key cannot be read")
+                .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain(KEY));
+    }
+
+    @Test
+    @DisplayName("Every setting in application.yaml is in a version, or is the whole installation's")
+    void everySetting() throws Exception {
+        var shipped = new YamlPropertySourceLoader()
+                .load("shipped", new ClassPathResource("application.yaml")).stream()
+                        .flatMap(source -> Stream.of(((EnumerablePropertySource<?>) source).getPropertyNames()))
+                        .filter(name -> name.startsWith("cka."))
+                        .filter(name -> !name.matches("cka\\.(allowed-hosts|access\\..*|api\\..*|mcp\\..*"
+                                + "|calibration\\..*|provider\\.(eventbus|audit|prompt))"))
+                        .toList();
+        shipped.forEach(name -> installation.setProperty(name, "x"));
+
+        assertThat(settings().values()).containsOnlyKeys(shipped);
     }
 
     @Test

@@ -26,6 +26,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             PROVIDER + "workitem",
             "cka.vault.path",
             "cka.capture.poll-interval",
+            "cka.capture.notes-wait",
             "cka.capture.recapture-deleted-notes",
             "cka.capture.google-drive.folder-id",
             "cka.capture.google-drive.client-id",
@@ -50,7 +51,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.jev.api-key");
 
     /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final Pattern A_KEY = Pattern.compile("\\s*(sk-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
+    private static final Pattern A_KEY = Pattern.compile("\\s*(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
 
     private final Map<String, String> values;
     private final PropertyResolver secrets;
@@ -90,12 +91,22 @@ public final class PipelineSettings extends AbstractPropertyResolver {
 
     private static void refuseSecret(String setting, String value, PropertyResolver installation) {
         var holdsOne = SECRET.stream()
-                .map(secret -> installation.getProperty(secret, "").strip())
-                // A shorter one is no real key, and could be part of any value.
-                .anyMatch(secret -> secret.length() >= 8 && value.contains(secret));
+                .map(secret -> secret(secret, installation).strip())
+                // A shorter one is no real key: perhaps a dummy value, used for several settings.
+                .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));
         if (holdsOne || A_KEY.matcher(value).lookingAt()) {
             throw new IllegalStateException(setting + " holds what looks like a key. CKA keeps this setting in its "
-                    + "database, where no key may be. Put the key in app/data/secrets, and correct the setting");
+                    + "database, where no key may be. Put the key in app/data/secrets, and correct the setting:"
+                    + " application.yaml shows which variable in app/.env it comes from");
+        }
+    }
+
+    private static String secret(String name, PropertyResolver installation) {
+        try {
+            return installation.getProperty(name, "");
+        } catch (IllegalArgumentException e) {
+            // Without its cause, because Spring's message quotes the whole key.
+            throw new IllegalStateException(name + " cannot be read: CKA cannot use a key with ${ in it");
         }
     }
 
@@ -115,7 +126,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         }
         var value = values.get(setting);
         if (value != null && SECRET.contains(setting)) {
-            value = secrets.getProperty(value);
+            value = secret(value, secrets);
         }
         return value == null ? null : convertValueIfNecessary(value, type);
     }
