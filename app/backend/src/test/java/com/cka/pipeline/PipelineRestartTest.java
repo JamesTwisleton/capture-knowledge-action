@@ -131,7 +131,8 @@ class PipelineRestartTest {
                         "cka.subscriber.summarise",
                         "cka.subscriber.knowledge",
                         "cka.subscriber.action",
-                        "cka.subscriber.audit");
+                        "cka.subscriber.audit",
+                        "cka.subscriber.triage");
 
         // The first run's connections complain on their own threads as they close.
         await().dontCatchUncaughtExceptions()
