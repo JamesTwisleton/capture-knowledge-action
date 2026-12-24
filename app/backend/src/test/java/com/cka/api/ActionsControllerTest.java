@@ -213,7 +213,7 @@ class ActionsControllerTest {
         var none = new ProviderSet(null, null, null, null);
         assertThat(new WorkItemsController(_ -> none).list()).isEmpty();
 
-        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null));
+        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null, null));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> PAT));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);

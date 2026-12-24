@@ -88,6 +88,7 @@ class TriageServiceTest {
     private final UUID chain = ChainId.next();
     private TriageStore store;
     private TriageService triage;
+    private boolean sameTracker = true;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
@@ -126,6 +127,32 @@ class TriageServiceTest {
             assertThat(entry.confidence()).isEqualTo(0.7);
             assertThat(entry.producedBy()).isEqualTo(scorer());
         });
+    }
+
+    @Test
+    @DisplayName("After the tracker changed, ticket 149 is another ticket: nothing is accepted or retried there (T25)")
+    void nothingIsDoneInAnotherTracker() {
+        propose(ActionType.COMMENT, "149");
+        propose(ActionType.COMMENT, "150");
+        store.addAction("default", chain, action(ActionType.CLOSE, "149"), ActionState.FAILED, "Timed out");
+        sameTracker = false;
+
+        assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT))
+                .hasMessageContaining("GITHUB_ISSUES_REPOSITORY changed. Change it back, or reject this");
+        assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
+
+        assertThat(states()).containsExactly(ActionState.FAILED, ActionState.PENDING, ActionState.PENDING);
+        assertThat(entries.chain(chain)).isEmpty();
+        verifyNoInteractions(tracker);
+        // What needs no tracker still works, and what is decided is shown as it stands.
+        triage.reject(List.of(1L, 2L), "Sam");
+        triage.dismissFailed(3, "Sam");
+        assertThat(triage.accept(List.of(1L, 2L), "Sam"))
+                .extracting(TriagedAction::state)
+                .containsOnly(ActionState.REJECTED);
+        assertThat(triage.retry(3, "Sam").state()).isEqualTo(ActionState.DISMISSED);
     }
 
     @Test
@@ -1105,6 +1132,7 @@ class TriageServiceTest {
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
                 _ -> new ProviderSet(null, null, null, workItems.get()),
+                _ -> sameTracker,
                 new CommentPolicy(true),
                 transaction);
     }

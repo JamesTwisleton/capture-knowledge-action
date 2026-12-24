@@ -13,8 +13,10 @@ import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
@@ -44,6 +46,9 @@ public class TriageService {
 
     private final PipelineProviders providers;
 
+    /** Whether an action made then is about a ticket in the tracker used now. Another has its own ticket 142. */
+    private final Predicate<Instant> sameTracker;
+
     private final CommentPolicy comments;
     private final TransactionOperations transaction;
 
@@ -61,6 +66,7 @@ public class TriageService {
     public List<TriagedAction> accept(List<Long> ids, String person) {
         var tracker = requireTracker();
         var actions = named(ids, true);
+        actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(this::requireSameTracker);
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
                 carryOut(action, tracker);
@@ -127,6 +133,9 @@ public class TriageService {
         requireAudit();
         var failed = transaction.execute(_ -> {
             var action = find(id);
+            if (action.state() == ActionState.FAILED) {
+                requireSameTracker(action);
+            }
             if (!triage.retry(pipelineId, id)) {
                 return null;
             }
@@ -182,6 +191,16 @@ public class TriageService {
                     "Nothing can be accepted, linked or retried while CKA_PROVIDER_WORKITEM is none");
         }
         return tracker;
+    }
+
+    private void requireSameTracker(TriagedAction action) {
+        if (!sameTracker.test(action.createdAt())) {
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
+                            + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
+                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this");
+        }
     }
 
     private void requireAudit() {

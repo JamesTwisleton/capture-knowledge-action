@@ -1,0 +1,90 @@
+package com.cka.provider;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import org.assertj.core.util.Throwables;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.env.MockEnvironment;
+
+@DisplayName("A version of a pipeline's settings holds the name of a secret, and never the secret (T25)")
+class PipelineSettingsTest {
+
+    private static final String KEY = "synthetic-secret";
+
+    private final MockEnvironment installation = new MockEnvironment()
+            .withProperty("cka.llm.api-key", KEY)
+            .withProperty("cka.llm.model", "claude-sonnet-5")
+            .withProperty("cka.llm.max-tokens", "123");
+
+    private PipelineSettings settings() {
+        return PipelineSettings.from(installation, List.of("langchain4j"));
+    }
+
+    @Test
+    @DisplayName("A provider is given the secret, as it is now, and what is stored has its name")
+    void aSecretIsLookedUp() {
+        var settings = settings();
+
+        assertThat(settings.getProperty("cka.llm.api-key")).isEqualTo(KEY);
+        assertThat(settings.getProperty("cka.llm.max-tokens", Integer.class)).isEqualTo(123);
+        assertThat(settings.getProperty("cka.jev.model")).isNull();
+        assertThat(settings.values())
+                .containsEntry("cka.llm.api-key", "cka.llm.api-key")
+                .containsEntry("cka.llm.model", "claude-sonnet-5");
+        assertThat(settings.values().toString()).doesNotContain(KEY);
+
+        installation.setProperty("cka.llm.api-key", "rotated");
+        assertThat(settings.getProperty("cka.llm.api-key")).isEqualTo("rotated");
+        assertThat(settings().values()).isEqualTo(settings.values());
+    }
+
+    @ParameterizedTest
+    @DisplayName("A provider's name is kept as CKA writes it, and one it does not have is not repeated")
+    @CsvSource({"LangChain4j, langchain4j", "None, none", "'', none", KEY + ", unknown"})
+    void providerNames(String said, String kept) {
+        installation.setProperty("cka.provider.llm", said);
+
+        assertThat(settings().values()).containsEntry("cka.provider.llm", kept);
+    }
+
+    @ParameterizedTest
+    @DisplayName("A key pasted into another setting stops the start, and the error names the setting only")
+    @CsvSource({
+        "cka.llm.model,                       " + KEY,
+        "cka.jev.url,                         https://jev.example/?key=" + KEY,
+        "cka.llm.vendor,                      sk-ant-made-up",
+        "cka.workitem.github.repository,      ghp_madeup",
+        "cka.workitem.github.repository,      github_pat_madeup",
+        "cka.capture.google-drive.client-id,  GOCSPX-made-up",
+        "cka.capture.google-drive.folder-id,  1//made-up"
+    })
+    void aMisplacedKey(String setting, String key) {
+        installation.setProperty(setting, key);
+
+        assertThatThrownBy(this::settings)
+                .hasMessageStartingWith(setting + " holds what looks like a key")
+                .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain(key));
+    }
+
+    @Test
+    @DisplayName("A setting cannot ask for a secret by writing a placeholder")
+    void placeholdersAreNotFilledIn() {
+        // Escaped, so that what arrives in the version is the placeholder itself.
+        installation.setProperty("cka.workitem.github.repository", "\\${cka.llm.api-key}");
+
+        assertThat(settings().getRequiredProperty("cka.workitem.github.repository"))
+                .isEqualTo("${cka.llm.api-key}");
+    }
+
+    @Test
+    @DisplayName("A provider that reads a setting no version records fails, so that it cannot be forgotten")
+    void aSettingNobodyRecords() {
+        assertThatThrownBy(() -> settings().getProperty("cka.llm.temperature"))
+                .hasMessageContaining("cka.llm.temperature is not in PipelineSettings");
+    }
+}

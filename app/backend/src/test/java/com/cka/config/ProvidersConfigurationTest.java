@@ -3,6 +3,7 @@ package com.cka.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.Provider;
@@ -58,6 +59,8 @@ class ProvidersConfigurationTest {
                                     "com\\.cka\\.provider\\.(llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
     static class EveryProvider {}
 
+    private final ConfigurationVersions versions = mock(ConfigurationVersions.class);
+
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             // The container gets app/.env as its environment, and these tests are about the defaults.
             .withInitializer(app -> {
@@ -67,7 +70,8 @@ class ProvidersConfigurationTest {
             })
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(ProvidersConfiguration.class, ClockConfiguration.class, EveryProvider.class)
-            .withBean(PromptStore.class, () -> mock(PromptStore.class));
+            .withBean(PromptStore.class, () -> mock(PromptStore.class))
+            .withBean(ConfigurationVersions.class, () -> versions);
 
     @Test
     @DisplayName("As shipped there is a vault, and nothing that needs a credential")
@@ -146,6 +150,7 @@ class ProvidersConfigurationTest {
         context.withPropertyValues(EVERYTHING)
                 .withPropertyValues(setting)
                 .run(app -> assertThat(app).getFailure().hasStackTraceContaining(says));
+        verifyNoInteractions(versions); // Nothing ever ran with these settings.
     }
 
     @ParameterizedTest

@@ -1,6 +1,7 @@
 package com.cka.config;
 
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
@@ -11,20 +12,29 @@ import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-/** Builds the one pipeline's providers from the settings, once. T25-2 and T25-3 let them change. */
+/** Builds the one pipeline's providers from its settings, once. T25-3 lets them change while CKA runs. */
 @Slf4j
 @Configuration
 class ProvidersConfiguration {
 
     @Bean
+    PipelineSettings pipelineSettings(Environment installation, ObjectProvider<ProviderFactory<?>> factories) {
+        // Capture has no factory until T25-3.
+        var names = Stream.concat(Stream.of("google-drive"), factories.stream().map(ProviderFactory::name));
+        return PipelineSettings.from(installation, names.toList());
+    }
+
+    @Bean
     PipelineProviders pipelineProviders(
-            Environment settings,
+            PipelineSettings settings,
+            ConfigurationVersions versions,
             ObjectProvider<ProviderFactory<LlmProvider>> llm,
             ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge,
             ObjectProvider<ProviderFactory<DecisionProvider>> decision,
@@ -34,6 +44,8 @@ class ProvidersConfiguration {
                 chosen(KnowledgeProvider.class, "knowledge", knowledge, settings),
                 chosen(DecisionProvider.class, "decision", decision, settings),
                 chosen(WorkItemProvider.class, "workitem", workItems, settings));
+        // Not before: settings CKA cannot start with were never in use.
+        versions.use(PipelineConfiguration.PIPELINE_ID, settings.values(), ConfigurationVersions.FROM_SETTINGS);
         return pipelineId -> {
             if (!pipelineId.equals(PipelineConfiguration.PIPELINE_ID)) {
                 throw new IllegalStateException("There is no pipeline called " + pipelineId);
@@ -47,7 +59,7 @@ class ProvidersConfiguration {
      * a missing credential is the likely reason and the person who left it out is there to read it.
      */
     private static <P extends Provider> P chosen(
-            Class<P> type, String capability, ObjectProvider<ProviderFactory<P>> factories, Environment settings) {
+            Class<P> type, String capability, ObjectProvider<ProviderFactory<P>> factories, PipelineSettings settings) {
         var name = settings.getProperty("cka.provider." + capability);
         if (ProviderFactory.isNone(name)) {
             return null;
