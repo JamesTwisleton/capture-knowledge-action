@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Connection } from './connection';
 import './globals.css';
 import { Nav } from './nav';
-import { SignIn } from './sign-in';
+import { ForOnePerson, SignIn } from './sign-in';
 
 export const metadata = {
   title: 'Capture-Knowledge-Action',
@@ -22,7 +22,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <Connection />
           <SignIn />
         </header>
-        <main>{children}</main>
+        <main>
+          <ForOnePerson>{children}</ForOnePerson>
+        </main>
       </body>
     </html>
   );
