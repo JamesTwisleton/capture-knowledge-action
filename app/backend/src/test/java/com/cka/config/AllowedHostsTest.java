@@ -52,8 +52,7 @@ class AllowedHostsTest {
                 "cka.example.com",
                 "CKA.Example.com:443",
                 "other.example.com",
-                // A final dot only marks a name as complete. DNS treats both spellings as one name,
-                // so nobody else can own this one, which is what rebinding would need.
+                // A final dot only marks a name as complete: DNS treats both spellings as one name.
                 "localhost.",
                 "cka.example.com.:443"
             })
