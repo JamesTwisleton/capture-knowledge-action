@@ -20,6 +20,7 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.ActionApplied;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.decision.questions.Answers;
@@ -91,6 +92,10 @@ class SwitchProviderTest {
 
     @MockitoBean
     private WorkItemProvider tracker;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
