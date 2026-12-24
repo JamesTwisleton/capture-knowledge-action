@@ -58,7 +58,7 @@ class Meetings {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite:/data/db/cka.db?busy_timeout=5000")) {
             if (from > to) {
                 // A change too big for memory, so that half of it is in the file when the process dies.
-                db.setAutoCommit(false);
+                db.createStatement().execute("BEGIN IMMEDIATE");
                 db.createStatement().execute("PRAGMA cache_size = 10");
                 db.createStatement().execute("UPDATE filler SET bytes = randomblob(30000000)");
                 Files.createFile(Path.of("/data/vault/.unfinished"));
