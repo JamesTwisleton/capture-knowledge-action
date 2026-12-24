@@ -19,3 +19,5 @@ What waits for a person, what failed, how often people agreed to a close, and wh
 - **Unmatched mentions** (`unmatched.tsx`) read the tickets once, when somebody first wants to choose one, and keep them until the
   page is left.
 - **Suggestions** (`suggestions.tsx`) send `from` and `to` back exactly as they came, and always show `caution`.
+- **The lines** (`lines.tsx`) can be moved by hand only after the back end has said what that would have changed. The line for
+  closes is not here, and the back end refuses to move it.

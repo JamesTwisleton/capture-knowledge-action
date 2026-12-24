@@ -12,6 +12,7 @@ const CHAIN = '01a29d20-56c0-7000-8000-000000000001';
 // A screen that calls something new adds its line. A file name is a 200 with that JSON.
 const ANSWERS = {
   'POST /logout': 204,
+  'POST /api/demo/reset': 204,
   'GET /api/status': 'status.json',
   'GET /api/meetings': 'meetings.json',
   [`GET /api/meetings/${CHAIN}/note`]: 'note.json',
@@ -28,6 +29,7 @@ const ANSWERS = {
   'GET /api/suggestions': 'suggestions.json',
   'GET /api/thresholds': 'thresholds.json',
   'GET /api/thresholds/preview': 'thresholds-preview.json',
+  'GET /api/prompts': 'prompts.json',
   'PUT /api/thresholds': 'thresholds.json',
 };
 
@@ -46,6 +48,10 @@ createServer(async (request, response) => {
     const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
     const me = JSON.parse(await readFile(new URL('me.json', EXAMPLES)));
     return response.end(JSON.stringify({ ...me, name: `${name}@example.com` }));
+  }
+  if (request.method === 'POST' && pathname === '/api/prompts') {
+    const [, saved] = JSON.parse(await readFile(new URL('prompts.json', EXAMPLES)));
+    return response.writeHead(201).end(JSON.stringify(saved));
   }
   // One thing somebody retried, switched, dismissed or linked. The reply is that thing, unchanged.
   const one = request.method === 'POST' && /^(.*)\/(\d+)\/\w+$/.exec(pathname);
