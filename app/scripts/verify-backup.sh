@@ -58,7 +58,7 @@ class Meetings {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite:/data/db/cka.db?busy_timeout=5000")) {
             if (from > to) {
                 // A change too big for memory, so that half of it is in the file when the process dies.
-                db.createStatement().execute("BEGIN IMMEDIATE");
+                db.createStatement().execute("BEGIN");
                 db.createStatement().execute("PRAGMA cache_size = 10");
                 db.createStatement().execute("UPDATE filler SET bytes = randomblob(30000000)");
                 Files.createFile(Path.of("/data/vault/.unfinished"));
@@ -68,7 +68,7 @@ class Meetings {
             db.createStatement().execute("CREATE TABLE IF NOT EXISTS filler AS SELECT randomblob(30000000) AS bytes");
             var capture = db.prepareStatement("INSERT INTO captured_item (title, captured_at) VALUES (?, ?)");
             var stored = db.prepareStatement("UPDATE captured_item SET stored_at = ? WHERE title = ?");
-            for (int n = from; n <= to; n++) {
+            for (int n = from; n <= to && Files.notExists(Path.of("/tmp/t/stop")); n++) {
                 capture.setString(1, "Meeting " + n);
                 capture.setInt(2, n);
                 capture.executeUpdate();
@@ -152,6 +152,7 @@ created=$(docker events --since "$since" --until "$(($(date +%s) + 1))" --filter
   || fail "it holds: $(tar -tzf "$backup" | cut -d/ -f1 | sort -u | xargs)"
 
 # One made with the back end stopped half-way through a change, and from folders of the wrong account.
+compose exec -T backend touch /tmp/t/stop   # so that it need not wait its turn
 meetings -dT 1 0
 unfinished() { in_data 'test -e vault/.unfinished'; }
 wait_for 30 unfinished || fail "no change is under way, so the check of one proves nothing"
