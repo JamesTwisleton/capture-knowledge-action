@@ -4,6 +4,7 @@ import { Section } from '../../components/Section';
 import { type Action, type Mention, type Trust, useMay, usePolled } from '../../lib/api';
 import { Failed } from './failed';
 import { History } from './history';
+import { Lines } from './lines';
 import { Suggestions } from './suggestions';
 import { TrackRecord } from './track-record';
 import { useTickets } from '../../lib/use-tickets';
@@ -61,6 +62,7 @@ export default function TriagePage() {
       </Section>
 
       {may('GET /api/suggestions') && <Suggestions />}
+      {may('PUT /api/thresholds') && <Lines />}
 
       <Section title="Closing tickets: how often people agreed" polled={trust}>
         {(records) => <TrackRecord records={records} />}

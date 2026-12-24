@@ -19,6 +19,8 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.SqlThresholds.Line;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
+import com.cka.provider.triage.Verdicts.Comments;
+import com.cka.provider.triage.Verdicts.Mentions;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.io.IOException;
@@ -306,6 +308,73 @@ class CalibrationServiceTest {
 
         assertThat(jdbc.queryForMap("SELECT * FROM action_threshold")).isEqualTo(before);
         assertThat(changes()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A preview counts what scored from the lower value up to the higher, by what became of it")
+    void previewsAMove() {
+        comments(1, 0.7, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
+        comments(2, 0.8, 0.9, "FAILED", false, YESTERDAY, "claude-sonnet-5");
+        comments(4, 0.8, 0.9, "REJECTED", false, YESTERDAY, "claude-sonnet-5");
+        comments(8, 0.8, 0.9, "PENDING", false, null, "claude-sonnet-5");
+        comments(16, 0.8, 0.7, "APPLIED", false, null, "claude-sonnet-5");
+        mentions(1, "LINKED");
+        mentions(2, "DISMISSED");
+        mentions(4, "OPEN");
+        jdbc.update("UPDATE unmatched_mention SET confidence = 0.8");
+        // None of these is between the two, or in the last 30 days, or a comment, or this pipeline's.
+        comments(1, 0.69, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
+        comments(1, 0.9, 0.9, "APPLIED", false, null, "claude-sonnet-5");
+        scoredYesterday();
+        comments(1, 0.8, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5"); // Scored in 1970.
+        mentions(1, "OPEN");
+        jdbc.update("UPDATE unmatched_mention SET confidence = 0.8");
+        for (var not : List.of("type = 'CLOSE'", "pipeline_id = 'team-b'")) {
+            comments(1, 0.8, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
+            jdbc.update("UPDATE action SET created_at = " + YESTERDAY.toEpochMilli() + ", " + not
+                    + " WHERE id = (SELECT max(id) FROM action)");
+        }
+        var before = jdbc.queryForMap("SELECT * FROM action_threshold");
+
+        var down = calibration.preview(Line.MENTION, 0.7);
+
+        assertThat(down).isEqualTo(new MovePreview(0.9, 0.7, 30, new Comments(3, 4, 8, 16), new Mentions(1, 2, 4)));
+        assertThat(jdbc.queryForMap("SELECT * FROM action_threshold")).isEqualTo(before);
+        assertThat(changes()).isEmpty();
+        jdbc.update("UPDATE action_threshold SET mention = 0.7");
+        assertThat(calibration.preview(Line.MENTION, 0.9))
+                .isEqualTo(new MovePreview(0.7, 0.9, 30, down.comments(), down.mentions()));
+        jdbc.update("UPDATE action_threshold SET mention = 0.95");
+        assertThat(calibration.preview(Line.MENTION_FLOOR, 0.7).comments())
+                .as("from the floor at 0.5, only the one at 0.69")
+                .isEqualTo(new Comments(1, 0, 0, 0));
+    }
+
+    @Test
+    @DisplayName("A comment made by linking is counted as its mention, and any other as itself")
+    void aLinkIsCountedOnce() {
+        mentions(1, "LINKED");
+        comments(1, 0.64, 0.5, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
+        comments(1, 0.64, 0.9, "REJECTED", false, YESTERDAY, "claude-sonnet-5");
+        jdbc.update("UPDATE unmatched_mention SET chain_id = 'one', work_item_id = '149'");
+        jdbc.update("UPDATE action SET chain_id = 'one' WHERE threshold = 0.5");
+        jdbc.update("UPDATE action SET chain_id = 'one', work_item_id = '150' WHERE threshold = 0.9");
+        // Linked to a ticket that already had a comment from that meeting, so no second one was made.
+        mentions(1, "LINKED");
+        comments(1, 0.64, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
+        jdbc.update("UPDATE unmatched_mention SET chain_id = 'two', work_item_id = '149' WHERE chain_id <> 'one'");
+        jdbc.update("UPDATE action SET chain_id = 'two' WHERE chain_id <> 'one'");
+        scoredYesterday();
+
+        var preview = calibration.preview(Line.MENTION_FLOOR, 0.7);
+
+        assertThat(preview.comments()).isEqualTo(new Comments(1, 1, 0, 0));
+        assertThat(preview.mentions()).isEqualTo(new Mentions(2, 0, 0));
+    }
+
+    private void scoredYesterday() {
+        jdbc.update("UPDATE action SET created_at = ?", YESTERDAY.toEpochMilli());
+        jdbc.update("UPDATE unmatched_mention SET found_at = ?", YESTERDAY.toEpochMilli());
     }
 
     @Test

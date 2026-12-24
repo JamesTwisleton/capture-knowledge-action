@@ -21,6 +21,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `trust.json` | `GET /api/trust` | T15 C |
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
+| `thresholds-preview.json` | `GET /api/thresholds/preview?mention=0.7`, or `?mentionFloor=`: what moving a line there would have changed | Beyond scope |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |

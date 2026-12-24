@@ -43,7 +43,7 @@ async function backEnd(page: Page, things: { mentions?: Mention[]; suggestions?:
   });
   await page.route(/\/api\/(unmatched-mentions\/\d+\/\w+|thresholds)$/, (route) => {
     const request = route.request();
-    if (request.method() === 'OPTIONS') return route.fallback();
+    if (['OPTIONS', 'GET'].includes(request.method())) return route.fallback();
     state.sent.push(`${request.method()} ${new URL(request.url()).pathname} ${request.postData()}`);
     if (state.refused) return route.fulfill({ status: 409, json: { detail: state.refused } });
     if (request.url().endsWith('thresholds')) return route.fulfill({ json: {} });
@@ -242,7 +242,7 @@ test('lowering the line says what follows, how weak the evidence is, and sends e
   await expect(lower).toContainText('That is 36 of 36 decisions in 30 days.');
   await expect(lower).toContainText(LOWER.caution);
   await expect(lower).toContainText('from the next meeting, CKA posts a comment by itself when it is at least 70% sure, up to its limit for each meeting.');
-  await expect(lower).toContainText('No page moves it back yet.');
+  await expect(lower).toContainText('You can move it back under “How sure CKA must be”.');
   await lower.getByRole('button', { name: 'Change threshold to 70%' }).click();
   await expect(lower.getByRole('status')).toHaveText('CKA comments by itself from 70% now.');
   await expect(lower.getByRole('button')).toHaveCount(0);

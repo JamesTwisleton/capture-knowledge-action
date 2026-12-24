@@ -109,6 +109,19 @@ export type Suggestion = {
   caution: string;
 };
 
+/** How sure CKA must be: to comment by itself, to show anything, and to propose a close. */
+export type Thresholds = { mention: number; mentionFloor: number; close: number };
+
+/** What scored between where a line is and where somebody thinks of moving it, by what became of it. */
+export type MovePreview = {
+  from: number;
+  to: number;
+  windowDays: number;
+  /** `automatic` were posted without asking. */
+  comments: { accepted: number; rejected: number; waiting: number; automatic: number };
+  mentions: { linked: number; dismissed: number; open: number };
+};
+
 export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };

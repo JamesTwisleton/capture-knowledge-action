@@ -1,0 +1,16 @@
+{
+  "from": 0.9,
+  "to": 0.7,
+  "windowDays": 30,
+  "comments": {
+    "accepted": 36,
+    "rejected": 2,
+    "waiting": 1,
+    "automatic": 0
+  },
+  "mentions": {
+    "linked": 0,
+    "dismissed": 0,
+    "open": 3
+  }
+}
