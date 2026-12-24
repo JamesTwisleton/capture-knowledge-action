@@ -1,8 +1,8 @@
 # Threat model
 
-As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated for T08 part 4, 23 December. Paths are under `app/`; Java paths are under `app/backend/src/main/java/com/cka/`. "No ticket" means nobody has agreed to fix it.
+As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ password are included; the parts about tickets are updated for T08 part 4, 23 December. Paths are under `app/`; Java paths are under `app/backend/src/main/java/com/cka/`. "No ticket" means nobody has agreed to fix it.
 
-**In one paragraph.** CKA today is safe only on a trusted machine on a trusted network. It has no sign-in, its debug ports are open to the network, and it stores transcripts unencrypted. As shipped it cannot change a ticket, because the stage that would needs a decision provider and a work item provider, and both are off (`config/PipelineConfiguration.java`). With both on it comments on tickets by itself, so the gaps below matter more.
+**In one paragraph.** CKA today is safe only on a trusted machine. It has no sign-in, and it stores transcripts unencrypted. As shipped it cannot change a ticket, because the stage that would needs a decision provider and a work item provider, and both are off (`config/PipelineConfiguration.java`). With both on it comments on tickets by itself, so the gaps below matter more.
 
 ## What it holds
 
@@ -10,8 +10,8 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, audit table, passages quoted from meetings | SQLite file in `data/db` | File permissions only |
-| Whole transcripts, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml`) |
-| Google, LLM, GitHub and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| Whole transcripts, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password RabbitMQ makes for itself (`scripts/start-broker.sh`) |
+| Google, LLM, GitHub and broker credentials | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 
@@ -33,15 +33,15 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 
 ## Attacks
 
-**1. Someone on the same network takes the credentials.**
-- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables. The front end is handed all of `.env` (`docker-compose.yml`).
-- *Stops it today:* nothing in CKA. Compose publishes these ports on every interface.
-- *Gap:* **T26** (PR 1). T27's production image has no debugger.
+**1. Someone on the same machine takes the credentials.**
+- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
+- *Stops some of it:* Compose publishes these ports to this computer only, so nobody else on the network can reach them.
+- *Gap:* anyone with an account on the machine can. T27's production image has no debugger.
 
-**2. Someone on the same network reads or forges events.**
-- *How:* sign in to RabbitMQ with the default password (`docker-compose.yml`), read transcripts, or publish a false event. A false "captured" event costs a paid LLM call; a false "summarised" one writes a note. With ticket comments on, a false "stored" event can lead to one.
-- *Stops it today:* only known event types are mapped, and they are read as JSON (`provider/eventbus/RabbitEventBusConfiguration.java`). That limits the damage but does not prevent it.
-- *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
+**2. Someone on the same machine reads or forges events.**
+- *How:* sign in to RabbitMQ, read transcripts, or publish a false event. A false "captured" event costs a paid LLM call; a false "summarised" one writes a note. With ticket comments on, a false "stored" event can lead to one.
+- *Stops it today:* RabbitMQ refuses the default password, and its own is readable only by people who can use Docker here. Its port is open to this computer only. Only known event types are mapped, and they are read as JSON (`provider/eventbus/RabbitEventBusConfiguration.java`).
+- *Gap:* the debugger in attack 1 can still read the password.
 
 **3. An anonymous caller uses the API.**
 - *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`).
