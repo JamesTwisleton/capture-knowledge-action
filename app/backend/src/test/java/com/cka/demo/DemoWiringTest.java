@@ -98,6 +98,8 @@ class DemoWiringTest {
             all.add("--GITHUB_ISSUES_REPOSITORY=" + FakeDemoGitHub.REPOSITORY);
         }
         application = new SpringApplicationBuilder(CaptureKnowledgeActionApplication.class, AModel.class)
+                // The shell and the container each set some of these, and these tests are about the shipped ones.
+                .initializers(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
                 .run(all.toArray(String[]::new));
         application.getBeansOfType(DemoReset.class).values().forEach(reset -> reset.pauseAfterWriteMillis = 0);
         var port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
@@ -129,7 +131,7 @@ class DemoWiringTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"db/new.db", "link to the real database"})
-    @DisplayName("Demo mode with the real database or vault does not start, and opens neither")
+    @DisplayName("Demo mode, however it is spelled, with the real database or vault does not start, and opens neither")
     void doesNotStartWithRealData(String database) throws Exception {
         var before = folders.realData();
         if (database.startsWith("link")) {
@@ -142,7 +144,7 @@ class DemoWiringTest {
         assertThatThrownBy(() -> start(path, folders.vault(), "--CKA_DEMO_MODE=true"))
                 .hasStackTraceContaining("DB_PATH and VAULT_PATH are not the demo's");
         assertThatThrownBy(() -> start(
-                        folders.data().resolve("demo/new.db"), folders.data().resolve("vault"), "--CKA_DEMO_MODE=true"))
+                        folders.data().resolve("demo/new.db"), folders.data().resolve("vault"), "--CKA_DEMO_MODE=TRUE"))
                 .hasStackTraceContaining("DB_PATH and VAULT_PATH are not the demo's");
 
         assertThat(folders.realData()).isEqualTo(before);
@@ -152,14 +154,26 @@ class DemoWiringTest {
     @Test
     @DisplayName(
             "Out of demo mode it does not start with the demo's database or vault, where a reset would delete real work")
-    void doesNotStartRealWorkInTheDemo() {
+    void doesNotStartRealWorkInTheDemo() throws Exception {
         var realDatabase = folders.data().resolve("db/new.db");
         var realVault = folders.data().resolve("vault");
+        var link = Files.createSymbolicLink(
+                directory.resolve("link"), folders.data().resolve("demo"));
+        var mountedElsewhere = Files.createDirectory(directory.resolve("mounted"));
+        Files.createFile(mountedElsewhere.resolve(DemoData.VAULT_MARK));
 
         assertThatThrownBy(() -> start(folders.database(), realVault))
                 .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
-        assertThatThrownBy(() -> start(realDatabase, folders.vault()))
-                .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+        for (var vault : List.of(
+                folders.vault(),
+                folders.vault().resolve("Work"),
+                folders.data().resolve("vault/../demo/vault"),
+                link.resolve("vault"),
+                mountedElsewhere)) {
+            assertThatThrownBy(() -> start(realDatabase, vault))
+                    .as(vault.toString())
+                    .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+        }
 
         assertThat(folders.database()).doesNotExist();
         assertThat(realDatabase).doesNotExist();

@@ -13,11 +13,13 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.RabbitEventBus;
+import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -66,7 +68,11 @@ public class DemoReset {
             throw new IllegalStateException(
                     "Demo reset refused, and nothing was changed: CKA_PROVIDER_WORKITEM is not github.");
         }
-        var knowledge = ProviderSet.required(using.knowledge(), "CKA_PROVIDER_KNOWLEDGE");
+        // Any other would be given the invented notes outside the vault that is emptied here.
+        if (!(using.knowledge() instanceof MarkdownVaultKnowledgeProvider knowledge)) {
+            throw new IllegalStateException(
+                    "Demo reset refused, and nothing was changed: CKA_PROVIDER_KNOWLEDGE is not markdown-vault.");
+        }
         var decision = ProviderSet.required(using.decision(), "CKA_PROVIDER_DECISION");
         refuseWhileBusy();
         DemoData.afterEveryCheck(jdbc, vault);
@@ -95,8 +101,13 @@ public class DemoReset {
         if (!inFolder.isEmpty()) {
             throw busy("move " + String.join(", ", inFolder) + " out of the watched folder first");
         }
-        if (bus.stream().anyMatch(RabbitEventBus::isBusy)
-                || failed.open(PIPELINE_ID).stream().anyMatch(step -> step.state() == FailedEvent.State.RETRYING)) {
+        boolean working;
+        try {
+            working = bus.stream().anyMatch(RabbitEventBus::isBusy);
+        } catch (AmqpException e) {
+            throw busy("RabbitMQ does not answer, so CKA may still be working on a meeting");
+        }
+        if (working || failed.open(PIPELINE_ID).stream().anyMatch(step -> step.state() == FailedEvent.State.RETRYING)) {
             throw busy("CKA is still working on a meeting. Try again when it has finished");
         }
     }

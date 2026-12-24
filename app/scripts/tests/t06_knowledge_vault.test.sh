@@ -77,7 +77,7 @@ if note_written; then
     || fail "the note has no [[content type]] link"
 
   # Removed again: this is somebody's real vault when the stack is run for the demo, and a note
-  # per acceptance run would accumulate there. The reset in T19 does not cover the vault yet.
+  # per acceptance run would accumulate there. The reset in T19 is only for the demo's vault.
   #
   # Deleted from inside the container, because removing a file needs write permission on its
   # *directory* — and the vault directory belongs to the container's user, so on a Linux host

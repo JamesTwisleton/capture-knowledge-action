@@ -2,6 +2,8 @@ package com.cka.demo;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -22,7 +24,7 @@ class DemoStart {
             @Value("${cka.vault.path}") String vault)
             throws IOException {
         var database = url.replaceFirst("^jdbc:sqlite:", "");
-        if (mode.equals("true")) {
+        if (mode.equalsIgnoreCase("true")) {
             try {
                 DemoData.inOneDemoFolder(database, vault);
             } catch (IllegalStateException e) {
@@ -39,10 +41,12 @@ class DemoStart {
         return _ -> {};
     }
 
-    private static boolean isDemos(String path) {
+    /** Anywhere below the demo's folder counts, and so does a demo vault that Docker mounted somewhere else. */
+    private static boolean isDemos(String setting) {
         try {
-            return DemoData.isDemos(
-                    DemoData.real(Path.of(path).toAbsolutePath().normalize()).getParent());
+            var real = DemoData.real(Path.of(setting).toAbsolutePath().normalize());
+            var below = Stream.iterate(real, Objects::nonNull, Path::getParent);
+            return DemoData.isMarked(real) || below.anyMatch(folder -> folder.endsWith(DemoData.DEMO));
         } catch (IOException e) {
             return false; // A link that leads nowhere, such as to a disk that is not plugged in.
         }

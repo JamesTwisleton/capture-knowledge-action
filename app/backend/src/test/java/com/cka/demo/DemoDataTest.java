@@ -102,6 +102,10 @@ class DemoDataTest {
                             f.data().resolve("demo/link"), f.data().resolve("demo/deep/er"));
                     return new Setup(f.database(), f.data() + "/demo/link/../../vault");
                 }),
+                mistake("the vault is another demo's", "not both directly inside", f -> {
+                    var other = Files.createDirectories(f.data().resolve("copy/data/demo/vault"));
+                    return new Setup(f.database(), other.toString());
+                }),
                 mistake("data/demo is a link to the folder of the real ones", "not both directly inside", f -> {
                     Files.delete(f.data().resolve("demo"));
                     Files.createSymbolicLink(f.data().resolve("demo"), f.data().resolve("db"));
@@ -252,6 +256,17 @@ class DemoDataTest {
         wipe(open(folders.database()), folders.vault().toString());
 
         assertThat(folders.realData()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("Relative paths to the demo's own database and vault mean those")
+    void understandsARelativePath() throws IOException {
+        var here = Path.of("").toAbsolutePath();
+
+        assertThat(DemoData.inOneDemoFolder(
+                        here.relativize(folders.database()).toString(),
+                        here.relativize(folders.vault()).toString()))
+                .isEqualTo(folders.vault());
     }
 
     @Test

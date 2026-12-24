@@ -22,6 +22,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.RabbitEventBus;
+import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
@@ -51,6 +52,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -233,11 +235,44 @@ class DemoResetTest {
         verify(decision, times(1)).scoreMentions(any(), any());
     }
 
+    @Test
+    @DisplayName("The vault is checked again just before the wipe, so one that became the real one meanwhile is kept")
+    void checksTheVaultAgain() {
+        var before = folders.realData();
+        // Asked after the first check, and before GitHub is.
+        when(decision.scoreMentions(any(), any())).thenAnswer(_ -> {
+            Files.createSymbolicLink(folders.vault(), folders.data().resolve("vault"));
+            return new MentionScores(Map.of("1", 0.5), 0.5, SCORER);
+        });
+
+        assertThatThrownBy(this::reset).hasMessageContaining("the database and the vault");
+
+        assertThat(github.writes).isNotEmpty();
+        assertThat(folders.realData()).isEqualTo(before);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"none", "misspelled"})
+    @DisplayName("Without CKA's own vault for the notes, no request is sent and nothing is deleted")
+    void refusesAnotherKnowledgeProvider(String name) {
+        needsRepair();
+        var note = aNoteFromTheDemo();
+        var knowledge = name.equals("none") ? null : UnknownProvider.of(KnowledgeProvider.class, "no such provider");
+        var using = new ProviderSet(null, knowledge, decision, provider());
+
+        assertThatThrownBy(() -> demoReset(_ -> using, folders.vault()).reset(REPOSITORY))
+                .hasMessageContaining("CKA_PROVIDER_KNOWLEDGE is not markdown-vault");
+
+        assertThat(github.reads).isEmpty();
+        assertThat(note).exists();
+    }
+
     private Stream<Runnable> waysToBeBusy() {
         return Stream.of(
                 () -> when(watcher.titles()).thenReturn(Set.of("Sprint Refinement")),
                 () -> when(watcher.titles()).thenThrow(new IllegalArgumentException("Drive said no")),
                 () -> when(bus.isBusy()).thenReturn(true),
+                () -> when(bus.isBusy()).thenThrow(new AmqpConnectException(null)),
                 () -> when(failed.open("default")).thenReturn(List.of(aStep(FailedEvent.State.RETRYING))));
     }
 

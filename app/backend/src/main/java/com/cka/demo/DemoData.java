@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +20,8 @@ import org.springframework.jdbc.core.JdbcOperations;
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class DemoData {
+
+    static final Path DEMO = Path.of("data", "demo");
 
     /** "CKAD", in the field SQLite keeps in a file's header for saying what the file is. */
     static final int DATABASE_MARK = 0x434B4144;
@@ -69,13 +70,9 @@ final class DemoData {
         var vault = real(Path.of(vaultPath).toAbsolutePath().normalize());
         var folder = real(Path.of(database).toAbsolutePath()).getParent();
         require(
-                isDemos(folder) && folder.equals(vault.getParent()),
+                folder.endsWith(DEMO) && folder.equals(vault.getParent()),
                 "the database and the vault are not both directly inside data/demo, so they may be the real ones");
         return vault;
-    }
-
-    static boolean isDemos(Path folder) {
-        return folder.endsWith(Path.of("data", "demo"));
     }
 
     /** Follows every link in it, and works for a path whose last parts do not exist yet. */
@@ -100,7 +97,7 @@ final class DemoData {
     }
 
     /** A link does not count, because it can lead to a real file. */
-    private static boolean isMarked(Path vault) {
+    static boolean isMarked(Path vault) {
         return Files.isRegularFile(vault.resolve(VAULT_MARK), LinkOption.NOFOLLOW_LINKS);
     }
 
@@ -126,7 +123,7 @@ final class DemoData {
         }
     }
 
-    /** Leaves both as a new installation has them, and marked. Part of the caller's transaction. */
+    /** Leaves the tables as a new installation has them, no notes, and both marked. In the caller's transaction. */
     void wipe() {
         jdbc.queryForList(TABLES, String.class).forEach(table -> jdbc.update("DELETE FROM " + table));
         // What the migrations put there. DemoDataTest compares the result with a new database.
@@ -139,12 +136,7 @@ final class DemoData {
         try {
             Files.createDirectories(vault);
             if (!isMarked(vault)) {
-                // Fails if the name is taken, so it can never write over what a link leads to.
-                Files.writeString(
-                        vault.resolve(VAULT_MARK),
-                        "This is the CKA demo's vault. Keep nothing of your own in it.\n",
-                        StandardOpenOption.CREATE_NEW,
-                        StandardOpenOption.WRITE);
+                Files.createFile(vault.resolve(VAULT_MARK)); // Fails if the name is taken, by a link too.
             }
             // Goes through no link, so nothing outside the vault can be reached.
             Files.walkFileTree(vault, new DeleteNotes());
