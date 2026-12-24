@@ -45,7 +45,7 @@ fresh
 phrase='duck & $HOME # "é" 100%'
 # Every program setup.sh starts is logged with its arguments, which are what `ps` shows. It has no others.
 mkdir "$tmp/bin"
-for program in cat chmod cp docker grep id mkdir mv od realpath rm sed stty tail tr uname; do
+for program in cat chmod cp dirname docker grep id mkdir mv od realpath rm sed stty tail tr uname; do
   printf '#!/bin/sh\necho "$0 $*" >>"%s/arguments"\nPATH="%s" exec "%s" "$@"\n' "$tmp" "$PATH" "$(command -v $program)" >"$tmp/bin/$program"
 done
 chmod +x "$tmp/bin"/*
@@ -92,12 +92,15 @@ check "and nothing else changes" unchanged
 
 # --- Nothing is switched on without what it needs.
 fresh
-answer made-up-anthropic no '' made-up-github '' '' made-up-client made-up-client-secret '' y
+answer made-up-anthropic no '' made-up-github '' y made-up-client made-up-client-secret '' y
 check "without a yes, nothing is sent to Anthropic" eval 'compose_reads CKA_PROVIDER_LLM none && compose_reads CKA_PROVIDER_DECISION none'
 check "GitHub stays off without a repository" compose_reads CKA_PROVIDER_WORKITEM none
 check "capture stays off without a folder" compose_reads CKA_PROVIDER_CAPTURE none
 answer '' yes
 check "without a Jev key, Claude decides" eval 'compose_reads CKA_PROVIDER_LLM langchain4j && compose_reads CKA_PROVIDER_DECISION langchain4j'
+echo CKA_PROVIDER_DECISION=none >>"$app/.env"
+answer
+check "with summaries on, tickets still need a yes" compose_reads CKA_PROVIDER_DECISION none
 
 fresh
 answer made-up-anthropic no made-up-jev made-up-github owner/name n '' made-up-client made-up-client-secret made-up_folder n
@@ -110,7 +113,7 @@ fresh
 answer '' '' '' '' '' first-client first-secret made-up_folder y
 cp "$app/scripts/google-consent.sh" "$tmp/approving"
 printf '#!/bin/sh\nexit 1\n' >"$app/scripts/google-consent.sh"
-answer '' '' '' '' '' '' second-secret
+answer '' '' '' '' '' '' second-secret '' y
 check "without Google's approval, capture is off" \
   eval 'compose_reads CKA_PROVIDER_CAPTURE none && [ ! -e "$secrets/cka.capture.google-drive.refresh-token" ]'
 cp "$tmp/approving" "$app/scripts/google-consent.sh"
