@@ -232,22 +232,23 @@ h3 { font-size: 15.5px; }
 .suggestion .stitle { font-weight: 650; font-size: 14px; }
 .suggestion p { color: var(--ink-2); font-size: 13.5px; margin: 6px 0 10px; }
 
-/* ---------- Meetings (PR C) ---------- */
+/* ---------- Meetings ---------- */
 
-.pipe-step { display: grid; grid-template-columns: 30px 1fr; gap: 14px; }
-.pipe-rail { display: flex; flex-direction: column; align-items: center; }
-.pipe-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--blue);
-  margin-top: 24px;
-  flex-shrink: 0;
-}
-.pipe-line { width: 2px; flex: 1; background: var(--hairline); }
-.pipe-card { margin: 8px 0 14px; }
+.meetings { list-style: none; }
+@media (pointer: coarse) { .tap { display: inline-flex; align-items: center; min-height: 44px; } }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badges:not(:empty) { margin-top: 8px; }
 
-.audit-log { font-family: var(--mono); font-size: 12px; line-height: 1.9; }
-.audit-log .t, .audit-log .by { color: var(--ink-muted); margin-right: 10px; }
-.audit-log .e { font-weight: 600; margin-right: 8px; }
-.audit-log .d { color: var(--ink-2); }
+.note > * + * { margin-top: 12px; }
+.note h3 { font-size: 18px; margin-top: 26px; }
+.note h4, .note h5, .note h6 { font-size: 15px; }
+.note ul, .note ol { padding-left: 22px; }
+.note summary { font-size: 18px; font-weight: 650; cursor: pointer; padding: 10px 0; }
+.plain { white-space: pre-wrap; }
+.note pre { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+.note code { font-family: var(--mono); font-size: 13px; }
+.note blockquote { border-left: 2px solid var(--hairline); padding-left: 12px; color: var(--ink-2); }
+
+.steps { padding-left: 38px; }
+.steps li + li { margin-top: 14px; }
+.steps li::marker { color: var(--ink-muted); }

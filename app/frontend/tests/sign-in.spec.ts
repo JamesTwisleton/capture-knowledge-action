@@ -29,7 +29,7 @@ test('somebody signed out is sent to the back end to sign in, and sees nothing e
   await refuse(page, 401);
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `${BACK_END}/login`);
-  await expect(page.getByRole('main').getByText('Sign in to see this.')).toHaveCount(3);
+  await expect(page.getByRole('main').getByText('Sign in to see this.')).toHaveCount(4);
   await expect(page.locator('[data-connection-state=connected]')).toBeVisible();
   await expect(page.getByRole('button')).toHaveCount(0);
 });
@@ -62,7 +62,7 @@ for (const role of ['APPROVER', 'ADMINISTRATOR'] as const) {
 test('a viewer reads everything, has no button they cannot use, and is told who has', async ({ page }) => {
   await signedInAs(page, 'VIEWER');
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Stand-up' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Stuck meetings' }).getByRole('heading', { name: 'Stand-up' })).toBeVisible();
   await expect(page.getByText('An approver can ask CKA to try again.')).toBeVisible();
   await expect(page.getByRole('button')).toHaveText(['Sign out']);
 });
@@ -78,7 +78,7 @@ test('nothing is shown before the page knows who is asking, so no button comes o
   await page.goto('/');
   await (await answered).finished();
   await settle(page);
-  await expect(page.getByText('Loading…')).toHaveCount(3);
+  await expect(page.getByText('Loading…')).toHaveCount(4);
   say();
   await expect(page.getByText('An approver can ask CKA to try again.')).toBeVisible();
 });
@@ -88,7 +88,7 @@ test('somebody without a role is told what to do about it', async ({ page }) => 
   await signedInAs(page, null);
   await page.goto('/');
   await expect(who(page)).toContainText('pat@example.com has not been given access yet. Ask your CKA administrator.');
-  await expect(page.getByRole('main').getByText('Your access does not allow this.')).toHaveCount(3);
+  await expect(page.getByRole('main').getByText('Your access does not allow this.')).toHaveCount(4);
 });
 
 test('a change the back end refuses says so', async ({ page }) => {
@@ -218,9 +218,9 @@ test('a back end that cannot say who is asking is a problem, and is not asked wi
   let asked = 0;
   page.on('request', (request) => request.url() === ME && asked++);
   await page.goto('/');
-  await expect(page.getByRole('main').getByText('The back end answered with an error (500).')).toHaveCount(3);
+  await expect(page.getByRole('main').getByText('The back end answered with an error (500).')).toHaveCount(4);
   await settle(page);
-  expect(asked).toBeLessThanOrEqual(4); // The header's own question, and one for each of the page's.
+  expect(asked).toBeLessThanOrEqual(5); // The header's own question, and one for each of the page's.
 });
 
 test('signing out says that it is under way', async ({ page }) => {

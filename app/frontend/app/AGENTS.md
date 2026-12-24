@@ -2,7 +2,8 @@
 
 Next.js App Router. `layout.tsx` is the shell every page renders inside: the name, `nav.tsx`,
 `connection.tsx` and `sign-in.tsx`. `page.tsx` is the status page, with its parts in `providers.tsx` and
-`stuck-meetings.tsx`. Each other page gets a directory.
+`stuck-meetings.tsx`. Each other page gets a directory: `triage/`, and
+`meetings/[chainId]/` for one meeting's note and history.
 
 See the parent [`frontend/AGENTS.md`](../AGENTS.md) for the frontend-wide conventions (hand-picked
 dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Dockerfile).
@@ -20,6 +21,7 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
 - **Never put raw HTML on a page**, for example with `dangerouslySetInnerHTML`. Titles, passages and
   provider messages are other people's words, and React shows them as text. A test looks for it.
 - **Make a link from data only if it starts with `https://`.** `javascript:` runs code.
+- **Show a note only with `NoteText`**, which has [its own rules](meetings/[chainId]/AGENTS.md).
 - **Times come from the back end and ages from this device's clock**, so a wrong clock shows wrong ages.
 - **The browser calls the backend, so the URL is a host address.** Always `NEXT_PUBLIC_API_URL`,
   never a Docker service name — nothing resolves `backend` outside the Compose network. This is

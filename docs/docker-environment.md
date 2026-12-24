@@ -92,6 +92,18 @@ One consequence worth knowing: the dependency cache is baked into the image, not
 jar fetched at runtime is lost when the container is recreated and will be downloaded again.
 Rebuild the image to bake it in properly.
 
+### A new front end package
+
+Rebuilding the image is not enough. `node_modules` is a named volume, and Docker fills one from the image
+only when it creates it, so the old packages stay and the page fails with `Module not found`.
+`./app/start.sh` replaces the volume. To do only that, from `app/`:
+
+```bash
+docker compose rm -sf frontend && docker volume rm capture-knowledge-action_frontend-node-modules && docker compose up -d --build frontend
+```
+
+It holds nothing but downloaded packages.
+
 ## Attaching a debugger
 
 **Backend** — the JVM listens on 5005 from startup, so attach whenever. IntelliJ: *Run → Edit

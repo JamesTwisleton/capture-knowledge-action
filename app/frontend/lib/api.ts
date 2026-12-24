@@ -24,6 +24,31 @@ export type Status = {
 
 export type UnstoredCapture = { title: string; capturedAt: string };
 
+export type Meeting = {
+  chainId: string;
+  title: string;
+  contentType: string;
+  capturedAt: string;
+  state: 'SUMMARISING' | 'STORED';
+  actions: { pending: number; applied: number; failed: number; rejected: number };
+  unmatched: number;
+};
+
+export type Note = { title: string; markdown: string };
+
+export type Step = {
+  step: string;
+  recordedAt: string;
+  detail: string;
+  provider: string | null;
+  model: string | null;
+  confidence: number | null;
+  threshold: number | null;
+  /** Null when CKA did it by itself. */
+  decidedBy: string | null;
+  promptVersion: number | null;
+};
+
 /** Something CKA proposed or did to a ticket. */
 export type Action = {
   id: number;
@@ -198,7 +223,7 @@ export function usePolled<T>(path: string): Polled<T> {
       try {
         data = await request<T>(path);
       } catch (e) {
-        problem = (e as Error).message;
+        problem = (e as Error).message.replace(/\.?$/, '.'); // Another sentence may follow it.
       }
       // Somebody asked again meanwhile, or the page has gone: this answer is out of date.
       if (mine !== latest) return;

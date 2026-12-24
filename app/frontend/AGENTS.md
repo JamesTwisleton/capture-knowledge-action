@@ -14,8 +14,9 @@ check before assuming it still is).
 
 ## Conventions
 
-- **Dependencies are hand-picked and few.** Three runtime (`next`, `react`, `react-dom`) and five
-  for types, building and tests. Adding one needs a reason a reviewer would accept.
+- **Dependencies are hand-picked and few.** Four runtime (`next`, `react`, `react-dom`, and
+  `react-markdown` for notes) and five for types, building and tests. Adding one needs a reason a reviewer
+  would accept, and [a step on every running copy](../../docs/docker-environment.md#a-new-front-end-package).
 - **The browser, not the container, calls the backend.** Use `NEXT_PUBLIC_API_URL`, which points
   at a host port — Docker service names don't resolve outside the network.
 - **Polling, not filesystem events.** `WATCHPACK_POLLING=true` is set in compose because native

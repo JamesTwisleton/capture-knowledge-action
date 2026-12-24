@@ -87,7 +87,7 @@ test('says it is loading until there is an answer', async ({ page }) => {
     await route.continue();
   });
   await page.goto('/');
-  await expect(page.getByText('Loading…')).toHaveCount(3);
+  await expect(page.getByText('Loading…')).toHaveCount(4);
   await expect(connection(page)).toHaveAttribute('data-connection-state', 'checking');
   answerNow();
   await expect(page.getByText('Loading…')).toHaveCount(0);
