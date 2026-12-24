@@ -154,6 +154,11 @@ class MeetingsControllerTest {
             audit.record(entry(step));
         }
 
+        audit.record(decision(ActionType.CLOSE, AuditStep.ACTION_ACCEPTED, 1)
+                .pipelineId("team-b")
+                .chainId(REFINEMENT)
+                .build());
+
         var reply = get("/api/meetings/" + REFINEMENT + "/chain");
 
         assertThat(json.readTree(reply.body())).isEqualTo(example("chain.json"));

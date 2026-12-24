@@ -2,6 +2,10 @@ package com.cka.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.cka.provider.ProviderChecks.State;
 import com.cka.provider.ProviderChecks.Status;
@@ -11,6 +15,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +46,7 @@ class ProviderChecksTest {
             return this;
         }
     };
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private ProviderChecks checks = checksRunBy(Runnable::run);
 
     @AfterEach
@@ -137,32 +145,25 @@ class ProviderChecksTest {
     }
 
     @Test
-    @DisplayName("Checks repeat by themselves once CKA has started")
-    void checksRepeat() {
-        var free = new Counted(false, () -> ProviderHealth.up("fine"));
-        checks.add("audit", free);
+    @DisplayName("Checks start at once and repeat every 60 seconds")
+    void checksRepeatEveryMinute() {
+        var minutes = mock(ScheduledExecutorService.class);
 
-        checks.start();
+        new ProviderChecks(clock, Duration.ofSeconds(5), minutes, Runnable::run).start();
 
-        await().untilAsserted(() -> assertThat(free.calls).hasValueGreaterThan(2));
+        verify(minutes).scheduleWithFixedDelay(any(), eq(0L), eq(60L), eq(TimeUnit.SECONDS));
     }
 
     @Test
     @DisplayName("Checks end with CKA, so a development restart leaves none running")
-    void checksEndWithTheContext() throws InterruptedException {
-        var free = new Counted(false, () -> ProviderHealth.up("fine"));
-        checks.add("audit", free);
+    void checksEndWithTheContext() {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(ProviderChecks.class, () -> checks);
             context.refresh();
-            checks.start();
-            await().untilAsserted(() -> assertThat(free.calls).hasValueGreaterThan(0));
+            assertThat(timer.isShutdown()).isFalse();
         }
-        Thread.sleep(50);
-        var calls = free.calls.get();
-        Thread.sleep(200);
 
-        assertThat(free.calls).hasValue(calls);
+        assertThat(timer.isShutdown()).isTrue();
     }
 
     @Test
@@ -216,7 +217,7 @@ class ProviderChecksTest {
     }
 
     private ProviderChecks checksRunBy(Executor worker) {
-        return new ProviderChecks(clock, Duration.ofMillis(200), Duration.ofMillis(20), worker);
+        return new ProviderChecks(clock, Duration.ofMillis(200), timer, worker);
     }
 
     private Status status(String capability) {

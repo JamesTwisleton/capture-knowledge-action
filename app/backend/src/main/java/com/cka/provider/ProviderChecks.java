@@ -56,12 +56,10 @@ public class ProviderChecks {
     private final Clock clock;
     private final Instant startedAt;
     private final Duration limit;
-    private final Duration interval;
+    private final ScheduledExecutorService timer;
     private final Executor worker;
     private final Map<String, Status> latest = new LinkedHashMap<>();
     private final Set<String> running = new HashSet<>();
-    private final ScheduledExecutorService timer =
-            Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
 
     @Autowired
     ProviderChecks(
@@ -73,7 +71,11 @@ public class ProviderChecks {
             ObjectProvider<EventBus> eventBus,
             ObjectProvider<AuditStore> audit,
             Clock clock) {
-        this(clock, LIMIT, INTERVAL, Thread.ofVirtual()::start);
+        this(
+                clock,
+                LIMIT,
+                Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory()),
+                Thread.ofVirtual()::start);
         add("capture", capture.getIfAvailable());
         add("knowledge", knowledge.getIfAvailable());
         add("llm", llm.getIfAvailable());
@@ -84,8 +86,8 @@ public class ProviderChecks {
     }
 
     /** @param worker what runs a check, so that a test can run one while it waits */
-    ProviderChecks(Clock clock, Duration limit, Duration interval, Executor worker) {
-        this.interval = interval;
+    ProviderChecks(Clock clock, Duration limit, ScheduledExecutorService timer, Executor worker) {
+        this.timer = timer;
         this.worker = worker;
         this.clock = clock;
         this.startedAt = clock.instant();
@@ -110,7 +112,7 @@ public class ProviderChecks {
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
-        timer.scheduleWithFixedDelay(this::checkDue, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
+        timer.scheduleWithFixedDelay(this::checkDue, 0, INTERVAL.toSeconds(), TimeUnit.SECONDS);
     }
 
     @PreDestroy

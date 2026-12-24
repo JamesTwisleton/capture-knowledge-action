@@ -68,7 +68,10 @@ class MeetingsController {
         var store = audit.getIfAvailable();
         var steps = store == null
                 ? List.<Step>of()
-                : store.chain(chainId).stream().map(Step::of).toList();
+                : store.chain(chainId).stream()
+                        .filter(entry -> entry.pipelineId().equals(PipelineConfiguration.PIPELINE_ID))
+                        .map(Step::of)
+                        .toList();
         if (steps.isEmpty()) {
             throw notFound("Nothing is recorded for meeting " + chainId);
         }
