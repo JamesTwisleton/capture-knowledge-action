@@ -95,8 +95,8 @@ Rebuild the image to bake it in properly.
 ### A new front end package
 
 Rebuilding the image is not enough. `node_modules` is a named volume, and Docker fills one from the image
-only when it creates it, so the old packages stay and the page fails with `Module not found`. Remove the
-volume, from `app/`:
+only when it creates it, so the old packages stay and the page fails with `Module not found`.
+`./app/start.sh` replaces the volume. To do only that, from `app/`:
 
 ```bash
 docker compose rm -sf frontend && docker volume rm capture-knowledge-action_frontend-node-modules && docker compose up -d --build frontend
