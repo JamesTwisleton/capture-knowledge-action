@@ -20,7 +20,7 @@ without tests.
 | T15 C | Activity, notes, status | T15 A. In review: [PR 69](https://github.com/JamesTwisleton/capture-knowledge-action/pull/69) | 400 |
 | T15 D | Prompts endpoint | T30's decision on prompts. In review: [PR 63](https://github.com/JamesTwisleton/capture-knowledge-action/pull/63) | 120 |
 | T19-1 | Guard, seed and repair the demo issues | T13. Settle T22's issue list before seeding. In review: [PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50) | 500 |
-| T19-2 | Demo database and vault, local wipe, seeded history, endpoint | T19-1, T15 A, T23-3 | 400 |
+| T19-2 | Demo database and vault, local wipe, seeded history, endpoint | T19-1, T15 A, T23-3. In review: [PR 81](https://github.com/JamesTwisleton/capture-knowledge-action/pull/81) | 400 |
 | T23-1 | The arithmetic: one pipeline's decisions in, suggestions out | Nothing. In review: [PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58) | 200 |
 | T23-2 | Link and dismiss unmatched mentions | T15 B, T13. In review: [PR 67](https://github.com/JamesTwisleton/capture-knowledge-action/pull/67) | 400 |
 | T23-3 | Suggestions endpoint, changing a line | T23-1, T23-2, T08 part 1. In review: [PR 70](https://github.com/JamesTwisleton/capture-knowledge-action/pull/70) | 350 |
@@ -29,10 +29,10 @@ without tests.
 | T16 | Screens, each merging after the endpoint it calls | T15, T23. In review: A [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73), B [PR 77](https://github.com/JamesTwisleton/capture-knowledge-action/pull/77), C [PR 78](https://github.com/JamesTwisleton/capture-knowledge-action/pull/78). Part E also gets the Retry and Dismiss buttons for failed actions | see brief |
 | T18-1 | MCP endpoint, its key, two tools | PR 41, T26 PR 2: both configure Spring Security. In review: [PR 64](https://github.com/JamesTwisleton/capture-knowledge-action/pull/64) | 300 |
 | T18-2 | The published spec, covering every tool | T18-4 | 400 |
-| T18-3 | Read tools | T15, T18-1 | 300 |
+| T18-3 | Read tools | T15, T18-1. In review: [PR 79](https://github.com/JamesTwisleton/capture-knowledge-action/pull/79) | 300 |
 | T18-4 | Acting tools, assistant test | T17, T23, T18-3 | 350 |
 | T20-2 | Google consent in a container | PR 41, T26 PR 1. In review: [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59) | 150 |
-| T20-3 | `setup.sh`, `start.sh`, acceptance check | T20-2, T13, T18-1, T26 PR 2, and the setting names from T08 parts 2 and 3 | 400 |
+| T20-3 | `setup.sh`, `start.sh`, acceptance check | T20-2, T13, T18-1, T26 PR 2, and the setting names from T08 parts 2 and 3. In review: [PR 80](https://github.com/JamesTwisleton/capture-knowledge-action/pull/80) | 400 |
 | T20-4 | Setup guide | T20-3 | 250 |
 | T24 | A second provider per stage | T25-1, T30 part 1 | see brief |
 | T25-1 | Providers looked up per event, so they can change | T08, T13, T30 part 1. Comes before T24, so new providers are written once. In review: [PR 74](https://github.com/JamesTwisleton/capture-knowledge-action/pull/74) and [PR 75](https://github.com/JamesTwisleton/capture-knowledge-action/pull/75) | 600 |
@@ -48,10 +48,9 @@ without tests.
 
 **Merging**
 
-One line, from the bottom: 41, 45, 65, 72, 42, 43, 47, 53, 52, 60, 61, 62, 66, 67, 63, 69, 70, 71, 74, 76, 46, 64, 75.
-Each PR contains the ones below it, so none of them conflicts if they go in this order. Being joined on top now:
-[PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55), then the screens [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73), [PR 77](https://github.com/JamesTwisleton/capture-knowledge-action/pull/77) and [PR 78](https://github.com/JamesTwisleton/capture-knowledge-action/pull/78), and [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59). The open PRs not listed here follow, once each
-has been joined to the top.
+One line, from the bottom: 41, 45, 65, 72, 42, 43, 47, 53, 52, 60, 61, 62, 66, 67, 63, 69, 70, 71, 74, 76, 46, 64, 75,
+55, 59, 80, 50, 81, 73, 77, 78, 79. The ones from 80 up are being joined in that order now. The open PRs not listed here
+follow, once each has been joined to the top.
 
 - James merges, and nobody else. Before each merge, the coordinating session points that PR at `main` and marks it
   ready. Otherwise GitHub would merge it into the branch below.
