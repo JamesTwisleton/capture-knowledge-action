@@ -60,7 +60,7 @@ class ConfigurationVersionsTest {
         Flyway.configure()
                 .dataSource(url, null, null)
                 .locations("classpath:db/migration")
-                .target("12")
+                .target("11")
                 .load()
                 .migrate();
         try (var connection = DriverManager.getConnection(url);

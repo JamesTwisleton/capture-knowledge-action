@@ -3,13 +3,15 @@
 import { Age } from '../components/Age';
 import { MeetingList } from '../components/MeetingList';
 import { Section } from '../components/Section';
-import { type Status, type UnstoredCapture, usePolled } from '../lib/api';
+import { type FailedStep, type Status, type UnstoredCapture, usePolled } from '../lib/api';
+import { FailedSteps } from './failed-steps';
 import { Providers } from './providers';
 import { StuckMeetings } from './stuck-meetings';
 
 export default function StatusPage() {
   const status = usePolled<Status>('/api/status');
   const unstored = usePolled<UnstoredCapture[]>('/api/captures/unstored');
+  const failed = usePolled<FailedStep[]>('/api/failed-steps');
   return (
     <>
       <h1>Status</h1>
@@ -33,6 +35,10 @@ export default function StatusPage() {
 
       <Section title="Stuck meetings" polled={unstored}>
         {(captures) => <StuckMeetings captures={captures} refresh={unstored.refresh} />}
+      </Section>
+
+      <Section title="Meetings CKA could not finish" polled={failed}>
+        {(steps) => <FailedSteps steps={steps} refresh={failed.refresh} />}
       </Section>
 
       <Section title="Connections" polled={status}>

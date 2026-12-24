@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 
 import com.cka.core.AuditEntry;
 import com.cka.core.ChainId;
+import com.cka.core.Decider;
 import com.cka.core.Thresholds;
 import com.cka.pipeline.CalibrationSuggestion.Kind;
 import com.cka.pipeline.TriageService.Refused;
@@ -126,6 +127,32 @@ class CalibrationServiceTest {
         assertThat(calibration.suggestions())
                 .extracting(CalibrationSuggestion::kind, CalibrationSuggestion::supporting)
                 .containsExactly(tuple(Kind.LOWER_THRESHOLD, 36));
+    }
+
+    @Test
+    @DisplayName(
+            "What an assistant decided neither supports a suggestion nor stops one that people's decisions support")
+    void assistantsAreLeftOut() {
+        accepted(35, 0.72);
+        assistantDecides(0.72, true);
+        assertThat(kinds()).isEmpty();
+
+        accepted(1, 0.72);
+        assistantDecides(0.8, false);
+        assertThat(kinds()).containsExactly(Kind.LOWER_THRESHOLD);
+
+        mentions(10, "LINKED");
+        jdbc.update("UPDATE unmatched_mention SET state = 'OPEN'");
+        jdbc.queryForList("SELECT id FROM unmatched_mention", Long.class)
+                .forEach(id -> triage.resolve("default", id, "142", Decider.assistantFor("Sam")));
+        assertThat(kinds()).containsExactly(Kind.LOWER_THRESHOLD);
+    }
+
+    private void assistantDecides(double score, boolean accept) {
+        comments(1, score, 0.9, "PENDING", false, null, "claude-sonnet-5");
+        var newest = jdbc.queryForObject("SELECT max(id) FROM action", Long.class);
+        assertThat(triage.decide("default", newest, accept, Decider.assistantFor("Sam"), false))
+                .isTrue();
     }
 
     @Test

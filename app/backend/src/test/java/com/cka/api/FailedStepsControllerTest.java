@@ -3,6 +3,7 @@ package com.cka.api;
 import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -64,9 +65,9 @@ class FailedStepsControllerTest {
     @BeforeEach
     void eachAnswersInItsOwnState() {
         when(steps.open()).thenReturn(List.of(step(State.FAILED)));
-        when(steps.retry(eq(1L), any())).thenReturn(step(State.RETRYING));
+        when(steps.retry(eq(1L), anyString())).thenReturn(step(State.RETRYING));
         when(steps.switchProvider(eq(1L), any())).thenReturn(step(State.DONE));
-        when(steps.dismiss(eq(1L), any())).thenReturn(step(State.DISMISSED));
+        when(steps.dismiss(eq(1L), anyString())).thenReturn(step(State.DISMISSED));
     }
 
     @Test
