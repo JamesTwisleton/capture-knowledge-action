@@ -59,7 +59,13 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * <p>Each test makes its own {@link RabbitEventBus}, so that stopping one and making another is a
  * backend restart, and its own subscriber name, so that no test finds another's queue.
  */
-@SpringBootTest(properties = {"cka.provider.knowledge=none", "cka.provider.llm=none"})
+@SpringBootTest(
+        properties = {
+            "cka.provider.capture=none",
+            "cka.provider.knowledge=none",
+            "cka.provider.llm=none",
+            "cka.provider.decision=none"
+        })
 @Testcontainers
 @DisplayName("A named subscriber does not lose events")
 class DurableSubscriptionTest {
