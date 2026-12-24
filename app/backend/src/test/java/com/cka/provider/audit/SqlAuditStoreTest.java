@@ -111,6 +111,7 @@ class SqlAuditStoreTest {
                 .actionType(ActionType.CLOSE)
                 .producedBy(JEV)
                 .confidence(0.81)
+                .threshold(0.9)
                 .decider(Decider.human("james"))
                 .promptVersion(3)
                 .build();
@@ -133,6 +134,7 @@ class SqlAuditStoreTest {
             assertThat(entry.actionType()).isNull();
             assertThat(entry.producedBy()).isNull();
             assertThat(entry.confidence()).isNull();
+            assertThat(entry.threshold()).isNull();
             assertThat(entry.promptVersion()).isNull();
         });
     }

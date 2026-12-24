@@ -4,9 +4,9 @@ import java.util.Set;
 
 /**
  * The steps of the action decision chain (PRD 7.8) that an {@link AuditEntry} can record.
- * One per pipeline event, plus the three that have no event because no <em>stage</em> is waiting
- * on them — an unmatched mention, and a human's accept or reject in triage, which is the final
- * approval and not a request to anyone else (PRD 9.1).
+ * One per pipeline event, and one each for what has no event because no <em>stage</em> is waiting on
+ * it: what judging a meeting found and did not act on, and a human's accept or reject in triage,
+ * which is the final approval and not a request to anyone else (PRD 9.1).
  *
  * <p>Not the whole chain as the PRD now describes it. An unmatched mention can be <em>linked</em>
  * to the work item it meant or <em>dismissed</em> as nothing, and a human changing an action
@@ -20,6 +20,14 @@ public enum AuditStep {
     CONTENT_SUMMARISED,
     KNOWLEDGE_STORED,
     MENTION_UNMATCHED,
+    /** One per meeting: how many tickets scored below the mention floor, and the closest. */
+    MENTIONS_IGNORED,
+    /** The decision or work item provider failed, so nothing in the meeting was judged. */
+    JUDGING_FAILED,
+    /** Somebody used the trigger phrase about a ticket, and nothing was proposed. */
+    REQUEST_NOT_PROPOSED,
+    /** One per meeting: how many comments passed the threshold and wait for a person anyway. */
+    COMMENTS_HELD_BACK,
     ACTION_PROPOSED,
     ACTION_ACCEPTED,
     ACTION_REJECTED,

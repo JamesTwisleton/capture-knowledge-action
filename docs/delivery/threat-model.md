@@ -81,9 +81,9 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 
 | Question | Answer today | Ticket |
 |---|---|---|
-| Can you show who approved what? | No. Nothing starts the audit writer. When T15 calls it, the name is whatever the caller passes (`pipeline/AuditTrail.java`) | **T08** part 1 (PR 47) starts it. **T26** verifies names |
+| Can you show who approved what? | Not yet. The audit trail records what CKA does (T08), but nothing can approve until T15, and the name is whatever the caller passes (`pipeline/AuditTrail.java`) | **T15**; **T26** verifies names |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
-| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs, and in the audit table once it is written | **T29** |
+| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs, and in the audit table, which can also keep up to about 1,000 characters of what was said near a ticket CKA does not know | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
 | Do participants know? | CKA does nothing to tell them | T28 requires it for the trial; no ticket for the product |
 | Is data encrypted on disk? | Not by CKA | **T27**, in the cloud deployment. Otherwise the operator |

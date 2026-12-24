@@ -9,17 +9,27 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.CapturedContent;
+import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.core.Thresholds;
+import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.CommentPolicy;
+import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
@@ -45,9 +55,11 @@ class PipelineConfigurationTest {
     private final CapturedItems captured = mock(CapturedItems.class);
     private final LlmProvider llm = mock(LlmProvider.class);
     private final KnowledgeProvider vault = mock(KnowledgeProvider.class);
+    private final DecisionProvider decision = mock(DecisionProvider.class);
+    private final SqlThresholds thresholds = mock(SqlThresholds.class);
 
     @Test
-    @DisplayName("A meeting captured the moment capture starts is summarised and stored")
+    @DisplayName("A meeting captured the moment capture starts is summarised, stored and judged")
     void aMeetingCapturedAtOnceIsStored() {
         // A folder that already holds a finished meeting hands it on in the first poll. Capture
         // starting before the other stages published it to nobody.
@@ -66,7 +78,23 @@ class PipelineConfigurationTest {
         when(vault.store(any(), any()))
                 .thenReturn(PageReference.builder().id("a").location("b").build());
 
-        started(true, _ -> verify(vault).store(RETRO, summary));
+        when(thresholds.current("default"))
+                .thenReturn(Thresholds.builder()
+                        .mention(0.9)
+                        .mentionFloor(0.5)
+                        .close(0.9)
+                        .build());
+        when(decision.scoreMentions(any(), any()))
+                .thenReturn(MentionScores.builder()
+                        .byWorkItemId(Map.of())
+                        .notListed(0.0)
+                        .scoredBy(summary.producedBy())
+                        .build());
+
+        started(true, _ -> {
+            verify(vault).store(RETRO, summary);
+            verify(decision).scoreMentions(RETRO.transcript(), List.of());
+        });
     }
 
     @Test
@@ -113,12 +141,21 @@ class PipelineConfigurationTest {
                         context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
                 .withUserConfiguration(PipelineConfiguration.class)
                 .withPropertyValues(
-                        "cka.capture.recapture-deleted-notes=" + recapture, "cka.capture.poll-interval=20ms")
+                        "cka.capture.recapture-deleted-notes=" + recapture,
+                        "cka.capture.poll-interval=20ms",
+                        "cka.decision.trigger-phrase=",
+                        "cka.decision.max-automatic-comments=10")
                 .withBean(EventBus.class, InMemoryEventBus::new)
                 .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)
                 .withBean(LlmProvider.class, () -> llm)
                 .withBean(KnowledgeProvider.class, () -> vault)
+                .withBean(DecisionProvider.class, () -> decision)
+                .withBean(WorkItemProvider.class, () -> mock(WorkItemProvider.class))
+                .withBean(AuditStore.class, () -> mock(AuditStore.class))
+                .withBean(SqlThresholds.class, () -> thresholds)
+                .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
+                .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var application = context.getSourceApplicationContext(ConfigurableApplicationContext.class);

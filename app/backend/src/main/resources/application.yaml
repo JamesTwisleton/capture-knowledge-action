@@ -198,3 +198,10 @@ cka:
   # what was said, to everyone who can read the ticket.
   comment:
     include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
+
+  decision:
+    # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
+    # Blank leaves state changes off: tickets are still commented on.
+    trigger-phrase: ${CKA_TRIGGER_PHRASE:}
+    # The most comments one meeting can post without a person. The rest go to triage.
+    max-automatic-comments: ${CKA_MAX_AUTOMATIC_COMMENTS:10}

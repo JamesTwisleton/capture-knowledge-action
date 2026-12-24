@@ -12,14 +12,14 @@ payloads that carry these between stages are in [`event/`](event/AGENTS.md).
 - **Nothing that depends on Spring, Jackson or a vendor SDK.** This package must compile with
   only the JDK. Persistence, JSON and mapping annotations go in the provider that needs them, not
   on these types.
-- **No behaviour beyond what a value can answer about itself** — `Mention.matched()` is fine;
+- **No behaviour beyond what a value can answer about itself** — `ActionType.automatic()` is fine;
   anything that needs a provider is a stage's job ([`pipeline`](../pipeline/AGENTS.md)).
 
 ## Conventions specific to this package
 
 - **`null` means "absent" on exactly the fields whose javadoc says so** —
   `CapturedContent.platformSummary`, `WorkItem.description`, `WorkItem.parentId`,
-  `Mention.workItemId`, `Decider.name`, and the four fields of `AuditEntry` that only some steps
+  `Mention.workItemId`, `Decider.name`, and the fields of `AuditEntry` that only some steps
   have. `AuditEntry.confidence` is a boxed `Double` for that reason: a primitive would make
   "nobody scored this" indistinguishable from a real score of zero. No `Optional` record components: it is not serialisable as-is and Java's
   own guidance is to use it for return types only.
@@ -30,17 +30,17 @@ payloads that carry these between stages are in [`event/`](event/AGENTS.md).
   nine in T14, because PRD 9.3 asks all nine of an audit record, and `Summary` gained
   `promptVersion` in T11 — the ticket that gave a prompt a version to record. `ActionType` lists
   only the MVP's `COMMENT` and `CLOSE`; add a type alongside the work item provider operation
-  that performs it. Two more are already specified and deliberately absent: the **threshold a
-  proposal was compared against** (T08, so a decision made under an old threshold can still be
-  read once T23 lets a human change it) and the **steps for linking, dismissing and changing a
-  threshold** on `AuditStep` (T23). Writing them now would mean fields nothing sets and an enum
-  branch nothing reaches — the rule above, applied to a case where the design is settled and the
-  code is not.
+  that performs it. The **steps for linking, dismissing and changing a threshold** on `AuditStep`
+  are specified and deliberately absent until T23 builds them.
 - **A field every instance has is required, even when nothing produces one yet.**
   `Summary.promptVersion` is `@NonNull` because PRD 7.6 asks that the version used is recorded
   against every output and `PromptStore.current` always returns a prompt — so there is no honest
   summary without one. The cost is that T12 cannot forget it; the alternative is a nullable field
   that quietly stays null and a hole in the audit chain nothing can fill in afterwards.
+
+- **A model's answer is checked as it is built.** `MentionScores` and `RequestedChange` refuse a
+  score that is not from 0 to 1, and `RequestedChange` refuses a comment, so no provider can hand
+  the gates nonsense.
 
 ## Gotchas
 

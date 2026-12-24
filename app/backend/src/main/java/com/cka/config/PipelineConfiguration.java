@@ -1,15 +1,25 @@
 package com.cka.config;
 
+import com.cka.pipeline.ActionStage;
+import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
 import com.cka.pipeline.KnowledgeStage;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
+import com.cka.pipeline.TriggerPhrase;
+import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.CommentPolicy;
+import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,13 +36,14 @@ import org.springframework.context.event.ContextClosedEvent;
  * Spring annotations — deliberately, and it is what lets {@code PipelineWiringTest} build the
  * whole chain out of mocks with no container at all.
  *
- * <p>Three stages, each wired by the ticket that shipped the provider it calls: T09 for
- * {@code CaptureStage}, T12 for {@code SummariseStage}, T06 for {@code KnowledgeStage}.
- * {@code ActionStage} arrives with T08.
+ * <p>Four stages and the audit trail, which records what they publish.
  */
 @Slf4j
 @Configuration
 class PipelineConfiguration {
+
+    /** The only pipeline there is, and the only place that names it. T30 replaces this. */
+    private static final String PIPELINE_ID = "default";
 
     /** Whether deleting a page asks for its meeting again — see application.yaml for why. */
     @Value("${cka.capture.recapture-deleted-notes}")
@@ -41,6 +52,14 @@ class PipelineConfiguration {
     /** How often the store is compared against what was captured. */
     @Value("${cka.capture.poll-interval}")
     private Duration reconcileInterval;
+
+    /** What makes a spoken instruction deliberate (PRD 7.4). */
+    @Value("${cka.decision.trigger-phrase}")
+    private String triggerPhrase;
+
+    /** Past this many, one meeting's comments wait for a person. */
+    @Value("${cka.decision.max-automatic-comments}")
+    private int maxAutomaticComments;
 
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
@@ -75,6 +94,12 @@ class PipelineConfiguration {
             CapturedItems capturedItems,
             ObjectProvider<LlmProvider> llmProvider,
             ObjectProvider<KnowledgeProvider> knowledgeProvider,
+            ObjectProvider<DecisionProvider> decisionProvider,
+            ObjectProvider<WorkItemProvider> workItemProvider,
+            ObjectProvider<AuditStore> auditStore,
+            SqlThresholds thresholds,
+            CommentPolicy comments,
+            Clock clock,
             ObjectProvider<EventBus> eventBus) {
         return ready -> {
             var bus = eventBus.getIfAvailable();
@@ -84,10 +109,26 @@ class PipelineConfiguration {
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
-            // Capture last. It starts handing meetings on at once, and one published before
-            // Summarise is listening goes to nobody. Each stage is still independent of the
-            // others: a vault with no capture configured stores whatever reaches the bus, which
-            // is how half a pipeline can be run on its own.
+            // Before every stage, so that it is listening when they publish.
+            var auditing = auditStore.getIfAvailable();
+            var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
+            if (audit == null) {
+                log.info("Audit trail not started: no provider (cka.provider.audit)");
+            } else {
+                audit.start();
+                log.info("Audit trail listening");
+            }
+            // Last stage first, and Capture last. It starts handing meetings on at once, and one
+            // published before the next stage is listening goes to nobody. Each stage is still
+            // independent of the others: a vault with no capture configured stores whatever
+            // reaches the bus, which is how half a pipeline can be run on its own.
+            startActions(
+                    decisionProvider.getIfAvailable(),
+                    workItemProvider.getIfAvailable(),
+                    audit,
+                    comments,
+                    thresholds,
+                    bus);
             start(
                     "Knowledge",
                     knowledgeProvider,
@@ -139,5 +180,44 @@ class PipelineConfiguration {
         }
         wire.accept(found);
         log.info("{} stage listening", stage);
+    }
+
+    /** The Action stage needs three providers, so it names every one that is missing. */
+    private void startActions(
+            DecisionProvider decision,
+            WorkItemProvider workItems,
+            AuditTrail audit,
+            CommentPolicy comments,
+            SqlThresholds thresholds,
+            EventBus bus) {
+        var missing = new ArrayList<String>();
+        if (decision == null) {
+            missing.add("cka.provider.decision");
+        }
+        if (workItems == null) {
+            missing.add("cka.provider.workitem");
+        }
+        if (audit == null) {
+            missing.add("cka.provider.audit");
+        }
+        if (!missing.isEmpty()) {
+            log.info("Action stage not started: no provider ({})", String.join(", ", missing));
+            return;
+        }
+        var phrase = new TriggerPhrase(triggerPhrase);
+        new ActionStage(
+                        decision,
+                        workItems,
+                        comments,
+                        () -> thresholds.current(PIPELINE_ID),
+                        maxAutomaticComments,
+                        phrase,
+                        bus,
+                        audit)
+                .start();
+        log.info("Action stage listening");
+        if (!phrase.isSet()) {
+            log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");
+        }
     }
 }

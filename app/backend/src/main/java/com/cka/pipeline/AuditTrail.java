@@ -23,13 +23,12 @@ import lombok.RequiredArgsConstructor;
  * place that decides how a step is phrased and what it carries.
  *
  * <p>Most of the chain arrives as events, so it is a sink on the bus — nothing waits for it, and
- * no stage knows it is there. Three steps have no event, because no stage is waiting on them: an
- * unmatched mention, and a human's accept or reject in triage, which is the final approval rather
- * than a request to anyone else. "No event" is not the same as "nothing acts on it" — a person
+ * no stage knows it is there. Some steps have no event, because no stage is waiting on them:
+ * {@link AuditStep} says which. "No event" is not the same as "nothing acts on it" — a person
  * can link or dismiss an unmatched mention (PRD 9.2), and T23 adds the methods for that beside
  * these ones. Those are the methods below, and a caller reaches for one
  * instead of building an entry: that is T14's answer to the question T10 left open. Writing the
- * store directly was fine while an entry was three fields; now that it is nine, two writers
+ * store directly was fine while an entry was three fields; now that it is wider, two writers
  * would be two vocabularies, and the one that forgot the action type would silently cost the
  * trust ramp its data (PRD 9.2).
  *
@@ -52,13 +51,49 @@ public class AuditTrail {
 
     /**
      * A mention that matched no candidate in the pool: recorded, never proposed, never dropped
-     * (PRD 9.1). It carries the provider that found it but no confidence — a score against no
-     * candidate is meaningless — and no action type, because there is no action.
+     * (PRD 9.1). It carries no action type, because there is no action.
      */
-    public void mentionUnmatched(UUID chainId, Mention mention) {
+    public void mentionUnmatched(UUID chainId, Mention mention, double floor) {
         audit.record(entry(chainId, AuditStep.MENTION_UNMATCHED)
-                .detail("No candidate matched \"" + mention.excerpt() + "\"")
+                .detail("May refer to a ticket that is not listed: \"" + mention.excerpt() + "\"")
                 .producedBy(mention.scoredBy())
+                .confidence(mention.confidence())
+                .threshold(floor)
+                .build());
+    }
+
+    /**
+     * The tickets that scored below the mention floor, in one entry for the meeting. The closest
+     * one is named so that a floor set too high can be traced to a case.
+     */
+    public void mentionsIgnored(UUID chainId, int count, Mention closest, double floor) {
+        audit.record(entry(chainId, AuditStep.MENTIONS_IGNORED)
+                .detail("Ignored " + count + " below the mention floor; the closest was " + closest.workItemId())
+                .producedBy(closest.scoredBy())
+                .confidence(closest.confidence())
+                .threshold(floor)
+                .build());
+    }
+
+    /** Judging a meeting failed, so nothing was proposed or posted, and the chain says why. */
+    public void judgingFailed(UUID chainId, String error) {
+        audit.record(entry(chainId, AuditStep.JUDGING_FAILED)
+                .detail("Could not judge the meeting: " + error)
+                .build());
+    }
+
+    /** Somebody used the trigger phrase about this ticket, and nothing was proposed. */
+    public void requestNotProposed(UUID chainId, String workItemId, String why) {
+        audit.record(entry(chainId, AuditStep.REQUEST_NOT_PROPOSED)
+                .detail("A request about " + workItemId + " was not proposed: " + why)
+                .build());
+    }
+
+    /** More comments passed the threshold than one meeting may post, so the rest were proposed. */
+    public void commentsHeldBack(UUID chainId, int heldBack, int limit) {
+        audit.record(entry(chainId, AuditStep.COMMENTS_HELD_BACK)
+                .detail("Comments held back for a person: " + heldBack + ". A meeting can post at most " + limit
+                        + " automatically")
                 .build());
     }
 
@@ -125,7 +160,8 @@ public class AuditTrail {
         return entry(chainId, step)
                 .actionType(action.type())
                 .producedBy(action.decidedBy())
-                .confidence(action.confidence());
+                .confidence(action.confidence())
+                .threshold(action.threshold());
     }
 
     /**
