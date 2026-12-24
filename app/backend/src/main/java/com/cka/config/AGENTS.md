@@ -11,6 +11,7 @@ detail of one implementation, while this package is the composition of the whole
 | `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
+| `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 
 ## Conventions specific to this package
 
