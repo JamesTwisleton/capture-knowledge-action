@@ -11,6 +11,8 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -28,7 +30,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * The one-time consent flow (T09): approve in a browser, and CKA gets the refresh token it then
  * uses to read Drive with nobody present. Run it through {@code app/scripts/google-consent.sh},
- * which starts it in the backend's image and puts the token in {@code app/.env}.
+ * which starts it in the backend's image and stores the token as a secret.
  *
  * <p>The refresh token is the only thing written to standard output, so the script can capture it
  * without showing it. Everything for the person goes to standard error.
@@ -53,8 +55,8 @@ public final class GoogleConsent {
     public static void main(String[] args) throws Exception {
         var port = Integer.parseInt(args[0]);
         try {
-            var google = UserAuthorizer.newBuilder()
-                    .setClientId(ClientId.of(required("GOOGLE_CLIENT_ID"), required("GOOGLE_CLIENT_SECRET")));
+            var google =
+                    UserAuthorizer.newBuilder().setClientId(ClientId.of(secret("client-id"), secret("client-secret")));
             // Every interface of the container, because Docker's published port arrives on its
             // network one. What the host exposes is the script's --publish, on 127.0.0.1.
             var server = HttpServer.create(new InetSocketAddress(port), 0);
@@ -168,12 +170,12 @@ public final class GoogleConsent {
         return text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String required(String variable) {
-        var value = System.getenv(variable);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException(variable + " is not set. Put the Desktop-app OAuth client's id and "
-                    + "secret in app/.env and run this again.");
+    /** Read from the file {@code setup.sh} writes, because no Spring application is running here. */
+    private static String secret(String name) throws IOException {
+        var file = Path.of("/run/secrets/cka/cka.capture.google-drive." + name);
+        if (!Files.isReadable(file)) {
+            throw new IllegalStateException("CKA cannot read " + file.getFileName() + ". Run app/setup.sh.");
         }
-        return value;
+        return Files.readString(file).strip();
     }
 }

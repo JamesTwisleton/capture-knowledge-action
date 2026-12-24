@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Runs T09's one-time Google consent flow and puts the refresh token in app/.env, without showing
-# it. Needs Docker and a browser on this computer. T20's ./setup.sh will call this.
+# Runs T09's one-time Google consent flow and stores the refresh token in data/secrets, without showing
+# it. Needs Docker and a browser on this computer. ./setup.sh calls this, once it has the client's ID
+# and secret.
 #
 # Once, per machine, per Google account. A refresh token is what lets CKA keep reading the
 # recordings folder with nobody present; access tokens last an hour and are renewed from it silently.
 set -euo pipefail
 cd "$(dirname "$0")/.."   # app/
 
-[ -f .env ] || { echo "No app/.env — copy .env.example to .env and fill in the Google client id and secret."; exit 1; }
+[ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
 
 # Google sends the browser back to this port. Any will do: a Desktop-app OAuth client accepts every
 # loopback port. Docker stops with an error if this one is taken; run the script again.
@@ -24,20 +25,11 @@ token=$(docker compose run --rm --no-deps -T --publish "127.0.0.1:$port:$port" b
   mvn -q compile dependency:build-classpath -Dmdep.outputFile=/tmp/classpath >&2 &&
   exec java -cp "target/classes:$(cat /tmp/classpath)" com.cka.provider.capture.GoogleConsent "$0"' "$port" </dev/null)
 
-# Anything else would be written into .env as settings.
-[[ $token =~ ^[A-Za-z0-9/._~+-]+$ ]] || { echo "What came back is not a refresh token. app/.env is unchanged."; exit 1; }
+[[ $token =~ ^[A-Za-z0-9/._~+-]+$ ]] || { echo "What came back is not a refresh token. Nothing has changed."; exit 1; }
 
-# The line is replaced where it stands, in a copy that is then moved over .env, so stopping half-way
-# leaves the old file. umask makes the copy 0600. sed reads its instruction from <(…) because a command
-# line, unlike that, is visible to every account in `ps`.
+# A new file that then replaces the old one, so stopping half-way leaves the old one. umask makes it 0600.
 umask 077
-export LC_ALL=C        # so that sed accepts any bytes in the rest of the file
-# The ways a person might write the line that Compose accepts. The last one wins, so replace them all.
-line='^[[:space:]]*(export[[:space:]]+)?GOOGLE_REFRESH_TOKEN[[:space:]]*[=:]'
-env=$(realpath .env)   # the file itself, where .env is a link
-new=$env.consent.local
-trap 'rm -f "$new"' EXIT
-{ grep -Eq "$line" "$env" || echo 'GOOGLE_REFRESH_TOKEN='; cat "$env"; } \
-  | sed -E -f <(echo "s#$line.*#GOOGLE_REFRESH_TOKEN='$token'#") >"$new"
-mv -f "$new" "$env"
-echo "CKA is connected to Google Drive. The token is in app/.env."
+trap 'rm -f data/.new-token' EXIT
+printf %s "$token" >data/.new-token
+mv -f data/.new-token data/secrets/cka.capture.google-drive.refresh-token
+echo "CKA is connected to Google Drive."
