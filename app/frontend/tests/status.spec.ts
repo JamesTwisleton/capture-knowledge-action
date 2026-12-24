@@ -56,7 +56,7 @@ test('an hour-old answer says so, and one never checked is not called a fault', 
 test('says whether the folder is being watched', async ({ page }) => {
   const watching = section(page, 'Watching for meetings');
   await page.goto('/');
-  await expect(watching).toContainText('Last looked in the folder just now');
+  await expect(watching).toContainText('Last tried to look in the folder just now');
   await expect(watching).toContainText('Meetings captured since CKA started: 2');
 
   await answer(page, STATUS, { polling: { polls: 0, captured: 0, lastPolledAt: null }, providers: [] });
@@ -105,8 +105,7 @@ test('says so when nothing is stuck', async ({ page }) => {
 });
 
 test('trying again asks once for that meeting, and it leaves the list', async ({ page }) => {
-  let captures = [{ title: 'Budget / 2027?', capturedAt: '2026-12-22T09:00:00Z' }];
-  await page.route(UNSTORED, (route) => route.fulfill({ json: captures }));
+  await answer(page, UNSTORED, [{ title: 'Budget / 2027?', capturedAt: '2026-12-22T09:00:00Z' }]);
   await page.goto('/');
 
   const sent: unknown[] = [];
@@ -117,13 +116,22 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
     if (route.request().method() === 'OPTIONS') return route.continue();
     sent.push(route.request().postDataJSON());
     await held;
-    captures = [];
     await route.continue();
   });
   const button = page.getByRole('button', { name: 'Try again: Budget / 2027?' });
   await button.click();
   await expect(button).toBeDisabled();
+
+  let showList = () => {};
+  const listHeld = new Promise<void>((resolve) => (showList = resolve));
+  await page.route(UNSTORED, async (route) => {
+    await listHeld;
+    await route.fulfill({ json: [] });
+  });
   answerNow();
+  await expect(section(page, 'Stuck meetings').getByRole('status')).toContainText('Asked for Budget / 2027?.');
+  await expect(button).toBeDisabled();
+  showList();
   await expect(section(page, 'Stuck meetings')).toContainText('None.');
   expect(sent).toEqual([{ title: 'Budget / 2027?' }]);
 });
@@ -135,8 +143,12 @@ test('a retry that fails says why, and can be tried again', async ({ page }) => 
   );
   await page.goto('/');
   const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  await expect(button).toBeVisible();
+  const asked = countAsks(page, UNSTORED);
   await button.click();
   await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('The database is busy');
+  // The retry may have worked all the same.
+  await expect.poll(() => asked.length).toBe(1);
   await expect(button).toBeEnabled();
 });
 
@@ -203,6 +215,26 @@ test('asks every 3 seconds, stops while hidden, and asks at once on return', asy
 
   await setHidden(page, false);
   await expect.poll(() => asked.length).toBe(2);
+});
+
+test('ages are right on return, before a slow answer arrives', async ({ page }) => {
+  await page.goto('/');
+  const watching = section(page, 'Watching for meetings');
+  await expect(watching).toContainText('just now');
+  await setHidden(page, true);
+  await page.clock.runFor(3_600_000);
+  await page.route(`${BACK_END}/**`, () => {});
+  await setHidden(page, false);
+  await expect(watching).toContainText('1 hour ago');
+});
+
+test('an answer that is not JSON is a problem, and does not replace the last one', async ({ page }) => {
+  await page.goto('/');
+  await expect(provider(page, 'Summaries')).toBeVisible();
+  await page.route(STATUS, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Router</h1>' }));
+  await page.clock.runFor(3_000);
+  await expect(section(page, 'Connections')).toContainText('The back end gave an unreadable answer.');
+  await expect(provider(page, 'Summaries')).toBeVisible();
 });
 
 test('asking early replaces the next question, and does not add one', async ({ page }) => {

@@ -22,7 +22,7 @@ export default function StatusPage() {
             {polling && !polling.lastPolledAt && 'Starting: the folder has not been looked at yet.'}
             {polling?.lastPolledAt && (
               <>
-                Last looked in the folder <Age at={polling.lastPolledAt} />. Meetings captured since CKA
+                Last tried to look in the folder <Age at={polling.lastPolledAt} />. Meetings captured since CKA
                 started: {polling.captured}.
               </>
             )}

@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: !!process.env.CI,
   reporter: 'list',
-  use: { baseURL: FRONT_END, trace: 'retain-on-failure' },
+  use: { baseURL: FRONT_END },
   // WebKit is Safari's engine, and the only one there is on an iPad or iPhone.
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'] },

@@ -3,7 +3,7 @@
 `api.ts` is the only file that calls `fetch`, so what every call needs has one place to go. **Sign-in (T26)
 needs two things here**: `credentials: 'include'` on every call, and the `X-CSRF-TOKEN` header on a change.
 
-- `usePolled(path)` asks every 3 seconds, one request at a time, and stops while the tab is hidden. It keeps
+- `usePolled(path)` asks every 3 seconds, and stops while the tab is hidden. Only the newest request counts. It keeps
   the last good answer when a request fails.
 - `request(path, body)` sends a change. What it throws has a message to show: the back end's own `detail`
   when there is one.

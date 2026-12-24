@@ -45,8 +45,10 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   }
   const answer = parse(text);
   if (!response.ok) {
-    throw new Error(answer?.detail ?? `The back end answered with an error (${response.status}).`);
+    throw new Error(answer?.detail || `The back end answered with an error (${response.status}).`);
   }
+  // A change may be answered with nothing. A question may not: something else is at that address.
+  if (body === undefined && answer === undefined) throw new Error('The back end gave an unreadable answer.');
   return answer;
 }
 
@@ -94,14 +96,16 @@ export function usePolled<T>(path: string): Polled<T> {
     };
 
     const visibilityChanged = () => {
-      if (document.hidden) clearTimeout(timer);
-      else ask.current();
+      if (document.hidden) return clearTimeout(timer);
+      setAnswer((last) => ({ ...last })); // Counts the ages again, before a slow answer arrives.
+      ask.current();
     };
 
     ask.current();
     document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       latest = -1;
+      ask.current = () => {}; // A change answered after the page has gone must not start it again.
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibilityChanged);
     };
