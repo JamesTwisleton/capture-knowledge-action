@@ -10,7 +10,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, audit table, passages quoted from meetings | SQLite file in `data/db` | File permissions only |
-| Whole transcripts, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml`) |
+| Whole transcripts, on disk until handled. If a step fails, until a person retries or dismisses it, even if the meeting is deleted meanwhile | RabbitMQ messages, then `failed_event` in the database | A password that defaults to `guest` (`docker-compose.yml`) |
 | Google, LLM, GitHub and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
@@ -44,7 +44,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 - *Gap:* **T26** (PR 1 for the ports, PR 3 for the password).
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it, or have a failed one tried again or given up for good (`api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it, or have a failed one tried again or given up for good, or send a meeting that could not be judged to the other model whose key is in `app/.env` (`api/FailedStepsController.java`, `api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`).
 - *Stops it today:* the cross-origin rule limits other websites' scripts, not direct callers.
 - *Gap:* **T26**. Nothing in this API checks who is asking. The `Host` check (T26) stops the one way around the cross-origin rule, a website that makes its own name point at this computer.
 

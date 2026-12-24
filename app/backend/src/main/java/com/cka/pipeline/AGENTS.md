@@ -14,6 +14,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
 | `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
 | `TriageService` | a person's click, through `com.cka.api` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
+| `FailedSteps` | a person's click, through `com.cka.api` | `FailedEvents`, `AuditTrail`, then the step that failed | whatever that step publishes |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 
 ## Conventions specific to this package
@@ -76,6 +77,21 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **A close is accepted by itself**, because "accept all" covers comments only (T16, 1A).
 - **It is for people.** An assistant may approve comments only, so T18 must check the type before calling
   `accept`, and decide whether `link`, which posts a comment, is open to one: this service cannot tell who is calling.
+
+## `FailedSteps` runs one step again, and only that one (T17)
+
+- **A step is retried from its row in `failed_event`, never by publishing.** Published again, its event would
+  also reach every step that had worked.
+- **Every subscriber is retryable without doing anything.** The pipeline subscribes through
+  `FailedSteps.remembering`, which keeps each handler by name.
+- **A stage that makes something costly publishes it with `EventBus.handOver`.** If that fails, what was made is
+  saved with the failure, and a retry hands it on. Add a stage's `AuditStep` to `LEAVES` too, so that a
+  retry can see that the result had been handed on.
+- **Judging is safe to repeat, so it does neither.** A comment is looked for first, and a row that exists wins.
+- **Throw `ProviderFailedException("decision", …)` when another decision provider could have done better.** Only
+  then is "switch provider" offered. A failure to list GitHub's tickets is not one.
+- **The other provider judges one meeting, with the same thresholds.** The setting does not change.
+- **Retries run one at a time**, on a thread of their own, beside whatever the bus is handling.
 
 ## `AuditTrail` is the audit service, and the only thing that writes a chain
 

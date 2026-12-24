@@ -8,6 +8,7 @@ stored needed a way back that a person chooses.
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject`, `POST /api/actions/{id}/retry`, `POST /api/actions/{id}/dismiss` |
+| `FailedStepsController` | `GET /api/failed-steps`, `POST /api/failed-steps/{id}/retry`, `…/switch`, `…/dismiss` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
 | `WorkItemsController` | `GET /api/work-items` |
 

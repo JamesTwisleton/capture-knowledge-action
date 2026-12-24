@@ -206,7 +206,7 @@ class PipelineRestartTest {
         capture.accept(meeting("Refinement"));
         var step = awaitFailedStep(failure.step);
         assertThat(step.meetingTitle()).isEqualTo("Refinement");
-        assertThat(step.error()).contains("broken on purpose");
+        assertThat(step.error()).containsAnyOf("broken on purpose", "results could not be published");
 
         cka.close();
         failing = null;

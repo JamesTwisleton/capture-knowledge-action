@@ -61,6 +61,36 @@ class QuestionProviderWiringTest {
     }
 
     @Test
+    @DisplayName("The other one is found when it is set up too, and otherwise a person is told what it needs (T17)")
+    void theOtherOne() {
+        var both = context.withUserConfiguration(OtherQuestionProvider.class);
+        var withModel = both.withBean(ChatModel.class, () -> mock(ChatModel.class));
+
+        withModel
+                .withPropertyValues("cka.provider.decision=langchain4j", "TYPESAFE_API_KEY=a-key")
+                .run(it -> {
+                    var other = it.getBean(OtherQuestionProvider.class).find();
+                    assertThat(other.name()).isEqualTo("jev");
+                    assertThat(other.provider()).isInstanceOf(JevQuestionProvider.class);
+                    assertThat(other.whyNot()).isNull();
+                });
+        withModel
+                .withPropertyValues("cka.provider.decision=langchain4j")
+                .run(it -> assertThat(it.getBean(OtherQuestionProvider.class).find())
+                        .isEqualTo(new OtherQuestionProvider.Other(
+                                null, null, "No other decision provider is set up. Jev needs TYPESAFE_API_KEY")));
+        withModel
+                .withPropertyValues("cka.provider.decision=Jev", "TYPESAFE_API_KEY=a-key")
+                .run(it -> assertThat(
+                                it.getBean(OtherQuestionProvider.class).find().name())
+                        .isEqualTo("langchain4j"));
+        both.withPropertyValues("cka.provider.decision=jev", "TYPESAFE_API_KEY=a-key")
+                .run(it -> assertThat(it.getBean(OtherQuestionProvider.class).find())
+                        .isEqualTo(new OtherQuestionProvider.Other(
+                                null, null, "No other decision provider is set up. The LLM needs CKA_PROVIDER_LLM")));
+    }
+
+    @Test
     @DisplayName("A name nobody answers to stops the start, instead of leaving meetings unscored")
     void aNameNobodyAnswersTo() {
         context.withPropertyValues("cka.provider.decision=jevv")
