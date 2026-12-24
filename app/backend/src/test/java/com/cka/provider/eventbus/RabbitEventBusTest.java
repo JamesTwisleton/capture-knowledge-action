@@ -18,6 +18,8 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +43,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -81,6 +85,13 @@ class RabbitEventBusTest {
     @Container
     @ServiceConnection
     static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
+
+    /** Its own, because whatever listens to every event would store these in the developer's. */
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-event-bus").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
 
     /** Generous: it covers a cold broker and a container still attaching its consumer. */
     private static final int WAIT_SECONDS = 15;
