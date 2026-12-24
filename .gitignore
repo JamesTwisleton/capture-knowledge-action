@@ -31,5 +31,8 @@ next-env.d.ts
 # Runtime data: the knowledge vault (T06), SQLite database (T10) and secrets (T26). Yours, not the repo's.
 app/data/
 
+# Playwright
+test-results/
+
 # Changes to the Compose file that are yours alone, such as publishing RabbitMQ's page.
 app/docker-compose.override.yml

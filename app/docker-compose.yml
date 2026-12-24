@@ -50,6 +50,8 @@ services:
       # database in any SQL client.
       - ./data/vault:/data/vault
       - ./data/db:/data/db
+      # The demo's own database and vault (T19), used only when .env says so.
+      - ./data/demo:/data/demo
       # The backend reads every file in these two as the Spring setting it is named after.
       - ./data/secrets:/run/secrets/cka:ro
       - broker-password:/run/secrets/broker:ro

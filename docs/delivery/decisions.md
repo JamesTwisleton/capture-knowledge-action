@@ -64,6 +64,18 @@ Retrying failures ([PR 71](https://github.com/JamesTwisleton/capture-knowledge-a
 - A retry never closes a ticket that was ever reopened, even long ago; a person closes it on GitHub instead.
   *Suggested: keep. The looser rule let a retry close a reopened ticket in two reviews.*
 
+Unlike those above, the next two are not built the cautious way yet.
+
+Staying signed in ([PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46), [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73)):
+
+- A page checks for updates every 3 seconds while it is showing, and that counts as activity. So nobody who leaves one
+  showing is ever signed out for being idle. *Suggested: end every session after 12 hours, whatever happens in it.*
+
+What an assistant reads ([PR 79](https://github.com/JamesTwisleton/capture-knowledge-action/pull/79)):
+
+- An assistant with the key can read whole transcripts, which go to the company that runs the assistant. CKA does not
+  record those reads. *Suggested: record each read, with the key's name and the meeting, never the text.*
+
 Every other answer is recorded in its [brief](briefs/).
 
 Decided by James on 23 December 2026:

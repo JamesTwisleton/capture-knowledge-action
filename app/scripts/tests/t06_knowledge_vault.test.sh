@@ -77,7 +77,7 @@ if note_written; then
     || fail "the note has no [[content type]] link"
 
   # Removed again: this is somebody's real vault when the stack is run for the demo, and a note
-  # per acceptance run would accumulate there. The reset in T19 does not cover the vault yet.
+  # per acceptance run would accumulate there. The reset in T19 is only for the demo's vault.
   #
   # Deleted from inside the container, because removing a file needs write permission on its
   # *directory* — and the vault directory belongs to the container's user, so on a Linux host
@@ -85,5 +85,12 @@ if note_written; then
   # permission it created the directory with.
   docker compose exec -T backend rm -f "${VAULT_PATH:-/data/vault}/${TITLE}.md"     && pass "the note was removed again, leaving the vault as it was"     || fail "could not remove $NOTE — it will be left in the vault"
 fi
+
+# The demo's data has a mount of its own (T19). Without it the demo's notes would exist only in the container.
+MARK="mounted-$$"
+docker compose exec -T backend touch "/data/demo/$MARK" && [ -e "data/demo/$MARK" ] \
+  && pass "data/demo is mounted, for the demo's own database and vault" \
+  || fail "a file written to /data/demo did not reach data/demo on the host"
+docker compose exec -T backend rm -f "/data/demo/$MARK"
 
 exit $(( FAILURES > 0 ))

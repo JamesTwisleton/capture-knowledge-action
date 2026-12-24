@@ -9,6 +9,7 @@ Tests for [`main/.../api`](../../../../../main/java/com/cka/api/AGENTS.md).
 | `StatusControllerTest` | with the real timer: a hanging provider holds no request up and is asked once, and requests cost no paid check |
 | `PromptsControllerTest` | listing and saving prompts, the shape of a refusal, and what another website may not do |
 | `ActionsControllerTest` | listing, accepting and rejecting over HTTP, linking and dismissing a mention, whose name is recorded, what is refused, and the open tickets |
+| `ScreensTest` | the front end's `tests-real/`, in real browsers, against this application with sign-in. Skipped unless `CKA_BROWSER_TESTS=true` |
 | `CalibrationControllerTest` | the suggestions as the screen gets them, moving a line, whose name is recorded, and what is refused |
 
 - **A real port and a database file of its own**, as `SqlCapturedItemsTest` has: what is being
