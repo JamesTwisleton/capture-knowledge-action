@@ -27,6 +27,7 @@ import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
@@ -184,10 +185,9 @@ class QuestionsToGatesTest {
         var hurried = new InMemoryEventBus();
         var trail = new AuditTrail(audit, hurried, Clock.systemUTC());
         new ActionStage(
-                        decision,
-                        workItems,
+                        _ -> new ProviderSet(null, null, decision, workItems),
                         new CommentPolicy(false),
-                        () -> thresholds.current("default"),
+                        thresholds::current,
                         10,
                         Duration.ofSeconds(1),
                         new TriggerPhrase("for the rubber duck"),

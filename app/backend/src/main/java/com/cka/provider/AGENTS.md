@@ -23,7 +23,10 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 - **Interfaces are named by capability; implementations by vendor.** `KnowledgeProvider` lives in
   `knowledge`; `MarkdownVaultKnowledgeProvider` goes next to it.
 - **Every provider interface extends `Provider`**, whose `checkHealth()` is the connection check
-  the PRD makes mandatory (7.2, 10). It reports, it does not throw.
+  the PRD makes mandatory (7.2, 10). It reports, it does not throw, and **its detail is shown in a
+  browser**: never put an exception's message in it, because a vendor's may quote the key.
+- **Only `ProviderChecks` calls it**, on a timer. A free check runs every minute. One whose
+  `checkIsPaid()` is true runs an hour after it passed, or five minutes after it failed or CKA started.
 - **Method shapes are a plain, deterministic API**, taking and returning `core` types. Not shaped
   around MCP tool schemas (T18 wraps this API later), and not around any one vendor's SDK.
 - **Providers never touch the bus.** They are called by a [`pipeline`](../pipeline/AGENTS.md)
@@ -42,7 +45,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
 
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
-  the implementation.
+  the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
 - **Provider types stay registrable** (PRD 10) for free: a new type is a new interface with
   beans implementing it. There is no registry class or enum of types to edit, and there must not
   be one.
@@ -50,6 +53,20 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
   T12 was the first to do it: shipping `LangChain4jLlmProvider` is what gave `SummariseStage` a
   provider to call, so the two landed together. An interface with no implementation yet is simply
   a stage not started, which the log says on boot rather than leaving to be inferred.
+
+## Looking providers up
+
+No stage but Capture holds a provider (T25). It asks `PipelineProviders` for the event's pipeline when it starts
+an event, and uses that `ProviderSet` until the event is finished. `TriageService` does the same for each
+request. So providers can change while CKA runs, and two pipelines can differ.
+
+- **Ask once.** Asking again halfway could judge a meeting against one tracker's tickets and comment in another.
+- **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
+  by the new provider. An event given out again after a restart looks again too.
+- **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
+- **`CaptureStage` and `RecaptureDeletedNotes` still keep the provider they started with**.
+  `ProviderChecks`, `WorkItemsController` and `MeetingsController` ask Spring instead of `PipelineProviders`.
+  T25-3 needs all five to change first.
 
 ## Gotchas
 

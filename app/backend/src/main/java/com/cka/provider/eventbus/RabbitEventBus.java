@@ -216,19 +216,8 @@ public class RabbitEventBus implements EventBus {
                 // the same summary each time. RabbitMQ's "redelivered" flag and delivery count cannot
                 // tell: both also cover events sent to a connection that nobody was reading.
                 before = whenWritable(name, () -> failedEvents.find(name, id));
-                if (!whenWritable(name, () -> startedEvents.mayStart(name, id))) {
-                    // Not over a row that is there: a person may be retrying it now.
-                    keep(Optional.empty(), name, message, new IllegalStateException(CUT_OFF_TWICE));
-                    throw new AmqpRejectAndDontRequeueException(
-                            "A " + type.getSimpleName() + " was cut off too often to try again");
-                }
-                // It failed, and the broker never heard that. So this is its second start, unless a person
-                // has already retried or dismissed it.
-                if (before.isPresent()) {
-                    var row = before.get().id();
-                    if (!whenWritable(name, () -> failedEvents.claim(row))) {
-                        return;
-                    }
+                if (!begins(name, message, before)) {
+                    return;
                 }
             }
             try {
@@ -279,7 +268,20 @@ public class RabbitEventBus implements EventBus {
                 .build();
     }
 
-    /** Where a person sees it, with the reason. A new one that cannot be saved is added by {@link FailedQueueReader}. */
+    /** @return false if it had failed before, and a person has retried or dismissed it since */
+    private boolean begins(String name, Message message, Optional<FailedEvent> before) {
+        var id = message.getMessageProperties().getMessageId();
+        if (!whenWritable(name, () -> startedEvents.mayStart(name, id))) {
+            // Not over a row that is there: a person may be retrying it now.
+            keep(Optional.empty(), name, message, new IllegalStateException(CUT_OFF_TWICE));
+            throw new AmqpRejectAndDontRequeueException(name + " was cut off too often to try again");
+        }
+        // A row means that it failed and the broker never heard, so this is its second start.
+        return before.isEmpty()
+                || whenWritable(name, () -> failedEvents.claim(before.get().id()));
+    }
+
+    /** Where a person sees it, with the reason. If CKA stops first, {@link FailedQueueReader} adds it later. */
     private void keep(Optional<FailedEvent> before, String name, Message message, Throwable error) {
         try {
             before.ifPresentOrElse(
@@ -333,7 +335,7 @@ public class RabbitEventBus implements EventBus {
                     ? ProviderHealth.up("connected to " + describeBroker())
                     : ProviderHealth.down("channel to " + describeBroker() + " is closed");
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach " + describeBroker() + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach " + describeBroker(), e);
         }
     }
 

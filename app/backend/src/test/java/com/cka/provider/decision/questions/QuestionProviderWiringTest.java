@@ -71,7 +71,7 @@ class QuestionProviderWiringTest {
                 .run(it -> {
                     var other = it.getBean(OtherQuestionProvider.class).find();
                     assertThat(other.name()).isEqualTo("jev");
-                    assertThat(other.provider()).isInstanceOf(JevQuestionProvider.class);
+                    assertThat(other.provider()).extracting("questions").isInstanceOf(JevQuestionProvider.class);
                     assertThat(other.whyNot()).isNull();
                 });
         withModel

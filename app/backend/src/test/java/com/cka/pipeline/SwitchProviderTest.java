@@ -21,6 +21,7 @@ import com.cka.core.WorkItemType;
 import com.cka.core.event.ActionApplied;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.decision.questions.Answers;
 import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.decision.questions.QuestionProvider;
@@ -70,7 +71,7 @@ class SwitchProviderTest {
             return new OtherQuestionProvider(null, null) {
                 @Override
                 public Other find() {
-                    return new Other("jev", certain, null);
+                    return new Other("jev", new QuestionDecisionProvider(certain), null);
                 }
             };
         }

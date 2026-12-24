@@ -9,7 +9,7 @@ import java.util.UUID;
  * @param chainId        {@code null} if the event cannot be read
  * @param title          the meeting's, or {@code null} if nothing says it
  * @param subscriber     whose step it was: the name it subscribed with
- * @param failedProvider the kind of provider that failed, or {@code null} if that is not known
+ * @param decisionFailed whether the decision provider is what failed, so that another one may do better
  */
 public record FailedEvent(
         long id,
@@ -17,7 +17,7 @@ public record FailedEvent(
         String title,
         String subscriber,
         String error,
-        String failedProvider,
+        boolean decisionFailed,
         Instant failedAt,
         State state) {
 

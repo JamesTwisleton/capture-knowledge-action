@@ -33,6 +33,6 @@ because it restarts, kills and freezes its broker.
   long enough to make the suite tedious, and still only hides the race.
 - **The composed stack is checked elsewhere**, by
   [`t07_event_bus.test.sh`](../../../../../../../../scripts/tests/t07_event_bus.test.sh). It asserts
-  something this file cannot: that `EVENT_BUS_HOST`, the credentials in `.env` and the exchange
+  something this file cannot: that `EVENT_BUS_HOST`, the broker's password and the exchange
   all line up in the real environment. Boot hands Testcontainers the address, so none of that is
   exercised here. Don't duplicate either check in the other.

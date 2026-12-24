@@ -21,9 +21,11 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks
   it, because the two stored numbers say so.
 - **A comment made by linking a mention carries the mention's score and the floor it had reached**, never
-  the comment line. So its confidence is at or above its threshold too, and calibration (T23, part 3) must
-  leave out both kinds by that rule: the line did not hold them back.
-- **`decided_in_bulk` is stored and not sent.** T23 reads it.
+  the comment line. So its confidence is at or above its threshold too, and `CalibrationService`
+  leaves out both kinds by that rule: the line did not hold them back.
+- **`Verdicts` reads back what people decided**, for calibration, and writes nothing. It takes any decided comment
+  that is not `REJECTED` as accepted, so a later state must keep `decided_by`, `decided_at` and `decided_in_bulk`.
+- **`decided_in_bulk` is stored and not sent.**
 - **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a
   path. Part C reads the note by the first, and an accepted comment needs the second. The second is null
   if the meeting's own row could not be written: accepting must then fail with a reason, not a 500.

@@ -1,8 +1,6 @@
 package com.cka.provider.eventbus;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -15,15 +13,12 @@ import org.springframework.stereotype.Component;
 /**
  * Moves what RabbitMQ set aside in {@code cka.failed} into {@link FailedEvents}, where people see it (T17).
  * RabbitMQ deletes a message only once its row is saved. Usually the row is there already, with the reason;
- * it is not if the database could not be written, or if RabbitMQ itself gave up on the event.
+ * it is not if RabbitMQ itself gave up on the event, or CKA was stopped before it could save one.
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "cka.provider", name = "eventbus", havingValue = "rabbitmq")
 public class FailedQueueReader {
-
-    private static final long DATABASE_RETRY_MILLIS = 2_000;
 
     private final AmqpAdmin amqpAdmin;
     private final ConnectionFactory connectionFactory;
@@ -42,21 +37,8 @@ public class FailedQueueReader {
     void keep(Message message) {
         var queue = message.getMessageProperties().getHeaders().getOrDefault("x-first-death-queue", "unknown");
         var subscriber = queue.toString().replace(RabbitEventBus.QUEUE_PREFIX, "");
-        try {
-            failed.add(subscriber, message, new IllegalStateException("CKA could not finish this. Its log says why"));
-        } catch (RuntimeException e) {
-            log.warn(
-                    "Could not save a failed event, so it stays in {}: {}",
-                    RabbitEventBus.FAILED_QUEUE,
-                    e.getMessage());
-            // The broker gives it out again at once.
-            try {
-                Thread.sleep(DATABASE_RETRY_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-            throw new ImmediateRequeueAmqpException("The failed event is not saved yet", e);
-        }
+        // Waits while the database is locked, and RabbitMQ keeps the message until this returns.
+        failed.add(subscriber, message, new IllegalStateException("CKA could not finish this. Its log says why"));
     }
 
     @EventListener(ContextClosedEvent.class)

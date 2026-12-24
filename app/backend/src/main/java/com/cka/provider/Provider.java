@@ -9,4 +9,9 @@ public interface Provider {
 
     /** Checks the provider can reach whatever it depends on. Must not throw; report instead. */
     ProviderHealth checkHealth();
+
+    /** Whether each {@link #checkHealth} costs money, so that it is asked for less often. */
+    default boolean checkIsPaid() {
+        return false;
+    }
 }

@@ -480,13 +480,7 @@ class DurableSubscriptionTest {
         });
         rabbitTemplate.send("", "cka.subscriber." + name, message);
         next();
-        try (var other = DriverManager.getConnection(databaseUrl);
-                var statement = other.createStatement()) {
-            statement.execute("BEGIN IMMEDIATE");
-            finish.release(100);
-            Thread.sleep(8_000);
-            statement.execute("ROLLBACK");
-        }
+        finishWhileTheDatabaseIsLocked();
 
         await().atMost(Duration.ofSeconds(WAIT_SECONDS))
                 .untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
@@ -505,19 +499,53 @@ class DurableSubscriptionTest {
         });
         rabbitTemplate.send("", "cka.subscriber." + name, message);
         next();
-        try (var other = DriverManager.getConnection(databaseUrl);
-                var statement = other.createStatement()) {
-            statement.execute("BEGIN IMMEDIATE");
-            finish.release(100);
-            Thread.sleep(8_000);
-            statement.execute("ROLLBACK");
-        }
+        finishWhileTheDatabaseIsLocked();
 
         await().atMost(Duration.ofSeconds(WAIT_SECONDS))
                 .untilAsserted(() -> assertThat(failedEvents.open("default"))
                         .extracting(FailedEvent::state, FailedEvent::error)
                         .containsExactly(tuple(FailedEvent.State.FAILED, "still down")));
         assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("What a step had made is kept, though the database was locked when it could not be handed on (T17)")
+    void whatWasMadeIsKeptThoughTheDatabaseWasLocked() throws Exception {
+        var made = aNote();
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            throw new EventBus.HandoverException(made, new IllegalStateException("the broker is away"));
+        });
+        // Only to this subscriber: the application's own would fail during the lock too.
+        rabbitTemplate.send(
+                "", "cka.subscriber." + name, messageConverter.toMessage(aCapture(), new MessageProperties()));
+        next();
+
+        finishWhileTheDatabaseIsLocked();
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .until(() -> failedEvents.open("default").size() == 1);
+        assertThat(failedEvents.unsent(failedEvents.open("default").getFirst().id()))
+                .contains(made);
+    }
+
+    @Test
+    @DisplayName("A failure listed while another copy of the event is being handled ends with it (T17)")
+    void aFailureListedDuringASuccess() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId("a");
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        failedEvents.add(name, message, new IllegalStateException("late"));
+
+        finish.release(100);
+
+        await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
     }
 
     @Test
@@ -832,6 +860,17 @@ class DurableSubscriptionTest {
                         .platformSummary("Login bug closed as duplicate.")
                         .build())
                 .build();
+    }
+
+    /** For longer than SQLite waits by itself. */
+    private void finishWhileTheDatabaseIsLocked() throws Exception {
+        try (var other = DriverManager.getConnection(databaseUrl);
+                var statement = other.createStatement()) {
+            statement.execute("BEGIN IMMEDIATE");
+            finish.release(100);
+            Thread.sleep(8_000);
+            statement.execute("ROLLBACK");
+        }
     }
 
     private static KnowledgeStored aNote() {

@@ -1,6 +1,7 @@
 package com.cka.provider.capture;
 
 import com.cka.provider.ProviderHealth;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
 import java.io.IOException;
@@ -170,8 +171,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         try {
             var folder = drive.files().get(folderId).setFields("id, name").execute();
             return ProviderHealth.up("watching the Drive folder \"" + folder.getName() + "\"");
+        } catch (HttpResponseException e) {
+            return ProviderHealth.down(
+                    "cannot reach the Drive folder " + folderId + ": Google answered " + e.getStatusCode());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach the Drive folder " + folderId + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach the Drive folder " + folderId, e);
         }
     }
 

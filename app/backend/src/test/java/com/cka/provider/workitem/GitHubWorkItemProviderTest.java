@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
+import com.cka.provider.ProviderHealth;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -372,6 +373,19 @@ class GitHubWorkItemProviderTest {
         assertThat(thrown.toString()).contains("Bad credentials").doesNotContain(TOKEN);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 200, 290})
+    @DisplayName("An answer that repeats the token is not kept, even where it is cut short in the middle of one")
+    void anEchoedTokenIsRemoved(int before) {
+        github.failWith(502, "é".repeat(before / 2) + TOKEN + "x".repeat(70) + TOKEN);
+
+        assertThatThrownBy(provider::candidatePool)
+                .hasMessageContaining("GitHub answered 502")
+                .extracting(Throwable::getMessage)
+                .asString()
+                .doesNotContain("github_pat");
+    }
+
     /** The JDK's HTTP client quotes an invalid header value back, so a bad token must not reach it. */
     @ParameterizedTest(name = "{index}")
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
@@ -396,10 +410,15 @@ class GitHubWorkItemProviderTest {
     void healthReportsRatherThanThrows() {
         assertThat(provider.checkHealth().up()).isTrue();
 
-        github.failWith(401, "{\"message\":\"Bad credentials\"}");
+        github.failWith(401, "{\"message\":\"Bad credentials: " + TOKEN + "\"}");
 
-        assertThat(provider.checkHealth().up()).isFalse();
-        assertThat(provider.checkHealth().detail()).contains("401").contains("Bad credentials");
+        // The status and not GitHub's words, because the browser is sent this.
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub answered 401"));
+
+        github.close();
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub did not answer"));
     }
 
     private static MeetingComment commentAbout(String meeting) {

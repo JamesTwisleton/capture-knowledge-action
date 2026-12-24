@@ -20,6 +20,7 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -232,7 +233,8 @@ class ActionsControllerTest {
         assertThat(new WorkItemsController(none).list()).isEmpty();
 
         var controller = new ActionsController(
-                new TriageService("default", store, null, null, null, null), new DecidingPerson("Sam"));
+                new TriageService("default", store, null, _ -> new ProviderSet(null, null, null, null), null, null),
+                new DecidingPerson("Sam"));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L))));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);

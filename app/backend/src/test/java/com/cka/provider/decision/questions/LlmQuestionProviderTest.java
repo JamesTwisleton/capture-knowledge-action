@@ -252,6 +252,17 @@ class LlmQuestionProviderTest {
     }
 
     @Test
+    @DisplayName("An unexpected failure is named in the health check, and what it says is not")
+    void anUnexpectedFailureIsNotQuoted() {
+        QuestionProvider broken = (_, _) -> {
+            throw new IllegalArgumentException("bad header sk-secret");
+        };
+
+        assertThat(broken.checkHealth())
+                .isEqualTo(ProviderHealth.down("the question failed: IllegalArgumentException"));
+    }
+
+    @Test
     @DisplayName("If one attempt does not report its tokens, the total is unknown, not too low")
     void unknownTokens() {
         claudeSays("{}");

@@ -4,7 +4,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
-import com.cka.provider.ProviderFailedException;
+import com.cka.provider.decision.DecisionFailedException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -54,10 +54,10 @@ public class FailedEvents {
         var id = Objects.requireNonNullElseGet(
                 properties.getMessageId(),
                 () -> UUID.nameUUIDFromBytes(message.getBody()).toString());
-        jdbc.update(
+        untilWritten(() -> jdbc.update(
                 """
                 INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, type, body,
-                    unsent_type, unsent_body, error, failed_provider, failed_at, state)
+                    unsent_type, unsent_body, error, decision_failed, failed_at, state)
                 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED'
                 WHERE NOT EXISTS (SELECT 1 FROM started_event WHERE subscriber = ? AND message_id = ? AND finished = 1)
                 ON CONFLICT (subscriber, message_id) DO NOTHING""",
@@ -71,10 +71,10 @@ public class FailedEvents {
                 unsentType(error),
                 unsentBody(error),
                 reason(error),
-                failedProvider(error),
+                error instanceof DecisionFailedException,
                 now(),
                 subscriber,
-                id);
+                id));
     }
 
     /** Starts it again. @return whether this call did. If not, it had not failed, or somebody already had */
@@ -84,41 +84,54 @@ public class FailedEvents {
 
     /** It worked this time. The copy of the meeting goes. */
     public void done(long id) {
-        untilWritten(() -> end(id, FailedEvent.State.DONE, FailedEvent.State.RETRYING));
+        untilWritten(() -> end(FailedEvent.State.DONE, "id = ? AND state = 'RETRYING'", id));
     }
 
+    /** As {@link #done(long)}, or a failure that was listed while another copy of its event was being handled. */
     void done(String subscriber, String messageId) {
-        find(subscriber, messageId).ifPresent(row -> done(row.id()));
+        end(
+                FailedEvent.State.DONE,
+                "subscriber = ? AND message_id = ? AND state IN ('FAILED', 'RETRYING')",
+                subscriber,
+                messageId);
     }
 
     /** Gives it up. The copy of the meeting goes. @return as for {@link #claim} */
     public boolean dismiss(long id) {
-        return end(id, FailedEvent.State.DISMISSED, FailedEvent.State.FAILED);
+        return end(FailedEvent.State.DISMISSED, "id = ? AND state = 'FAILED'", id);
     }
 
-    private boolean end(long id, FailedEvent.State state, FailedEvent.State from) {
-        return jdbc.update("""
-                        UPDATE failed_event SET state = ?, body = NULL, unsent_type = NULL, unsent_body = NULL
-                        WHERE id = ? AND state = ?""", state.name(), id, from.name()) > 0;
+    private boolean end(FailedEvent.State state, String which, Object... values) {
+        return jdbc.update(
+                        "UPDATE failed_event SET body = NULL, unsent_type = NULL, unsent_body = NULL, state = '" + state
+                                + "' WHERE " + which,
+                        values)
+                > 0;
     }
 
     /** It failed again. What an earlier try had made and could not hand on is kept. */
     public void failedAgain(long id, Throwable error) {
         untilWritten(() -> jdbc.update(
                 """
-                UPDATE failed_event SET state = 'FAILED', error = ?, failed_provider = ?, failed_at = ?,
+                UPDATE failed_event SET state = 'FAILED', error = ?, decision_failed = ?, failed_at = ?,
                     unsent_type = COALESCE(?, unsent_type), unsent_body = COALESCE(?, unsent_body)
-                WHERE id = ? AND state = 'RETRYING'""", reason(error), failedProvider(error), now(), unsentType(error), unsentBody(error), id));
+                WHERE id = ? AND state = 'RETRYING'""",
+                reason(error),
+                error instanceof DecisionFailedException,
+                now(),
+                unsentType(error),
+                unsentBody(error),
+                id));
     }
 
-    /** Waits for a locked database: a row left as RETRYING could be neither retried nor dismissed. */
+    /** Waits for a locked database. Otherwise what a step had made is lost, or a row is left as RETRYING for good. */
     private static void untilWritten(Runnable write) {
         while (true) {
             try {
                 write.run();
                 return;
             } catch (DataAccessException e) {
-                log.warn("Could not save how a retry ended, so it is tried again: {}", e.getMessage());
+                log.warn("Could not save how a step ended, so CKA tries again: {}", e.getMessage());
                 try {
                     Thread.sleep(2_000);
                 } catch (InterruptedException stopping) {
@@ -197,7 +210,7 @@ public class FailedEvents {
                 row.getString("meeting"),
                 row.getString("subscriber"),
                 row.getString("error"),
-                row.getString("failed_provider"),
+                row.getBoolean("decision_failed"),
                 Instant.ofEpochMilli(row.getLong("failed_at")),
                 FailedEvent.State.valueOf(row.getString("state")));
     }
@@ -219,10 +232,6 @@ public class FailedEvents {
 
     private static byte[] unsentBody(Throwable error) {
         return error instanceof EventBus.HandoverException e ? JSON.writeValueAsBytes(e.event()) : null;
-    }
-
-    private static String failedProvider(Throwable error) {
-        return error instanceof ProviderFailedException e ? e.capability() : null;
     }
 
     private static String reason(Throwable error) {

@@ -22,8 +22,9 @@ import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.TriageService.Refused;
-import com.cka.provider.ProviderFailedException;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.DecisionFailedException;
+import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent.State;
 import com.cka.provider.eventbus.FailedEvents;
@@ -43,6 +44,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,10 @@ class FailedStepsTest {
     private final ConcurrentLinkedQueue<Runnable> waiting = new ConcurrentLinkedQueue<>();
 
     private RuntimeException failure;
+
+    @Autowired
+    private FailedSteps configured;
+
     private InMemoryEventBus bus;
     private FailedEvents failed;
     private FailedSteps steps;
@@ -110,7 +116,7 @@ class FailedStepsTest {
         remembered.subscribe("summarise", ContentCaptured.class, _ -> step("summarise"));
         remembered.subscribe("knowledge", ContentSummarised.class, _ -> step("knowledge"));
         remembered.subscribe("action", KnowledgeStored.class, _ -> step("action"));
-        service.judgeInstead(new FailedSteps.Judge("jev", null, _ -> step("jev")));
+        service.judgeInstead(new Other("jev", null, null), (_, _) -> step("jev"));
         service.failInterrupted();
         return service;
     }
@@ -294,7 +300,7 @@ class FailedStepsTest {
     @Test
     @DisplayName("Another provider is offered where it can help, and otherwise the reason it is not")
     void switchingIsOfferedOnlyWhereItCanWork() {
-        fails("action", stored(), new ProviderFailedException("decision", "Jev answered 503", null));
+        fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
         fails("action", stored(), new IllegalStateException("GitHub answered 401"));
         fails("summarise", captured(), new IllegalStateException("The LLM is down"));
 
@@ -315,8 +321,8 @@ class FailedStepsTest {
                 .extracting(AuditEntry::detail)
                 .containsExactly("Retried judging the meeting, with jev instead");
 
-        fails("action", stored(), new ProviderFailedException("decision", "Jev answered 503", null));
-        steps.judgeInstead(new FailedSteps.Judge(null, "Jev needs a key", null));
+        fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
+        steps.judgeInstead(new Other(null, null, "Jev needs a key"), null);
         assertThat(steps.open().getFirst().switchTo()).isNull();
         assertThat(steps.open().getFirst().whyNotSwitch()).isEqualTo("Jev needs a key");
         assertRefused(() -> steps.switchProvider(4, "Sam"), Refused.Why.CONFLICT);
@@ -347,7 +353,7 @@ class FailedStepsTest {
     @DisplayName("The list is sent as the agreed example")
     void theListIsTheContract() throws IOException {
         jdbc.update("DELETE FROM meeting");
-        steps.judgeInstead(new FailedSteps.Judge("langchain4j", null, _ -> {}));
+        steps.judgeInstead(new Other("langchain4j", null, null), null);
         new FailedEvents(jdbc, Clock.fixed(Instant.parse("2026-12-22T10:06:05Z"), ZoneOffset.UTC))
                 .add(
                         "knowledge",
@@ -359,7 +365,7 @@ class FailedStepsTest {
         failed.add(
                 "action",
                 message("b", stored(UUID.fromString("01a29d36-9610-7000-8000-000000000002"))),
-                new ProviderFailedException("decision", "Jev answered 503", null));
+                new DecisionFailedException("Jev answered 503", null));
 
         try (var file = new ClassPathResource("api/failed-steps.json").getInputStream()) {
             assertThat(JSON.readTree(JSON.writeValueAsString(steps.open())))
@@ -392,12 +398,45 @@ class FailedStepsTest {
     @Test
     @DisplayName("Judging that failed on GitHub the second time no longer offers another decision provider")
     void theLastFailureDecidesWhetherSwitchingHelps() {
-        fails("action", stored(), new ProviderFailedException("decision", "Jev answered 503", null));
+        fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
         failed.claim(1);
 
         failed.failedAgain(1, new IllegalStateException("GitHub answered 401"));
 
         assertThat(steps.open()).extracting(FailedStep::switchTo).containsExactly((String) null);
+    }
+
+    @Test
+    @DisplayName("Retries run one at a time, as CKA wires them")
+    void retriesRunOneAtATime() {
+        var running = new AtomicInteger();
+        var most = new AtomicInteger();
+        configured.remembering(bus).subscribe("audit", PipelineEvent.class, _ -> {
+            most.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            running.decrementAndGet();
+        });
+        for (var id = 1; id <= 3; id++) {
+            fails("audit", captured(), new IllegalStateException("no space"));
+            configured.retry(id, "Sam");
+        }
+
+        await().untilAsserted(() -> assertThat(configured.open()).isEmpty());
+        assertThat(most).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("Another pipeline's failed steps are neither listed nor found")
+    void anotherPipelinesFailuresAreNotShown() {
+        fails("knowledge", summarised(), new IllegalStateException("no space"));
+        jdbc.update("UPDATE failed_event SET pipeline_id = 'other'");
+
+        assertThat(steps.open()).isEmpty();
+        assertRefused(() -> steps.retry(1, "Sam"), Refused.Why.UNKNOWN);
     }
 
     private void fails(String subscriber, PipelineEvent event, Throwable error) {

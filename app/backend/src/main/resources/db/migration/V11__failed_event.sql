@@ -17,8 +17,8 @@ CREATE TABLE failed_event (
     unsent_type     TEXT,
     unsent_body     BLOB,
     error           TEXT    NOT NULL,
-    -- The kind of provider that failed, when the step could tell.
-    failed_provider TEXT,
+    -- Whether the decision provider is what failed, so that another one may do better.
+    decision_failed INTEGER NOT NULL,
     failed_at       INTEGER NOT NULL,
     -- FAILED, RETRYING, DONE or DISMISSED.
     state           TEXT    NOT NULL,

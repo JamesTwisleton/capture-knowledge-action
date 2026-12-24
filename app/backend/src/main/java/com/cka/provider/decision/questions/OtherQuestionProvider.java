@@ -1,5 +1,7 @@
 package com.cka.provider.decision.questions;
 
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.QuestionDecisionProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,7 +25,7 @@ public class OtherQuestionProvider {
      * @param provider {@code null} if there is none
      * @param whyNot   why there is none, for a person to read, or {@code null}
      */
-    public record Other(String name, QuestionProvider provider, String whyNot) {}
+    public record Other(String name, DecisionProvider provider, String whyNot) {}
 
     public Other find() {
         var selected = settings.getProperty("cka.provider.decision", "none");
@@ -31,10 +33,10 @@ public class OtherQuestionProvider {
             var model = chat.getIfAvailable();
             return model == null
                     ? none("No other decision provider is set up. The LLM needs CKA_PROVIDER_LLM")
-                    : new Other("langchain4j", new LlmQuestionProvider(model), null);
+                    : new Other("langchain4j", new QuestionDecisionProvider(new LlmQuestionProvider(model)), null);
         }
         try {
-            return new Other("jev", new JevQuestionProvider(settings), null);
+            return new Other("jev", new QuestionDecisionProvider(new JevQuestionProvider(settings)), null);
         } catch (IllegalStateException noKey) {
             return none("No other decision provider is set up. Jev needs TYPESAFE_API_KEY");
         }

@@ -31,6 +31,7 @@ import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -50,6 +51,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -297,6 +301,52 @@ class TriageServiceTest {
         triage.accept(List.of(3L), "Sam");
         assertThat(jdbc.queryForObject("SELECT decided_in_bulk FROM action WHERE id = 3", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("A request is finished with the tracker it began with, and the next one uses the new tracker")
+    void aRequestKeepsItsTracker() {
+        propose(ActionType.COMMENT, "149");
+        propose(ActionType.COMMENT, "150");
+        propose(ActionType.COMMENT, "151");
+        find("the login ticket");
+        var next = mock(WorkItemProvider.class);
+        var current = new AtomicReference<>(tracker);
+        var lookups = new AtomicInteger();
+        var service = serviceAsking(entries, () -> {
+            lookups.incrementAndGet();
+            return current.get();
+        });
+        doAnswer(_ -> {
+                    current.set(next);
+                    return null;
+                })
+                .when(tracker)
+                .comment(eq("149"), any());
+
+        service.accept(List.of(1L, 2L), "Sam");
+        verify(tracker).comment(eq("150"), any());
+        verifyNoInteractions(next);
+        service.accept(List.of(3L), "Sam");
+        verify(next).comment(eq("151"), any());
+
+        // Linking looks the ticket up first, and then comments.
+        when(next.candidatePool()).thenAnswer(_ -> {
+            current.set(tracker);
+            return List.of(ticket("160", false));
+        });
+        service.link(1, "160", "Sam");
+        verify(next).comment(eq("160"), any());
+
+        propose(ActionType.COMMENT, "152");
+        var failed = triage.actions(null, 1).getFirst().id();
+        doThrow(new IllegalStateException("GitHub is down"))
+                .doNothing()
+                .when(tracker)
+                .comment(eq("152"), any());
+        service.accept(List.of(failed), "Sam");
+        assertThat(service.retry(failed, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        assertThat(lookups).as("one for each request").hasValue(5);
     }
 
     @Test
@@ -660,7 +710,7 @@ class TriageServiceTest {
 
         verify(tracker, times(1)).comment(any(), any());
         assertThat(states()).containsExactly(ActionState.APPLIED);
-        assertThat(store.unmatched("default"))
+        assertThat(store.unmatched("default", 50))
                 .extracting(UnmatchedMention::state)
                 .containsExactly("LINKED", "LINKED");
     }
@@ -726,7 +776,7 @@ class TriageServiceTest {
             assertThatThrownBy(() -> triage.dismiss(id, "Sam")).hasMessage("There is no unmatched mention " + id);
         }
 
-        assertThat(store.unmatched("team-b"))
+        assertThat(store.unmatched("team-b", 50))
                 .extracting(UnmatchedMention::state)
                 .containsExactly("OPEN");
         verify(tracker, never()).comment(any(), any());
@@ -1046,11 +1096,15 @@ class TriageServiceTest {
     }
 
     private TriageService service(AuditStore audit, WorkItemProvider workItems) {
+        return serviceAsking(audit, () -> workItems);
+    }
+
+    private TriageService serviceAsking(AuditStore audit, Supplier<WorkItemProvider> workItems) {
         return new TriageService(
                 "default",
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
-                workItems,
+                _ -> new ProviderSet(null, null, null, workItems.get()),
                 new CommentPolicy(true),
                 transaction);
     }

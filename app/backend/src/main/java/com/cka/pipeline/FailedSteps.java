@@ -6,6 +6,8 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
@@ -14,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,18 +56,13 @@ public class FailedSteps {
 
     private final Map<String, Consumer<PipelineEvent>> steps = new ConcurrentHashMap<>();
     private volatile EventBus bus;
-    private volatile Judge otherJudge = new Judge(null, "No decision provider is set up", null);
+    private volatile Other other = new Other(null, null, "No decision provider is set up");
+    private volatile BiConsumer<KnowledgeStored, DecisionProvider> judge;
 
-    /**
-     * Another way to judge a meeting.
-     *
-     * @param name   the provider's, or {@code null} if there is none
-     * @param whyNot why there is none, or {@code null}
-     */
-    public record Judge(String name, String whyNot, Consumer<KnowledgeStored> judge) {}
-
-    public void judgeInstead(Judge other) {
-        otherJudge = other;
+    /** What "switch provider" uses. */
+    public void judgeInstead(Other other, BiConsumer<KnowledgeStored, DecisionProvider> judge) {
+        this.judge = judge;
+        this.other = other;
     }
 
     /** The same bus, except that what subscribes to it can be retried here. */
@@ -115,7 +113,7 @@ public class FailedSteps {
         if (shown.switchTo() == null) {
             throw new Refused(Refused.Why.CONFLICT, shown.whyNotSwitch());
         }
-        return again(step, event -> otherJudge.judge().accept((KnowledgeStored) event), person, shown.switchTo());
+        return again(step, event -> judge.accept((KnowledgeStored) event, other.provider()), person, shown.switchTo());
     }
 
     /** Gives a failed step up. @return as for {@link #retry} */
@@ -184,10 +182,10 @@ public class FailedSteps {
     }
 
     private FailedStep shown(FailedEvent step) {
-        var other = otherJudge;
+        var other = this.other;
         var whyNot = !step.subscriber().equals(JUDGING)
                 ? "CKA has no other provider for this step"
-                : !"decision".equals(step.failedProvider())
+                : !step.decisionFailed()
                         ? "Another decision provider would not help: that is not what failed"
                         : other.whyNot();
         return new FailedStep(

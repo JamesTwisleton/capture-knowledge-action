@@ -12,7 +12,9 @@ import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
-import com.cka.provider.ProviderFailedException;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
+import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
@@ -30,7 +32,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Supplier;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,12 +51,11 @@ public class ActionStage {
 
     private static final ExecutorService JUDGING = Executors.newVirtualThreadPerTaskExecutor();
 
-    private final DecisionProvider decision;
-    private final WorkItemProvider workItems;
+    private final PipelineProviders providers;
     private final CommentPolicy comments;
 
-    /** Asked on every run, because a person can change the thresholds while CKA runs (T23). */
-    private final Supplier<Thresholds> thresholds;
+    /** By pipeline. Asked on every run, because a person can change the thresholds while CKA runs (T23). */
+    private final Function<String, Thresholds> thresholds;
 
     /** The most comments one meeting can post without a person. The rest wait in triage. */
     private final int maxAutomaticComments;
@@ -71,14 +73,21 @@ public class ActionStage {
     private final TriageRecorder triage;
 
     public void start() {
-        bus.subscribe("action", KnowledgeStored.class, this::handle);
+        bus.subscribe("action", KnowledgeStored.class, stored -> handle(stored, set -> set));
+    }
+
+    /** Judges one meeting again, with another decision provider (T17). The setting stays as it is. */
+    public void handleWith(KnowledgeStored stored, DecisionProvider decision) {
+        handle(stored, set -> new ProviderSet(set.llm(), set.knowledge(), decision, set.workItems()));
     }
 
     /** Judges one meeting and acts on it. */
-    public void handle(KnowledgeStored stored) {
+    private void handle(KnowledgeStored stored, UnaryOperator<ProviderSet> choice) {
+        ProviderSet used;
         Verdict verdict;
         try {
-            var judged = judgeInTime(stored);
+            used = choice.apply(providers.current(stored.pipelineId()));
+            var judged = judgeInTime(stored, used);
             judged.auditEntries().forEach(Runnable::run);
             verdict = judged.verdict();
         } catch (RuntimeException e) {
@@ -99,7 +108,7 @@ public class ActionStage {
                                 .build(),
                         action,
                         unpublished));
-        verdict.apply().forEach(action -> publish(apply(stored, action), action, unpublished));
+        verdict.apply().forEach(action -> publish(apply(stored, action, used.workItems()), action, unpublished));
         if (!unpublished.isEmpty()) {
             // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
             // comments twice on one ticket, because the first comment is found there.
@@ -118,12 +127,12 @@ public class ActionStage {
     private record Judged(Verdict verdict, List<Runnable> auditEntries) {}
 
     /** Judges on another thread, because a question already asked can outlast the limit by itself. */
-    private Judged judgeInTime(KnowledgeStored stored) {
+    private Judged judgeInTime(KnowledgeStored stored, ProviderSet used) {
         var deadline = System.nanoTime() + judgingLimit.toNanos();
         try {
             // Interrupts the judging when it gives up.
             return JUDGING.invokeAny(
-                    List.of(() -> judge(stored, deadline)), judgingLimit.toNanos(), TimeUnit.NANOSECONDS);
+                    List.of(() -> judge(stored, used, deadline)), judgingLimit.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
             throw undecided(outOfTime());
         } catch (ExecutionException e) {
@@ -146,22 +155,29 @@ public class ActionStage {
     }
 
     /** Asks every question about a meeting. Nothing has been posted or recorded when it returns. */
-    private Judged judge(KnowledgeStored stored, long deadline) {
-        var limits = thresholds.get();
+    private Judged judge(KnowledgeStored stored, ProviderSet used, long deadline) {
+        var decision = ProviderSet.required(used.decision(), "CKA_PROVIDER_DECISION");
+        var workItems = ProviderSet.required(used.workItems(), "CKA_PROVIDER_WORKITEM");
+        var limits = thresholds.apply(stored.pipelineId());
         var tickets = workItems.candidatePool();
         try {
-            return judge(stored, limits, tickets, deadline);
+            return judge(stored, decision, limits, tickets, deadline);
         } catch (RuntimeException e) {
             throw undecided(e);
         }
     }
 
     /** Says that the decision provider is what failed, which is when another one could do it instead (T17). */
-    private static ProviderFailedException undecided(RuntimeException e) {
-        return new ProviderFailedException("decision", reason(e), e);
+    private static DecisionFailedException undecided(RuntimeException e) {
+        return new DecisionFailedException(reason(e), e);
     }
 
-    private Judged judge(KnowledgeStored stored, Thresholds limits, List<WorkItem> tickets, long deadline) {
+    private Judged judge(
+            KnowledgeStored stored,
+            DecisionProvider decision,
+            Thresholds limits,
+            List<WorkItem> tickets,
+            long deadline) {
         var pool = tickets.stream().filter(item -> !item.closed()).toList();
         var transcript = stored.knowledge().content().transcript();
 
@@ -194,7 +210,7 @@ public class ActionStage {
                     .toList();
             if (mention.confidence() >= limits.mentionFloor()) {
                 actions.add(commentFor(mention, limits));
-                requestedChange(stored, requests, item, limits, deadline, entries)
+                requestedChange(decision, stored, requests, item, limits, deadline, entries)
                         .ifPresent(actions::add);
             } else {
                 ignored.add(mention);
@@ -290,6 +306,7 @@ public class ActionStage {
      * sentence wins. A failure costs this ticket its proposal and no other.
      */
     private Optional<Action> requestedChange(
+            DecisionProvider decision,
             KnowledgeStored stored,
             List<String> requests,
             WorkItem item,
@@ -324,7 +341,7 @@ public class ActionStage {
     }
 
     /** Does it, and says how that went. */
-    private PipelineEvent apply(KnowledgeStored stored, Action action) {
+    private PipelineEvent apply(KnowledgeStored stored, Action action, WorkItemProvider workItems) {
         try {
             switch (action.type()) {
                 case COMMENT ->

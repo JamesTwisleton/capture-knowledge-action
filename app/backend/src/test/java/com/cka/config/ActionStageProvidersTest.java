@@ -16,6 +16,8 @@ import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -24,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.convert.ApplicationConversionService;
@@ -32,7 +35,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
-@DisplayName("The Action stage needs three providers, and the log names one that is missing (T08)")
+@DisplayName("A stage starts only with its providers, and the log names one that is missing (T08)")
 class ActionStageProvidersTest {
 
     private static final Map<String, Class<?>> PROVIDERS = Map.of(
@@ -45,7 +48,39 @@ class ActionStageProvidersTest {
     @ValueSource(strings = {"cka.provider.decision", "cka.provider.workitem", "cka.provider.audit"})
     void withoutOneOfThemItDoesNotListen(String missing, CapturedOutput output) {
         var bus = mock(EventBus.class);
-        var runner = new ApplicationContextRunner()
+        var runner = pipelineOn(bus);
+        for (var provider : PROVIDERS.entrySet()) {
+            if (!provider.getKey().equals(missing)) {
+                runner = withMock(runner, provider.getValue());
+            }
+        }
+
+        runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
+
+        verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
+        // The triage list is kept whatever is missing. The audit trail listens to every event too.
+        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2))
+                .subscribe(any(), eq(PipelineEvent.class), any());
+        assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
+    }
+
+    @ParameterizedTest
+    @DisplayName("The other stages need one provider each, and one without it does not stop the next")
+    @CsvSource({"cka.provider.knowledge, Knowledge, Summarise", "cka.provider.llm, Summarise, Knowledge"})
+    void eachOtherStageNeedsItsOwnProvider(String missing, String off, String on, CapturedOutput output) {
+        var runner = missing.equals("cka.provider.llm")
+                ? withMock(pipelineOn(mock(EventBus.class)), KnowledgeProvider.class)
+                : withMock(pipelineOn(mock(EventBus.class)), LlmProvider.class);
+
+        runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
+
+        assertThat(output)
+                .contains(on + " stage listening")
+                .contains(off + " stage not started: no provider (" + missing + ")");
+    }
+
+    private static ApplicationContextRunner pipelineOn(EventBus bus) {
+        return new ApplicationContextRunner()
                 // Boot's own conversions, which read "60s" as a Duration.
                 .withInitializer(context ->
                         context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
@@ -62,19 +97,6 @@ class ActionStageProvidersTest {
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC);
-        for (var provider : PROVIDERS.entrySet()) {
-            if (!provider.getKey().equals(missing)) {
-                runner = withMock(runner, provider.getValue());
-            }
-        }
-
-        runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
-
-        verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
-        // The triage list is kept whatever is missing. The audit trail listens to every event too.
-        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2))
-                .subscribe(any(), eq(PipelineEvent.class), any());
-        assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
     }
 
     private static <T> ApplicationContextRunner withMock(ApplicationContextRunner runner, Class<T> type) {

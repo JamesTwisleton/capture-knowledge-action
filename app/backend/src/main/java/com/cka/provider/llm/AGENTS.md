@@ -7,7 +7,7 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 |---|---|
 | Selected by | `cka.provider.llm=langchain4j` (`CKA_PROVIDER_LLM`), and **off by default** |
 | Model | whichever `ChatModel` bean exists; `AnthropicChatModelConfiguration` supplies Claude |
-| Settings | `cka.llm.api-key` (`LLM_API_KEY`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
+| Settings | `cka.llm.api-key` (file `app/data/secrets/cka.llm.api-key`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
 | Prompt | read from `PromptStore.current(contentType)` — T11 applies the fallback, not this class |
 
 - **This ships switched off.** A provider that can satisfy itself from the stack alone ships
@@ -32,7 +32,7 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
   `unreported` rather than failing a summary that otherwise succeeded.
 - **The health check makes a real call.** Same reasoning as the SQL layer's `SELECT 1`: the
   failure worth catching is a key that is present and revoked, which looks healthy until
-  something uses it. The shortest prompt available, because the front end polls this.
+  something uses it. The shortest prompt available, because each one is paid for.
 - **Both the transcript and the platform's own summary go to the model** (PRD 8.2). Meet supplies
   a summary and ignoring it would throw away work already done. `platformSummary` is the one
   nullable field on `CapturedContent`, so content without one must not put "null" in the prompt.
