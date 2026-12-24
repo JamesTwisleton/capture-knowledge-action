@@ -21,7 +21,7 @@ FAILURES=0
 # succeeding at the git command is the FAILURE case (it means .env is tracked), so
 # `&&` leads to fail() and `||` leads to pass().
 git ls-files --error-unmatch .env >/dev/null 2>&1 \
-  && fail ".env is tracked — from T20 it holds real credentials" \
+  && fail ".env is tracked — an older one can hold real credentials" \
   || pass ".env is not tracked"
 [ -s .env.example ] && pass ".env.example is committed as the template" || fail ".env.example is missing"
 
