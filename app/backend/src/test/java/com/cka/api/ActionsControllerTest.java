@@ -164,7 +164,7 @@ class ActionsControllerTest {
     @DisplayName("Neither a form on another website nor a nameless installation can retry or dismiss")
     @ValueSource(strings = {"retry", "dismiss"})
     void nobodyElseRetriesOrDismisses(String path) throws Exception {
-        jdbc.update("UPDATE action SET state = 'FAILED', error = 'Bad credentials', decided_at = 1");
+        jdbc.update("UPDATE action SET state = 'FAILED', error = 'Bad credentials'");
         for (var type : List.of("text/plain", "application/x-www-form-urlencoded")) {
             var form = HttpRequest.newBuilder(at("/api/actions/1/" + path))
                     .header("Content-Type", type)

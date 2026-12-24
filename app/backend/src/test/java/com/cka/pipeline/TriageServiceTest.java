@@ -739,6 +739,22 @@ class TriageServiceTest {
     }
 
     @Test
+    @DisplayName("What a person decided about a proposal stays as calibration will read it (T23)")
+    void theVerdictOnTheProposalStays() {
+        propose(ActionType.COMMENT, "149");
+        propose(ActionType.COMMENT, "150");
+        doThrow(new IllegalStateException("Bad credentials")).when(tracker).comment(any(), any());
+        triage.accept(List.of(1L, 2L), "Sam");
+        var columns = "SELECT decided_by, decided_at, decided_in_bulk, confidence, threshold FROM action ORDER BY id";
+        var before = jdbc.queryForList(columns);
+
+        triage.retry(1L, "Priya");
+        triage.dismissFailed(2L, "Priya");
+
+        assertThat(jdbc.queryForList(columns)).isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("A comment CKA tried by itself can be retried, and is still nobody's decision")
     void anAutomaticCommentCanBeRetried() {
         fail("149", "GitHub answered 502");
@@ -768,7 +784,9 @@ class TriageServiceTest {
             var first = clicks.submit(() -> triage.retry(1L, "Sam"));
             posting.await();
             try {
-                assertThat(triage.retry(1L, "Sam").state()).isEqualTo(ActionState.ACCEPTED);
+                assertThat(triage.retry(1L, "Sam"))
+                        .extracting(TriagedAction::state, TriagedAction::error)
+                        .containsExactly(ActionState.ACCEPTED, null);
                 assertThat(triage.dismissFailed(1L, "Sam").state()).isEqualTo(ActionState.ACCEPTED);
             } finally {
                 secondAnswered.countDown();
@@ -812,8 +830,8 @@ class TriageServiceTest {
                 .comment(any(), any());
 
         var expected = List.of(
-                "Bad credentials. An earlier try: It may have been done, so check the ticket",
-                "Still bad. An earlier try: It may have been done, so check the ticket");
+                "Bad credentials. An earlier try may have been done, so check the ticket",
+                "Still bad. An earlier try may have been done, so check the ticket");
         for (var error : expected) {
             assertThat(triage.retry(1L, "Sam"))
                     .extracting(TriagedAction::state, TriagedAction::error)

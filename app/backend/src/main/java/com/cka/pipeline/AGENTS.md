@@ -55,7 +55,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 
 - **The decision and its audit entry are saved first, together; then the tracker is called, outside any
   transaction.** The database has one connection, so a slow tracker must not hold it.
-- **Nothing here is tried twice.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
+- **Nothing here is tried again by itself.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
   been done. Trying again is a person's choice: `retry` (T17).
 - **A retry goes through the same `carryOut`**, after moving the row from `FAILED` back to `ACCEPTED`. It is not a
   second approval, so `decided_by` stays, and `ACTION_RETRIED` and `ACTION_DISMISSED` are not in `humanDecisions()`.

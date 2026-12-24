@@ -3,6 +3,7 @@ package com.cka.provider.workitem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.WorkItem;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +33,7 @@ class GitHubLiveTest {
     @Test
     @DisplayName("Lists the issue, comments once when asked twice, and closes it")
     void listsCommentsOnceAndCloses() {
-        var provider = new GitHubWorkItemProvider(API, repository, token);
+        var provider = new GitHubWorkItemProvider(API, repository, token, Clock.systemUTC());
         var meeting = "GitHubLiveTest " + UUID.randomUUID();
         var comment = GitHubCommentTest.comment(meeting, "@octocat `synthetic` -->");
 

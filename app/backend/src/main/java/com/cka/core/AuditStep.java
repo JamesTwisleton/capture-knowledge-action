@@ -31,12 +31,12 @@ public enum AuditStep {
     ACTION_PROPOSED,
     ACTION_ACCEPTED,
     ACTION_REJECTED,
-    ACTION_APPLIED,
-    ACTION_FAILED,
     /** A person had a failed action tried again. How that went is the next step. */
     ACTION_RETRIED,
     /** A person gave a failed action up. */
-    ACTION_DISMISSED;
+    ACTION_DISMISSED,
+    ACTION_APPLIED,
+    ACTION_FAILED;
 
     /**
      * Static, not an instance member: initialised after the constants, which is what lets it

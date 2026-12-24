@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -47,15 +48,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final String issuesUrl;
     private final GitHubIssueMapper mapper;
     private final RestClient github;
+    private final Clock clock;
 
     GitHubWorkItemProvider(
             @Value("${cka.workitem.github.api-url}") String apiUrl,
             @Value("${cka.workitem.github.repository}") String repository,
-            @Value("${cka.workitem.github.token}") String token) {
+            @Value("${cka.workitem.github.token}") String token,
+            Clock clock) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
         this.repository = repository;
+        this.clock = clock;
         this.issuesUrl = apiUrl + "/repos/" + repository + "/issues";
         this.mapper = new GitHubIssueMapper(issuesUrl + "/");
         var http = new JdkClientHttpRequestFactory(
@@ -103,7 +107,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
-        var issue = issue(workItemId, doing);
+        var issue = issue(workItemId, doing).getBody();
         var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
                 .anyMatch(existing ->
@@ -127,11 +131,12 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public boolean close(String workItemId, Instant agreedAt) {
         var doing = "close issue " + workItemId;
-        if (CLOSED.equals(issue(workItemId, doing).state())) {
+        var answer = issue(workItemId, doing);
+        if (CLOSED.equals(answer.getBody().state())) {
             return false;
         }
-        // GitHub gives whole seconds, so one in the same second counts as later.
-        var agreed = agreedAt.truncatedTo(ChronoUnit.SECONDS);
+        var agreed =
+                onGitHubsClock(agreedAt, clock.instant(), answer.getHeaders().getDate());
         if (everyPage(doing, issuesUrl + "/" + workItemId + "/events?per_page=100", Event[].class).stream()
                 .anyMatch(event ->
                         "reopened".equals(event.event()) && !event.createdAt().isBefore(agreed))) {
@@ -149,6 +154,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                         .retrieve()
                         .toBodilessEntity());
         return true;
+    }
+
+    /**
+     * This computer's clock may be minutes off, so what counts is how long ago it was. GitHub gives whole
+     * seconds, and so does this, which makes anything in the same second count as later.
+     *
+     * @param gitHubsNow the {@code Date} of an answer that has just come, in milliseconds
+     */
+    static Instant onGitHubsClock(Instant then, Instant now, long gitHubsNow) {
+        return Instant.ofEpochMilli(gitHubsNow)
+                .minus(Duration.between(then, now))
+                .truncatedTo(ChronoUnit.SECONDS);
     }
 
     /**
@@ -175,15 +192,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
      * a person, so it must be a number, and must not be a pull request's: GitHub numbers the two
      * together and would accept either.
      */
-    private GitHubIssue issue(String workItemId, String doing) {
+    private ResponseEntity<GitHubIssue> issue(String workItemId, String doing) {
         if (!workItemId.matches("[0-9]+")) {
             throw new GitHubException("Not a GitHub issue number: \"" + workItemId + "\"", null, null);
         }
-        var issue = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class).getBody();
-        if (issue.pullRequest() != null) {
+        var answer = read(doing, issuesUrl + "/" + workItemId, GitHubIssue.class);
+        if (answer.getBody().pullRequest() != null) {
             throw new GitHubException("Could not " + doing + ": it is a pull request", null, null);
         }
-        return issue;
+        return answer;
     }
 
     /** Follows GitHub's own link to each next page, as its documentation asks. */
@@ -216,7 +233,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         } catch (GitHubException e) {
             throw e.status() != null && e.status() < 500
                     ? e
-                    : new GitHubException(e.getMessage() + ". " + MAY_BE_DONE, e.status(), e);
+                    : new GitHubException(e.getMessage() + ". It " + MAY_BE_DONE, e.status(), e);
         }
     }
 

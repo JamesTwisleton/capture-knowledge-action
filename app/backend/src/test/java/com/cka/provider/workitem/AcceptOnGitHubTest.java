@@ -114,7 +114,7 @@ class AcceptOnGitHubTest {
         github.issues.clear();
         github.comments.clear();
         github.events.clear();
-        github.answerAgain();
+        github.loseAnswers = false;
         github.requests.clear();
     }
 
@@ -199,33 +199,6 @@ class AcceptOnGitHubTest {
         assertThat(triage.retry(id, "Sam").state()).isEqualTo(ActionState.APPLIED);
 
         assertThat(github.comments.get("1")).hasSize(1);
-    }
-
-    @Test
-    @DisplayName("Ten clicks on retry at once post the comment that never arrived, once")
-    void retriesAtOncePostOnce() {
-        github.addIssue(1, "Flaky test");
-        var id = propose(ActionType.COMMENT);
-        github.failWritesWith(403, "No");
-        assertThat(triage.accept(List.of(id), "Sam").getFirst().state()).isEqualTo(ActionState.FAILED);
-        github.answerAgain();
-
-        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (var click = 0; click < 10; click++) {
-                clicks.submit(() -> triage.retry(id, "Sam"));
-            }
-        }
-
-        var action = store.action("default", id).orElseThrow();
-        assertThat(action.state()).isEqualTo(ActionState.APPLIED);
-        assertThat(github.comments.get("1")).hasSize(1);
-        assertThat(audit.chain(action.chainId()))
-                .extracting(AuditEntry::step)
-                .containsExactly(
-                        AuditStep.ACTION_ACCEPTED,
-                        AuditStep.ACTION_FAILED,
-                        AuditStep.ACTION_RETRIED,
-                        AuditStep.ACTION_APPLIED);
     }
 
     @Test

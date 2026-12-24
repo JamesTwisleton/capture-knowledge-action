@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.cka.core.WorkItem;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +44,7 @@ class GitHubWorkItemProviderTest {
     @BeforeEach
     void start() throws Exception {
         github = new FakeGitHub();
-        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN);
+        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN, Clock.systemUTC());
     }
 
     @AfterEach
@@ -235,22 +237,37 @@ class GitHubWorkItemProviderTest {
         }
     }
 
-    @Test
-    @DisplayName("An issue reopened since closing it was agreed stays open. One reopened before that is closed")
-    void aReopenedIssueStaysOpen() {
+    @ParameterizedTest(name = "a clock {0} minutes off")
+    @ValueSource(ints = {-10, 0, 10})
+    @DisplayName(
+            "An issue reopened since closing it was agreed stays open, one reopened before is closed, whatever this computer's clock says")
+    void aReopenedIssueStaysOpen(int minutesOff) {
+        var clock = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(minutesOff));
+        var provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN, clock);
+        var agreed = clock.instant().minusSeconds(120);
         github.addIssue(1, "Reopened");
-        github.addEvent("closed", AGREED.plusSeconds(60));
-        github.addEvent("reopened", AGREED.minusSeconds(60));
-        assertThat(provider.close("1", AGREED)).isTrue();
+        github.addEvent("reopened", Instant.now().minusSeconds(180));
+        github.addEvent("closed", Instant.now().minusSeconds(60));
+        assertThat(provider.close("1", agreed)).isTrue();
 
         github.requests.clear();
-        // On GitHub's second page, and in the same second: GitHub does not say which came first.
-        github.addEvent("reopened", AGREED);
+        // On GitHub's second page.
+        github.addEvent("reopened", Instant.now().minusSeconds(60));
 
-        assertThatThrownBy(() -> provider.close("1", AGREED.plusMillis(900)))
+        assertThatThrownBy(() -> provider.close("1", agreed))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("it was reopened after closing it was agreed");
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName("A moment on this computer's clock is translated to GitHub's, to the second and never later")
+    void translatesAMoment() {
+        var now = Instant.parse("2026-12-24T10:00:00.500Z");
+        var gitHubsNow = Instant.parse("2026-12-24T10:07:00Z");
+
+        assertThat(GitHubWorkItemProvider.onGitHubsClock(now.minusMillis(59_600), now, gitHubsNow.toEpochMilli()))
+                .isEqualTo("2026-12-24T10:06:00Z");
     }
 
     @Test
@@ -379,7 +396,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
     @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
     void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token, Clock.systemUTC()))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }
@@ -387,9 +404,9 @@ class GitHubWorkItemProviderTest {
     @Test
     @DisplayName("A missing token or repository stops startup and names the variable to set")
     void missingSettingsNameTheVariable() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", ""))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "", Clock.systemUTC()))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN");
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN, Clock.systemUTC()))
                 .hasMessageContaining("GITHUB_ISSUES_REPOSITORY");
     }
 

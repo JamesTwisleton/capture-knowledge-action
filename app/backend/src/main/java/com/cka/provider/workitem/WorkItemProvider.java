@@ -12,7 +12,7 @@ import java.util.List;
 public interface WorkItemProvider extends Provider {
 
     /** Ends the message of a failure after which the change may still have been made. */
-    String MAY_BE_DONE = "It may have been done, so check the ticket";
+    String MAY_BE_DONE = "may have been done, so check the ticket";
 
     /**
      * The work items mention detection classifies against (PRD 7.5), and the closed ones, which are

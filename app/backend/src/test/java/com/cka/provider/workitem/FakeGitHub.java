@@ -76,13 +76,6 @@ class FakeGitHub implements AutoCloseable {
         failWith(status, body);
     }
 
-    /** Recovers from everything above. */
-    void answerAgain() {
-        loseAnswers = false;
-        onlyWritesFail = false;
-        failWith = null;
-    }
-
     void addIssue(int number, String title) {
         issues.add(Map.of("number", number, "title", title));
     }

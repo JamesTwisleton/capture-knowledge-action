@@ -33,7 +33,7 @@ public class TriageService {
 
     private static final String NO_NOTES = "CKA has no record of where this meeting's notes are";
 
-    static final String INTERRUPTED = "CKA stopped before this finished. " + WorkItemProvider.MAY_BE_DONE;
+    static final String INTERRUPTED = "CKA stopped before this finished. It " + WorkItemProvider.MAY_BE_DONE;
 
     private final String pipelineId;
     private final TriageStore triage;
@@ -275,7 +275,7 @@ public class TriageService {
                         || !before.contains(WorkItemProvider.MAY_BE_DONE)
                         || error.contains(WorkItemProvider.MAY_BE_DONE)
                 ? error
-                : error + ". An earlier try: " + WorkItemProvider.MAY_BE_DONE;
+                : error + ". An earlier try " + WorkItemProvider.MAY_BE_DONE;
     }
 
     /** One that cannot be saved stays {@code ACCEPTED}, and the next start tries to save that it failed. */

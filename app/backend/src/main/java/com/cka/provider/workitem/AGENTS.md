@@ -37,6 +37,7 @@ call this package.
   chain ID beside it is for finding what CKA wrote, never for matching.
 - **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. It also
   refuses one reopened since `agreedAt`: whoever reopened it decided later than whoever agreed to close it.
+  It compares ages, never the two clocks: a computer that has slept can be minutes behind GitHub.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
 - **Take a `MeetingComment` from `CommentPolicy`, not from its builder**, or the excerpt setting is
