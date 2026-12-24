@@ -106,6 +106,9 @@ export function useMayDecide() {
 /** Refused because of who is asking, so nothing was done. */
 export class NoAccess extends Error {}
 
+/** Somebody else is signed in now, or nobody, so the change was not sent. */
+export class NotSent extends NoAccess {}
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
@@ -156,7 +159,7 @@ async function tokenForAChange() {
   });
   unsentBy = now?.name === presser ? undefined : presser;
   watchers.forEach((changed) => changed());
-  if (!now || unsentBy) throw new NoAccess('Not sent, because somebody else is signed in now, or nobody.');
+  if (!now || unsentBy) throw new NotSent('Not sent, because somebody else is signed in now, or nobody.');
   return now.csrfToken;
 }
 

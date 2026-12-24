@@ -167,6 +167,22 @@ test('signing out that fails does not say that it worked', async ({ page }) => {
   await expect(who(page)).toContainText('pat@example.com');
 });
 
+test('signing out does not sign out somebody else who is here by then, and says so', async ({ page }) => {
+  await signedInAs(page, 'APPROVER');
+  const sent: string[] = [];
+  page.on('request', (request) => request.url() === `${BACK_END}/logout` && sent.push(request.method()));
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await settle(page);
+  await signedInAs(page, 'APPROVER', 'kim@example.com');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(who(page)).toContainText('kim@example.com');
+  await settle(page);
+  await expect(page.getByText('The last button pat@example.com pressed did nothing')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  expect(sent).toEqual([]);
+});
+
 test('when somebody else signs in, in another window, the page is theirs', async ({ page }) => {
   await signedInAs(page, 'APPROVER');
   await page.goto('/');
