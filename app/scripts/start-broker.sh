@@ -2,14 +2,14 @@
 # Starts RabbitMQ with a password nobody chose. Runs in the event-bus container, not by you.
 #
 # RabbitMQ's own setting for a password counts only when its data is first created, so it could not
-# replace the one an older installation has. Definitions are applied at every start instead.
+# replace one in data that already exists. Definitions are applied at every start instead.
 set -euo pipefail
 umask 077
 
 secrets=/run/broker # a volume that only this container and the backend's mount
 password=$secrets/spring.rabbitmq.password
 if [ ! -s "$password" ]; then
-  head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' >"$password.new"
+  head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9\n' >"$password.new"
   mv "$password.new" "$password"
 fi
 echo cka >"$secrets/spring.rabbitmq.username"
@@ -21,7 +21,7 @@ cat >/etc/rabbitmq/cka.json <<JSON
  "vhosts": [{"name": "/"}],
  "permissions": [{"user": "cka", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"}]}
 JSON
-# An older installation still has "guest" with the password "guest". RabbitMQ normally accepts it only
+# Data from before this script still has "guest" with the password "guest". RabbitMQ normally accepts it only
 # from its own machine, which here is this container. The Docker image turns that off.
 cat >/etc/rabbitmq/conf.d/90-cka.conf <<CONF
 load_definitions = /etc/rabbitmq/cka.json

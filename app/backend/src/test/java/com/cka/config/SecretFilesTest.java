@@ -25,7 +25,7 @@ class SecretFilesTest {
     @BeforeEach
     void folderAsComposeMountsIt() throws IOException {
         secrets = Files.createDirectory(folder.resolve("cka"));
-        Files.writeString(secrets.resolve(".gitignore"), "*\n");
+        Files.writeString(secrets.resolve(".gitkeep"), "");
     }
 
     @Test

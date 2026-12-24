@@ -7,7 +7,7 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 |---|---|
 | Selected by | `cka.provider.llm=langchain4j` (`CKA_PROVIDER_LLM`), and **off by default** |
 | Model | whichever `ChatModel` bean exists; `AnthropicChatModelConfiguration` supplies Claude |
-| Settings | `cka.llm.api-key` (file `app/secrets/cka.llm.api-key`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
+| Settings | `cka.llm.api-key` (file `app/data/secrets/cka.llm.api-key`), `cka.llm.model`, `max-tokens`, `timeout-seconds` |
 | Prompt | read from `PromptStore.current(contentType)` — T11 applies the fallback, not this class |
 
 - **This is the only capability that ships switched off.** Every other provider can satisfy

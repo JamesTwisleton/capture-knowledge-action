@@ -44,7 +44,7 @@ services:
       - ./data/vault:/data/vault
       - ./data/db:/data/db
       # The backend reads every file in these two as the Spring setting it is named after.
-      - ./secrets:/run/secrets/cka:ro
+      - ./data/secrets:/run/secrets/cka:ro
       - broker-password:/run/secrets/broker:ro
     networks:
       - cka-network

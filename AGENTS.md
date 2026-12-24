@@ -107,8 +107,8 @@ runnable — backend, frontend, compose file, scripts, entry points; work from t
 deployed by a workflow. The root holds only `README.md`, `AGENTS.md` and `LICENSE`, and should
 stay that way. Link to `README.md` rather than restating it.
 
-**Secrets live in `app/secrets/`, one file each, named after the Spring property it sets.** The folder is
-gitignored, and so is `app/.env`, which holds the other settings and, on an older installation, keys too.
+**Secrets live in `app/data/secrets/`, one file each, named after the Spring property it sets.** Git ignores
+`app/data/`, and `app/.env`, which holds the other settings and, on an older installation, keys too.
 Never track either or paste their contents into a commit, a comment or an issue.
 
 ## Before you raise a PR, review it adversarially — three times

@@ -48,7 +48,7 @@ class AnthropicChatModelConfiguration {
     ChatModel chatModel(Environment environment) {
         var apiKey = environment.getProperty("cka.llm.api-key");
         if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("No LLM API key: put it in app/secrets/cka.llm.api-key. "
+            throw new IllegalStateException("No LLM API key: put it in app/data/secrets/cka.llm.api-key. "
                     + "Without it there is nothing to summarise with — set "
                     + "CKA_PROVIDER_LLM=none to start the stack without an LLM provider at all.");
         }

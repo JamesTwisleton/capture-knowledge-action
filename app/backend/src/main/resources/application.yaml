@@ -86,7 +86,7 @@ cka:
     # satisfy itself from the stack alone; this one needs a credential nobody has on a fresh
     # clone, and selecting it without one is a startup failure rather than a degraded service.
     # So `docker compose up` works immediately, and `CKA_PROVIDER_LLM=langchain4j` in app/.env
-    # turns summarising on once secrets/cka.llm.api-key exists — which is what T20's ./setup.sh will write.
+    # turns summarising on once data/secrets/cka.llm.api-key exists — which is what T20's ./setup.sh will write.
     llm: none
 
   # Where the Markdown vault writes (T06). Relative by default, for the same reason the

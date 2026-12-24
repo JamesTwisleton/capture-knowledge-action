@@ -85,26 +85,36 @@ listed under its `environment:`, so no credential reaches it.
 
 ### Secrets
 
-Each secret is a file in `app/secrets/`, named after the setting it holds. Git ignores the folder, and
-only the backend can see it. To add or replace one, run this from `app/`, paste the value and press
-Enter. Nothing appears as you paste.
+Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
+and only the backend's container can see it. To add or replace one, run this from `app/`, paste the value
+and press Enter. Nothing appears as you paste.
 
 ```bash
-(umask 077; read -rs v && printf %s "$v" > secrets/cka.llm.api-key)
+(umask 077; read -rs v && printf %s "$v" > data/secrets/cka.llm.api-key)
 ```
 
-Then `docker compose restart backend`. A key already in `.env`, such as `LLM_API_KEY`, still works, but
-`docker inspect` shows it. The file wins over that line, so once it is in place delete the line and run
-`docker compose up -d`. On Linux your account must have UID 1000, or the backend cannot read the files.
+Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=langchain4j` in `.env`;
+after a change there, run `docker compose up -d` instead.
+
+A key already in `.env`, such as `LLM_API_KEY`, still works, but `docker inspect` shows it. The file wins
+over that line, so once it is in place, delete the line. On Linux, if your account's UID is not 1000, run
+`sudo chown 1000 data/secrets/cka.*`, or the backend cannot read the files.
 
 ### RabbitMQ's password
 
 There is nothing to set. The broker makes a password at its first start and keeps it in a Docker
 volume that only it and the backend mount. It applies the password at every start, so an older
 installation moves to it too. The default account, `guest`, is refused. `RABBITMQ_USER`,
-`RABBITMQ_PASS` and `EVENT_BUS_MGMT_PORT` in an older `.env` do nothing now.
+`RABBITMQ_PASS` and `EVENT_BUS_MGMT_PORT` in an older `.env` do nothing now. This prints the password:
 
-RabbitMQ's management page is not published, because CKA does not need it. To look at it, create
+```bash
+docker compose exec event-bus cat /run/broker/spring.rabbitmq.password
+```
+
+You need it only to run the backend outside Docker, as the variable `RABBITMQ_PASS`, or to open
+RabbitMQ's management page.
+
+That page is not published, because CKA does not need it. To publish it for yourself, create
 `app/docker-compose.override.yml`, which Compose picks up and Git ignores, and run
 `docker compose up -d`:
 
@@ -114,11 +124,7 @@ services:
     ports: ["127.0.0.1:15672:15672"]
 ```
 
-Then open <http://localhost:15672> and sign in as `cka`. This prints the password:
-
-```bash
-docker compose exec event-bus cat /run/broker/spring.rabbitmq.password
-```
+Then open <http://localhost:15672> and sign in as `cka`.
 
 ## Why it is built this way
 

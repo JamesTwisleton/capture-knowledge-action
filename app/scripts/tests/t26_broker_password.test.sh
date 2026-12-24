@@ -40,17 +40,19 @@ look docker compose top
   && pass "the password is not in docker inspect, the logs or the process list" \
   || fail "the password appears in:${shown#,}"
 
-! docker compose ps -q event-bus | xargs docker inspect -f '{{json .HostConfig.PortBindings}}' | grep 15672 >/dev/null \
+# This file alone, because somebody may have published it for themselves in an override.
+configured=$(docker compose -f docker-compose.yml config)
+! grep 15672 >/dev/null <<<"$configured" \
   && pass "RabbitMQ's management page is not published" \
   || fail "RabbitMQ's management page is published"
 
 # The folder people put their keys in. The broker's own folder, above, shows that Spring reads it.
 name="acceptance-check-$$"
-echo made-up >"secrets/$name"
+echo made-up >"data/secrets/$name"
 docker compose exec -T backend cat "/run/secrets/cka/$name" </dev/null >/dev/null 2>&1 \
-  && pass "a file in app/secrets reaches the backend" \
-  || fail "the backend cannot read app/secrets"
-rm -f "secrets/$name"
+  && pass "a file in app/data/secrets reaches the backend" \
+  || fail "the backend cannot read app/data/secrets"
+rm -f "data/secrets/$name"
 
 # An older installation: guest has its default password, and cka is not what the file says.
 broker rabbitmqctl -q add_user guest guest >/dev/null 2>&1 || broker rabbitmqctl -q change_password guest guest

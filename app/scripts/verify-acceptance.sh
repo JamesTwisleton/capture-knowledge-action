@@ -63,7 +63,7 @@ all_healthy() { for s in $SERVICES; do healthy "$s" || return 1; done; }
 # cannot write to. The backend dies during Flyway's migration with SQLITE_CANTOPEN, never
 # becomes healthy, and every check after it fails naming something other than the real cause.
 mkdir -p data/db data/vault
-chmod -R o+rwX backend frontend data
+chmod -R o+rwX backend frontend data/db data/vault # not data/secrets
 
 echo "Building and starting the stack…"
 # Try up to three times: 1, then 2, then 3.

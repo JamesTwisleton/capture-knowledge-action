@@ -41,7 +41,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
 
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
-  the implementation. A credential is a file instead, in `app/secrets/`, named after its property.
+  the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
 - **Provider types stay registrable** (PRD 10) for free: a new type is a new interface with
   beans implementing it. There is no registry class or enum of types to edit, and there must not
   be one.
