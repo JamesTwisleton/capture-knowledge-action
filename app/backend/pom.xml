@@ -20,9 +20,9 @@
     <properties>
         <java.version>25</java.version>
         <!-- Spring Boot 4.1.1 manages Tomcat 11.0.24, which still carries CVEs fixed in
-             11.0.25. Overriding the managed version is the supported way to get ahead of a
+             11.0.30. Overriding the managed version is the supported way to get ahead of a
              Boot release. Remove it once Boot catches up — see issue #26. -->
-        <tomcat.version>11.0.26</tomcat.version>
+        <tomcat.version>11.0.30</tomcat.version>
         <!-- Spring Boot 4.1.1 manages Lombok 1.18.46, whose annotation processor silently does
              nothing under JDK 25 — no error, generated members just don't appear. 1.18.48 fixes
              it. Same override mechanism as tomcat.version above; remove once Boot catches up —
@@ -220,6 +220,18 @@
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Nothing here builds a Maven site, but Maven fetches this plugin into the
+                     development image anyway, and its default 3.12.1 brings dom4j 1.1 and
+                     maven-core 3.2.5, both with critical vulnerabilities. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-site-plugin</artifactId>
+                    <version>3.20.0</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

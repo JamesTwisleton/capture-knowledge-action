@@ -27,7 +27,8 @@ services:
       - GOOGLE_CLIENT_SECRET=test-secret
 YML
 before=$(cksum <.env)
-COMPOSE_FILE="docker-compose.yml:$tmp/client.yml" scripts/google-consent.sh >"$tmp/out" 2>&1 &
+# Added to any files already chosen: CI has one that gives the image build its cached downloads.
+COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}:$tmp/client.yml" scripts/google-consent.sh >"$tmp/out" 2>&1 &
 consent=$!
 
 link_shown() { grep -q '^https://accounts.google.com' "$tmp/out"; }
