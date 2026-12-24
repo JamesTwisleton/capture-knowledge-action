@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -81,12 +82,17 @@ class ActionsControllerTest {
 
     @BeforeEach
     void twoCloses() {
-        List.of("action", "unmatched_mention", "sqlite_sequence").forEach(table -> jdbc.update("DELETE FROM " + table));
+        List.of("action", "unmatched_mention", "meeting", "sqlite_sequence")
+                .forEach(table -> jdbc.update("DELETE FROM " + table));
         propose("142");
         propose("143");
+        var meeting = ChainId.next();
+        jdbc.update("""
+                INSERT INTO meeting (pipeline_id, chain_id, title, content_type, source_uri, page_id, page_location)
+                VALUES ('default', ?, 'Stand-up', 'Unknown', 'x', 'a.md', 'a')""", meeting.toString());
         store.addUnmatched(
                 "default",
-                ChainId.next(),
+                meeting,
                 Mention.builder()
                         .excerpt("the old payments ticket")
                         .confidence(0.64)
@@ -234,6 +240,7 @@ class ActionsControllerTest {
         assertThat(mention.get("state").asString()).isEqualTo("LINKED");
         assertThat(mention.get("workItemId").asString()).isEqualTo(ticket);
         assertThat(mention.get("decidedBy").asString()).isEqualTo("Sam");
+        verify(tracker).comment(eq(ticket), any());
         assertThat(jdbc.queryForObject("SELECT decided_by FROM action WHERE type = 'COMMENT'", String.class))
                 .isEqualTo("Sam");
     }

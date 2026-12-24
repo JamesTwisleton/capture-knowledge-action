@@ -126,14 +126,21 @@ public class TriageStore {
     /**
      * Records what a person said an unmatched mention was, if nobody has yet.
      *
-     * @param state      {@link UnmatchedMention#LINKED} or {@link UnmatchedMention#DISMISSED}
-     * @param workItemId the ticket it is linked to, or {@code null} when dismissed
+     * @param workItemId the ticket it is linked to, or {@code null} to dismiss it
      * @return whether this call decided it
      */
-    public boolean resolve(String pipelineId, long mentionId, String state, String workItemId, String person) {
-        return jdbc.update("""
+    public boolean resolve(String pipelineId, long mentionId, String workItemId, String person) {
+        return jdbc.update(
+                        """
                         UPDATE unmatched_mention SET state = ?, work_item_id = ?, decided_by = ?, decided_at = ?
-                        WHERE pipeline_id = ? AND id = ? AND state = 'OPEN'""", state, workItemId, person, now(), pipelineId, mentionId) > 0;
+                        WHERE pipeline_id = ? AND id = ? AND state = 'OPEN'""",
+                        workItemId == null ? "DISMISSED" : "LINKED",
+                        workItemId,
+                        person,
+                        now(),
+                        pipelineId,
+                        mentionId)
+                > 0;
     }
 
     /**

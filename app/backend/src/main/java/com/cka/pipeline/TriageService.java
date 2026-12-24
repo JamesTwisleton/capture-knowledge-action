@@ -31,6 +31,8 @@ import org.springframework.transaction.support.TransactionOperations;
 @RequiredArgsConstructor
 public class TriageService {
 
+    private static final String NO_NOTES = "CKA has no record of where this meeting's notes are";
+
     static final String INTERRUPTED = "CKA stopped before this finished. It may have been done, so check the ticket";
 
     private final String pipelineId;
@@ -89,6 +91,10 @@ public class TriageService {
         if (!mention.state().equals(UnmatchedMention.OPEN)) {
             return mention;
         }
+        // A mention is linked once, so what is known to stop the comment is looked for before anything is saved.
+        if (triage.pageLocation(mention.chainId()).isEmpty()) {
+            throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
+        }
         requireOpenTicket(workItemId);
         var comment = transaction.execute(_ -> saveLink(mention, workItemId, person));
         if (comment != null) {
@@ -102,7 +108,7 @@ public class TriageService {
         requireAudit();
         var mention = findMention(mentionId);
         transaction.executeWithoutResult(_ -> {
-            if (triage.resolve(pipelineId, mentionId, UnmatchedMention.DISMISSED, null, person)) {
+            if (triage.resolve(pipelineId, mentionId, null, person)) {
                 audit.mentionDismissed(pipelineId, mention, person);
             }
         });
@@ -134,7 +140,8 @@ public class TriageService {
     private void requireTracker() {
         if (workItems == null) {
             throw new Refused(
-                    Refused.Why.NOT_CONFIGURED, "Nothing can be accepted while CKA_PROVIDER_WORKITEM is none");
+                    Refused.Why.NOT_CONFIGURED,
+                    "Nothing can be accepted or linked while CKA_PROVIDER_WORKITEM is none");
         }
     }
 
@@ -144,7 +151,7 @@ public class TriageService {
         }
     }
 
-    /** Before anything is saved, because a mention is linked once. Only the configured tracker's own list counts. */
+    /** Only the configured tracker's own list counts. */
     private void requireOpenTicket(String workItemId) {
         List<WorkItem> tickets;
         try {
@@ -167,7 +174,7 @@ public class TriageService {
      * @return the comment to post, or {@code null} if there is nothing to post
      */
     private TriagedAction saveLink(UnmatchedMention mention, String workItemId, String person) {
-        if (!triage.resolve(pipelineId, mention.id(), UnmatchedMention.LINKED, workItemId, person)) {
+        if (!triage.resolve(pipelineId, mention.id(), workItemId, person)) {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, person);
@@ -240,7 +247,7 @@ public class TriageService {
     private void comment(TriagedAction action) {
         var notes = triage.pageLocation(action.chainId());
         if (notes.isEmpty()) {
-            throw new IllegalStateException("CKA has no record of where this meeting's notes are");
+            throw new IllegalStateException(NO_NOTES);
         }
         workItems.comment(
                 action.workItemId(),

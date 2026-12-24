@@ -486,7 +486,7 @@ class TriageServiceTest {
     }
 
     @Test
-    @DisplayName("A dismissed mention stays dismissed: linking it or hearing the meeting again changes nothing")
+    @DisplayName("A dismissed mention stays dismissed: linking it, or the same event arriving again, changes nothing")
     void aDismissalIsFinal() {
         find("the old payments ticket");
 
@@ -588,6 +588,39 @@ class TriageServiceTest {
         assertThat(states()).containsExactly(ActionState.APPLIED);
         assertThat(steps())
                 .containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED, AuditStep.MENTION_LINKED);
+    }
+
+    @Test
+    @Timeout(20)
+    @DisplayName("A second mention of a ticket, linked while the first is still being posted, posts nothing")
+    void aSecondMentionDoesNotPostWhileTheFirstDoes() {
+        find("the old payments ticket");
+        find("that payments thing");
+        doAnswer(_ -> triage.link(2, "149", "Priya"))
+                .doThrow(new AssertionError("posted twice"))
+                .when(tracker)
+                .comment(any(), any());
+
+        triage.link(1, "149", "Sam");
+
+        verify(tracker, times(1)).comment(any(), any());
+        assertThat(states()).containsExactly(ActionState.APPLIED);
+        assertThat(store.unmatched("default"))
+                .extracting(UnmatchedMention::state)
+                .containsExactly("LINKED", "LINKED");
+    }
+
+    @Test
+    @DisplayName("While CKA cannot place the meeting's notes, a link is refused and the mention stays open")
+    void aLinkNeedsItsMeeting() {
+        find("the old payments ticket");
+        jdbc.update("DELETE FROM meeting");
+
+        assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessage("CKA has no record of where this meeting's notes are");
+
+        assertNothingLinked();
     }
 
     @ParameterizedTest
