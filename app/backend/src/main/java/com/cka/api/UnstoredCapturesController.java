@@ -1,6 +1,7 @@
 package com.cka.api;
 
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.Meetings;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import java.util.List;
@@ -30,15 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 class UnstoredCapturesController {
 
+    private final Meetings meetings;
     private final CapturedItems captured;
     private final FailedSteps failed;
 
     @GetMapping
     List<UnstoredCapture> list() {
-        var failing = failed.unfinishedMeetings();
-        return captured.unstored().stream()
-                .filter(meeting -> !failing.contains(meeting.title()))
-                .toList();
+        return meetings.unstored();
     }
 
     /**
