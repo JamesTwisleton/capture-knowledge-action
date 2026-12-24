@@ -33,6 +33,9 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
+- **Moving a line names one line and `from`, where the person saw it.** If the line has moved since, or would
+  cross or meet the other, the answer is a 409 and nothing moves. `close` cannot be moved.
+- **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting

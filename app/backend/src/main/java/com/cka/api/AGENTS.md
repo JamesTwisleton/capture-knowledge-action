@@ -9,6 +9,7 @@ stored needed a way back that a person chooses.
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
+| `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |
 
 The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,

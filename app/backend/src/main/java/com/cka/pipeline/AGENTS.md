@@ -15,7 +15,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
 | `TriageService` | a person's click, through `com.cka.api` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
-| `Calibration` | nothing yet; T23-3 will call it | nothing | nothing; returns suggestions for moving the mention lines |
+| `CalibrationService` | a person's request, through `com.cka.api` | `Calibration`, `SqlThresholds`, `Verdicts`, `AuditTrail` | nothing; returns suggestions, and moves a mention line when asked |
 
 ## Conventions specific to this package
 
@@ -88,6 +88,18 @@ caller builds and hands to the store. `ActionStage` calls five of them; `TriageS
   pipeline's chain and another pipeline.
 - **It takes a `Clock`.** Every entry is stamped by the service, not by the database, so a test
   can pin a whole chain to one instant — and the trust window has a column it can trust.
+
+## `CalibrationService` is the only thing that moves a line
+
+- **Nothing in CKA calls `move` except the endpoint a person uses.** A suggestion is worked out when somebody
+  looks, and is never stored or acted on. A line that moved itself would be judged on evidence it had produced.
+- **It leaves out every comment whose confidence reached the threshold stored beside it**: those held back by the
+  limit on a meeting, and those made by linking a mention. An unmatched mention always reached its threshold, the
+  floor, so the same rule must not be applied to it.
+- **"The model in use" is whoever scored the latest meeting that anything was found in.** Only an answer names
+  the model, so after a change the old suggestions stay until the new model finds something.
+- **The move, its date and its audit entry are saved together.** The date is what makes older decisions stop
+  arguing for moving that line again.
 
 ## `Calibration` is arithmetic only
 
