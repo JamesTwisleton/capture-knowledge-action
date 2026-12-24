@@ -59,9 +59,12 @@ export type Me = {
 
 // Undefined until the back end has said, and null when nobody is signed in.
 let me: Me | null | undefined;
+/** Goes up when somebody else is here, or the same person with other rights. */
+let person = 0;
 const watchers = new Set<() => void>();
 
 function learn(now: Me | null) {
+  if (me !== undefined && (now?.name !== me?.name || now?.role !== me?.role)) person++;
   me = now;
   watchers.forEach((changed) => changed());
 }
@@ -78,13 +81,20 @@ export const useMe = () =>
     () => undefined,
   );
 
+export const usePerson = () =>
+  useSyncExternalStore(
+    watch,
+    () => person,
+    () => 0,
+  );
+
 /** Whether to show the buttons that accept, reject and try again. */
 export function useMayDecide() {
   const role = useMe()?.role;
   return role === 'APPROVER' || role === 'ADMINISTRATOR';
 }
 
-/** The back end refused because of who is asking. What it showed them before must go. */
+/** Refused because of who is asking, so nothing was done. */
 export class NoAccess extends Error {}
 
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
@@ -117,7 +127,7 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
   }
   if (path === '/api/me' && response.ok) learn(answer);
   // Known before anything is shown, so that no button appears, or goes, a moment after its text.
-  else if (path.startsWith('/api/') && !me) await request('/api/me');
+  else if (path !== '/api/me' && path.startsWith('/api/') && !me) await request('/api/me');
   if (response.status === 403) throw new NoAccess('Your access does not allow this. Ask your CKA administrator.');
   if (!response.ok) {
     throw new Error(answer?.detail || `The back end answered with an error (${response.status}).`);
@@ -137,7 +147,7 @@ function parse(text: string) {
 }
 
 export type Polled<T> = {
-  /** The last good answer, kept when a later request fails, unless it failed because of who is asking. */
+  /** The last good answer, kept when a later request fails. */
   data?: T;
   /** Why the latest request failed. */
   problem?: string;
@@ -159,16 +169,14 @@ export function usePolled<T>(path: string): Polled<T> {
       const mine = ++latest;
       let data: T | undefined;
       let problem: string | undefined;
-      let noAccess = false;
       try {
         data = await request<T>(path);
       } catch (e) {
         problem = (e as Error).message;
-        noAccess = e instanceof NoAccess;
       }
       // Somebody asked again meanwhile, or the page has gone: this answer is out of date.
       if (mine !== latest) return;
-      setAnswer((last) => (problem ? { data: noAccess ? undefined : last.data, problem } : { data }));
+      setAnswer((last) => (problem ? { data: last.data, problem } : { data }));
       if (!document.hidden) timer = setTimeout(ask.current, REFRESH_MS);
     };
 

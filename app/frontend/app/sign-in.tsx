@@ -1,27 +1,21 @@
 'use client';
 
-import { useEffect } from 'react';
-import { API_URL, request, useMe } from '../lib/api';
+import { Fragment, type ReactNode, useState } from 'react';
+import { API_URL, type Me, request, useMe, usePerson, usePolled } from '../lib/api';
+
+/** Starts the page again when somebody else is here, so that nothing the last person was reading stays. */
+export function ForOnePerson({ children }: { children: ReactNode }) {
+  return <Fragment key={usePerson()}>{children}</Fragment>;
+}
 
 /** Who is signed in. Signing in happens on the back end's own page, which returns the browser here afterwards. */
 export function SignIn() {
+  usePolled<Me>('/api/me'); // Another tab or window may have signed out, or signed somebody else in.
   const me = useMe();
-
-  useEffect(() => {
-    // Somebody else may have signed in from another tab. Not on a timer: the pages' own questions notice the end of a
-    // session.
-    const ask = () => {
-      if (!document.hidden) request('/api/me').catch(() => {}); // The connection says what is wrong.
-    };
-    window.addEventListener('focus', ask);
-    document.addEventListener('visibilitychange', ask);
-    return () => {
-      window.removeEventListener('focus', ask);
-      document.removeEventListener('visibilitychange', ask);
-    };
-  }, []);
+  const [leaving, setLeaving] = useState(false);
 
   const signOut = async () => {
+    setLeaving(true);
     await request('/logout', {}).catch(() => {});
     // Leaves nothing that they were reading, and asks who is signed in now rather than assuming that it worked.
     window.location.reload();
@@ -40,8 +34,8 @@ export function SignIn() {
       <span>
         {me.name} {me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}
       </span>
-      <button className="btn" onClick={signOut}>
-        Sign out
+      <button className="btn" onClick={signOut} disabled={leaving}>
+        {leaving ? 'Signing out…' : 'Sign out'}
       </button>
     </p>
   );

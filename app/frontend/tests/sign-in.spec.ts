@@ -156,17 +156,50 @@ test('signing out that fails does not say that it worked', async ({ page }) => {
   await expect(who(page)).toContainText('pat@example.com');
 });
 
-for (const event of ['focus', 'visibilitychange']) {
-  test(`coming back to a page after somebody else has signed in shows them, with their buttons (${event})`, async ({ page }) => {
+test('when somebody else signs in, in another window, the page is theirs', async ({ page }) => {
+  await signedInAs(page, 'APPROVER');
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await settle(page);
+  await signedInAs(page, 'VIEWER', 'kim@example.com');
+  await page.clock.runFor(3_000);
+  await expect(who(page)).toContainText('kim@example.com (viewer)');
+  await expect(page.getByText('An approver can ask CKA to try again.')).toBeVisible();
+  await expect(tryAgain(page)).toHaveCount(0);
+});
+
+for (const [what, change] of [
+  ['the session ends', (page: Page) => refuse(page, 401, 'me')],
+  ['access is taken away', (page: Page) => signedInAs(page, null)],
+  ['a colleague with the same role signs in', (page: Page) => signedInAs(page, 'APPROVER', 'kim@example.com')],
+] as const) {
+  test(`what was on the page goes when ${what}, even if nothing else is answered`, async ({ page }) => {
     await signedInAs(page, 'APPROVER');
     await page.goto('/');
-    await expect(tryAgain(page)).toBeVisible();
-    await signedInAs(page, 'VIEWER', 'kim@example.com');
-    await page.evaluate((event) => {
-      if (event === 'focus') window.dispatchEvent(new Event(event));
-      else document.dispatchEvent(new Event(event));
-    }, event);
-    await expect(who(page)).toContainText('kim@example.com (viewer)');
+    await expect(page.getByText('The model answered')).toBeVisible();
+    await settle(page);
+    await page.route(`${BACK_END}/api/**`, (route) => route.abort());
+    await change(page);
+    await page.clock.runFor(3_000);
+    await expect(page.getByText('The model answered')).toHaveCount(0);
     await expect(tryAgain(page)).toHaveCount(0);
   });
 }
+
+test('a back end that cannot say who is asking is a problem, and is not asked without end', async ({ page }) => {
+  await refuse(page, 500, 'me');
+  let asked = 0;
+  page.on('request', (request) => request.url() === ME && asked++);
+  await page.goto('/');
+  await expect(page.getByRole('main').getByText('The back end answered with an error (500).')).toHaveCount(3);
+  await settle(page);
+  expect(asked).toBeLessThanOrEqual(4); // The header's own question, and one for each of the page's.
+});
+
+test('signing out says that it is under way', async ({ page }) => {
+  await signedInAs(page, 'APPROVER');
+  await page.route(`${BACK_END}/logout`, () => {});
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
+});

@@ -8,9 +8,5 @@ Chrome and in WebKit, Safari's engine, at iPad and iPhone sizes.
 - **Answer with `page.route`** for a state the example JSON does not have.
 - Find things as a person would, by role and name, not by class.
 
-They prove nothing about the real back end. [`tests-real/`](../tests-real/) does, for signing in, accepting and being
-refused. `ScreensTest` in the back end starts CKA with a made-up identity provider and ticket system, and runs them:
-
-    CKA_BROWSER_TESTS=true ./mvnw test -Dtest=ScreensTest      # from app/backend, on ports 3200 and 8280
-
-Add to them only what the mock cannot show: they are slower, and share one database.
+They prove nothing about the real back end. [`tests-real/`](../tests-real/AGENTS.md) does, for signing in, accepting and being
+refused.
