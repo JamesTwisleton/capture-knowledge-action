@@ -86,6 +86,8 @@ export type Me = {
 let me: Me | null | undefined;
 /** Goes up when somebody else is here, or the same person with other rights. */
 let person = 0;
+/** Whose last change was not sent, because by then somebody else was signed in, or nobody. */
+let unsentBy: string | undefined;
 const watchers = new Set<() => void>();
 
 function learn(now: Me | null) {
@@ -113,6 +115,13 @@ export const usePerson = () =>
     () => 0,
   );
 
+export const useUnsentBy = () =>
+  useSyncExternalStore(
+    watch,
+    () => unsentBy,
+    () => undefined,
+  );
+
 /** Whether to show the buttons that accept, reject and try again. */
 export function useMayDecide() {
   const role = useMe()?.role;
@@ -124,8 +133,7 @@ export class NoAccess extends Error {}
 
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
-  // A change needs this token. It belongs to the session, which may have ended, so it is asked for each time.
-  const csrf = body !== undefined && (await request<Me>('/api/me')).csrfToken;
+  const csrf = body !== undefined && (await tokenForAChange());
   let response: Response;
   let text: string;
   try {
@@ -160,6 +168,21 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
   // A change may be answered with nothing. A question may not: something else is at that address.
   if (body === undefined && answer === undefined) throw new Error('The back end gave an unreadable answer.');
   return answer;
+}
+
+/**
+ * A change needs the session's token. The session may have ended, or be somebody else's since they signed in from
+ * another tab, and then the change would carry their name. So this asks each time, and compares.
+ */
+async function tokenForAChange() {
+  const presser = me?.name;
+  const now = await request<Me>('/api/me').catch((e) => {
+    if (me?.name === presser) throw e;
+  });
+  unsentBy = now?.name === presser ? undefined : presser;
+  watchers.forEach((changed) => changed());
+  if (!now || unsentBy) throw new NoAccess('Not sent, because somebody else is signed in now, or nobody.');
+  return now.csrfToken;
 }
 
 // Not every answer is JSON: an accepted retry is empty, and so is a refused one.

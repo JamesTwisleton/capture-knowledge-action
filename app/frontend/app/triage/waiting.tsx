@@ -81,7 +81,7 @@ export function Waiting({
           {old ??
             (mayDecide
               ? 'Closing a ticket is never included. Each one needs its own answer.'
-              : 'You can read these. Only an approver can accept or reject them.')}
+              : 'You can read these. An approver can accept or reject them.')}
         </span>
       </div>
 

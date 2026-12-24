@@ -18,9 +18,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 const section = (page: Page, name: string) => page.getByRole('region', { name });
-const signedInAs = (page: Page, role: string) =>
+const signedInAs = (page: Page, role: string, name = 'pat@example.com') =>
   page.route(`${BACK_END}/api/me`, (route) =>
-    route.fulfill({ json: { name: 'pat@example.com', role, csrfToken: 'token' } }),
+    route.fulfill({ json: { name, role, csrfToken: 'token' } }),
   );
 const waiting = (page: Page) => section(page, 'Waiting for an answer');
 const card = (page: Page, name: string) => waiting(page).getByRole('article', { name });
@@ -682,7 +682,7 @@ test('a viewer reads every card, has no button, and is told who has', async ({ p
   await backEnd(page, [COMMENT, CLOSE]);
   await signedInAs(page, 'VIEWER');
   await page.goto('/triage');
-  await expect(waiting(page)).toContainText('You can read these. Only an approver can accept or reject them.');
+  await expect(waiting(page)).toContainText('You can read these. An approver can accept or reject them.');
   await expect(waiting(page).getByRole('article')).toHaveCount(2);
   await expect(waiting(page).getByRole('button')).toHaveCount(0);
 });
@@ -694,6 +694,19 @@ test('an approver has every button, and is told why the titles are missing', asy
   await page.goto('/triage');
   await expect(card(page, 'Close ticket 142')).toContainText('Your access does not include ticket titles.');
   await expect(waiting(page).getByRole('button')).toHaveCount(5);
+});
+
+test('a close is not sent when somebody else has signed in since the card was shown', async ({ page }) => {
+  const state = await backEnd(page, [CLOSE]);
+  await signedInAs(page, 'APPROVER');
+  await page.goto('/triage');
+  await expect(card(page, 'Close ticket 142')).toBeVisible();
+  await settle(page);
+  await signedInAs(page, 'APPROVER', 'kim@example.com');
+  await page.getByRole('button', { name: 'Accept: close 142' }).click();
+  await expect(page.getByText('The last button pat@example.com pressed did nothing')).toBeVisible();
+  await settle(page);
+  expect(state.sent).toEqual([]);
 });
 
 test('an answer refused because of who gave it was not carried out, and the page does not wonder', async ({ page }) => {

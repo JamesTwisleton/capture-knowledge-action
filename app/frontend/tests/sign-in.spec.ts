@@ -102,19 +102,30 @@ test('a change the back end refuses says so', async ({ page }) => {
   await expect(tryAgain(page)).toBeEnabled();
 });
 
-test('a change after the session has ended is not sent, and the page says to sign in', async ({ page }) => {
-  await signedInAs(page, 'APPROVER');
-  const sent: string[] = [];
-  page.on('request', (request) => request.url() === RETRY && sent.push(request.method()));
-  await page.goto('/');
-  await expect(tryAgain(page)).toBeVisible();
-  await settle(page);
-  await refuse(page, 401);
-  await tryAgain(page).click();
-  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
-  await expect(tryAgain(page)).toHaveCount(0);
-  expect(sent).toEqual([]);
-});
+for (const [who, change] of [
+  ['nobody', (page: Page) => refuse(page, 401)],
+  ['somebody else', (page: Page) => signedInAs(page, 'APPROVER', 'kim@example.com')],
+] as const) {
+  test(`a change is not sent when ${who} is signed in by then, and the page says so`, async ({ page }) => {
+    await signedInAs(page, 'APPROVER');
+    const sent: string[] = [];
+    page.on('request', (request) => request.url() === RETRY && sent.push(request.method()));
+    await page.goto('/');
+    await expect(tryAgain(page)).toBeVisible();
+    await settle(page);
+    await change(page);
+    await tryAgain(page).click();
+    const notSent = page.getByText('The last button pat@example.com pressed did nothing, because they were no longer signed in.');
+    await expect(notSent).toBeVisible();
+    await settle(page);
+    expect(sent).toEqual([]);
+
+    if (who === 'nobody') return expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await tryAgain(page).click();
+    await expect.poll(() => sent).toContain('POST');
+    await expect(notSent).toHaveCount(0);
+  });
+}
 
 test('the session is sent to the back end, and a change also carries its token', async ({ page, context }) => {
   // The mock answers with the name in the cookie. Playwright does not report the cookies that WebKit sends.

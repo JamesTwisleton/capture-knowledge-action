@@ -25,7 +25,7 @@ test('an approver accepts a comment, and signs out', async ({ page }, { project 
 test('a viewer reads the proposals and has no buttons, and is refused if they had', async ({ page }) => {
   await signInAs(page, 'viewer');
   await expect(card(page, '151')).toContainText('the polling one is still going red');
-  await expect(page.getByText('Only an approver can accept or reject them.')).toBeVisible();
+  await expect(page.getByText('An approver can accept or reject them.')).toBeVisible();
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 
   // The page now believes that they are an approver. The back end does not.

@@ -5,6 +5,7 @@ const FRONT_END = 'http://localhost:3200';
 
 export default defineConfig({
   forbidOnly: !!process.env.CI,
+  workers: 1, // The made-up identity provider remembers one sign-in at a time.
   globalTimeout: 5 * 60_000, // ScreensTest waits for as long as this runs.
   reporter: 'list',
   outputDir: '../test-results',
