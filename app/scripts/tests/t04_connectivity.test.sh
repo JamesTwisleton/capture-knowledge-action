@@ -21,8 +21,7 @@ FAILURES=0
 
 # Headless Chrome, not Playwright or Puppeteer. Chrome's own --dump-dom runs the page's
 # JavaScript and prints the resulting DOM, which is the entirety of what this check needs;
-# pulling in a browser-automation library and its ~150MB bundled browser to assert two
-# attributes would not survive the Ponytail question "does it need to exist".
+# the front end's Playwright tests run against a mock, and this needs none of what they add.
 #
 # Candidates in order: the names CI's ubuntu-latest runners ship, then the usual Linux
 # package names, then the macOS bundle paths. `command -v` prints a command's path if it
@@ -116,12 +115,10 @@ diagnose() {
     grep -q '</html>' "$LAST_DUMP" 2>/dev/null \
       && echo "  dump looks complete (has a closing </html>)" \
       || echo "  dump is INCOMPLETE — no closing </html>, so Chrome was killed mid-write"
-    # The indicator element if it is there at all, else whatever the page says about the
-    # backend, else the page's first heading — in that order of usefulness.
+    # The indicator element if it is there at all, else the page's first heading.
     grep -o '<[^>]*data-connection-state="[^"]*"[^>]*>' "$LAST_DUMP" | head -1 \
-      || grep -o 'Backend:.\{0,80\}' "$LAST_DUMP" | head -1 \
       || grep -o '<h1[^>]*>[^<]*' "$LAST_DUMP" | head -1 \
-      || echo "  no indicator, no status line and no heading in the dump"
+      || echo "  no indicator and no heading in the dump"
   else
     echo "  dump is EMPTY — Chrome produced nothing at all"
   fi

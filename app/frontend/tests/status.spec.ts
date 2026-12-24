@@ -1,0 +1,234 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const BACK_END = 'http://localhost:8180';
+const STATUS = `${BACK_END}/api/status`;
+const UNSTORED = `${BACK_END}/api/captures/unstored`;
+
+/** Half a minute after the example's last poll, so its times mean the same whenever this runs. */
+const NOW = new Date('2026-12-22T10:06:00Z');
+
+test.beforeEach(({ page }) => page.clock.install({ time: NOW }));
+
+const section = (page: Page, name: string) => page.getByRole('region', { name });
+const provider = (page: Page, name: string) =>
+  section(page, 'Connections').getByRole('listitem').filter({ hasText: name });
+const answer = (page: Page, url: string, json: unknown) => page.route(url, (route) => route.fulfill({ json }));
+const stopBackEnd = (page: Page) => page.route(`${BACK_END}/**`, (route) => route.abort());
+const connection = (page: Page) => page.locator('[data-connection-state]');
+
+/** What the page asked for from now on. */
+function countAsks(page: Page, url: string) {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url() === url) asked.push(request.method());
+  });
+  return asked;
+}
+
+test('shows each connection, and when it was checked', async ({ page }) => {
+  await page.goto('/');
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'connected');
+  await expect(provider(page, 'Summaries')).toContainText(/Working.*The model answered.*Checked 1 minute ago/);
+  await expect(provider(page, 'Tickets')).toContainText(/Not working.*GitHub answered 502.*Checked 1 minute ago/);
+  await expect(provider(page, 'Ticket matching')).toContainText('Off');
+  await expect(section(page, 'Connections').getByRole('listitem')).toHaveCount(7);
+});
+
+test('an hour-old answer says so, and one never checked is not called a fault', async ({ page }) => {
+  await answer(page, STATUS, {
+    polling: null,
+    providers: [
+      { capability: 'llm', state: 'UP', detail: 'The model answered', checkedAt: '2026-12-22T09:05:00Z' },
+      { capability: 'decision', state: 'DOWN', detail: 'Not checked yet', checkedAt: null },
+    ],
+  });
+  await page.goto('/');
+  await expect(provider(page, 'Summaries')).toContainText('Checked 1 hour ago');
+  await expect(provider(page, 'Ticket matching')).toContainText('Not checked yet');
+  await expect(provider(page, 'Ticket matching')).not.toContainText('Not working');
+});
+
+test('says whether the folder is being watched', async ({ page }) => {
+  const watching = section(page, 'Watching for meetings');
+  await page.goto('/');
+  await expect(watching).toContainText('Last looked in the folder just now');
+  await expect(watching).toContainText('Meetings captured since CKA started: 2');
+
+  await answer(page, STATUS, { polling: { polls: 0, captured: 0, lastPolledAt: null }, providers: [] });
+  await page.reload();
+  await expect(watching).toContainText('has not been looked at yet');
+
+  await answer(page, STATUS, { polling: null, providers: [] });
+  await page.reload();
+  await expect(watching).toContainText('No folder is being watched');
+});
+
+test('says it is loading until there is an answer', async ({ page }) => {
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => (answerNow = resolve));
+  await page.route(`${BACK_END}/**`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByText('Loading…')).toHaveCount(3);
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'checking');
+  answerNow();
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+});
+
+test('a meeting is stuck after 10 minutes, and not before', async ({ page }) => {
+  await answer(page, UNSTORED, [
+    { title: 'Stand-up', capturedAt: '2026-12-22T09:55:59Z' },
+    { title: 'Retrospective', capturedAt: '2026-12-22T09:56:01Z' },
+  ]);
+  await page.goto('/');
+  const stuck = section(page, 'Stuck meetings');
+  await expect(stuck.getByRole('heading', { name: 'Stand-up' })).toBeVisible();
+  await expect(stuck).toContainText('Captured 10 minutes ago');
+  await expect(stuck).toContainText('Being written up now: 1');
+  await expect(stuck).not.toContainText('Retrospective');
+
+  await page.clock.runFor(4_000);
+  await expect(stuck.getByRole('heading', { name: 'Retrospective' })).toBeVisible();
+});
+
+test('says so when nothing is stuck', async ({ page }) => {
+  await answer(page, UNSTORED, []);
+  await page.goto('/');
+  await expect(section(page, 'Stuck meetings')).toContainText('None.');
+});
+
+test('trying again asks once for that meeting, and it leaves the list', async ({ page }) => {
+  let captures = [{ title: 'Budget / 2027?', capturedAt: '2026-12-22T09:00:00Z' }];
+  await page.route(UNSTORED, (route) => route.fulfill({ json: captures }));
+  await page.goto('/');
+
+  const sent: unknown[] = [];
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => (answerNow = resolve));
+  await page.route(`${UNSTORED}/retry`, async (route) => {
+    // The browser asks leave first, because the front end and the back end have different addresses.
+    if (route.request().method() === 'OPTIONS') return route.continue();
+    sent.push(route.request().postDataJSON());
+    await held;
+    captures = [];
+    await route.continue();
+  });
+  const button = page.getByRole('button', { name: 'Try again: Budget / 2027?' });
+  await button.click();
+  await expect(button).toBeDisabled();
+  answerNow();
+  await expect(section(page, 'Stuck meetings')).toContainText('None.');
+  expect(sent).toEqual([{ title: 'Budget / 2027?' }]);
+});
+
+test('a retry that fails says why, and can be tried again', async ({ page }) => {
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
+  await page.route(`${UNSTORED}/retry`, (route) =>
+    route.fulfill({ status: 503, contentType: 'application/problem+json', json: { detail: 'The database is busy' } }),
+  );
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  await button.click();
+  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('The database is busy');
+  await expect(button).toBeEnabled();
+});
+
+test('a back end that stops leaves the last answer, says so, and recovers', async ({ page }) => {
+  await page.goto('/');
+  await expect(provider(page, 'Summaries')).toBeVisible();
+
+  await stopBackEnd(page);
+  await page.clock.runFor(3_000);
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected');
+  await expect(connection(page)).toHaveText('Cannot connect');
+  await expect(section(page, 'Connections')).toContainText('This is the last answer it gave');
+  await expect(provider(page, 'Summaries')).toBeVisible();
+
+  await page.unroute(`${BACK_END}/**`);
+  await page.clock.runFor(3_000);
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'connected');
+  await expect(section(page, 'Connections')).not.toContainText('Cannot connect');
+});
+
+test('a back end that was never there does not leave the page loading', async ({ page }) => {
+  await stopBackEnd(page);
+  await page.goto('/');
+  await expect(section(page, 'Connections')).toContainText('Cannot connect to the back end.');
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+});
+
+test('a back end that hangs counts as gone after 10 seconds', async ({ page }) => {
+  await page.route(`${BACK_END}/actuator/health`, () => {});
+  await page.goto('/');
+  // The browser's own timer, which the test's clock does not move.
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'disconnected', { timeout: 15_000 });
+});
+
+test('a page that is refused says so, while the back end is still connected', async ({ page }) => {
+  await page.route(STATUS, (route) => route.fulfill({ status: 500, json: { status: 500, error: 'Internal Server Error' } }));
+  await page.goto('/');
+  await expect(section(page, 'Connections')).toContainText('The back end answered with an error (500).');
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'connected');
+  await expect(section(page, 'Stuck meetings')).toContainText('Being written up now: 1');
+});
+
+test('asks every 3 seconds, stops while hidden, and asks at once on return', async ({ page }) => {
+  await page.goto('/');
+  await expect(provider(page, 'Summaries')).toBeVisible();
+  const asked = countAsks(page, STATUS);
+  await page.clock.runFor(3_000);
+  await expect.poll(() => asked.length).toBe(1);
+
+  await setHidden(page, true);
+  await page.clock.runFor(60_000);
+  expect(asked.length).toBe(1);
+
+  await setHidden(page, false);
+  await expect.poll(() => asked.length).toBe(2);
+});
+
+/** Headless browsers never hide a tab, so this says what a browser says when one is hidden. */
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+test("words from a meeting or a provider are shown, never run", async ({ page }) => {
+  const attack = '<img src=x onerror="document.title=1"><b>Stand-up</b>';
+  await answer(page, UNSTORED, [{ title: attack, capturedAt: '2026-12-22T09:00:00Z' }]);
+  await answer(page, STATUS, {
+    polling: null,
+    providers: [{ capability: 'llm', state: 'DOWN', detail: attack, checkedAt: '2026-12-22T10:05:00Z' }],
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: attack })).toBeVisible();
+  await expect(provider(page, 'Summaries')).toContainText(attack);
+  await expect(page.locator('main img, main b')).toHaveCount(0);
+});
+
+test('nothing is wider than the screen, however long a title is', async ({ page }) => {
+  await answer(page, UNSTORED, [{ title: 'x'.repeat(300), capturedAt: '2026-12-22T09:00:00Z' }]);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'xxx' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a stuck meeting can be tried again from the keyboard', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Tab does not reach links and buttons in Safari unless a setting is changed');
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  await expect(button).toBeVisible();
+  const asked = countAsks(page, `${UNSTORED}/retry`);
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Status' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => asked).toContain('POST');
+});

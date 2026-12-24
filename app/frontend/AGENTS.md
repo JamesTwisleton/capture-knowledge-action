@@ -8,12 +8,14 @@ check before assuming it still is).
 | Run the stack | `docker compose up -d` from `app/` |
 | Apply a code change | Just save — the dev server polls the mounted source and rebuilds |
 | Dependencies | `npm ci` against the committed lockfile; never `npm install` in the image |
+| Work without a backend | `npm run mock`, and beside it `NEXT_PUBLIC_API_URL=http://localhost:8180 npx next dev -p 3100` |
+| Browser tests | `npx playwright install chromium webkit` once, then `npm test` |
 | Debugger | Always listening on 9229 — just attach, or open `chrome://inspect` |
 
 ## Conventions
 
-- **Dependencies are hand-picked and few.** Three runtime (`next`, `react`, `react-dom`) and four
-  type/build packages. Adding one needs a reason a reviewer would accept.
+- **Dependencies are hand-picked and few.** Three runtime (`next`, `react`, `react-dom`) and five
+  for types, building and tests. Adding one needs a reason a reviewer would accept.
 - **The browser, not the container, calls the backend.** Use `NEXT_PUBLIC_API_URL`, which points
   at a host port — Docker service names don't resolve outside the network.
 - **Polling, not filesystem events.** `WATCHPACK_POLLING=true` is set in compose because native
@@ -26,10 +28,22 @@ check before assuming it still is).
 
 ## Layout
 
-- `app/` — App Router pages, with [their own `AGENTS.md`](app/AGENTS.md). `page.tsx` is the
-  connectivity indicator (T04): it polls the backend's health endpoint and renders green or red.
-  Read that file's "two couplings" section before editing it — two acceptance checks depend on
-  specifics of its markup.
+- `app/` — App Router pages, with [their own `AGENTS.md`](app/AGENTS.md). Two acceptance checks depend
+  on specifics of the markup, so read its "two couplings" section before editing.
+- [`components/`](components/AGENTS.md) — parts that more than one page uses.
+- [`lib/api.ts`](lib/AGENTS.md) — the only file that calls the back end.
+- [`mock/`](mock/AGENTS.md) — a stand-in back end, serving the example JSON.
+- [`tests/`](tests/AGENTS.md) — browser tests against the mock: `npm test`.
 - `Dockerfile` — dev image running `next dev` as the base image's `node` user (UID 1000).
   `node_modules` and `.next` are named volumes so host copies never shadow the container's.
   Alpine, deliberately: for Node it scans far cleaner than the Debian variants.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

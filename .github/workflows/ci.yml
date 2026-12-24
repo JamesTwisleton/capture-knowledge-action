@@ -65,7 +65,7 @@ jobs:
           use-actions-summary: false
 
   frontend-build:
-    name: Frontend build
+    name: Frontend build and browser tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +76,11 @@ jobs:
           cache-dependency-path: app/frontend/package-lock.json
       - run: npm ci
         working-directory: app/frontend
-      - run: npm run build
+      # Chrome, and WebKit for the iPad and iPhone.
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: app/frontend
+      # Builds the front end first (playwright.config.ts).
+      - run: npm test
         working-directory: app/frontend
 
   acceptance:

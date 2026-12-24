@@ -31,3 +31,6 @@ next-env.d.ts
 
 # Runtime data: the knowledge vault (T06) and SQLite database (T10). Yours, not the repo's.
 app/data/
+
+# Playwright
+test-results/
