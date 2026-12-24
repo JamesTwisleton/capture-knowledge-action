@@ -21,6 +21,7 @@
     "POST /api/actions/{id}/dismiss",
     "POST /api/actions/{id}/retry",
     "POST /api/captures/unstored/retry",
+    "POST /api/demo/reset",
     "POST /api/failed-steps/{id}/dismiss",
     "POST /api/failed-steps/{id}/retry",
     "POST /api/failed-steps/{id}/switch",
