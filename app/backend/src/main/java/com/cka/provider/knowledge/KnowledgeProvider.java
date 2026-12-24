@@ -4,6 +4,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.PageReference;
 import com.cka.core.Summary;
 import com.cka.provider.Provider;
+import java.util.Optional;
 import java.util.Set;
 
 /** Stores, links and indexes knowledge (PRD 7.2). */
@@ -14,6 +15,16 @@ public interface KnowledgeProvider extends Provider {
      * pipeline, which is what {@link #storedTitles} goes by.
      */
     PageReference store(String pipelineId, CapturedContent content, Summary summary);
+
+    /**
+     * A page this store wrote, as Markdown and without its properties.
+     *
+     * @param pageId {@link PageReference#id}, as {@link #store} returned it
+     * @param title  the meeting the page must be about. Its name may have been given to another
+     *               meeting's page since
+     * @return empty if that page is not there any more
+     */
+    Optional<String> read(String pipelineId, String pageId, String title);
 
     /**
      * The titles this store currently holds a page for in one pipeline.

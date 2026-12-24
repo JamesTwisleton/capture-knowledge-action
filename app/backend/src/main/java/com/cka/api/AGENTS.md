@@ -8,6 +8,8 @@ stored needed a way back that a person chooses.
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 | `PromptsController` | `GET /api/prompts`, `POST /api/prompts` |
+| `MeetingsController` | `GET /api/meetings`, `/api/meetings/{chainId}/note`, `/api/meetings/{chainId}/chain`, `/api/unmatched-mentions`, `/api/trust` |
+| `StatusController` | `GET /api/status`, from what [`ProviderChecks`](../provider/AGENTS.md) last found. Never call `checkHealth` from a request |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
 | `WorkItemsController` | `GET /api/work-items` |
@@ -26,6 +28,8 @@ is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
 - **The browser calls this cross-origin** (port 3000 to 8080), so each controller carries
   `@CrossOrigin(origins = "${cka.api.allowed-origin}")`. Without it the response is opaque to
   `fetch()` even though `curl` sees it. Actuator's CORS is configured separately, in Compose.
+- **A request names a meeting by its chain ID, never by a path.** `KnowledgeProvider.read` checks where
+  the note really is as well.
 - **Changes are sent as JSON, in a `@RequestBody`.** A form on another website can post here without
   asking the browser first, but it cannot send JSON, so Spring answers it with a 415. Never bind a
   change to form fields or query parameters.

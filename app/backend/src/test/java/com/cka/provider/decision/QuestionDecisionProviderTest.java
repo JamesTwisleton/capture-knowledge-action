@@ -172,6 +172,7 @@ class QuestionDecisionProviderTest {
         assertThatThrownBy(() -> decision.requestedChange("Close 142.", LOGIN))
                 .isInstanceOf(UnansweredQuestionsException.class);
         assertThat(decision.checkHealth()).isEqualTo(ProviderHealth.down("test could not be asked"));
+        assertThat(decision.checkIsPaid()).isTrue();
     }
 
     private static JsonNode dataIn(String question) {

@@ -38,7 +38,15 @@ public interface QuestionProvider extends Provider {
                     .answeredBy();
             return ProviderHealth.up("%s answered with %s".formatted(by.provider(), by.model()));
         } catch (RuntimeException e) {
-            return ProviderHealth.down(e.getMessage());
+            // The exception this package throws has a message that is safe to show; no other has.
+            return e instanceof UnansweredQuestionsException
+                    ? ProviderHealth.down(e.getMessage())
+                    : ProviderHealth.down("the question failed", e);
         }
+    }
+
+    @Override
+    default boolean checkIsPaid() {
+        return true;
     }
 }

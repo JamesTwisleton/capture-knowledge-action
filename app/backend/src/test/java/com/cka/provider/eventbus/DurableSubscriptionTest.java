@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.event.ContentCaptured;
+import com.cka.provider.ProviderChecks;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -49,6 +50,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -67,6 +69,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
             "cka.provider.decision=none"
         })
 @Testcontainers
+@MockitoBean(types = ProviderChecks.class) // Its check can open a second channel, and one test needs exactly one.
 @DisplayName("A named subscriber does not lose events")
 class DurableSubscriptionTest {
 

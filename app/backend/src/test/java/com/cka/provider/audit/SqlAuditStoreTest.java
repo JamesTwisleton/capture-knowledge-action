@@ -352,7 +352,7 @@ class SqlAuditStoreTest {
         var health = audit.checkHealth();
 
         assertThat(health.up()).isTrue();
-        assertThat(health.detail()).contains("cka.db");
+        assertThat(health.detail()).isEqualTo("connected to sqlite");
     }
 
     private static AuditEntry entry(UUID chainId, AuditStep step, String detail) {
