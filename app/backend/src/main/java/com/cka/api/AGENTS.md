@@ -12,10 +12,12 @@ stored needed a way back that a person chooses.
 | `StatusController` | `GET /api/status`, from what [`ProviderChecks`](../provider/AGENTS.md) last found. Never call `checkHealth` from a request |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
+| `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |
 
-The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,
-is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
+Each reply's example JSON is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
+Agreed and not built: retrying or dismissing a failed action (T17), and the demo's reset (T19). Their paths are
+in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
