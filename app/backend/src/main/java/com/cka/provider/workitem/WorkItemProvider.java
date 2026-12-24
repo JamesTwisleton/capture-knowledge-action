@@ -10,10 +10,17 @@ import java.util.List;
  */
 public interface WorkItemProvider extends Provider {
 
-    /** The work items mention detection classifies against (PRD 7.5). */
+    /**
+     * The work items mention detection classifies against (PRD 7.5), and the closed ones, which are
+     * known but not scored.
+     */
     List<WorkItem> candidatePool();
 
-    void comment(String workItemId, String text);
+    /**
+     * Comments on an item, formatted as the tracker needs, and does nothing if the item already
+     * has a comment about the same meeting. Otherwise it fails if the item has been closed.
+     */
+    void comment(String workItemId, MeetingComment comment);
 
     void close(String workItemId);
 }

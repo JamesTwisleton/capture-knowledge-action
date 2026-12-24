@@ -74,6 +74,7 @@ class AuditTrailTest {
             .workItemId("CKA-7")
             .excerpt("close CKA-7, it is a duplicate")
             .confidence(0.81)
+            .threshold(0.9)
             .decidedBy(JEV)
             .build();
 
@@ -134,7 +135,7 @@ class AuditTrailTest {
 
         bus.publish(
                 ContentCaptured.builder().chainId(chainId).content(REFINEMENT).build());
-        audit.mentionUnmatched(chainId, unmatchedMention());
+        audit.mentionUnmatched(chainId, unmatchedMention(), 0.5);
         audit.accepted(chainId, CLOSE_THE_LOGIN_BUG, "james");
 
         assertThat(recorded).extracting(AuditEntry::recordedAt).containsOnly(NOW);
@@ -161,7 +162,7 @@ class AuditTrailTest {
     }
 
     @Test
-    @DisplayName("An action step records its type, its confidence and who scored it")
+    @DisplayName("An action step records its type, its score, the threshold and who scored it")
     void anActionStepRecordsItsTypeItsConfidenceAndWhoScoredIt() {
         // Without the action type there is no per-action-type trust data (PRD 9.2), and without
         // the confidence and the provenance the triage view cannot say why something was
@@ -175,8 +176,9 @@ class AuditTrailTest {
                 .build());
 
         assertThat(recorded.getFirst())
-                .extracting(AuditEntry::actionType, AuditEntry::confidence, AuditEntry::producedBy)
-                .containsExactly(ActionType.CLOSE, 0.81, JEV);
+                .extracting(
+                        AuditEntry::actionType, AuditEntry::confidence, AuditEntry::threshold, AuditEntry::producedBy)
+                .containsExactly(ActionType.CLOSE, 0.81, 0.9, JEV);
     }
 
     @Test
@@ -201,7 +203,7 @@ class AuditTrailTest {
         // finds one calls the audit service, which is why that is a method and not a subscriber.
         var chainId = ChainId.next();
 
-        audit.mentionUnmatched(chainId, unmatchedMention());
+        audit.mentionUnmatched(chainId, unmatchedMention(), 0.5);
 
         assertThat(recorded.getFirst())
                 .extracting(
@@ -209,9 +211,10 @@ class AuditTrailTest {
                         AuditEntry::actionType,
                         AuditEntry::producedBy,
                         AuditEntry::confidence,
+                        AuditEntry::threshold,
                         AuditEntry::decider)
-                .containsExactly(AuditStep.MENTION_UNMATCHED, null, JEV, null, Decider.system());
-        assertThat(recorded.getFirst().detail()).contains("the old payments ticket");
+                .containsExactly(AuditStep.MENTION_UNMATCHED, null, JEV, 0.64, 0.5, Decider.system());
+        assertThat(recorded.getFirst().detail()).contains("not listed", "the old payments ticket");
     }
 
     @Test
@@ -243,7 +246,7 @@ class AuditTrailTest {
     private static Mention unmatchedMention() {
         return Mention.builder()
                 .excerpt("the old payments ticket")
-                .confidence(0)
+                .confidence(0.64)
                 .scoredBy(JEV)
                 .build();
     }

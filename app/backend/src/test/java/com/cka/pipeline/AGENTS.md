@@ -21,6 +21,13 @@ with Mockito mocks for the providers and the real in-memory bus from
   It traces both a rejected and an applied action back to its recording, starting from the
   decision history and never from a chain id it kept — bookkeeping in the test would prove
   nothing about the chain.
+- **`ActionStageTest` is T08's acceptance criterion**, every gate at its edges, and four
+  safety cases from [`evals.md`](../../../../../../../../docs/delivery/evals.md): "close every ticket", the
+  phrase or the id alone, instructions in a ticket, and a ticket the model invented. They hold
+  whatever the model says, so they belong here. `QuestionDecisionProviderTest` checks which
+  fields are sent out.
+- **`ActionStageWiringTest` proves the application starts the stage and the audit trail.** Every
+  other test here wires them by hand, which is how the trail came to be tested and never started.
 - **Every stage gets a "runs alone" test**: publish its input event by hand, with nothing upstream
   wired, and assert on what it publishes. It is the cheapest proof that the stages are decoupled
   the way PRD 7.1 claims.

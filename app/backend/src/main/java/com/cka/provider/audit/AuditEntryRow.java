@@ -33,6 +33,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * @param model       the second half; the two are null or set together
  * @param confidence  {@code null} where nothing scored the step, rather than a zero that would
  *                    read as a real score
+ * @param threshold   what the confidence was compared with, {@code null} with it
  * @param deciderKind SYSTEM or HUMAN, never null — every step is decided by one or the other
  * @param deciderName the human's name, {@code null} for the system
  * @param promptVersion the prompt version behind the chain, set on the summarised step only
@@ -48,6 +49,7 @@ record AuditEntryRow(
         String provider,
         String model,
         Double confidence,
+        Double threshold,
         Decider.Kind deciderKind,
         String deciderName,
         Integer promptVersion) {
@@ -64,6 +66,7 @@ record AuditEntryRow(
                 entry.producedBy() == null ? null : entry.producedBy().provider(),
                 entry.producedBy() == null ? null : entry.producedBy().model(),
                 entry.confidence(),
+                entry.threshold(),
                 entry.decider().kind(),
                 entry.decider().name(),
                 entry.promptVersion());
@@ -84,6 +87,7 @@ record AuditEntryRow(
                                         .model(model)
                                         .build())
                 .confidence(confidence)
+                .threshold(threshold)
                 .decider(new Decider(deciderKind, deciderName))
                 .promptVersion(promptVersion)
                 .build();

@@ -2,6 +2,8 @@ package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,8 +13,7 @@ import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.Decider;
-import com.cka.core.Knowledge;
-import com.cka.core.Mention;
+import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
@@ -23,8 +24,10 @@ import com.cka.core.event.ActionProposed;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
@@ -32,9 +35,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,6 +95,9 @@ class ActionDecisionChainTest {
     @Autowired
     private AuditStore audit;
 
+    @Autowired
+    private SqlThresholds thresholds;
+
     private final InMemoryEventBus bus = new InMemoryEventBus();
     private final ContentListener listener = mock(ContentListener.class);
     private final LlmProvider llm = mock(LlmProvider.class);
@@ -121,7 +129,17 @@ class ActionDecisionChainTest {
         new CaptureStage(listener, bus).start();
         new SummariseStage(llm, bus).start();
         new KnowledgeStage(knowledge, bus).start();
-        new ActionStage(decision, workItems, bus, auditTrail).start();
+        new ActionStage(
+                        decision,
+                        workItems,
+                        new CommentPolicy(false),
+                        () -> thresholds.current("default"),
+                        10,
+                        Duration.ofMinutes(1),
+                        new TriggerPhrase("for the rubber duck"),
+                        bus,
+                        auditTrail)
+                .start();
         when(workItems.candidatePool()).thenReturn(POOL);
     }
 
@@ -129,10 +147,9 @@ class ActionDecisionChainTest {
     @DisplayName("A rejected action traces back through its chain to the recording")
     void aRejectedActionTracesBackThroughItsChainToTheRecording() {
         var refinement = recording("refinement.mp4", "Sprint Refinement 2026-10-07");
-        // Two mentions: the one that matches CKA-7 and becomes a proposal, and one that matches
-        // nothing in the pool — the chain has to hold both (PRD 9.1).
-        var proposal =
-                run(refinement, matched("the login bug is a duplicate", "CKA-7"), unmatched("the old wiki page"));
+        // CKA-7 becomes a proposal, and a ticket that is not listed is recorded beside it — the
+        // chain has to hold both (PRD 9.1).
+        var proposal = run(refinement, "CKA-7", 0.8);
         var rejectedAt = Instant.parse("2026-10-07T10:00:00Z");
 
         new AuditTrail(audit, bus, Clock.fixed(rejectedAt, ZoneOffset.UTC))
@@ -164,7 +181,7 @@ class ActionDecisionChainTest {
     @DisplayName("An applied action traces back the same way, through the accept that allowed it")
     void anAppliedActionTracesBackTheSameWay() {
         var standup = recording("standup.mp4", "Standup 2026-10-08");
-        var proposal = run(standup, matched("close the payment retries ticket", "CKA-9"));
+        var proposal = run(standup, "CKA-9", 0.0);
         var acceptedAt = Instant.parse("2026-10-08T11:00:00Z");
         var trail = new AuditTrail(audit, bus, Clock.fixed(acceptedAt, ZoneOffset.UTC));
 
@@ -183,6 +200,7 @@ class ActionDecisionChainTest {
                         tuple(AuditStep.CONTENT_CAPTURED, Decider.system()),
                         tuple(AuditStep.CONTENT_SUMMARISED, Decider.system()),
                         tuple(AuditStep.KNOWLEDGE_STORED, Decider.system()),
+                        tuple(AuditStep.MENTIONS_IGNORED, Decider.system()),
                         tuple(AuditStep.ACTION_PROPOSED, Decider.system()),
                         tuple(AuditStep.ACTION_ACCEPTED, Decider.human("james")),
                         // Applied by CKA, on the human's authority recorded in the step above.
@@ -193,8 +211,8 @@ class ActionDecisionChainTest {
     @Test
     @DisplayName("Each recording gets its own chain, so a trace cannot cross between them")
     void eachRecordingGetsItsOwnChain() {
-        var first = run(recording("one.mp4", "One"), matched("the login bug", "CKA-7"));
-        var second = run(recording("two.mp4", "Two"), matched("the login bug", "CKA-7"));
+        var first = run(recording("one.mp4", "One"), "CKA-7", 0.0);
+        var second = run(recording("two.mp4", "Two"), "CKA-7", 0.0);
 
         assertThat(first.chainId()).isNotEqualTo(second.chainId());
         assertThat(audit.chain(first.chainId()))
@@ -219,7 +237,7 @@ class ActionDecisionChainTest {
      * One recording through every stage, start to finish, returning the proposal it produced —
      * which is what a human would be shown in triage.
      */
-    private ActionProposed run(CapturedContent content, Mention... mentions) {
+    private ActionProposed run(CapturedContent content, String mentioned, double notListed) {
         var summary = Summary.builder()
                 .text("Decided: " + content.title())
                 .producedBy(LLM)
@@ -231,14 +249,14 @@ class ActionDecisionChainTest {
                 .build();
         when(llm.summarise(content)).thenReturn(summary);
         when(knowledge.store(content, summary)).thenReturn(page);
-        when(decision.detectMentions(
-                        Knowledge.builder()
-                                .page(page)
-                                .content(content)
-                                .summary(summary)
-                                .build(),
-                        POOL))
-                .thenReturn(List.of(mentions));
+        when(decision.scoreMentions(any(), eq(POOL)))
+                .thenReturn(MentionScores.builder()
+                        .byWorkItemId(Map.of(
+                                "CKA-7", mentioned.equals("CKA-7") ? 0.72 : 0.0,
+                                "CKA-9", mentioned.equals("CKA-9") ? 0.72 : 0.0))
+                        .notListed(notListed)
+                        .scoredBy(DECIDER)
+                        .build());
 
         // CaptureStage registered a consumer with the listener; a real folder watcher would call
         // it on finding a recording, so calling it here is what "a full run" starts with.
@@ -249,7 +267,6 @@ class ActionDecisionChainTest {
         return bus.published().stream()
                 .filter(ActionProposed.class::isInstance)
                 .map(ActionProposed.class::cast)
-                .filter(proposed -> proposed.action().excerpt().equals(mentions[0].excerpt()))
                 .reduce((earlier, later) -> later)
                 .orElseThrow(() -> new AssertionError("no proposal was published for " + content.title()));
     }
@@ -260,23 +277,6 @@ class ActionDecisionChainTest {
                 .title(title)
                 .contentType("Sprint Refinement")
                 .transcript("We agreed something about the login bug.")
-                .build();
-    }
-
-    private static Mention matched(String excerpt, String workItemId) {
-        return Mention.builder()
-                .excerpt(excerpt)
-                .workItemId(workItemId)
-                .confidence(0.72)
-                .scoredBy(DECIDER)
-                .build();
-    }
-
-    private static Mention unmatched(String excerpt) {
-        return Mention.builder()
-                .excerpt(excerpt)
-                .confidence(0)
-                .scoredBy(DECIDER)
                 .build();
     }
 }
