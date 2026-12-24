@@ -21,7 +21,7 @@ test('an approver accepts a comment, has a failed one tried again, and signs out
   // The back end says that an approver may do one of these and not the other.
   await expect(failed.getByRole('button')).toHaveText(['Try again']);
   await failed.getByRole('button').click();
-  await expect(failed.getByRole('status')).toHaveText('Comment posted. CKA did it by itself.');
+  await expect(failed.getByRole('status')).toHaveText('Comment posted. CKA decided this by itself.');
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();

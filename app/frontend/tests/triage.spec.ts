@@ -518,7 +518,7 @@ test('failed actions show the reason, and who asked for them', async ({ page }) 
   await expect(failed.getByRole('article', { name: 'Comment on ticket 128' })).toContainText(
     'Failed: GitHub answered 502. Accepted by Sam.',
   );
-  await expect(failed.getByRole('article', { name: 'Comment on ticket 138' })).toContainText('CKA tried it by itself.');
+  await expect(failed.getByRole('article', { name: 'Comment on ticket 138' })).toContainText('CKA decided this by itself.');
   await expect(failed.getByRole('article')).toHaveCount(2);
 });
 
@@ -543,7 +543,7 @@ test('the rest are listed with what became of them', async ({ page }) => {
   await expect(rows).toHaveText([
     'Ticket 133Comment posted. Accepted by Sam.4 minutes ago',
     'Ticket 151Rejected by Sam. Nothing was done to the ticket.4 minutes ago',
-    'Ticket 142Comment posted. CKA did it by itself.23 minutes ago',
+    'Ticket 142Comment posted. CKA decided this by itself.23 minutes ago',
   ]);
 });
 

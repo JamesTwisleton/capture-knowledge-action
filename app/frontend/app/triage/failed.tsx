@@ -39,16 +39,15 @@ export function Failed({
               means: closes
                 ? 'closes the ticket, unless somebody has ever reopened it. No AI model is asked.'
                 : 'posts the comment, unless it did arrive the first time. No AI model is asked.',
-              say,
             },
             {
               ask: 'POST /api/actions/{id}/dismiss',
               label: 'Dismiss',
               look: 'danger',
               means: 'CKA gives this up, and leaves the ticket as it is. This cannot be undone.',
-              say,
             },
           ]}
+          say={say}
           became={
             gone && (now && now.state !== 'FAILED' ? outcome(now) : 'This has been answered. If its result does not show here, check the ticket.')
           }

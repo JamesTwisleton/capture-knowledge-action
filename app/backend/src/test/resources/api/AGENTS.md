@@ -55,7 +55,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
 - **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
 - **A field is always present**, and `null` when it does not apply.
-- **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
+- **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** A person may have retried it.
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
 - **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with

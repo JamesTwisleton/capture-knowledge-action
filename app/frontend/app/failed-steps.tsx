@@ -55,16 +55,15 @@ function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refr
     return { text: state === 'DISMISSED' ? 'Dismissed.' : 'Done.' };
   };
 
-  const choices: Choice<FailedStep>[] = [];
+  const choices: Choice[] = [];
   if (chainId) {
-    choices.push({ ask: 'POST /api/failed-steps/{id}/retry', label: 'Try again', means: again, say });
+    choices.push({ ask: 'POST /api/failed-steps/{id}/retry', label: 'Try again', means: again });
   }
   if (switchTo) {
     choices.push({
       ask: 'POST /api/failed-steps/{id}/switch',
       label: 'Switch provider',
       means: `sends this meeting’s transcript to ${PROVIDERS[switchTo] ?? switchTo}, which may be another company, and may pay for it. Only this once: the setting stays. CKA may then comment on tickets by itself.`,
-      say,
     });
   }
   choices.push({
@@ -72,7 +71,6 @@ function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refr
     label: 'Dismiss',
     look: 'danger',
     means: `CKA gives this up. ${givenUp} This cannot be undone.`,
-    say,
   });
 
   return (
@@ -89,6 +87,7 @@ function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refr
         thing={step}
         of={name}
         choices={choices}
+        say={say}
         became={
           gone
             ? 'This has gone from the list: it has worked, or somebody dismissed it.'
