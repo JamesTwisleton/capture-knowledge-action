@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Age } from '../components/Age';
 import { request, type UnstoredCapture } from '../lib/api';
 
@@ -6,25 +6,29 @@ const STUCK_AFTER_MS = 10 * 60_000;
 const SAY_ASKED_FOR_MS = 60_000;
 
 export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture[]; refresh: () => void }) {
-  const [asked, setAsked] = useState<string>();
-  const onAsked = (title: string) => {
-    setAsked(title);
-    setTimeout(setAsked, SAY_ASKED_FOR_MS, undefined);
-  };
-  // A meeting is on this list from the moment it is captured, so most are only waiting their turn.
+  // An object, so that asking for the same title again is a change, and starts the minute again.
+  const [asked, setAsked] = useState<{ title: string }>();
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(undefined), SAY_ASKED_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+
+  // A meeting is on this list from the moment it is captured, and the back end does not know which
+  // are waiting their turn and which failed. Only time tells.
   const stuck = captures.filter((c) => Date.now() - new Date(c.capturedAt).getTime() > STUCK_AFTER_MS);
   const waiting = captures.length - stuck.length;
   return (
     <>
       {stuck.map((capture) => (
         // Captured again is a new row, or its button would still be off from last time.
-        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={onAsked} />
+        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={() => setAsked({ title: capture.title })} />
       ))}
       <p className="muted" role="status">
-        {asked && `Asked for ${asked}. It is captured again if its recording is still in the folder.`}
+        {asked && `Asked for ${asked.title}. It is captured again if its recording is still in the folder.`}
       </p>
       {!stuck.length && <p className="muted">None.</p>}
-      {waiting > 0 && <p className="muted">Being written up now: {waiting}.</p>}
+      {waiting > 0 && <p className="muted">Captured in the last 10 minutes, with no note yet: {waiting}.</p>}
     </>
   );
 }
@@ -34,7 +38,7 @@ function StuckMeeting({
   capturedAt,
   refresh,
   onAsked,
-}: UnstoredCapture & { refresh: () => void; onAsked: (title: string) => void }) {
+}: UnstoredCapture & { refresh: () => void; onAsked: () => void }) {
   const [step, setStep] = useState<'idle' | 'sending' | 'asked'>('idle');
   const [problem, setProblem] = useState<string>();
 
@@ -45,7 +49,7 @@ function StuckMeeting({
       await request('/api/captures/unstored/retry', { title });
       // The button stays off until the refreshed list drops this meeting: a second retry is refused.
       setStep('asked');
-      onAsked(title);
+      onAsked();
     } catch (e) {
       setProblem((e as Error).message);
       setStep('idle');

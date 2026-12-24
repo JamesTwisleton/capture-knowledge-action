@@ -103,7 +103,7 @@ test('a meeting is stuck after 10 minutes, and not before', async ({ page }) => 
   await expect(stuck.getByRole('heading', { name: 'Stand-up' })).toBeVisible();
   await expect(stuck).toContainText('Captured 10 minutes ago');
   await expect(stuck).toContainText('Trying again pays for another summary');
-  await expect(stuck).toContainText('Being written up now: 1');
+  await expect(stuck).toContainText('Captured in the last 10 minutes, with no note yet: 1');
   await expect(stuck).not.toContainText('Retrospective');
 
   await page.clock.runFor(4_000);
@@ -163,6 +163,21 @@ test('a meeting stuck a second time can be tried again', async ({ page }) => {
   await settle(page);
   await page.clock.runFor(3_000);
   await expect(button).toBeEnabled();
+});
+
+test('each retry is announced for a minute, whatever was asked for before', async ({ page }) => {
+  await answer(page, UNSTORED, [
+    { title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' },
+    { title: 'Retrospective', capturedAt: '2026-12-22T09:00:00Z' },
+  ]);
+  await open(page);
+  await page.getByRole('button', { name: 'Try again: Stand-up' }).click();
+  await expect(page.getByText('Asked for Stand-up')).toBeVisible();
+  await page.clock.runFor(55_000);
+  await page.getByRole('button', { name: 'Try again: Retrospective' }).click();
+  await expect(page.getByText('Asked for Retrospective')).toBeVisible();
+  await page.clock.runFor(50_000);
+  await expect(page.getByText('Asked for Retrospective')).toBeVisible();
 });
 
 test('a retry with no answer fails after 10 seconds, and trying again clears the message', async ({ page }) => {
@@ -240,7 +255,7 @@ test('a page that is refused says so, while the back end is still connected', as
   await page.goto('/');
   await expect(section(page, 'Connections')).toContainText('The back end answered with an error (500).');
   await expect(connection(page)).toHaveAttribute('data-connection-state', 'connected');
-  await expect(section(page, 'Stuck meetings')).toContainText('Being written up now: 1');
+  await expect(section(page, 'Stuck meetings')).toContainText('Captured in the last 10 minutes, with no note yet: 1');
 });
 
 test('asks every 3 seconds, stops while hidden, and asks at once on return', async ({ page }) => {
