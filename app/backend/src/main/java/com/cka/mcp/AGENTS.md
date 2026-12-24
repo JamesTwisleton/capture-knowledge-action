@@ -14,4 +14,5 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
 - **Names are a contract.** Changing one breaks whatever people have connected.
 - **The protocol is `STATELESS`**, so a tool cannot ask the client a question. Spring AI 2.0.x speaks MCP
   up to 2025-11-25; newer clients fall back to it. The 2026-07-28 revision needs Spring AI 2.1 and Boot 4.2.
-- **`get_status` is not free.** `LlmProvider.checkHealth()` makes a paid call, so T18-3 needs a stored result.
+- **A `get_status` tool must not check providers itself**, because checking the LLM is a paid call. Use
+  `ProviderChecks.latest()`, as `StatusController` does.
