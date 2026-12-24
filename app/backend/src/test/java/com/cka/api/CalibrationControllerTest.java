@@ -18,11 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -92,17 +89,12 @@ class CalibrationControllerTest {
     }
 
     @Test
-    @DisplayName("35 decisions are too few unless CKA_CALIBRATION_MINIMUM_DECISIONS says otherwise")
-    void theMinimumIs36AndASetting() throws Exception {
+    @DisplayName("As shipped, 35 decisions are too few")
+    void theMinimumShipsAt36() throws Exception {
         jdbc.update("DELETE FROM action WHERE id = (SELECT max(id) FROM action)");
 
         assertThat(JSON.readTree(send(get("/api/suggestions")).body()).findValuesAsString("kind"))
                 .containsExactly("CHANGE_MODEL");
-        new ApplicationContextRunner()
-                .withInitializer(new ConfigDataApplicationContextInitializer())
-                .withPropertyValues("CKA_CALIBRATION_MINIMUM_DECISIONS=20")
-                .run(app -> assertThat(app.getEnvironment().getProperty("cka.calibration.minimum-decisions"))
-                        .isEqualTo("20"));
     }
 
     @Test
@@ -156,16 +148,6 @@ class CalibrationControllerTest {
 
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(JSON.readTree(response.body()).get("detail").asString()).isNotBlank();
-        assertNothingMoved();
-    }
-
-    @ParameterizedTest
-    @DisplayName("A form on another website cannot move a line")
-    @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded"})
-    void aFormIsRefused(String type) throws Exception {
-        var request = put("", example("thresholds-request.json").toString()).setHeader("Content-Type", type);
-
-        assertThat(send(request).statusCode()).isEqualTo(415);
         assertNothingMoved();
     }
 

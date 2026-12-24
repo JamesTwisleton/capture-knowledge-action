@@ -35,9 +35,9 @@ public record CalibrationSuggestion(
         return switch (kind) {
             case LOWER_THRESHOLD ->
                 "Every decision counted here agreed, but that can be luck, and each new decision is another chance "
-                        + "for a lucky run. In simulations with 36 decisions, up to 6 teams in 10 were told within a "
-                        + "year to lower a line that should have stayed; with fewer, luck wins more often. Nobody "
-                        + "reviews automatic comments, so CKA cannot tell you later if this was wrong.";
+                        + "for a lucky run. In simulations, up to 6 teams in 10 were told within a year to lower a "
+                        + "line that should have stayed. Nobody reviews automatic comments, so CKA cannot tell you "
+                        + "later if this was wrong.";
             case RAISE_FLOOR ->
                 "Every decision counted here agreed, but that can be luck, and each new decision is another chance "
                         + "for a lucky run. Nobody will see mentions below the new floor, so if this is wrong, real "

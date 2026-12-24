@@ -47,7 +47,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionOperations;
 
 /** The arithmetic is {@link CalibrationTest}'s. This is what it is fed, and what a person can then do. */
-@SpringBootTest(properties = "cka.provider.eventbus=none")
+@SpringBootTest(properties = {"cka.provider.eventbus=none", "CKA_CALIBRATION_MINIMUM_DECISIONS=20"})
 @DisplayName("CKA suggests where a line should sit, and only a person moves it (T23)")
 class CalibrationServiceTest {
 
@@ -70,6 +70,10 @@ class CalibrationServiceTest {
 
     @Autowired
     private TransactionOperations transaction;
+
+    /** The application's own, with the real clock and the setting above. The tests below use another. */
+    @Autowired
+    private CalibrationService configured;
 
     private CalibrationService calibration;
 
@@ -113,6 +117,18 @@ class CalibrationServiceTest {
         accepted(35, 0.72);
 
         assertThat(calibration.suggestions()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("CKA_CALIBRATION_MINIMUM_DECISIONS is how many decisions must agree")
+    void theMinimumIsASetting() {
+        comments(19, 0.72, 0.9, "APPLIED", false, Instant.now(), "claude-sonnet-5");
+        assertThat(configured.suggestions()).isEmpty();
+
+        comments(1, 0.72, 0.9, "APPLIED", false, Instant.now(), "claude-sonnet-5");
+        assertThat(configured.suggestions())
+                .extracting(CalibrationSuggestion::supporting)
+                .containsExactly(20);
     }
 
     @Test
