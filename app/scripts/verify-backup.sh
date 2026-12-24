@@ -111,7 +111,8 @@ meetings -dT 1001 1000000
 growing() { [ "$(written)" -gt "$1" ]; }
 wait_for 30 growing 1000 || fail "nothing is writing, so the next checks prove nothing"
 
-mkdir "$WORK"/{backups,second,wrong,broken,early}
+mkdir "$WORK"/{disk,second,together,wrong,broken,early}
+ln -s disk "$WORK/backups"   # as an operator may, and find would not look behind it
 aged() { # minutes, then file names
   touch -t "$(python3 -c "import time; print(time.strftime('%Y%m%d%H%M', time.localtime(time.time() - 60 * $1)))")" "${@:2}"
 }
@@ -131,6 +132,10 @@ docker pause "$backend" >/dev/null
   && pass "a second backup at the same time is refused, and does not wake the back end" \
   || fail "a second backup: $(cat "$WORK/second.log")"
 docker unpause "$backend" >/dev/null
+scripts/backup.sh "$WORK/together" >/dev/null 2>&1 & first=$!
+scripts/backup.sh "$WORK/together" >/dev/null 2>&1 || true
+wait $first || true
+ls "$WORK/together" | has 'tar.gz$' && pass "two started in the same second leave one backup" || fail "two started together left none"
 
 before=$(written)
 since=$(date +%s)

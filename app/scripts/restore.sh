@@ -26,14 +26,17 @@ compose() {
     <<<'services: {backend: {environment: {CKA_PROVIDER_CAPTURE: none}}}'
 }
 project=$(compose config | sed -n 's/^name: //p')
-old=(--filter "label=com.docker.compose.project=$project")
+mine=(--filter "label=com.docker.compose.project=$project")
 # The queue as well: its events can be newer than the backup, and would be stored and commented on again.
-[ -z "$(docker ps -aq "${old[@]}")$(docker volume ls -q "${old[@]}")" ] \
+old=$(docker ps -aq "${mine[@]}")
+old+=$(docker volume ls -q "${mine[@]}")
+[ -z "$old" ] \
   || stop "The old stack, or its queue of waiting events, is still here. Nothing was restored." \
-          "This removes both, and no notes: cd $PWD && docker compose -f docker-compose.production.yml down --volumes"
+          "This removes both, and no notes: cd \"$PWD\" && docker compose -f docker-compose.production.yml down --volumes"
 
-# Everything of this project's is now ours, so a restore that stops can take it away and be run again.
+# Everything of this project's is now ours, so a restore that stops takes it away.
 trap 'compose down --volumes >/dev/null 2>&1 || true' EXIT
+trap 'stop "Interrupted. The folders may hold part of a backup. Empty them before trying again."' INT TERM HUP
 compose build --quiet
 compose up --no-start
 backend=$(compose ps -aq backend)
@@ -49,12 +52,12 @@ found=$(in_folders 0 find /data/db /data/vault -mindepth 1 -print -quit)
 in_folders 0 tar -C /data -xz --numeric-owner db vault <"$backup" \
   || stop "The copy failed, so the folders hold part of a backup. Empty them before trying again."
 # As the account the back end runs as. It would start, and then lose every note after paying for it.
-locked=$(in_folders 1000 bash -c 'find /data/db ! -writable 2>/dev/null; [ -w /data/vault ] || echo /data/vault')
+locked=$(in_folders 1000:1000 bash -c 'find /data/db ! -writable 2>/dev/null; [ -w /data/vault ] || echo /data/vault')
 [ -z "$locked" ] || stop "Restored but not started, because account 1000 cannot write to:" "$locked" \
                          "Give it the folders with: sudo chown -R 1000:1000 <the db and vault folders>" \
                          "Then start as usual, with CKA_PROVIDER_CAPTURE=none in .env until you have checked the notes."
 
-trap - EXIT
+trap - EXIT INT TERM HUP
 compose up -d --wait || stop "Restored, but the stack is not healthy. Its logs say why."
 echo "Restored from $backup, with capture off."
 echo "Check the notes. Starting the stack as usual turns capture on again, and meetings since the backup"

@@ -76,14 +76,15 @@ create the folder as root and CKA could not write to it.
 This copies the notes and the database into one file, `cka-<date and time in UTC>.tar.gz`, and deletes files
 14 days old. It pauses the back end while it copies, usually for a few seconds and longer if the folder is
 slow, and carries on where it was. Only a pause of minutes can lose something: a summary whose model call
-times out meanwhile is paid for and has to be retried. The folder must exist, so that a disk that is not
-mounted is noticed.
+times out meanwhile is paid for and has to be retried. The folder must exist. Name one
+inside the backup disk, not the mount point itself: then a disk that is not mounted is an error, and not a
+backup on the wrong disk.
 
 For every night, add a line like this to the `crontab -e` of the account that owns `.env`. It must be able to
 use Docker and to write to the backup folder, so run the command once by hand first:
 
 ```
-0 2 * * * /opt/cka/app/scripts/backup.sh /mnt/backups/cka
+0 2 * * * /opt/cka/app/scripts/backup.sh /mnt/backups/cka >/dev/null
 ```
 
 - **Where it lives.** In the folder you name, or `app/data/backups`. Use another disk or machine: a copy
@@ -116,6 +117,7 @@ From the repository root:
    `caddy` as it is. On a new machine, put your own certificate, if you use one, in `caddy` first.
 4. Restore. It refuses a damaged file, a folder that holds anything and a stack that still exists, and changes
    nothing when it refuses. If the folders end up with the wrong owner, it names them and stops.
+   If it is interrupted, empty `db` and `vault` before starting anything: CKA would run on half the notes.
 
    ```bash
    ./app/scripts/restore.sh /mnt/backups/cka/cka-20270101T020000Z.tar.gz
