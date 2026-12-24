@@ -37,7 +37,7 @@ class AnthropicChatModelConfiguration {
 
     /**
      * Read from the {@link Environment} rather than injected with {@code @Value}, so a missing
-     * key fails with a sentence naming the env var instead of Spring's "Could not resolve
+     * key fails with a sentence naming the file instead of Spring's "Could not resolve
      * placeholder". The key is the one credential this provider has, and getting told which one
      * is absent is the difference between a one-minute fix and a stack trace.
      *
@@ -48,12 +48,13 @@ class AnthropicChatModelConfiguration {
     ChatModel chatModel(Environment environment) {
         var apiKey = environment.getProperty("cka.llm.api-key");
         if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("No LLM API key: set LLM_API_KEY in app/.env "
-                    + "(cka.llm.api-key). Without it there is nothing to summarise with — set "
+            throw new IllegalStateException("No LLM API key: put it in app/data/secrets/cka.llm.api-key. "
+                    + "Without it there is nothing to summarise with — set "
                     + "CKA_PROVIDER_LLM=none to start the stack without an LLM provider at all.");
         }
         return AnthropicChatModel.builder()
-                .apiKey(apiKey)
+                // A stray line ending would make the HTTP client refuse the key, and print it.
+                .apiKey(apiKey.strip())
                 .modelName(environment.getProperty("cka.llm.model", "claude-sonnet-5"))
                 .maxTokens(environment.getProperty("cka.llm.max-tokens", Integer.class, 8192))
                 .timeout(Duration.ofSeconds(environment.getProperty("cka.llm.timeout-seconds", Long.class, 180L)))
