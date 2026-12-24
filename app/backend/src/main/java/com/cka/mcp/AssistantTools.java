@@ -3,11 +3,11 @@ package com.cka.mcp;
 import com.cka.config.PipelineConfiguration;
 import com.cka.pipeline.FailedSteps;
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -77,8 +77,8 @@ class AssistantTools {
                 // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
                 return new Notes(List.of(), true);
             }
-            var knowledge = Objects.requireNonNull(
-                    providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "No note store is chosen");
+            var knowledge = ProviderSet.required(
+                    providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
             var stored = knowledge.storedTitles(PipelineConfiguration.PIPELINE_ID);
             return new Notes(
                     stored.titles().stream()
