@@ -108,14 +108,14 @@ aged() { # minutes, then file names
   aged $((13 * 1440)) cka-20000102T000000Z.tar.gz)
 
 # A disk that fills up part-way: no file may grow past 8 kB.
-before=$(written)
 ! (ulimit -f 8; scripts/backup.sh "$WORK/backups") >"$WORK/full.log" 2>&1 && [ "$(ls "$WORK/backups" | wc -l)" -eq 4 ] \
   && pass "a backup that fails says so, leaves nothing half-written and deletes no older one" \
   || fail "a failed backup: $(cat "$WORK/full.log"; ls "$WORK/backups")"
-wait_for 20 growing "$before" && pass "the back end continues after a failed backup" || fail "a failed backup left the back end paused"
+after=$(written)
+wait_for 20 growing "$after" && pass "the back end continues after a failed backup" || fail "a failed backup left the back end paused"
 
 before=$(written)
-scripts/backup.sh "$WORK/backups" || fail "the backup failed"
+scripts/backup.sh "$WORK/backups" || { fail "the backup failed"; exit 1; }
 after=$(written)
 backup=$WORK/backups/$(ls -t "$WORK/backups" | head -1)
 wait_for 20 growing "$after" && pass "the back end continues after a backup" || fail "a backup left the back end paused"
