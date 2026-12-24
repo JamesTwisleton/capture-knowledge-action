@@ -122,7 +122,7 @@ class PipelineRestartTest {
         cka.close();
         cka = start();
 
-        // A subscriber whose name had changed would leave its old queue behind, with events nobody reads.
+        // These names are permanent: renaming one would leave its old queue behind, with events nobody reads.
         assertThat(BROKER.execInContainer("rabbitmqctl", "-q", "--no-table-headers", "list_queues", "name")
                         .getStdout()
                         .lines()
