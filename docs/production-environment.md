@@ -73,10 +73,14 @@ create the folder as root and CKA could not write to it.
 ./app/scripts/backup.sh /mnt/backups/cka
 ```
 
-This copies the notes and the database into one file, `cka-<date and time in UTC>.tar.gz`, and deletes
-files 14 days old. It pauses the back end while it copies, usually for a few seconds and longer if the
-folder is slow, and nothing being processed is lost. For every night, add a line like this to the `crontab -e` of an account that can use
-Docker:
+This copies the notes and the database into one file, `cka-<date and time in UTC>.tar.gz`, and deletes files
+14 days old. It pauses the back end while it copies, usually for a few seconds and longer if the folder is
+slow, and carries on where it was. Only a pause of minutes can lose something: a summary whose model call
+times out meanwhile is paid for and has to be retried. The folder must exist, so that a disk that is not
+mounted is noticed.
+
+For every night, add a line like this to the `crontab -e` of the account that owns `.env`. It must be able to
+use Docker and to write to the backup folder, so run the command once by hand first:
 
 ```
 0 2 * * * /opt/cka/app/scripts/backup.sh /mnt/backups/cka
@@ -84,46 +88,52 @@ Docker:
 
 - **Where it lives.** In the folder you name, or `app/data/backups`. Use another disk or machine: a copy
   beside the original is lost with it.
-- **Who can read it.** The account that made it, and root. **It holds every transcript and is not
-  encrypted**, so keep it on an encrypted disk, and give any place you copy it to the same protection.
-- **What is not in it.** `.env`, so no key or password; certificates; and events still waiting. Keep
-  `.env` somewhere safe yourself, for example in a password manager: CKA cannot start without it.
+- **Who can read it.** The account that made it, and root. **It holds every transcript and is not encrypted**,
+  so keep it on an encrypted disk, and give any place you copy it to the same protection.
+- **What is not in it.** `.env`, so no key or password; certificates; and events still waiting. Keep `.env`
+  somewhere safe yourself, for example in a password manager: CKA cannot start without it.
 - **Deleting a meeting.** It is gone from the backups 14 days later. That is true only here: copies made
   elsewhere need the same limit. Old backups are deleted only after a new one succeeds.
 - **When it fails** it exits with an error and nothing else tells you, so make sure somebody reads cron's
-  mail. A note edited during the copy is one cause: run it again. If the machine kills it part-way, the back end can stay paused; the next run says how to continue it.
+  mail. A note edited during the copy is one cause: run it again. If the machine kills it part-way, the back
+  end can stay paused; the next run says how to continue it.
 
 ## Restoring
 
-1. Have the code of the same version as the backup, or a later one, and its `.env`.
-2. If the old stack is still there, remove its containers and its queue, and move its folders aside. Delete
-   them once you are happy: they hold transcripts too.
+From the repository root:
+
+1. Have the code of the same version as the backup, or a later one, and its `.env`. Remove the nightly backup
+   from `crontab` until you are done.
+2. If the old stack is still there, remove its containers and its queue, and move its `db` and `vault` folders
+   aside. Leave `caddy`, which holds the certificates and is in no backup. Delete the other two once you are
+   happy: they hold transcripts too.
 
    ```bash
-   docker compose -f docker-compose.production.yml down --volumes
+   docker compose -f app/docker-compose.production.yml down --volumes
    ```
 
-3. Make new, empty folders, as in step 2 of [starting it](#starting-it).
-4. Restore. It refuses a damaged file, a folder that holds anything and a stack that still exists, and
-   changes nothing when it refuses. If the folders end up with the wrong owner, it names them and stops.
+3. Make new, empty folders, with step 2 of [starting it](#starting-it), from `app/`. It leaves an existing
+   `caddy` as it is. On a new machine, put your own certificate, if you use one, in `caddy` first.
+4. Restore. It refuses a damaged file, a folder that holds anything and a stack that still exists, and changes
+   nothing when it refuses. If the folders end up with the wrong owner, it names them and stops.
 
    ```bash
    ./app/scripts/restore.sh /mnt/backups/cka/cka-20270101T020000Z.tar.gz
    ```
 
-5. CKA is now running **with capture off**. Look at the notes. Then start it as in
-   [starting it](#starting-it), which turns capture on again.
+5. CKA is now running **with capture off**. Look at the notes. Then start it as in [starting
+   it](#starting-it), which turns capture on again.
 
 **Before turning capture on:** CKA does not remember meetings captured after the backup. It will capture them
-again, pay for their summaries again, and comment on their work items again. To avoid that, move their files out
-of the watched folder first.
+again, pay for their summaries again, and comment on their work items again. To avoid that, move their files
+out of the watched folder first.
 
 ## Going back to an older version
 
-Run `backup.sh` before every update. An update can change the database in a way the older version cannot use: with
-[PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60), the older version starts but
-captures nothing. The only way back is to check out the older version and [restore](#restoring) the backup made
-before the update. Notes and decisions made since are lost from CKA, so go back soon or not at all. That
+Run `backup.sh` before every update. An update can change the database in a way the older version cannot use:
+with [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60), the older version starts but
+captures nothing. The only way back is to check out the older version and [restore](#restoring) the backup
+made before the update. Notes and decisions made since are lost from CKA, so go back soon or not at all. That
 backup, too, is deleted after 14 days.
 
 ## Checking it still works

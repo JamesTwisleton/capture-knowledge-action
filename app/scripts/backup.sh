@@ -9,7 +9,9 @@
 set -euo pipefail
 umask 077   # transcripts: no other account on this machine may read them
 folder=${1:-$(dirname "$0")/../data/backups}
-mkdir -p "$folder" && folder=$(cd "$folder" && pwd)
+# A folder you name must exist: on a disk that is not mounted it does not, and must not be made up.
+[ -n "${1:-}" ] || mkdir -p "$folder"
+folder=$(cd "$folder" && pwd)
 cd "$(dirname "$0")/.."   # app/
 
 backend=$(docker compose --env-file "${CKA_ENV_FILE:-.env}" -f docker-compose.production.yml ps -aq backend)
@@ -21,8 +23,9 @@ resume() { [ -z "$paused" ] || docker unpause "$backend" >/dev/null; paused=""; 
 trap 'resume; rm -f "$archive.partial"' EXIT
 trap 'exit 1' INT TERM HUP
 
-# One that has stopped writes nothing, so it can be copied as it is.
-if [ "$(docker inspect -f '{{.State.Running}}' "$backend")" != false ]; then
+# One that has stopped writes nothing, so it can be copied as it is. One that never ran may be a
+# restore under way, and is refused because it cannot be paused.
+if [ "$(docker inspect -f '{{.State.Status}}' "$backend")" != exited ]; then
   paused=yes   # before it is, so that a signal in between is covered
   docker pause "$backend" >/dev/null || {
     paused=""

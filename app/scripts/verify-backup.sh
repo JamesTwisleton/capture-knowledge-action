@@ -111,7 +111,7 @@ meetings -dT 1001 1000000
 growing() { [ "$(written)" -gt "$1" ]; }
 wait_for 30 growing 1000 || fail "nothing is writing, so the next checks prove nothing"
 
-mkdir "$WORK/backups"
+mkdir "$WORK"/{backups,second,wrong,broken,early}
 aged() { # minutes, then file names
   touch -t "$(python3 -c "import time; print(time.strftime('%Y%m%d%H%M', time.localtime(time.time() - 60 * $1)))")" "${@:2}"
 }
@@ -182,6 +182,12 @@ refuses() { # what it is given, the file, and what it must say
 }
 refuses "a stack that still exists" "$backup" "old stack"
 compose down >/dev/null 2>&1
+compose up --no-start backend >/dev/null 2>&1
+! scripts/backup.sh "$WORK/early" >"$WORK/early.log" 2>&1 && [ -z "$(ls "$WORK/early")" ] \
+  && pass "a back end that never ran, as during a restore, is not backed up" || fail "backed up during a restore: $(cat "$WORK/early.log")"
+! scripts/backup.sh "$WORK/not-mounted" 2>/dev/null && [ ! -e "$WORK/not-mounted" ] \
+  && pass "a backup folder that is not there is refused, not created" || fail "a missing backup folder was created"
+compose rm -f >/dev/null 2>&1
 refuses "a queue that still holds newer events" "$backup" "queue of waiting events"
 compose down --volumes >/dev/null 2>&1
 refuses "folders that hold something" "$backup" "not empty"
