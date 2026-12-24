@@ -4,7 +4,7 @@
 # It needs a real browser, and it is destructive.
 #
 # Why a browser: the page decides its colour in client-side JavaScript, so curl only ever
-# sees the server-rendered "Checking…" placeholder — it cannot observe this criterion at
+# sees the server-rendered "Connecting…" placeholder — it cannot observe this criterion at
 # all. The CORS bug fixed in #24 is the cautionary tale: curl saw a perfectly healthy
 # backend while every real browser showed "Unreachable" indefinitely.
 #
@@ -20,8 +20,7 @@ FAILURES=0
 
 # Headless Chrome, not Playwright or Puppeteer. Chrome's own --dump-dom runs the page's
 # JavaScript and prints the resulting DOM, which is the entirety of what this check needs;
-# pulling in a browser-automation library and its ~150MB bundled browser to assert two
-# attributes would not survive the Ponytail question "does it need to exist".
+# the front end's Playwright tests run against a mock, and this needs none of what they add.
 BROWSER=$(find_browser) || BROWSER=""
 
 # A hard failure, deliberately, rather than a skip: a check that quietly passes when its
@@ -61,7 +60,7 @@ trap 'restore_backend; rm -rf "$PROFILE"' EXIT
 # backgrounds Chrome, waits for the *output* to be complete, and then kills it — the dump
 # itself is correct and complete, it is only the shutdown that hangs. (Verified: without
 # --virtual-time-budget Chrome exits cleanly but dumps at the load event, which is always
-# before the fetch resolves, so the page still reads "Checking…". The budget is required.)
+# before the fetch resolves, so the page still reads "Connecting…". The budget is required.)
 #
 # stderr is kept rather than discarded, in $BROWSER_ERR, so diagnose() below can explain a
 # browser that failed to start instead of just reporting an empty page.
@@ -102,12 +101,10 @@ diagnose() {
     grep -q '</html>' "$LAST_DUMP" 2>/dev/null \
       && echo "  dump looks complete (has a closing </html>)" \
       || echo "  dump is INCOMPLETE — no closing </html>, so Chrome was killed mid-write"
-    # The indicator element if it is there at all, else whatever the page says about the
-    # backend, else the page's first heading — in that order of usefulness.
+    # The indicator element if it is there at all, else the page's first heading.
     grep -o '<[^>]*data-connection-state="[^"]*"[^>]*>' "$LAST_DUMP" | head -1 \
-      || grep -o 'Backend:.\{0,80\}' "$LAST_DUMP" | head -1 \
       || grep -o '<h1[^>]*>[^<]*' "$LAST_DUMP" | head -1 \
-      || echo "  no indicator, no status line and no heading in the dump"
+      || echo "  no indicator and no heading in the dump"
   else
     echo "  dump is EMPTY — Chrome produced nothing at all"
   fi
