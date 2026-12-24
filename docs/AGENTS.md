@@ -7,6 +7,8 @@ All documentation lives here: the product requirements and the engineering notes
   the repository [`README.md`](../README.md).
 - [`delivery/`](delivery/) — how it gets built: the agent [playbook](delivery/playbook.md), the
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
+- [`setup.md`](setup.md) — the setup guide, for somebody who has never seen CKA. Bold there means words CKA itself shows,
+  and `SetupGuideTest` fails when CKA no longer shows them.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
 

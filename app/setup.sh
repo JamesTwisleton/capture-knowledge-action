@@ -162,6 +162,8 @@ fi
 
 cat <<'TXT'
 
+docs/setup.md explains each of these, step by step.
+
 1 of 5. Summaries, by Claude
   Make a key at https://platform.claude.com/settings/keys
 TXT
@@ -213,7 +215,8 @@ cat <<'TXT'
   - under Audience, choose Internal if you can. If not, choose External and publish the app, or
     Google disconnects CKA after a week
   - under Clients, make one of the type "Desktop app". It has the ID and secret
-  The folder is Meet's, "Google Meet". Open it in Drive and copy the address.
+  Then open the folder in Drive and copy its address. CKA reads every meeting already in it, so begin
+  with a new, empty one. Meet's own is "Google Meet".
 TXT
 google=cka.capture.google-drive
 # Google's permission belongs to one client, so with another it is asked for again. Until then capture
