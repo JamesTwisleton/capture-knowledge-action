@@ -109,6 +109,9 @@ export type Suggestion = {
   caution: string;
 };
 
+/** One version of what the model is told for one type of meeting. */
+export type Prompt = { contentType: string; version: number; instructions: string };
+
 export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
