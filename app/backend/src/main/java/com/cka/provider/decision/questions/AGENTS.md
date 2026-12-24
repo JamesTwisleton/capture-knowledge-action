@@ -10,6 +10,9 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 | `langchain4j` | `LlmQuestionProvider`, on the `ChatModel` that `cka.provider.llm=langchain4j` supplies |
 | `jev` | `JevQuestionProvider`, on TypeSafe's HTTP API. Needs `TYPESAFE_API_KEY` |
 
+- **`OtherQuestionProvider` finds the one that is not selected**, if its key or model is set up all the same, so a
+  person can send it a meeting (T17). It builds one instead of declaring a bean, because there must be one
+  `QuestionProvider` bean.
 - **All or nothing.** Every question is answered or `UnansweredQuestionsException` is thrown. A
   missing answer read as 0 would silently say "not discussed". Never fill, clamp or drop one.
   `StrictAnswers` is that rule, for both.

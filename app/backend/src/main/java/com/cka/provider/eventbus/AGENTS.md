@@ -10,7 +10,7 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 | Routing key | `cka.event.<EventSimpleName>`, e.g. `cka.event.ContentCaptured` |
 | Parent subscription | binds `cka.event.*`, which matches all six and nothing else |
 | A subscriber's queue | `cka.subscriber.<name>`, quorum, kept across restarts |
-| Failed events | `cka.failed`, kept 14 days |
+| Failed events | `failed_event` in the database, until a person retries or dismisses one. `cka.failed` is what they pass through, and keeps them 14 days if CKA cannot |
 | Type on the wire | the event's simple name, in the `__TypeId__` header |
 | Selected by | `cka.provider.eventbus=rabbitmq` (`CKA_PROVIDER_EVENTBUS`) |
 
@@ -31,17 +31,28 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   if that is not wanted.
 - **An event can wait through an upgrade**, so the new version must still read what the old one wrote.
   A required field added to an event sends every waiting one to `cka.failed`.
-- **A failed event is not retried.** It moves to `cka.failed` with its body unchanged, and the
-  broker's `x-first-death-queue` header saying whose it was. Why it failed is only in the log.
+- **A failed event is not retried by itself.** The bus saves it in `failed_event` with the reason, then sets it
+  aside in `cka.failed` with its body unchanged, and the broker's `x-first-death-queue` header saying whose
+  it was. `FailedQueueReader` empties that queue into the same table, and adds what is not there already:
+  one RabbitMQ gave up on, or one CKA was stopped before it could save. Those have no reason.
+- **The queue's message is acknowledged after its row is saved, and put back whatever goes wrong before that.** So
+  it is in one of the two places at every moment.
+- **A row outlives its retry** (`DONE`, `DISMISSED`), without the event. That is how a message that arrives
+  again is recognised.
+- **An event given out again after it failed takes its own row back**, and hands on what it had made. If a person
+  was quicker, it does nothing.
 - **Starts are counted in the database (`StartedEvents`), not by the broker**, so an event cut off by a
   restart is repeated once. The broker's delivery count and its "redelivered" flag also cover events sent to a
   connection that had died, and with a limit of one those were set aside with nobody having seen them.
+- **A summary and a note are announced under an ID made from their chain**, not a random one. When nobody can tell
+  whether an announcement arrived, it is repeated, and each subscriber that finished it (`started_event.finished`)
+  ignores the copy. That works because a chain has one summary and one note, and a meeting captured again gets a new chain.
 - **An event with no message ID is always handled**, so only RabbitMQ's limit of 20 deliveries stops it
   repeating. CKA gives every event an ID; one published by hand in RabbitMQ's console has none.
-- **Retrying from `cka.failed` needs a new message ID.** Under the old one it gets at most one more
-  start, and none if it was cut off twice.
+- **Do not move a message from `cka.failed` back by hand.** Under its old ID it gets at most one more start, and
+  none if it was cut off twice. Retry it from the list.
 - **An event waits while the database cannot be written.** It is put back every few seconds, not
-  failed, because nobody has begun it. RabbitMQ's limit of 20 does not count these: one was put back 71
+  failed. RabbitMQ's limit of 20 does not count these: one was put back 71
   times and then handled.
 - **`publish` throws `UnconfirmedException` if the broker has not confirmed within ten seconds.** The
   event may still have arrived, so publishing it again can repeat paid work. Any other exception

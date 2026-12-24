@@ -2,7 +2,11 @@ package com.cka.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
+import com.cka.core.event.ContentCaptured;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.eventbus.FailedEvents;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -13,11 +17,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Each test uses its own title, because the class shares one database file as it shares one
@@ -36,6 +43,9 @@ class UnstoredCapturesControllerTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @Autowired
+    private FailedEvents failed;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
@@ -99,5 +109,36 @@ class UnstoredCapturesControllerTest {
         assertThat(send(retrying("Stored 2026-11-08")).statusCode()).isEqualTo(404);
         assertThat(send(retrying("Never captured 2026-11-08")).statusCode()).isEqualTo(404);
         assertThat(captured.alreadyCaptured("Stored 2026-11-08")).isTrue();
+    }
+
+    @Test
+    @DisplayName("One whose summary failed is left to the failed steps, so nobody pays for it twice, until dismissed")
+    void aFailedOneIsNotOfferedTwice() throws Exception {
+        var title = "Failed 2026-11-08";
+        captured.remember(title);
+        var properties = new MessageProperties();
+        properties.setHeader("__TypeId__", "ContentCaptured");
+        var event = ContentCaptured.builder()
+                .pipelineId("default")
+                .chainId(ChainId.next())
+                .content(CapturedContent.builder()
+                        .title(title)
+                        .contentType("Unknown")
+                        .sourceUri("x")
+                        .transcript("Tom: hello.")
+                        .build())
+                .build();
+        failed.add(
+                "summarise",
+                new Message(new JsonMapper().writeValueAsBytes(event), properties),
+                new IllegalStateException("The LLM is down"));
+
+        assertThat(send(to("/api/captures/unstored")).body()).doesNotContain(title);
+        assertThat(send(retrying(title)).statusCode()).isEqualTo(404);
+        assertThat(captured.alreadyCaptured(title)).isTrue();
+
+        failed.dismiss(failed.open("default").getFirst().id());
+        assertThat(send(to("/api/captures/unstored")).body()).contains(title);
+        assertThat(send(retrying(title)).statusCode()).isEqualTo(204);
     }
 }

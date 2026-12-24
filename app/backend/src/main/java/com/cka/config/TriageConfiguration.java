@@ -3,14 +3,17 @@ package com.cka.config;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.Calibration;
 import com.cka.pipeline.CalibrationService;
+import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
+import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
 import java.time.Clock;
+import java.util.concurrent.Executors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +43,23 @@ class TriageConfiguration {
                 providers,
                 comments,
                 transaction);
+    }
+
+    /** Retries run one at a time, so that "retry all" does not put every meeting to a model at once. */
+    @Bean(initMethod = "failInterrupted", destroyMethod = "stop")
+    FailedSteps failedSteps(
+            FailedEvents failed,
+            ObjectProvider<AuditStore> auditStore,
+            Clock clock,
+            TransactionOperations transaction) {
+        return new FailedSteps(
+                PipelineConfiguration.PIPELINE_ID,
+                failed,
+                auditStore.getIfAvailable(),
+                auditTrail(auditStore, clock),
+                transaction,
+                Executors.newSingleThreadExecutor(
+                        Thread.ofPlatform().name("retry").daemon().factory()));
     }
 
     @Bean

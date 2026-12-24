@@ -17,6 +17,7 @@ import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.Thresholds;
 import com.cka.core.event.ContentCaptured;
+import com.cka.pipeline.FailedSteps;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
@@ -175,6 +176,7 @@ class PipelineConfigurationTest {
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
+                .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {
                     assertThat(context).hasNotFailed();

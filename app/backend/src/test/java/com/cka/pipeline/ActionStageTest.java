@@ -43,6 +43,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
@@ -281,6 +282,27 @@ class ActionStageTest {
                 .extracting(event -> ((ActionFailed) event).error())
                 .isEqualTo("GitHub answered 403");
         assertThat(actions(ActionApplied.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("A comment cut off as CKA stops is not a failed action, so the meeting is judged again")
+    void aCommentCutOffIsNotAFailedAction() {
+        pool = List.of(ticket("142"));
+        scores("Tom: 142.", Map.of("142", 0.95), 0);
+        doAnswer(_ -> {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Request was interrupted");
+                })
+                .when(workItems)
+                .comment(any(), any());
+
+        try {
+            assertThatThrownBy(() -> store("Tom: 142.")).hasMessage("Request was interrupted");
+        } finally {
+            Thread.interrupted(); // Or the next test starts interrupted.
+        }
+
+        assertThat(bus.published()).noneMatch(ActionFailed.class::isInstance);
     }
 
     @Test
@@ -570,7 +592,9 @@ class ActionStageTest {
         wireTheStageAlone();
         var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
 
-        assertThatThrownBy(() -> store(transcript)).hasMessageContaining("took over 0 minutes");
+        assertThatThrownBy(() -> store(transcript))
+                .hasMessageContaining("took over 0 minutes")
+                .isInstanceOf(DecisionFailedException.class); // so another provider is offered (T17)
 
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).never()).requestedChange(any(), any());
@@ -640,6 +664,20 @@ class ActionStageTest {
                 .satisfiesExactly(
                         invented -> assertThat(invented).contains("scored 1 tickets it was not asked about"),
                         missing -> assertThat(missing).contains("156"));
+    }
+
+    @Test
+    @DisplayName("Why the judging failed is still said when the audit trail cannot be written (T17)")
+    void theReasonSurvivesABrokenAuditTrail() {
+        when(decision.scoreMentions(any(), any())).thenThrow(new IllegalStateException("Jev answered 503"));
+        wireTheStageAlone();
+        doThrow(new IllegalStateException("the database is locked"))
+                .when(store)
+                .record(argThat(entry -> entry != null && entry.step() == AuditStep.JUDGING_FAILED));
+
+        assertThatThrownBy(() -> store("Tom: 142."))
+                .isInstanceOf(DecisionFailedException.class)
+                .hasMessage("Jev answered 503");
     }
 
     @ParameterizedTest

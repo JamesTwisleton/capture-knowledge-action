@@ -11,6 +11,7 @@ stored needed a way back that a person chooses.
 | `MeetingsController` | `GET /api/meetings`, `/api/meetings/{chainId}/note`, `/api/meetings/{chainId}/chain`, `/api/unmatched-mentions`, `/api/trust` |
 | `StatusController` | `GET /api/status`, from what [`ProviderChecks`](../provider/AGENTS.md) last found. Never call `checkHealth` from a request |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject`, `POST /api/actions/{id}/retry`, `POST /api/actions/{id}/dismiss` |
+| `FailedStepsController` | `GET /api/failed-steps`, `POST /api/failed-steps/{id}/retry`, `…/switch`, `…/dismiss` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
 | `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |

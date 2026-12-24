@@ -49,6 +49,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -198,6 +199,13 @@ class RabbitEventBusTest {
     private StartedEvents startedEvents;
 
     @Autowired
+    private FailedEvents failedEvents;
+
+    /** Never started here, or it would empty the failed queue before a test had looked. */
+    @MockitoBean
+    private FailedQueueReader failedQueueReader;
+
+    @Autowired
     private ApplicationContext applicationContext;
 
     /** Named by type, because a record's {@code toString} is the whole payload. */
@@ -335,7 +343,7 @@ class RabbitEventBusTest {
     void theHealthCheckReportsDownWhenASubscriberHasStopped() {
         // Its own bus, because stopping the shared one would deafen every other test.
         var own = new RabbitEventBus(
-                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
         own.subscribe(aName(), ContentCaptured.class, _ -> {});
         assertThat(own.checkHealth().up()).isTrue();
         own.stopListening();
@@ -353,7 +361,8 @@ class RabbitEventBusTest {
     void aBrokerErrorIsNotQuoted() {
         var refused = mock(RabbitTemplate.class);
         when(refused.execute(any(ChannelCallback.class))).thenThrow(new AmqpException("refused cka:s3cret"));
-        var own = new RabbitEventBus(refused, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
+        var own = new RabbitEventBus(
+                refused, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, null);
 
         assertThat(own.checkHealth().detail()).startsWith("cannot reach ").endsWith(": AmqpException");
     }

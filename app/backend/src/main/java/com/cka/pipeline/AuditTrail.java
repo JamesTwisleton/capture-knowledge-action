@@ -16,6 +16,7 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
 import java.util.Optional;
@@ -140,6 +141,33 @@ public class AuditTrail {
                 .detail(describe("Dismissed", failed.action()) + ", which had failed: " + error)
                 .decider(Decider.human(human))
                 .build());
+    }
+
+    /** A person had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
+    public void stepRetried(PipelineEvent given, String step, String provider, String human) {
+        audit.record(entry(given, AuditStep.STEP_RETRIED)
+                .detail("Retried " + inWords(step) + (provider == null ? "" : ", with " + provider + " instead"))
+                .decider(Decider.human(human))
+                .build());
+    }
+
+    /** A person gave a failed step up. */
+    public void stepDismissed(String pipelineId, FailedEvent step, String human) {
+        audit.record(entry(pipelineId, step.chainId(), AuditStep.STEP_DISMISSED)
+                .detail("Gave up " + inWords(step.subscriber()) + ", which had failed: " + step.error())
+                .decider(Decider.human(human))
+                .build());
+    }
+
+    private static String inWords(String step) {
+        return switch (step) {
+            case "summarise" -> "summarising the meeting";
+            case "knowledge" -> "writing the note";
+            case "action" -> "judging the meeting";
+            case "audit" -> "recording a step of the meeting";
+            case "triage" -> "listing what CKA did with the meeting";
+            default -> step;
+        };
     }
 
     /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */

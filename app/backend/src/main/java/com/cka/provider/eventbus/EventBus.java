@@ -31,6 +31,32 @@ public interface EventBus extends Provider {
      */
     <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler);
 
+    /**
+     * Publishes what a step has made. If that fails, the exception carries it, so that a retry can hand it
+     * on instead of making it again: a summary is paid for, and a note is a file.
+     */
+    static void handOver(EventBus bus, PipelineEvent made) {
+        try {
+            bus.publish(made);
+        } catch (RuntimeException e) {
+            throw new HandoverException(made, e);
+        }
+    }
+
+    class HandoverException extends RuntimeException {
+
+        private final transient PipelineEvent event;
+
+        HandoverException(PipelineEvent event, RuntimeException cause) {
+            super("Could not hand on what was made: " + cause.getMessage(), cause);
+            this.event = event;
+        }
+
+        PipelineEvent event() {
+            return event;
+        }
+    }
+
     class UnconfirmedException extends RuntimeException {
         public UnconfirmedException(String message) {
             super(message);
