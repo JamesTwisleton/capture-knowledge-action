@@ -1,6 +1,7 @@
 package com.cka.provider.decision.questions;
 
 import com.cka.core.Provenance;
+import com.cka.provider.llm.ModelCalls;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
@@ -17,6 +18,7 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.MissingNode;
 
 /**
  * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
@@ -77,14 +79,23 @@ class JevQuestionProvider implements QuestionProvider {
         var request = new JsonMapper().writeValueAsBytes(Map.of("model", model, "state", state, "questions", keyed));
 
         for (var retries = 0; ; retries++) {
+            var sentAt = System.nanoTime();
             var reply = send(request);
+            var body = reply.status() == 200 ? StrictAnswers.parse(reply.body()) : MissingNode.getInstance();
+            var inputTokens = count(body.at("/usage/input_tokens"));
+            var outputTokens = count(body.at("/usage/output_tokens"));
+            ModelCalls.record(
+                    "jev",
+                    reply.kindOfError(),
+                    Duration.ofNanos(System.nanoTime() - sentAt),
+                    inputTokens,
+                    outputTokens);
             if (reply.status() == 200) {
-                var body = StrictAnswers.parse(reply.body());
                 return Answers.builder()
                         .probabilities(probabilities(body.path("answers"), ids, keyed.keySet()))
                         .answeredBy(new Provenance("jev", body.path("model").asString("unreported")))
-                        .inputTokens(count(body.at("/usage/input_tokens")))
-                        .outputTokens(count(body.at("/usage/output_tokens")))
+                        .inputTokens(inputTokens)
+                        .outputTokens(outputTokens)
                         .latency(Duration.ofNanos(System.nanoTime() - startedAt))
                         .retries(retries)
                         .build();
@@ -154,6 +165,11 @@ class JevQuestionProvider implements QuestionProvider {
             }
             // A date, or anything else unreadable, counts as too long: guessing would mean asking too soon.
             return seconds.matches("\\d{1,9}") ? Duration.ofSeconds(Long.parseLong(seconds)) : Duration.ofDays(1);
+        }
+
+        /** For a metric's label, so from a short list. */
+        String kindOfError() {
+            return status == 200 ? ModelCalls.NO_ERROR : status == 0 ? body : "http " + status;
         }
 
         /** Not the body, which can quote the request: only what looks like a code or an id. */

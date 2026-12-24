@@ -9,6 +9,7 @@ All documentation lives here: the product requirements and the engineering notes
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
+- [`metrics.md`](metrics.md) — what an operator can watch, who may read it, and which alerts to set.
 
 **Not to be confused with `site/`**, which is the published GitHub Pages site — the landing page
 and the interactive prototype. Nothing here is served to the public.

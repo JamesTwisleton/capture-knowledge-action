@@ -30,6 +30,7 @@ import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import com.cka.testsupport.TestProviders;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
@@ -90,6 +91,9 @@ class SwitchProviderTest {
     @Autowired
     private FailedSteps steps;
 
+    @Autowired
+    private MeterRegistry metrics;
+
     @MockitoBean
     private DecisionProvider selected;
 
@@ -135,6 +139,13 @@ class SwitchProviderTest {
                         ActionApplied.class,
                         applied -> assertThat(applied.action().decidedBy().provider())
                                 .isEqualTo("jev"));
+
+        assertThat(metrics.get("cka.step")
+                        .tags("step", "action", "error", "none")
+                        .timer()
+                        .count())
+                .as("timed like any other")
+                .isEqualTo(1);
 
         // The setting has not changed.
         fail("the next meeting");
