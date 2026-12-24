@@ -36,6 +36,7 @@ import com.cka.testsupport.InMemoryEventBus;
 import com.cka.testsupport.Ticket;
 import com.cka.testsupport.TicketMapper;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -229,6 +230,7 @@ class PipelineWiringTest {
                         .close(0.9)
                         .build(),
                 10,
+                Duration.ofMinutes(1),
                 new TriggerPhrase("for the rubber duck"),
                 bus,
                 auditTrail());

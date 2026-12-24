@@ -73,6 +73,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
             "cka.provider.capture=none",
             "cka.provider.knowledge=none",
             "cka.provider.llm=none",
+            "cka.provider.decision=none",
             "cka.provider.audit=none"
         })
 @Testcontainers
