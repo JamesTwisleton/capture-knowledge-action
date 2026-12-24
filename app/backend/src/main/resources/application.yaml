@@ -25,6 +25,11 @@ spring:
     port: ${EVENT_BUS_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASS:guest}
+    # RabbitEventBus.publish waits for the broker to confirm each event, and fails without this.
+    publisher-confirm-type: correlated
+    # A publish to a silent broker may need a new channel first, and opening one waits ten minutes
+    # by default, so without this only the first such publish kept to its limit.
+    channel-rpc-timeout: 10s
 
   # SQLite is a file, so "where is the database" is a path rather than a host and a port.
   #
@@ -126,6 +131,9 @@ cka:
   # /api/ from another port. Compose derives it from FRONTEND_PORT.
   api:
     allowed-origin: ${CKA_API_ALLOWED_ORIGIN:http://localhost:3000}
+
+  # The name on every accept and reject, until sign-in supplies a verified one (T26). Blank refuses them.
+  user-name: ${CKA_USER_NAME:}
 
   # Where the Markdown vault writes (T06). Relative by default, for the same reason the
   # datasource URL above is: ../data/vault from the backend's working directory is app/data/vault,

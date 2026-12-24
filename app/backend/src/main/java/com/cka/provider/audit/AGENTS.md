@@ -31,7 +31,8 @@ and the record to everything PRD 9.3 requires and added the decision history.
   outcome, a confidence — which is exactly why widening this query is the tempting wrong move: it
   would feed mention verdicts into a per-action-type score and nothing would fail. A threshold is
   also calibrated from confidences in bands rather than a single rate, so the query it wants
-  groups differently anyway.
+  groups differently anyway. The verdicts on mentions are rows of `unmatched_mention`, and `MENTION_LINKED` and
+  `MENTION_DISMISSED` are not in `humanDecisions()`.
 - **Columns exist for what is queried; everything else is `detail`.** A chain, a trust window and
   an action type are columns. How a step is phrased is not — `detail` is what triage and the
   activity view show a person, and the one place its wording is decided is `AuditTrail`.

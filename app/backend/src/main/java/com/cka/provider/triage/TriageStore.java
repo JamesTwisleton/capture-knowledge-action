@@ -6,9 +6,13 @@ import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
+import com.cka.core.Provenance;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,8 +23,8 @@ import org.springframework.stereotype.Component;
  * The present state of every meeting and of what CKA proposed about it, for people to see and decide
  * on (T15). What happened, and in which order, is the audit chain's job.
  *
- * <p>An event may arrive twice or late, and once events survive a restart (T27) a meeting may be judged
- * again with another answer. So the row that is already there wins, except that an applied action
+ * <p>An event may arrive twice or late, and a meeting cut off by a restart is judged again, perhaps with
+ * another answer (T27). So the row that is already there wins, except that an applied action
  * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. A person's
  * decision is only ever moved on by {@link #finish}, and of two clicks on one proposal
  * {@link #decide} lets one succeed.
@@ -81,16 +85,19 @@ public class TriageStore {
                 error);
     }
 
-    public void addUnmatched(String pipelineId, UUID chainId, Mention mention) {
+    /** @param threshold the mention floor its confidence was compared with */
+    public void addUnmatched(String pipelineId, UUID chainId, Mention mention, double threshold) {
         jdbc.update(
                 """
-                INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, provider, model, found_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, threshold, provider,
+                    model, found_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT DO NOTHING""",
                 pipelineId,
                 chainId.toString(),
                 mention.excerpt(),
                 mention.confidence(),
+                threshold,
                 mention.scoredBy().provider(),
                 mention.scoredBy().model(),
                 now());
@@ -117,17 +124,74 @@ public class TriageStore {
     }
 
     /**
+     * Records what a person said an unmatched mention was, if nobody has yet.
+     *
+     * @param workItemId the ticket it is linked to, or {@code null} to dismiss it
+     * @return whether this call decided it
+     */
+    public boolean resolve(String pipelineId, long mentionId, String workItemId, String person) {
+        return jdbc.update(
+                        """
+                        UPDATE unmatched_mention SET state = ?, work_item_id = ?, decided_by = ?, decided_at = ?
+                        WHERE pipeline_id = ? AND id = ? AND state = 'OPEN'""",
+                        workItemId == null ? "DISMISSED" : "LINKED",
+                        workItemId,
+                        person,
+                        now(),
+                        pipelineId,
+                        mentionId)
+                > 0;
+    }
+
+    /**
+     * Adds the comment a person asked for by linking a mention: already accepted, so it was never a proposal.
+     *
+     * @return whether it was added. If not, this meeting already has a comment for that ticket, in any state
+     */
+    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, String person) {
+        return jdbc.update(
+                        """
+                        INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
+                            provider, model, created_at, state, decided_by, decided_at, decided_in_bulk)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, 0)
+                        ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
+                        pipelineId,
+                        mention.chainId().toString(),
+                        workItemId,
+                        mention.excerpt(),
+                        mention.confidence(),
+                        mention.threshold(),
+                        mention.scoredBy().provider(),
+                        mention.scoredBy().model(),
+                        now(),
+                        person,
+                        now())
+                > 0;
+    }
+
+    /**
      * Records how an accepted action went. Nothing happens to one that was not waiting for that.
      *
      * @param error what went wrong, or {@code null} if it was applied
+     * @return whether it was waiting for that
      */
-    public void finish(String pipelineId, long actionId, String error) {
-        jdbc.update(
-                "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
-                (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
-                error,
-                pipelineId,
-                actionId);
+    public boolean finish(String pipelineId, long actionId, String error) {
+        return jdbc.update(
+                        "UPDATE action SET state = ?, error = ? WHERE pipeline_id = ? AND id = ? AND state = 'ACCEPTED'",
+                        (error == null ? ActionState.APPLIED : ActionState.FAILED).name(),
+                        error,
+                        pipelineId,
+                        actionId)
+                > 0;
+    }
+
+    /** Where this meeting's notes are, or empty if CKA could not record it. */
+    public Optional<String> pageLocation(UUID chainId) {
+        return jdbc
+                .queryForList("SELECT page_location FROM meeting WHERE chain_id = ?", String.class, chainId.toString())
+                .stream()
+                .filter(Objects::nonNull)
+                .findFirst();
     }
 
     /** Where a meeting's note is, and what it must be about. */
@@ -200,53 +264,73 @@ public class TriageStore {
      */
     public List<TriagedAction> actions(String pipelineId, ActionState state, int limit) {
         var wanted = state == null ? null : state.name();
-        return jdbc.query(
-                """
+        return jdbc.query("""
                 SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
-                WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""",
-                (row, n) -> {
-                    var decidedBy = row.getString("decided_by");
-                    return new TriagedAction(
-                            row.getLong("id"),
-                            UUID.fromString(row.getString("chain_id")),
-                            row.getString("title"),
-                            ActionType.valueOf(row.getString("type")),
-                            row.getString("work_item_id"),
-                            row.getString("excerpt"),
-                            row.getDouble("confidence"),
-                            row.getDouble("threshold"),
-                            row.getString("provider"),
-                            row.getString("model"),
-                            Instant.ofEpochMilli(row.getLong("created_at")),
-                            ActionState.valueOf(row.getString("state")),
-                            row.getString("error"),
-                            decidedBy,
-                            decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
-                },
-                pipelineId,
-                wanted,
-                wanted,
-                limit);
+                WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""", TriageStore::toAction, pipelineId, wanted, wanted, limit);
+    }
+
+    public Optional<TriagedAction> action(String pipelineId, long actionId) {
+        return jdbc.query("""
+                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                        WHERE a.pipeline_id = ? AND a.id = ?""", TriageStore::toAction, pipelineId, actionId).stream()
+                .findFirst();
+    }
+
+    /** This meeting's comment on a ticket, whatever its state. */
+    public Optional<TriagedAction> comment(String pipelineId, UUID chainId, String workItemId) {
+        return jdbc.query("""
+                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                        WHERE a.pipeline_id = ? AND a.chain_id = ? AND a.work_item_id = ? AND a.type = 'COMMENT'""", TriageStore::toAction, pipelineId, chainId.toString(), workItemId).stream()
+                .findFirst();
+    }
+
+    private static TriagedAction toAction(ResultSet row, int n) throws SQLException {
+        var decidedBy = row.getString("decided_by");
+        return new TriagedAction(
+                row.getLong("id"),
+                UUID.fromString(row.getString("chain_id")),
+                row.getString("title"),
+                ActionType.valueOf(row.getString("type")),
+                row.getString("work_item_id"),
+                row.getString("excerpt"),
+                row.getDouble("confidence"),
+                row.getDouble("threshold"),
+                row.getString("provider"),
+                row.getString("model"),
+                Instant.ofEpochMilli(row.getLong("created_at")),
+                ActionState.valueOf(row.getString("state")),
+                row.getString("error"),
+                decidedBy,
+                decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
     }
 
     /** Newest first. */
     public List<UnmatchedMention> unmatched(String pipelineId, int limit) {
-        return jdbc.query(
-                """
+        return jdbc.query("""
                 SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
-                WHERE u.pipeline_id = ? ORDER BY u.id DESC LIMIT ?""",
-                (row, n) -> new UnmatchedMention(
-                        row.getLong("id"),
-                        UUID.fromString(row.getString("chain_id")),
-                        row.getString("title"),
-                        row.getString("excerpt"),
-                        row.getDouble("confidence"),
-                        Instant.ofEpochMilli(row.getLong("found_at")),
-                        row.getString("state"),
-                        row.getString("work_item_id"),
-                        row.getString("decided_by")),
-                pipelineId,
-                limit);
+                WHERE u.pipeline_id = ? ORDER BY u.id DESC LIMIT ?""", TriageStore::toMention, pipelineId, limit);
+    }
+
+    public Optional<UnmatchedMention> mention(String pipelineId, long mentionId) {
+        return jdbc.query("""
+                        SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
+                        WHERE u.pipeline_id = ? AND u.id = ?""", TriageStore::toMention, pipelineId, mentionId).stream()
+                .findFirst();
+    }
+
+    private static UnmatchedMention toMention(ResultSet row, int n) throws SQLException {
+        return new UnmatchedMention(
+                row.getLong("id"),
+                UUID.fromString(row.getString("chain_id")),
+                row.getString("title"),
+                row.getString("excerpt"),
+                row.getDouble("confidence"),
+                Instant.ofEpochMilli(row.getLong("found_at")),
+                row.getString("state"),
+                row.getString("work_item_id"),
+                row.getString("decided_by"),
+                new Provenance(row.getString("provider"), row.getString("model")),
+                row.getDouble("threshold"));
     }
 
     private long now() {

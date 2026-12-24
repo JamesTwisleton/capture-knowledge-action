@@ -9,6 +9,12 @@ three that can differ between them: the event survives being serialised and read
 reaches the right subscribers and no others, and delivery is asynchronous rather than already
 finished when `publish` returns.
 
+`DurableSubscriptionTest` is T27's: what survives a restart, a crash or a failure. It is the slow one,
+because it restarts, kills and freezes its broker.
+
+- **A restarted container gets a new random port**, so that test fixes its broker's port itself.
+- **Change broker limits with a policy, before subscribing.** They are read when a consumer attaches,
+  so a test that changes one afterwards passes whatever the code does.
 - **It needs a Docker daemon.** Run it with `./mvnw test` on the host; Maven inside a container
   cannot start a sibling container unless it can reach the host's Docker socket.
 - **One broker for the whole class, and the tests run in sequence.** Starting one costs seconds

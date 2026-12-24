@@ -8,6 +8,7 @@ Tests for [`main/.../api`](../../../../../main/java/com/cka/api/AGENTS.md).
 | `MeetingsControllerTest` | meetings, notes, chains, unmatched mentions and trust over HTTP; that no page ID or request reads a file outside the vault |
 | `StatusControllerTest` | with the real timer: a hanging provider holds no request up and is asked once, and requests cost no paid check |
 | `PromptsControllerTest` | listing and saving prompts, the shape of a refusal, and what another website may not do |
+| `ActionsControllerTest` | listing, accepting and rejecting over HTTP, linking and dismissing a mention, whose name is recorded, what is refused, and the open tickets |
 
 - **A real port and a database file of its own**, as `SqlCapturedItemsTest` has: what is being
   tested is the JSON a browser receives, which a call to the controller method would not show.

@@ -2,8 +2,10 @@ package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
@@ -96,12 +98,26 @@ class TriageRecorderTest {
     }
 
     @Test
+    @DisplayName("An event that cannot be stored is not counted as handled")
+    void aFailedWriteFailsItsEvent() {
+        var broken = mock(TriageStore.class);
+        doThrow(new IllegalStateException("the database is locked"))
+                .when(broken)
+                .addMeeting(any(), any(), any());
+        var brokenBus = new InMemoryEventBus();
+        new TriageRecorder(broken, brokenBus).start();
+
+        assertThatThrownBy(() -> brokenBus.publish(captured(REFINEMENT, "Refinement")))
+                .hasMessage("the database is locked");
+    }
+
+    @Test
     @DisplayName("Everything arriving a second time changes nothing, people's decisions included")
     void aRepeatChangesNothing() throws IOException {
         tellTheStory();
 
         bus.published().forEach(bus::publish);
-        recorder.mentionUnmatched(captured(REFINEMENT, "Sprint 14 refinement"), unmatched());
+        recorder.mentionUnmatched(captured(REFINEMENT, "Sprint 14 refinement"), unmatched(), 0.5);
 
         assertSentAs("meetings.json", triage.meetings("default", 50));
         assertSentAs("actions.json", triage.actions("default", null, 100));
@@ -239,8 +255,8 @@ class TriageRecorderTest {
                 .chainId(theirs.chainId())
                 .action(action(ActionType.COMMENT, "1", "theirs", 0.7))
                 .build());
-        recorder.mentionUnmatched(theirs, unmatched());
-        recorder.mentionUnmatched(theirs, unmatched("later"));
+        recorder.mentionUnmatched(theirs, unmatched(), 0.5);
+        recorder.mentionUnmatched(theirs, unmatched("later"), 0.5);
 
         assertThat(triage.meetings("default", 1))
                 .extracting(TriagedMeeting::title)
@@ -263,8 +279,7 @@ class TriageRecorderTest {
                 .containsExactly("later", unmatched().excerpt());
         assertThat(triage.decide("team-b", 1, true, "Sam", false)).isFalse();
 
-        // T23 will let a person deal with one.
-        jdbc.update("UPDATE unmatched_mention SET state = 'DISMISSED' WHERE excerpt = 'later'");
+        triage.resolve("team-b", triage.unmatched("team-b", 50).getFirst().id(), null, "Sam");
         assertThat(triage.meetings("team-b", 50))
                 .extracting(TriagedMeeting::unmatched)
                 .containsExactly(1);
@@ -273,7 +288,7 @@ class TriageRecorderTest {
     @Test
     @DisplayName("Who scored an unmatched mention is kept, for T23 to compare models")
     void whoScoredAnUnmatchedMentionIsKept() {
-        recorder.mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched());
+        recorder.mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched(), 0.5);
 
         assertThat(jdbc.queryForMap("SELECT provider, model FROM unmatched_mention"))
                 .hasToString("{provider=anthropic, model=claude-sonnet-5}");
@@ -283,10 +298,10 @@ class TriageRecorderTest {
     @DisplayName("A list that cannot be written does not stop the meeting being acted on")
     void aMentionThatCannotBeListedIsNotAFailure() {
         var broken = mock(TriageStore.class);
-        doThrow(new IllegalStateException("disk full")).when(broken).addUnmatched(any(), any(), any());
+        doThrow(new IllegalStateException("disk full")).when(broken).addUnmatched(any(), any(), any(), anyDouble());
 
         assertThatCode(() -> new TriageRecorder(broken, bus)
-                        .mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched()))
+                        .mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched(), 0.5))
                 .doesNotThrowAnyException();
     }
 
@@ -294,7 +309,7 @@ class TriageRecorderTest {
     @DisplayName("A proposal whose meeting could not be stored is still shown, without its title")
     void aProposalWithoutItsMeetingIsShown() {
         bus.publish(proposed(action(ActionType.COMMENT, "149", "a passage", 0.78)));
-        recorder.mentionUnmatched(captured(REFINEMENT, "unused"), unmatched());
+        recorder.mentionUnmatched(captured(REFINEMENT, "unused"), unmatched(), 0.5);
 
         assertThat(triage.actions("default", null, 10))
                 .singleElement()
@@ -306,7 +321,7 @@ class TriageRecorderTest {
     private void tellTheStory() {
         bus.publish(captured(REFINEMENT, "Sprint 14 refinement"));
         bus.publish(stored(REFINEMENT, "Sprint 14 refinement", "Sprint 14 refinement.md"));
-        recorder.mentionUnmatched(captured(REFINEMENT, "Sprint 14 refinement"), unmatched());
+        recorder.mentionUnmatched(captured(REFINEMENT, "Sprint 14 refinement"), unmatched(), 0.5);
         bus.publish(proposed(
                 action(ActionType.COMMENT, "149", "Priya: the polling one is still going red now and then.", 0.78)));
         bus.publish(proposed(action(ActionType.CLOSE, "142", "Tom: for the rubber duck, close 142.", 0.93)));

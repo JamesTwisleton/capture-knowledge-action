@@ -10,12 +10,20 @@ stored needed a way back that a person chooses.
 | `PromptsController` | `GET /api/prompts`, `POST /api/prompts` |
 | `MeetingsController` | `GET /api/meetings`, `/api/meetings/{chainId}/note`, `/api/meetings/{chainId}/chain`, `/api/unmatched-mentions`, `/api/trust` |
 | `StatusController` | `GET /api/status`, from what [`ProviderChecks`](../provider/AGENTS.md) last found. Never call `checkHealth` from a request |
+| `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject` |
+| `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
+| `WorkItemsController` | `GET /api/work-items` |
 
 The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,
 is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
+- **The name on a decision never comes from the request.** `DecidingPerson` is the one place
+  that knows it: `CKA_USER_NAME` until T26's sign-in, then `Principal.getName()`.
+- **A refusal gets its status in `RefusedDecisions`**, whichever controller it came through.
+- **A `POST` that reads no body still demands JSON** (`consumes`). A form on another website can send
+  anything else without asking the browser first.
 - **Paths start `/api/`**, apart from Actuator's own `/actuator/`.
 - **The browser calls this cross-origin** (port 3000 to 8080), so each controller carries
   `@CrossOrigin(origins = "${cka.api.allowed-origin}")`. Without it the response is opaque to

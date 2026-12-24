@@ -10,6 +10,7 @@ import java.util.Map;
  * @param type           the issue type, which only organisations have; {@code null} otherwise
  * @param parentIssueUrl the parent's API address, for a sub-issue; {@code null} otherwise
  * @param pullRequest    present only when the "issue" is really a pull request
+ * @param htmlUrl        its page on GitHub
  */
 record GitHubIssue(
         int number,
@@ -18,7 +19,8 @@ record GitHubIssue(
         String state,
         Type type,
         @JsonProperty("parent_issue_url") String parentIssueUrl,
-        @JsonProperty("pull_request") Map<String, Object> pullRequest) {
+        @JsonProperty("pull_request") Map<String, Object> pullRequest,
+        @JsonProperty("html_url") String htmlUrl) {
 
     static final String CLOSED = "closed";
 

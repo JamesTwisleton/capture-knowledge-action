@@ -8,6 +8,7 @@ detail of one implementation, while this package is the composition of the whole
 | | |
 |---|---|
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
+| `TriageConfiguration` | Builds the triage service, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 
@@ -33,7 +34,7 @@ detail of one implementation, while this package is the composition of the whole
   `CKA_PROVIDER_LLM=none` is supported — the capture and knowledge halves work without it — so
   the absence is reported at `INFO` rather than treated as a misconfiguration.
 - **Last stage first, and Capture last.** Capture hands meetings on as soon as it starts, and an
-  event nobody is subscribed to is lost.
+  event nobody has ever subscribed to is lost.
 - **Stages start independently of each other.** Each needs the bus and its own provider: a vault
   with no LLM configured still stores whatever reaches the bus. That is what lets half a pipeline
   be run and demonstrated, and it is why the absent-provider message names one stage rather than

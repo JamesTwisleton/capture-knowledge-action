@@ -117,7 +117,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         if (CLOSED.equals(issue.state())) {
             throw new GitHubException("Could not " + doing + ": it has been closed", null, null);
         }
-        attempt(
+        change(
                 doing,
                 () -> github.post()
                         .uri(URI.create(url))
@@ -127,16 +127,19 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     }
 
     @Override
-    public void close(String workItemId) {
+    public boolean close(String workItemId) {
         var doing = "close issue " + workItemId;
-        issue(workItemId, doing);
-        attempt(
+        if (CLOSED.equals(issue(workItemId, doing).state())) {
+            return false;
+        }
+        change(
                 doing,
                 () -> github.patch()
                         .uri(URI.create(issuesUrl + "/" + workItemId))
                         .body(Map.of("state", CLOSED))
                         .retrieve()
                         .toBodilessEntity());
+        return true;
     }
 
     /**
@@ -198,6 +201,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
             throw new GitHubException("Could not " + doing + ": GitHub's answer was empty", null, null);
         }
         return response;
+    }
+
+    /** One request that changes something. GitHub may have done it although its answer was lost, or was a 5xx. */
+    private void change(String doing, Supplier<?> request) {
+        try {
+            attempt(doing, request);
+        } catch (GitHubException e) {
+            throw e.status() != null && e.status() < 500
+                    ? e
+                    : new GitHubException(
+                            e.getMessage() + ". It may have been done, so check the ticket", e.status(), e);
+        }
     }
 
     /** Runs one request, and says what was being attempted if it fails. */

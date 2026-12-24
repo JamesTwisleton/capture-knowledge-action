@@ -104,7 +104,7 @@ class MeetingsControllerTest {
         act("5", ActionState.FAILED);
         act("6", ActionState.FAILED);
         act("7", ActionState.REJECTED);
-        triage.addUnmatched(PIPELINE, REFINEMENT, mention("the token thing"));
+        triage.addUnmatched(PIPELINE, REFINEMENT, mention("the token thing"), 0.9);
 
         var reply = get("/api/meetings");
 
@@ -137,7 +137,7 @@ class MeetingsControllerTest {
     void listsAreLimited() throws Exception {
         for (var i = 0; i < 201; i++) {
             triage.addMeeting(PIPELINE, ChainId.next(), content("Meeting " + i, "Unknown", "a"));
-            triage.addUnmatched(PIPELINE, REFINEMENT, mention("passage " + i));
+            triage.addUnmatched(PIPELINE, REFINEMENT, mention("passage " + i), 0.9);
         }
 
         assertThat(chainIds("/api/meetings")).hasSize(50);
@@ -172,7 +172,7 @@ class MeetingsControllerTest {
         var expected = example("unmatched-mentions.json");
         triage.addMeeting(PIPELINE, REFINEMENT, content("Sprint 14 refinement", "Sprint Refinement", "refinement"));
         triage.addUnmatched(
-                PIPELINE, REFINEMENT, mention(expected.at("/0/excerpt").asString()));
+                PIPELINE, REFINEMENT, mention(expected.at("/0/excerpt").asString()), 0.9);
         jdbc.update(
                 "UPDATE unmatched_mention SET id = ?, found_at = ?",
                 expected.at("/0/id").asLong(),

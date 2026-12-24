@@ -22,11 +22,16 @@ public class CommentPolicy {
     }
 
     public MeetingComment comment(UUID chainId, Knowledge knowledge, String excerpt) {
+        return comment(chainId, knowledge.content().title(), knowledge.page().location(), excerpt);
+    }
+
+    /** For a comment a person accepted later, when only this much of the meeting is still to hand. */
+    public MeetingComment comment(UUID chainId, String meeting, String pageLocation, String excerpt) {
         return MeetingComment.builder()
                 .chainId(chainId)
-                .meeting(knowledge.content().title())
+                .meeting(meeting)
                 .capturedAt(Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(chainId)))
-                .pageLocation(knowledge.page().location())
+                .pageLocation(pageLocation)
                 .excerpt(includeExcerpt ? excerpt : null)
                 .build();
     }

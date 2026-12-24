@@ -59,8 +59,8 @@ public class ActionStage {
 
     /**
      * How long a meeting may take to judge. Without a limit a slow one would go on asking, and paying,
-     * after the broker had taken its message back, then post late. After about an hour the meetings
-     * queued behind it would be lost.
+     * after the broker had taken its message back, then post late. The meetings queued behind it would
+     * wait all that time.
      */
     private final Duration judgingLimit;
 
@@ -70,20 +70,21 @@ public class ActionStage {
     private final TriageRecorder triage;
 
     public void start() {
-        bus.subscribe(KnowledgeStored.class, stored -> {
+        bus.subscribe("action", KnowledgeStored.class, stored -> {
             Verdict verdict;
             try {
                 var judged = judgeInTime(stored);
                 judged.auditEntries().forEach(Runnable::run);
                 verdict = judged.verdict();
             } catch (RuntimeException e) {
-                // The bus drops the event, so without this entry the chain would simply stop. Logged
+                // The bus sets the event aside, so without this entry the chain would simply stop. Logged
                 // first, in case the audit store is what failed.
                 log.warn("Could not judge the meeting [chain {}]", stored.chainId(), e);
                 audit.judgingFailed(stored, reason(e));
                 throw e;
             }
-            // First, so that a restart while comments are being posted does not lose them.
+            // First, so that a meeting cut off twice while posting comments still has its proposals.
+            var unpublished = new ArrayList<RuntimeException>();
             verdict.propose()
                     .forEach(action -> publish(
                             ActionProposed.builder()
@@ -91,8 +92,16 @@ public class ActionStage {
                                     .chainId(stored.chainId())
                                     .action(action)
                                     .build(),
-                            action));
-            verdict.apply().forEach(action -> publish(apply(stored, action), action));
+                            action,
+                            unpublished));
+            verdict.apply().forEach(action -> publish(apply(stored, action), action, unpublished));
+            if (!unpublished.isEmpty()) {
+                // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
+                // comments twice on one ticket, because the first comment is found there.
+                throw new IllegalStateException(
+                        unpublished.size() + " of the meeting's results could not be published",
+                        unpublished.getFirst());
+            }
         });
     }
 
@@ -186,7 +195,7 @@ public class ActionStage {
                         item -> entries.add(() -> audit.requestNotProposed(stored, item.id(), "it is already closed")));
         notListed.forEach(mention -> {
             entries.add(() -> audit.mentionUnmatched(stored, mention, limits.mentionFloor()));
-            entries.add(() -> triage.mentionUnmatched(stored, mention));
+            entries.add(() -> triage.mentionUnmatched(stored, mention, limits.mentionFloor()));
         });
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))
@@ -326,11 +335,12 @@ public class ActionStage {
     }
 
     /** One that cannot be published does not cost the other tickets their turn. */
-    private void publish(PipelineEvent event, Action action) {
+    private void publish(PipelineEvent event, Action action, List<RuntimeException> unpublished) {
         try {
             bus.publish(event);
         } catch (RuntimeException e) {
             log.error("Could not publish what happened to {} [chain {}]", action.workItemId(), event.chainId(), e);
+            unpublished.add(e);
         }
     }
 

@@ -198,7 +198,7 @@ class GitHubWorkItemProviderTest {
     void aRetryAfterALostAnswerDoesNotPostAgain() {
         github.addIssue(1, "Discussed once");
         var comment = commentAbout("Sprint Refinement");
-        github.losePostAnswer = true;
+        github.loseAnswers = true;
 
         assertThatThrownBy(() -> provider.comment("1", comment))
                 .isInstanceOfSatisfying(
@@ -209,11 +209,36 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName(
+            "A change whose answer is lost or garbled may have been made, and the failure says so. A refusal does not")
+    void anUncertainChangeSaysSo() {
+        github.addIssue(1, "One");
+        github.loseAnswers = true;
+        assertUncertain(true);
+        github.failWritesWith(504, "Gateway Timeout");
+        assertUncertain(true);
+        github.failWritesWith(403, "No");
+        assertUncertain(false);
+    }
+
+    private void assertUncertain(boolean uncertain) {
+        // Another meeting each time, or the marker would stop the second comment.
+        var meeting = "Meeting " + github.requests.size();
+        for (var failure : List.of(
+                catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
+                catchThrowable(() -> provider.close("1")))) {
+            assertThat(failure.getMessage().contains("It may have been done"))
+                    .as(failure.getMessage())
+                    .isEqualTo(uncertain);
+        }
+    }
+
+    @Test
     @DisplayName("Closes an issue")
     void closesAnIssue() {
         github.addIssue(1, "Done");
 
-        provider.close("1");
+        assertThat(provider.close("1")).isTrue();
 
         assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
     }
