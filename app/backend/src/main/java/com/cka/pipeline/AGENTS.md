@@ -59,8 +59,13 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 
 - **The decision and its audit entry are saved first, together; then the tracker is called, outside any
   transaction.** The database has one connection, so a slow tracker must not hold it.
-- **Nothing here is tried twice.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
-  been done. Retrying is T17's, and a person's choice.
+- **Nothing here is tried again by itself.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
+  been done. Trying again is a person's choice: `retry` (T17).
+- **A retry goes through the same `carryOut`**, after moving the row from `FAILED` back to `ACCEPTED`. It is not a
+  second approval, so `decided_by` stays, and `ACTION_RETRIED` and `ACTION_DISMISSED` are not in `humanDecisions()`.
+- **"It may have been done" outlives a retry that fails.** A provider ends such a message with
+  `WorkItemProvider.MAY_BE_DONE`, and `carryOut` keeps it until a try succeeds.
+- **A retried close says that it is one**, because a ticket somebody has reopened must then stay open.
 - **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
   broker after the ticket had changed.
 - **Linking a mention saves a comment that is already `ACCEPTED`**, with the link and in the same
@@ -78,7 +83,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 T10 left the question open and T14 answered it: the steps with no event
 ([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
 caller builds and hands to the store. `ActionStage` calls five of them; `TriageService` calls
-`accepted`, `rejected`, `applied`, `failed`, `mentionLinked` and `mentionDismissed`.
+`accepted`, `rejected`, `applied`, `failed`, `retried`, `dismissed`, `mentionLinked` and `mentionDismissed`.
 
 - **Writing the store directly was fine while an entry was three fields.** Now that it is
   wider, two writers are two vocabularies, and the one that forgets the action type costs the trust

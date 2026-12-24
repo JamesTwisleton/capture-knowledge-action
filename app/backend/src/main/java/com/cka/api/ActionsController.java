@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +45,16 @@ class ActionsController {
     @PostMapping("/reject")
     List<TriagedAction> reject(@RequestBody Decision request) {
         return triage.reject(request.checkedIds(), person.name());
+    }
+
+    @PostMapping(path = "/{id}/retry", consumes = MediaType.APPLICATION_JSON_VALUE)
+    TriagedAction retry(@PathVariable long id) {
+        return triage.retry(id, person.name());
+    }
+
+    @PostMapping(path = "/{id}/dismiss", consumes = MediaType.APPLICATION_JSON_VALUE)
+    TriagedAction dismiss(@PathVariable long id) {
+        return triage.dismissFailed(id, person.name());
     }
 
     /** @param ids the ones the person saw, so that a proposal that came later is never swept in */

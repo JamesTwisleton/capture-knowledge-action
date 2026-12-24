@@ -69,6 +69,9 @@ class CalibrationServiceTest {
     private Verdicts verdicts;
 
     @Autowired
+    private TriageStore triage;
+
+    @Autowired
     private TransactionOperations transaction;
 
     /** The application's own, with the real clock and the setting above. The tests below use another. */
@@ -109,6 +112,19 @@ class CalibrationServiceTest {
                     .containsExactly(Kind.LOWER_THRESHOLD, 0.9, 0.7, 36, 36, 30L);
             assertThat(suggestion.caution()).contains("luck", "each new decision", "Nobody reviews automatic comments");
         });
+    }
+
+    @Test
+    @DisplayName("An accepted comment that failed still says the ticket was meant, once retried or dismissed (T17)")
+    void aFailedCommentIsStillAnAcceptedOne() {
+        comments(36, 0.72, 0.9, "FAILED", false, YESTERDAY, "claude-sonnet-5");
+        jdbc.queryForList("SELECT id FROM action", Long.class)
+                .forEach(id -> assertThat(id % 2 == 0 ? triage.retry("default", id) : triage.dismiss("default", id))
+                        .isTrue());
+
+        assertThat(calibration.suggestions())
+                .extracting(CalibrationSuggestion::kind, CalibrationSuggestion::supporting)
+                .containsExactly(tuple(Kind.LOWER_THRESHOLD, 36));
     }
 
     @Test

@@ -226,7 +226,7 @@ class GitHubWorkItemProviderTest {
         var meeting = "Meeting " + github.requests.size();
         for (var failure : List.of(
                 catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
-                catchThrowable(() -> provider.close("1")))) {
+                catchThrowable(() -> provider.close("1", false)))) {
             assertThat(failure.getMessage().contains("It may have been done"))
                     .as(failure.getMessage())
                     .isEqualTo(uncertain);
@@ -234,11 +234,30 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName("A retry never closes an issue somebody has reopened. A person who agrees to close it now can")
+    void aRetryLeavesAReopenedIssueOpen() {
+        github.addIssue(1, "Reopened");
+        github.addIssue(2, "Never closed");
+        // On GitHub's second page, and not the last thing that happened.
+        for (var event : List.of("labeled", "closed", "reopened", "labeled")) {
+            github.events.add(Map.of("event", event));
+        }
+
+        assertThatThrownBy(() -> provider.close("1", true))
+                .isInstanceOf(GitHubException.class)
+                .hasMessageContaining("somebody has reopened it");
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+
+        assertThat(provider.close("1", false)).isTrue();
+        assertThat(provider.close("2", true)).isTrue();
+    }
+
+    @Test
     @DisplayName("Closes an issue")
     void closesAnIssue() {
         github.addIssue(1, "Done");
 
-        assertThat(provider.close("1")).isTrue();
+        assertThat(provider.close("1", false)).isTrue();
 
         assertThat(github.requests.getLast()).isEqualTo("PATCH /repos/acme/shop/issues/1 {\"state\":\"closed\"}");
     }
@@ -252,7 +271,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("2", commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
-        assertThatThrownBy(() -> provider.close("2"))
+        assertThatThrownBy(() -> provider.close("2", false))
                 .isInstanceOf(GitHubException.class)
                 .hasMessageContaining("pull request");
 
@@ -268,7 +287,7 @@ class GitHubWorkItemProviderTest {
         assertThatThrownBy(() -> provider.comment("1", commentAbout("Sprint Refinement")))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
-        assertThatThrownBy(() -> provider.close("1"))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isEqualTo(403));
     }
@@ -285,7 +304,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"#1", "", "1/../2", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
-        assertThatThrownBy(() -> provider.close(identifier)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);
         assertThatThrownBy(() -> provider.comment(identifier, commentAbout("Sprint Refinement")))
                 .isInstanceOf(GitHubException.class);
 
@@ -302,7 +321,7 @@ class GitHubWorkItemProviderTest {
         for (var failure : List.of(
                 catchThrowable(() -> provider.candidatePool()),
                 catchThrowable(() -> provider.comment("1", commentAbout("Sprint Refinement"))),
-                catchThrowable(() -> provider.close("1")))) {
+                catchThrowable(() -> provider.close("1", false)))) {
             assertThat(failure)
                     .isInstanceOfSatisfying(
                             GitHubException.class, e -> assertThat(e.status()).isEqualTo(status))
@@ -317,7 +336,7 @@ class GitHubWorkItemProviderTest {
         github.failWith(200, "");
 
         assertThatThrownBy(provider::candidatePool).isInstanceOf(GitHubException.class);
-        assertThatThrownBy(() -> provider.close("1")).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close("1", false)).isInstanceOf(GitHubException.class);
     }
 
     @Test
@@ -325,7 +344,7 @@ class GitHubWorkItemProviderTest {
     void unreachableHasNoStatus() {
         github.close();
 
-        assertThatThrownBy(() -> provider.close("1"))
+        assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
                         GitHubException.class, e -> assertThat(e.status()).isNull())
                 .hasMessageContaining("close issue 1 in acme/shop");

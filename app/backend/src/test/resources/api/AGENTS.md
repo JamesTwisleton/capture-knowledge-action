@@ -13,6 +13,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `unstored.json`, `unstored-retry-request.json` | `GET /api/captures/unstored`, `POST …/retry` | T09, exists |
 | `actions.json` | `GET /api/actions`, and the reply to a decision | T15 B |
 | `decide-request.json` | `POST /api/actions/accept`, `POST /api/actions/reject` | T15 B |
+| `actions.json`, one item of it | The reply to `POST /api/actions/{id}/retry` and `…/dismiss`, which take `{}` | T17 |
 | `work-items.json` | `GET /api/work-items` | T15 B |
 | `unmatched-mentions.json` | `GET /api/unmatched-mentions`. One item of it is the reply to a link or a dismissal | T15 C, T23 |
 | `link-request.json` | `POST /api/unmatched-mentions/{id}/link`. `…/dismiss` takes `{}` | T23 |
@@ -22,15 +23,19 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
 
-- **The files tell one story**: two meetings, and seven actions covering every state a person sees.
+- **The files tell one story**: two meetings, and seven actions in every state but two.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
   down, so that it shows all three states.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
-- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
-  `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. Two have no
+  example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
+  count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
+- **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
+  "Retry all" is one request for each failure on the screen.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
 - **Moving a line names one line and `from`, where the person saw it.** If the line has moved since, or would

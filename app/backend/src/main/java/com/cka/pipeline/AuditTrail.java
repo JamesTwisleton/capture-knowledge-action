@@ -129,6 +129,19 @@ public class AuditTrail {
                 .build());
     }
 
+    /** A person had a failed action tried again. */
+    public void retried(ActionProposed failed, String human) {
+        audit.record(decision(failed, AuditStep.ACTION_RETRIED, "Retried", human));
+    }
+
+    /** A person gave a failed action up. @param error the failure they gave up on, which may say it was done */
+    public void dismissed(ActionProposed failed, String error, String human) {
+        audit.record(about(failed, AuditStep.ACTION_DISMISSED, failed.action())
+                .detail(describe("Dismissed", failed.action()) + ", which had failed: " + error)
+                .decider(Decider.human(human))
+                .build());
+    }
+
     /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
     public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, String human) {
         audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, human)

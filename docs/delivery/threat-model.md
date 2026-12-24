@@ -44,7 +44,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 - *Gap:* the debugger in attack 1 can still read the password.
 
 **3. An anonymous caller uses the API.**
-- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). List the meetings and read any transcript (`api/MeetingsController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it (`api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`). Change the prompts used for later summaries (`api/PromptsController.java`). Move a line, so that CKA comments by itself from a low score, or stops noticing tickets (`api/CalibrationController.java`).
+- *How:* list unstored meetings, or retry one, which pays for another summary (`api/UnstoredCapturesController.java`). List the meetings and read any transcript (`api/MeetingsController.java`). Read what meetings said about tickets, and accept a proposal, which comments on a ticket or closes it, or have a failed one tried again or given up for good (`api/ActionsController.java`). Link an unmatched mention, which comments on any open ticket of the repository, or dismiss it for good; the reply to either quotes the meeting (`api/UnmatchedMentionsController.java`). Change the prompts used for later summaries (`api/PromptsController.java`). Move a line, so that CKA comments by itself from a low score, or stops noticing tickets (`api/CalibrationController.java`).
 - *Stops it today:* the cross-origin rule limits other websites' scripts, not direct callers. Only notes inside the vault can be read (`MarkdownVaultKnowledgeProvider.java`), and a provider's status is shown without its error text. A meeting's history, a failed action and some refusals do hold what GitHub answered, unless that repeats the token.
 - *Gap:* **T26**. Nothing in this API checks who is asking. The `Host` check (T26) stops the one way around the cross-origin rule, a website that makes its own name point at this computer.
 
@@ -81,7 +81,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 
 | Question | Answer today | Ticket |
 |---|---|---|
-| Can you show who approved what? | Partly. Every accept, reject, link, dismissal and moved line is recorded with a name, but it is one name for the whole installation (`CKA_USER_NAME`), whoever clicked (`api/DecidingPerson.java`) | **T26** verifies names |
+| Can you show who approved what? | Partly. Every accept, reject, retry, link, dismissal and moved line is recorded with a name, but it is one name for the whole installation (`CKA_USER_NAME`), whoever clicked (`api/DecidingPerson.java`) | **T26** verifies names |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
 | Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
