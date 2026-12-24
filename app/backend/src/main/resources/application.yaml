@@ -274,6 +274,10 @@ cka:
     # For one attempt, of three at most. It normally answers in under a second.
     timeout-seconds: ${JEV_TIMEOUT_SECONDS:10}
 
+  # T19. On, the demo's GitHub issues can be put back to their starting state. Never for real work.
+  demo:
+    mode: ${CKA_DEMO_MODE:false}
+
 ---
 # An organisation's deployment: SPRING_PROFILES_ACTIVE=production. SecurityConfiguration also
 # refuses to start without an identity provider here, or with the local account.
