@@ -105,6 +105,7 @@ export function usePolled<T>(path: string): Polled<T> {
     document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       latest = -1;
+      setAnswer({}); // Another path's answer must not appear under this one's heading.
       ask.current = () => {}; // A change answered after the page has gone must not start it again.
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibilityChanged);

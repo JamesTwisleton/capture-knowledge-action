@@ -20,6 +20,17 @@ const answer = (page: Page, url: string, json: unknown) => page.route(url, (rout
 const stopBackEnd = (page: Page) => page.route(`${BACK_END}/**`, (route) => route.abort());
 const connection = (page: Page) => page.locator('[data-connection-state]');
 
+/** Opens the page and waits until every question has its first answer. */
+async function open(page: Page) {
+  await page.goto('/');
+  await expect(connection(page)).toHaveAttribute('data-connection-state', 'connected');
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+  await settle(page);
+}
+
+/** Lets answers reach the page and requests reach the test, before counting them or moving the clock. */
+const settle = (page: Page) => page.waitForTimeout(200);
+
 /** What the page asked for from now on. */
 function countAsks(page: Page, url: string) {
   const asked: string[] = [];
@@ -91,6 +102,7 @@ test('a meeting is stuck after 10 minutes, and not before', async ({ page }) => 
   const stuck = section(page, 'Stuck meetings');
   await expect(stuck.getByRole('heading', { name: 'Stand-up' })).toBeVisible();
   await expect(stuck).toContainText('Captured 10 minutes ago');
+  await expect(stuck).toContainText('Trying again pays for another summary');
   await expect(stuck).toContainText('Being written up now: 1');
   await expect(stuck).not.toContainText('Retrospective');
 
@@ -133,7 +145,37 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
   await expect(button).toBeDisabled();
   showList();
   await expect(section(page, 'Stuck meetings')).toContainText('None.');
+  await page.clock.runFor(60_000);
+  await expect(page.getByText('Asked for')).toHaveCount(0);
   expect(sent).toEqual([{ title: 'Budget / 2027?' }]);
+});
+
+test('a meeting stuck a second time can be tried again', async ({ page }) => {
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T08:00:00Z' }]);
+  await open(page);
+  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  await button.click();
+  await expect(page.getByText('Asked for Stand-up')).toBeVisible();
+  await expect(button).toBeDisabled();
+
+  // Captured again while nobody was looking, so the page never saw the list without it.
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
+  await settle(page);
+  await page.clock.runFor(3_000);
+  await expect(button).toBeEnabled();
+});
+
+test('a retry with no answer fails after 10 seconds, and trying again clears the message', async ({ page }) => {
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
+  await page.route(`${UNSTORED}/retry`, () => {});
+  await open(page);
+  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  await button.click();
+  await expect(button).toBeDisabled();
+  await page.clock.runFor(10_000);
+  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('Cannot connect to the back end.');
+  await button.click();
+  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveCount(0);
 });
 
 test('a retry that fails says why, and can be tried again', async ({ page }) => {
@@ -153,8 +195,7 @@ test('a retry that fails says why, and can be tried again', async ({ page }) => 
 });
 
 test('a back end that stops leaves the last answer, says so, and recovers', async ({ page }) => {
-  await page.goto('/');
-  await expect(provider(page, 'Summaries')).toBeVisible();
+  await open(page);
 
   await stopBackEnd(page);
   await page.clock.runFor(3_000);
@@ -203,14 +244,16 @@ test('a page that is refused says so, while the back end is still connected', as
 });
 
 test('asks every 3 seconds, stops while hidden, and asks at once on return', async ({ page }) => {
-  await page.goto('/');
-  await expect(provider(page, 'Summaries')).toBeVisible();
+  await open(page);
   const asked = countAsks(page, STATUS);
   await page.clock.runFor(3_000);
   await expect.poll(() => asked.length).toBe(1);
 
+  await settle(page); // The answer has to be in first, or there is no timer to stop.
   await setHidden(page, true);
+  await settle(page);
   await page.clock.runFor(60_000);
+  await settle(page);
   expect(asked.length).toBe(1);
 
   await setHidden(page, false);
@@ -229,8 +272,7 @@ test('ages are right on return, before a slow answer arrives', async ({ page }) 
 });
 
 test('an answer that is not JSON is a problem, and does not replace the last one', async ({ page }) => {
-  await page.goto('/');
-  await expect(provider(page, 'Summaries')).toBeVisible();
+  await open(page);
   await page.route(STATUS, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Router</h1>' }));
   await page.clock.runFor(3_000);
   await expect(section(page, 'Connections')).toContainText('The back end gave an unreadable answer.');
@@ -238,15 +280,14 @@ test('an answer that is not JSON is a problem, and does not replace the last one
 });
 
 test('asking early replaces the next question, and does not add one', async ({ page }) => {
-  await page.goto('/');
-  await expect(provider(page, 'Summaries')).toBeVisible();
+  await open(page);
   const asked = countAsks(page, STATUS);
   const early = page.waitForResponse(STATUS);
   await setHidden(page, false);
   await (await early).finished();
-  await page.waitForTimeout(200);
+  await settle(page);
   await page.clock.runFor(3_000);
-  await page.waitForTimeout(200);
+  await settle(page);
   expect(asked.length).toBe(2);
 });
 
@@ -258,7 +299,9 @@ test('hiding the tab while an answer is on its way stops the asking too', async 
   await setHidden(page, true);
   release();
   await expect(provider(page, 'First answer')).toBeVisible();
+  await settle(page);
   await page.clock.runFor(60_000);
+  await settle(page);
   expect(asked.length).toBe(1);
 });
 
@@ -272,7 +315,7 @@ test('an answer that arrives after a newer one is ignored', async ({ page }) => 
   const late = page.waitForResponse(STATUS);
   release();
   await (await late).finished();
-  await page.waitForTimeout(200);
+  await settle(page);
   await expect(provider(page, 'Later answer')).toBeVisible();
 });
 
@@ -314,11 +357,13 @@ test("words from a meeting or a provider are shown, never run", async ({ page })
   await expect(page.locator('main img, main b')).toHaveCount(0);
 });
 
-test('nothing is wider than the screen, however long a title is', async ({ page }) => {
+test('nothing is wider than the screen, and a finger can hit the button', async ({ page, isMobile }) => {
   await answer(page, UNSTORED, [{ title: 'x'.repeat(300), capturedAt: '2026-12-22T09:00:00Z' }]);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'xxx' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const button = await page.getByRole('button').boundingBox();
+  if (isMobile) expect(button?.height).toBeGreaterThanOrEqual(44);
 });
 
 test('a stuck meeting can be tried again from the keyboard', async ({ page, isMobile }) => {

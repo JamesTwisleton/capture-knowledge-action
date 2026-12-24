@@ -3,16 +3,22 @@ import { Age } from '../components/Age';
 import { request, type UnstoredCapture } from '../lib/api';
 
 const STUCK_AFTER_MS = 10 * 60_000;
+const SAY_ASKED_FOR_MS = 60_000;
 
 export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture[]; refresh: () => void }) {
   const [asked, setAsked] = useState<string>();
+  const onAsked = (title: string) => {
+    setAsked(title);
+    setTimeout(setAsked, SAY_ASKED_FOR_MS, undefined);
+  };
   // A meeting is on this list from the moment it is captured, so most are only waiting their turn.
   const stuck = captures.filter((c) => Date.now() - new Date(c.capturedAt).getTime() > STUCK_AFTER_MS);
   const waiting = captures.length - stuck.length;
   return (
     <>
       {stuck.map((capture) => (
-        <StuckMeeting key={capture.title} {...capture} refresh={refresh} onAsked={setAsked} />
+        // Captured again is a new row, or its button would still be off from last time.
+        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={onAsked} />
       ))}
       <p className="muted" role="status">
         {asked && `Asked for ${asked}. It is captured again if its recording is still in the folder.`}

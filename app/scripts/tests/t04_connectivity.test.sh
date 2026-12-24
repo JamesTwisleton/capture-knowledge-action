@@ -5,7 +5,7 @@
 # is destructive.
 #
 # Why a browser: the page decides its colour in client-side JavaScript, so curl only ever
-# sees the server-rendered "Checking…" placeholder — it cannot observe this criterion at
+# sees the server-rendered "Connecting…" placeholder — it cannot observe this criterion at
 # all. The CORS bug fixed in #24 is the cautionary tale: curl saw a perfectly healthy
 # backend while every real browser showed "Unreachable" indefinitely.
 #
@@ -74,7 +74,7 @@ trap 'restore_backend; rm -rf "$PROFILE"' EXIT
 # backgrounds Chrome, waits for the *output* to be complete, and then kills it — the dump
 # itself is correct and complete, it is only the shutdown that hangs. (Verified: without
 # --virtual-time-budget Chrome exits cleanly but dumps at the load event, which is always
-# before the fetch resolves, so the page still reads "Checking…". The budget is required.)
+# before the fetch resolves, so the page still reads "Connecting…". The budget is required.)
 #
 # stderr is kept rather than discarded, in $BROWSER_ERR, so diagnose() below can explain a
 # browser that failed to start instead of just reporting an empty page.

@@ -9,7 +9,7 @@ check before assuming it still is).
 | Apply a code change | Just save — the dev server polls the mounted source and rebuilds |
 | Dependencies | `npm ci` against the committed lockfile; never `npm install` in the image |
 | Work without a backend | `npm run mock`, and beside it `NEXT_PUBLIC_API_URL=http://localhost:8180 npx next dev -p 3100` |
-| Browser tests | `npx playwright install chromium webkit` once, then `npm test` |
+| Browser tests | `npx playwright install chromium webkit` once, then `npm test`. It uses the same two ports, so stop those first |
 | Debugger | Always listening on 9229 — just attach, or open `chrome://inspect` |
 
 ## Conventions
