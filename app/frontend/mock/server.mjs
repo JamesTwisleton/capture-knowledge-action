@@ -19,6 +19,8 @@ const ANSWERS = {
   'GET /api/captures/unstored': 'unstored.json',
   'POST /api/captures/unstored/retry': 204,
   'GET /api/actions': 'actions.json',
+  'POST /api/actions/accept': 'actions.json',
+  'POST /api/actions/reject': 'actions.json',
   'GET /api/work-items': 'work-items.json',
   'GET /api/unmatched-mentions': 'unmatched-mentions.json',
   'GET /api/trust': 'trust.json',
@@ -27,7 +29,7 @@ const ANSWERS = {
 };
 
 createServer(async (request, response) => {
-  const { pathname } = new URL(request.url, 'http://mock');
+  const { pathname, searchParams } = new URL(request.url, 'http://mock');
   // As the real one does, it lets only the front end's address read its answers.
   response.setHeader('Access-Control-Allow-Origin', process.env.FRONT_END ?? 'http://localhost:3100');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN');
@@ -42,5 +44,7 @@ createServer(async (request, response) => {
   }
   const answer = ANSWERS[`${request.method} ${pathname}`] ?? 404;
   if (typeof answer === 'number') return response.writeHead(answer).end();
-  response.end(await readFile(new URL(answer, EXAMPLES)));
+  const example = await readFile(new URL(answer, EXAMPLES));
+  const state = searchParams.get('state');
+  response.end(state ? JSON.stringify(JSON.parse(example).filter((action) => action.state === state)) : example);
 }).listen(8180, () => console.log('Mock back end on http://localhost:8180'));

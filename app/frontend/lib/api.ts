@@ -24,6 +24,31 @@ export type Status = {
 
 export type UnstoredCapture = { title: string; capturedAt: string };
 
+/** Something CKA proposed or did to a ticket. */
+export type Action = {
+  id: number;
+  /** Null when CKA could not record the meeting. */
+  meetingTitle: string | null;
+  type: 'COMMENT' | 'CLOSE';
+  workItemId: string;
+  excerpt: string;
+  confidence: number;
+  threshold: number;
+  provider: string;
+  model: string;
+  createdAt: string;
+  /** ACCEPTED is being carried out now. DISMISSED comes with PR 71. */
+  state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
+  error: string | null;
+  /** Null when nobody has decided, or when CKA acted by itself. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+};
+
+export type Ticket = { id: string; title: string; url: string | null };
+
+export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
+
 /** Who is signed in. */
 export type Me = {
   name: string;
@@ -78,17 +103,20 @@ export function useMayDecide() {
   return role === 'APPROVER' || role === 'ADMINISTRATOR';
 }
 
+/** Refused because of who is asking, so nothing was done. */
+export class NoAccess extends Error {}
+
 /** Somebody else is signed in now, or nobody, so the change was not sent. */
-export class NotSent extends Error {}
+export class NotSent extends NoAccess {}
 
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
   let response: Response;
   let text: string;
   try {
     response = await fetch(API_URL + path, {
-      signal: AbortSignal.timeout(NO_ANSWER_MS),
+      signal: AbortSignal.timeout(noAnswerMs),
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       ...(csrf && {
@@ -106,12 +134,12 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   const answer = parse(text);
   if (response.status === 401) {
     learn(null);
-    throw new Error('Sign in to see this.');
+    throw new NoAccess('Sign in to see this.');
   }
   if (path === '/api/me' && response.ok) learn(answer);
   // Known before anything is shown, so that no button appears, or goes, a moment after its text.
   else if (path !== '/api/me' && path.startsWith('/api/') && !me) await request('/api/me');
-  if (response.status === 403) throw new Error('Your access does not allow this. Ask your CKA administrator.');
+  if (response.status === 403) throw new NoAccess('Your access does not allow this. Ask your CKA administrator.');
   if (!response.ok) {
     throw new Error(answer?.detail || `The back end answered with an error (${response.status}).`);
   }

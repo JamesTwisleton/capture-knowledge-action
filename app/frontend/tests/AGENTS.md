@@ -8,4 +8,5 @@ Chrome and in WebKit, Safari's engine, at iPad and iPhone sizes.
 - **Answer with `page.route`** for a state the example JSON does not have.
 - Find things as a person would, by role and name, not by class.
 
-They prove nothing about the real back end. That it can be read from a browser is `t04_connectivity.test.sh`.
+They prove nothing about the real back end. [`tests-real/`](../tests-real/AGENTS.md) does, for signing in, accepting and being
+refused.

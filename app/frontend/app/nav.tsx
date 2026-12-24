@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 // Each new page adds its line here.
-const PAGES = [{ href: '/', label: 'Status' }];
+const PAGES = [
+  { href: '/', label: 'Status' },
+  { href: '/triage', label: 'Triage' },
+];
 
 export function Nav() {
   const here = usePathname();
