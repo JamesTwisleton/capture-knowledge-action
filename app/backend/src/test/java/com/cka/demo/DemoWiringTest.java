@@ -10,6 +10,7 @@ import com.cka.CaptureKnowledgeActionApplication;
 import com.cka.core.MentionScores;
 import com.cka.core.Provenance;
 import com.cka.provider.ProviderFactory;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.testsupport.Browser;
@@ -235,6 +236,11 @@ class DemoWiringTest {
             assertThat(read(browser, path + "/chain").path(0).path("detail").asString())
                     .contains("There was no such meeting");
         });
+        assertThat(application.getBean(CapturedItems.class).confirmedStored())
+                .as("CKA knows the notes as its own")
+                .containsExactlyInAnyOrderElementsOf(meetings.valueStream()
+                        .map(meeting -> meeting.path("title").asString())
+                        .toList());
         assertThat(meetings.path(0).path("capturedAt").asString())
                 .as("the newest is a day old")
                 .startsWith(LocalDate.now(ZoneOffset.UTC).minusDays(1).toString());
