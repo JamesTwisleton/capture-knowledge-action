@@ -11,14 +11,14 @@ import { Waiting } from './waiting';
 export default function TriagePage() {
   // By state, because the plain list is the newest 100, and an old one may still wait behind those.
   const waiting = usePolled<Action[]>('/api/actions?state=PENDING&limit=1000');
-  const failed = usePolled<Action[]>('/api/actions?state=FAILED');
+  const failed = usePolled<Action[]>('/api/actions?state=FAILED&limit=1000');
   const newest = usePolled<Action[]>('/api/actions');
   const trust = usePolled<Trust[]>('/api/trust');
   // Once both have been answered, so that opening the page asks for the titles once.
   const listed = [waiting, failed].every(({ data, problem }) => data || problem);
   const shown = listed ? [...(waiting.data ?? []), ...(failed.data ?? [])] : [];
   const tickets = useTickets(shown.map((action) => action.workItemId));
-  const refresh = () => [waiting, failed, newest].forEach((list) => list.refresh());
+  const refresh = () => Promise.all([waiting, failed, newest].map((list) => list.refresh()));
 
   return (
     <>

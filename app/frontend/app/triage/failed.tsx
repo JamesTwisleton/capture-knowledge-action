@@ -16,7 +16,7 @@ export function Failed({
   failed: Action[];
   newest?: Action[];
   tickets: Tickets;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 }) {
   const kept = useKept(failed, ({ id }) => id);
   if (!kept.length) return <p className="muted">None.</p>;
@@ -29,7 +29,7 @@ export function Failed({
         {!gone && <p className="problem">{outcome(action)}</p>}
         <Answers<Action>
           id={action.id}
-          of={`${closes ? 'close' : 'comment on'} ${action.workItemId}`}
+          of={`${closes ? 'close' : 'comment on'} ${action.workItemId}${action.meetingTitle ? `, from ${action.meetingTitle}` : ''}`}
           choices={[
             {
               ask: 'POST /api/actions/{id}/retry',

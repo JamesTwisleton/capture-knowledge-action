@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { NoAccess, request, useMay } from '../lib/api';
 
 /** Some of these ask the ticket system, which can be slow. */
@@ -30,9 +30,11 @@ export function Answers<T>({
   choices: Choice<T>[];
   /** Said in place of the buttons, when nobody needs to do anything. */
   became?: string | false;
-  refresh: () => void;
+  /** Reads the list again. */
+  refresh: () => Promise<unknown>;
 }) {
   const may = useMay();
+  const costs = useId();
   const status = useRef<HTMLParagraphElement>(null);
   const [sending, setSending] = useState(false);
   const [said, setSaid] = useState<string | false>(false);
@@ -49,8 +51,9 @@ export function Answers<T>({
       const unsure = e instanceof NoAccess ? '' : ' If it was carried out after all, this will say so soon.';
       setProblem(`“${label}” failed. ${(e as Error).message.replace(/\.?$/, '.')}${unsure}`);
     }
+    // After a failure too: it may have been done. Until the list says so, the buttons would look as if nothing had been.
+    await refresh();
     setSending(false);
-    refresh(); // After a failure too: it may have been done.
   };
 
   const over = said || became;
@@ -59,19 +62,20 @@ export function Answers<T>({
     <div className="answers">
       {!over && !sending && (
         <>
-          {offered.map(({ label, means }) => (
-            <p key={label} className="muted small">
+          {offered.map(({ label, means }, i) => (
+            <p key={label} id={costs + i} className="muted small">
               <strong>{label}:</strong> {means}
             </p>
           ))}
           {!offered.length && <p className="muted small">Your access lets you read this, and not answer it.</p>}
           <div className="p-actions">
-            {offered.map((choice) => (
+            {offered.map((choice, i) => (
               <button
                 key={choice.label}
                 className={`btn ${choice.look ?? ''}`}
                 onClick={() => press(choice)}
                 aria-label={`${choice.label}: ${of}`}
+                aria-describedby={costs + i}
               >
                 {choice.label}
               </button>

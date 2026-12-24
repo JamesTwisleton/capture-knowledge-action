@@ -70,9 +70,11 @@ export type Action = {
   decidedAt: string | null;
 };
 
-/** A step CKA could not finish for a whole meeting. The null title is of an event CKA cannot read. */
+/** A step CKA could not finish for a whole meeting. */
 export type FailedStep = {
   id: number;
+  /** Null for an event CKA cannot read, which can only be dismissed. */
+  chainId: string | null;
   meetingTitle: string | null;
   step: string;
   error: string;
@@ -218,13 +220,13 @@ export type Polled<T> = {
   /** Why the latest request failed. */
   problem?: string;
   /** Asks now, for after a change. */
-  refresh: () => void;
+  refresh: () => Promise<void>;
 };
 
 /** Asks for `path` every 3 seconds while the page is visible. */
 export function usePolled<T>(path: string): Polled<T> {
   const [answer, setAnswer] = useState<{ data?: T; problem?: string }>({});
-  const ask = useRef(() => {});
+  const ask = useRef(async () => {});
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -257,7 +259,7 @@ export function usePolled<T>(path: string): Polled<T> {
     return () => {
       latest = -1;
       setAnswer({}); // Another path's answer must not appear under this one's heading.
-      ask.current = () => {}; // A change answered after the page has gone must not start it again.
+      ask.current = async () => {}; // A change answered after the page has gone must not start it again.
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibilityChanged);
     };

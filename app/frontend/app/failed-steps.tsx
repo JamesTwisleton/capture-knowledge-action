@@ -3,21 +3,24 @@ import { Answers, type Choice } from '../components/Answers';
 import { type FailedStep, useMay } from '../lib/api';
 import { useKept } from '../lib/use-kept';
 
-/** What went wrong, and what doing it again costs. */
+/** What follows once a meeting has its note. The decision provider may be another company than the summary's. */
+const THEN_JUDGES =
+  'Then CKA looks for the meeting’s tickets: that sends the transcript to the decision provider, may be paid for too, and may comment on tickets by itself.';
+
+/** What went wrong, and what doing it again costs and sends. */
 const STEPS: Record<string, { failed: string; again: string }> = {
   summarise: {
     failed: 'Its summary could not be written.',
-    again:
-      'sends the transcript to the AI model again, and may pay for another summary. If that works, CKA carries on with the meeting and looks for its tickets, which may be paid for too.',
+    again: `sends the transcript to the AI model again, and may pay for another summary. ${THEN_JUDGES}`,
   },
   knowledge: {
     failed: 'Its note could not be saved.',
-    again: 'saves the note from the summary CKA already has. Then CKA looks for the meeting’s tickets, which may be paid for.',
+    again: `saves the note from the summary CKA already has. ${THEN_JUDGES}`,
   },
   action: {
     failed: 'CKA could not work out which tickets it was about.',
     again:
-      'sends the transcript to the same provider again, and may pay for every question again. CKA may then comment on tickets by itself.',
+      'sends the transcript to the provider CKA is set to use, and may pay for every question again. CKA may then comment on tickets by itself.',
   },
 };
 const OWN_RECORDS = { failed: 'CKA could not keep its own record of it.', again: 'costs nothing, and sends nothing to anybody.' };
@@ -25,22 +28,22 @@ const OWN_RECORDS = { failed: 'CKA could not keep its own record of it.', again:
 /** What CKA_PROVIDER_DECISION calls it, and what a person would. */
 const PROVIDERS: Record<string, string> = { jev: 'Jev', langchain4j: 'the AI model that writes the summaries' };
 
-export function FailedSteps({ steps, refresh }: { steps: FailedStep[]; refresh: () => void }) {
+export function FailedSteps({ steps, refresh }: { steps: FailedStep[]; refresh: () => Promise<unknown> }) {
   const kept = useKept(steps, ({ id }) => id);
   if (!kept.length) return <p className="muted">None.</p>;
   return kept.map(({ thing, gone }) => <Failed key={thing.id} step={thing} gone={gone} refresh={refresh} />);
 }
 
-function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refresh: () => void }) {
-  const { id, meetingTitle, error, failedAt, state, switchTo, whyNotSwitch } = step;
+function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refresh: () => Promise<unknown> }) {
+  const { id, chainId, meetingTitle, error, failedAt, state, switchTo, whyNotSwitch } = step;
   const { failed, again } = STEPS[step.step] ?? OWN_RECORDS;
   const may = useMay();
+  const name = meetingTitle ?? (chainId ? 'A meeting CKA could not record' : 'Something CKA cannot read');
   const noNote = step.step === 'summarise' || step.step === 'knowledge';
   const say = ({ state }: FailedStep) => (state === 'DISMISSED' ? 'Dismissed.' : state === 'DONE' && 'Done.');
 
   const choices: Choice<FailedStep>[] = [];
-  // CKA cannot do again what it cannot read.
-  if (meetingTitle !== null) {
+  if (chainId) {
     choices.push({ ask: 'POST /api/failed-steps/{id}/retry', label: 'Try again', means: again, say });
   }
   if (switchTo) {
@@ -60,17 +63,17 @@ function Failed({ step, gone, refresh }: { step: FailedStep; gone: boolean; refr
   });
 
   return (
-    <article className="warning-box" aria-label={meetingTitle ?? 'Something CKA cannot read'}>
-      <h3>{meetingTitle ?? 'Something CKA cannot read'}</h3>
+    <article className="warning-box" aria-label={name}>
+      <h3>{name}</h3>
       <p>
-        {meetingTitle && failed} {error.replace(/\.?$/, '.')} <Age at={failedAt} />
+        {chainId && failed} {error.replace(/\.?$/, '.')} <Age at={failedAt} />
       </p>
       {state === 'FAILED' && !gone && whyNotSwitch && may('POST /api/failed-steps/{id}/switch') && (
         <p className="muted small">Why you cannot switch provider: {whyNotSwitch}.</p>
       )}
       <Answers
         id={id}
-        of={meetingTitle ?? 'something CKA cannot read'}
+        of={name}
         choices={choices}
         became={
           gone

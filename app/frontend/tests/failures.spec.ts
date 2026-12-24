@@ -67,7 +67,7 @@ test('a failed comment can be tried again, and its card says what became of it',
   await expect(card).toContainText('Failed: GitHub answered 502. CKA tried it by itself.');
   await expect(card).toContainText('Try again: posts the comment, unless it did arrive the first time. No AI model is asked.');
   await expect(card).toContainText('Dismiss: CKA gives this up, and leaves the ticket as it is. This cannot be undone.');
-  await card.getByRole('button', { name: 'Try again: comment on 138' }).click();
+  await card.getByRole('button', { name: 'Try again: comment on 138, from Sprint 14 refinement' }).click();
 
   await expect(card.getByRole('status')).toHaveText('Comment posted. CKA did it by itself.');
   await expect(card.getByRole('button')).toHaveCount(0);
@@ -100,7 +100,7 @@ test('a dismissed failure stays where it was, and says so', async ({ page }) => 
   state.reply = { state: 'DISMISSED' };
   await page.goto('/triage');
   const card = failed(page, 'Comment on ticket 138');
-  await card.getByRole('button', { name: 'Dismiss: comment on 138' }).click();
+  await card.getByRole('button', { name: 'Dismiss: comment on 138, from Sprint 14 refinement' }).click();
   await expect(card.getByRole('status')).toHaveText('Failed, then dismissed.');
   await expect(card.getByRole('button')).toHaveCount(0);
   expect(state.sent).toEqual(['POST actions 7 dismiss {}']);
@@ -172,7 +172,7 @@ test('a meeting CKA could not finish says what failed, and what each choice cost
   await page.goto('/');
   const judging = unfinished(page, 'Stand-up');
   await expect(judging).toContainText('CKA could not work out which tickets it was about. Jev answered 503. 9 minutes ago');
-  await expect(judging).toContainText('sends the transcript to the same provider again, and may pay for every question again');
+  await expect(judging).toContainText('sends the transcript to the provider CKA is set to use, and may pay for every question again');
   await expect(judging).toContainText(
     'Switch provider: sends this meeting’s transcript to the AI model that writes the summaries, which may be another company, and may pay for it.',
   );
@@ -180,7 +180,7 @@ test('a meeting CKA could not finish says what failed, and what each choice cost
 
   const note = unfinished(page, 'Sprint 15 planning');
   await expect(note).toContainText('Its note could not be saved. Could not write a note to the vault at /vault.');
-  await expect(note).toContainText('saves the note from the summary CKA already has. Then CKA looks for');
+  await expect(note).toContainText('saves the note from the summary CKA already has. Then CKA looks for the meeting’s tickets: that sends the transcript to the decision provider');
   await expect(note).toContainText('it goes back to “Stuck meetings”');
 });
 
@@ -215,7 +215,18 @@ for (const [button, answer] of [
     state.reply = { state: 'RETRYING' };
     await page.goto('/');
     const card = unfinished(page, 'Stand-up');
+    await expect(card.getByRole('button', { name: button })).toHaveAccessibleDescription(/may pay for/);
+    let listNow = () => {};
+    const held = new Promise<void>((resolve) => (listNow = resolve));
+    await page.route(`${BACK_END}/api/failed-steps`, async (route) => {
+      await held;
+      await route.fallback();
+    });
     await card.getByRole('button', { name: button }).click();
+    await expect.poll(() => state.sent).toHaveLength(1);
+    await settle(page);
+    await expect(card.getByRole('button')).toHaveCount(0); // Its answer is here, and the list that shows it is not.
+    listNow();
     await expect(card.getByRole('status')).toHaveText('CKA is trying again. Looking for tickets can take 25 minutes.');
     await expect(card.getByRole('button')).toHaveCount(0);
     expect(state.sent).toEqual([`POST failed-steps 2 ${answer} {}`]);
@@ -234,7 +245,7 @@ for (const [button, answer] of [
 }
 
 test('dismissing a meeting says so, and what CKA cannot read can only be dismissed', async ({ page }) => {
-  const state = await backEnd(page, { steps: [{ ...NOTE, meetingTitle: null, error: 'Unreadable' }] });
+  const state = await backEnd(page, { steps: [{ ...NOTE, chainId: null, meetingTitle: null, error: 'Unreadable' }] });
   state.reply = { state: 'DISMISSED' };
   await page.goto('/');
   const card = unfinished(page, 'Something CKA cannot read');
@@ -242,6 +253,29 @@ test('dismissing a meeting says so, and what CKA cannot read can only be dismiss
   await card.getByRole('button', { name: 'Dismiss' }).click();
   await expect(card.getByRole('status')).toHaveText('Dismissed.');
   expect(state.sent).toEqual(['POST failed-steps 1 dismiss {}']);
+});
+
+test('a meeting CKA never recorded can still be tried again', async ({ page }) => {
+  await backEnd(page, { steps: [{ ...NOTE, meetingTitle: null, step: 'audit' }] });
+  await page.goto('/');
+  await expect(unfinished(page, 'A meeting CKA could not record').getByRole('button')).toHaveText(['Try again', 'Dismiss']);
+});
+
+test('a failure that is in no list any more sends you to the ticket', async ({ page }) => {
+  const state = await backEnd(page, { actions: [COMMENT] });
+  await page.goto('/triage');
+  const card = failed(page, 'Comment on ticket 138');
+  await expect(card.getByRole('button')).toHaveCount(2);
+  await settle(page);
+  state.actions = [];
+  await page.clock.runFor(3_000);
+  await expect(card.getByRole('status')).toHaveText('This has been answered. If its result does not show here, check the ticket.');
+});
+
+test('a hundred failures and more are all asked for', async ({ page }) => {
+  const asked = page.waitForRequest((request) => request.url().includes('state=FAILED'));
+  await page.goto('/triage');
+  expect((await asked).url()).toContain('limit=1000');
 });
 
 test('says so when nothing has failed', async ({ page }) => {
@@ -274,32 +308,64 @@ test('each person has the buttons that the back end would let them use, and no o
   expect(await buttons('/triage', 'Failed')).toEqual(['Try again', 'Dismiss']);
 });
 
-test('a press where another button was a moment ago does nothing', async ({ page }) => {
-  const second = { ...action(1), id: 20, workItemId: '160' };
-  const state = await backEnd(page, { actions: [action(1), COMMENT] });
+for (const next of ['a later press', 'the keyboard']) {
+  test(`a press where another button was a moment ago does nothing, and ${next} works`, async ({ page }) => {
+    const second = { ...action(1), id: 20, workItemId: '160' };
+    const state = await backEnd(page, { actions: [action(1), COMMENT] });
+    await page.goto('/triage');
+    const retry = failed(page, 'Comment on ticket 138').getByRole('button', { name: 'Try again' });
+    const accept = page.getByRole('button', { name: 'Accept: comment on 160' });
+    const sent: string[] = [];
+    page.on('request', (request) => request.method() === 'POST' && sent.push(request.url()));
+    await retry.scrollIntoViewIfNeeded();
+    await settle(page);
+
+    // A new proposal pushes the failures down. Its own button goes where Try again was, however the page is laid out.
+    const was = (await retry.boundingBox())!;
+    state.actions = [action(1), second, COMMENT];
+    // A browser may scroll to hide the move, but older ones do not.
+    await page.addStyleTag({ content: `* { overflow-anchor: none } [aria-label^="Accept: comment on 160"] { position: absolute; top: ${was.y + (await page.evaluate(() => scrollY))}px; left: ${was.x}px }` });
+    await page.clock.runFor(3_000);
+    await expect(accept).toBeAttached();
+    const { x, y } = (await accept.boundingBox())!;
+    // Another change straight after does not make the first one old.
+    await page.evaluate(() => document.querySelector('h1')!.before(document.createElement('hr')));
+    await settle(page);
+    await page.mouse.click(x + 5, y + 5);
+    await settle(page);
+    expect(sent).toEqual([]);
+
+    if (next === 'the keyboard') await accept.press('Enter');
+    else {
+      await page.clock.runFor(600);
+      await page.mouse.click(x + 5, y + 5);
+    }
+    await expect.poll(() => sent).toEqual([`${BACK_END}/api/actions/accept`]);
+  });
+}
+
+test('the button you aimed at still works when the browser scrolls to keep it under your finger', async ({ page }) => {
+  const second = { ...COMMENT, id: 9, workItemId: '128' };
+  const state = await backEnd(page, { actions: [action(1), COMMENT, second] });
+  state.reply = { state: 'APPLIED' };
   await page.goto('/triage');
+  // Cards of one height, so that the first failure moves to exactly where the second was on the page.
+  await page.addStyleTag({ content: '.proposal { height: 700px; margin: 0 0 20px } section { margin-top: 0 }' });
   const retry = failed(page, 'Comment on ticket 138').getByRole('button', { name: 'Try again' });
-  const accept = page.getByRole('button', { name: 'Accept: comment on 160' });
-  const sent: string[] = [];
-  page.on('request', (request) => request.method() === 'POST' && sent.push(request.url()));
-  await retry.scrollIntoViewIfNeeded();
+  await page.clock.runFor(60_000); // The ages change, so where the buttons are is noticed again.
   await settle(page);
-
-  // A new proposal pushes the failures down. Its own button goes where Try again was, however the page is laid out.
-  const was = (await retry.boundingBox())!;
-  state.actions = [action(1), second, COMMENT];
-  // Chrome scrolls to hide the move, and Safari does not, so Chrome is stopped from it here.
-  await page.addStyleTag({ content: `* { overflow-anchor: none } [aria-label^="Accept: comment on 160"] { position: absolute; top: ${was.y + (await page.evaluate(() => scrollY))}px; left: ${was.x}px }` });
-  await page.clock.runFor(3_000);
-  await expect(accept).toBeAttached();
-  const { x, y } = (await accept.boundingBox())!;
-  await page.mouse.click(x + 5, y + 5);
-  await settle(page);
-  expect(sent).toEqual([]);
-
   await page.clock.runFor(600);
+  await retry.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+  await settle(page);
+  const { x, y } = (await retry.boundingBox())!;
+  state.actions = [action(1), { ...action(1), id: 20, workItemId: '160' }, COMMENT, second];
+  await page.clock.runFor(3_000);
+  await expect(page.getByRole('button', { name: 'Accept: comment on 160' })).toBeAttached();
+  await settle(page);
+  await page.evaluate((moved) => scrollBy(0, moved), (await retry.boundingBox())!.y - y); // For one that did not.
+  expect((await retry.boundingBox())!.y).toBeCloseTo(y, 0);
   await page.mouse.click(x + 5, y + 5);
-  await expect.poll(() => sent).toEqual([`${BACK_END}/api/actions/accept`]);
+  await expect.poll(() => state.sent).toEqual(['POST actions 7 retry {}']);
 });
 
 test('words from a failure are shown as text', async ({ page }) => {
