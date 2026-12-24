@@ -32,8 +32,8 @@ with Mockito mocks for the providers and the real in-memory bus from
   itself would fail them.
 - **`TriageRecorderTest` holds the API contract.** It publishes one story and compares what comes out with
   the example JSON the front end is built on. Change the JSON and the story together.
-- **`TriageServiceTest` is what a click does**, on a real database: races, a stop halfway, and a save that
-  fails. `AcceptOnGitHubTest` in `provider/workitem` repeats the important ones with the real GitHub client.
+- **`TriageServiceTest` is what a click does**, on a proposal or an unmatched mention, on a real database:
+  races, a stop halfway, and a save that fails. `AcceptOnGitHubTest` in `provider/workitem` repeats the important ones with the real GitHub client.
 - **`ActionStageWiringTest` proves the application starts the stage, the audit trail and the recorder.** Every
   other test here wires them by hand, which is how the trail came to be tested and never started.
 - **`PipelineRestartTest` starts and stops the real application**, cutting it off inside each stage. It

@@ -33,9 +33,9 @@ public class TriageRecorder {
      * Has no event, for the reason {@link AuditTrail#mentionUnmatched} has none. The Action stage calls
      * this before it posts anything, so a failure here is logged and costs the meeting nothing else.
      */
-    public void mentionUnmatched(PipelineEvent about, Mention mention) {
+    public void mentionUnmatched(PipelineEvent about, Mention mention, double floor) {
         try {
-            triage.addUnmatched(about.pipelineId(), about.chainId(), mention);
+            triage.addUnmatched(about.pipelineId(), about.chainId(), mention, floor);
         } catch (RuntimeException e) {
             log.warn("Could not list an unmatched mention [chain {}]", about.chainId(), e);
         }

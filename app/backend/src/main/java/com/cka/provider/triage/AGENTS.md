@@ -6,7 +6,7 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 
 | | |
 |---|---|
-| Tables | `meeting`, `action`, `unmatched_mention`, created by `V8__triage.sql` |
+| Tables | `meeting`, `action`, `unmatched_mention`, created by `V8__triage.sql`; `V9` adds a mention's floor |
 | Filled by | [`TriageRecorder`](../../pipeline/TriageRecorder.java), from the bus |
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
@@ -14,12 +14,15 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
   by a restart is judged again (T27). The row that exists wins, with one exception: an applied action replaces a
   proposal or a failure nobody decided on, because the comment is on the ticket.
-- **Only `TriageService` calls `decide` and `finish`**, so that a decision is never saved without its audit
+- **Only `TriageService` calls `decide`, `resolve`, `addLinked` and `finish`**, so that a decision is never saved without its audit
   entry.
-- **`decide` and `finish` each check the state in the `UPDATE` itself.** Reading it first would let two
+- **`decide`, `resolve` and `finish` each check the state in the `UPDATE` itself.** Reading it first would let two
   clicks both find it `PENDING`.
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks
   it, because the two stored numbers say so.
+- **A comment made by linking a mention carries the mention's score and the floor it had reached**, never
+  the comment line. So its confidence is at or above its threshold too, and calibration (T23, part 3) must
+  leave out both kinds by that rule: the line did not hold them back.
 - **`decided_in_bulk` is stored and not sent.** T23 reads it.
 - **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a
   path. Part C reads the note by the first, and an accepted comment needs the second. The second is null
