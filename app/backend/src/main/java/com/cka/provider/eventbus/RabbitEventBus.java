@@ -170,7 +170,7 @@ public class RabbitEventBus implements EventBus {
 
     @Override
     public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
-        if (!names.add(name)) {
+        if (names.contains(name)) {
             throw new IllegalArgumentException(
                     "Two subscribers are called " + name + ", so each would get only half the events");
         }
@@ -197,6 +197,8 @@ public class RabbitEventBus implements EventBus {
                 .build();
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
+        // Not before, or one that failed here could not be tried again without a restart.
+        names.add(name);
 
         // Declared and bound before the listener starts, deliberately. The binding is what makes
         // the broker keep an event, so anything published from here on is held in the queue even
