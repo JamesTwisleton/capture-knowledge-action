@@ -238,9 +238,11 @@ class DemoResetTest {
                 () -> when(watcher.titles()).thenReturn(Set.of("Sprint Refinement")),
                 () -> when(watcher.titles()).thenThrow(new IllegalArgumentException("Drive said no")),
                 () -> when(bus.isBusy()).thenReturn(true),
-                () -> when(failed.open("default"))
-                        .thenReturn(List.of(new FailedEvent(
-                                1L, null, null, "summarise", "x", false, Instant.EPOCH, FailedEvent.State.RETRYING))));
+                () -> when(failed.open("default")).thenReturn(List.of(aStep(FailedEvent.State.RETRYING))));
+    }
+
+    private static FailedEvent aStep(FailedEvent.State state) {
+        return new FailedEvent(1L, null, null, "summarise", "x", false, Instant.EPOCH, state);
     }
 
     @Test
@@ -257,6 +259,16 @@ class DemoResetTest {
             assertThat(aNoteFromTheDemo()).exists();
             Mockito.reset(watcher, bus, failed);
         });
+    }
+
+    @Test
+    @DisplayName("A step that failed and waits for a person does not block a reset, which clears it")
+    void aFailedStepIsNotBusy() {
+        when(failed.open("default")).thenReturn(List.of(aStep(FailedEvent.State.FAILED)));
+
+        reset();
+
+        assertThat(meetings()).isEqualTo(12);
     }
 
     @Test
@@ -480,9 +492,8 @@ class DemoResetTest {
         github.comments.put(1, CKAS_COMMENT);
         var started = System.nanoTime();
 
-        var reset = demoReset();
-        reset.pauseAfterWriteMillis =
-                new DemoReset(null, null, null, null, null, null, null, null).pauseAfterWriteMillis;
+        var reset = withItsPauses(_ -> using(provider()), folders.vault());
+
         reset.reset(REPOSITORY);
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(3));
@@ -510,6 +521,12 @@ class DemoResetTest {
     }
 
     private DemoReset demoReset(PipelineProviders providers, Path vault) {
+        var reset = withItsPauses(providers, vault);
+        reset.pauseAfterWriteMillis = 0;
+        return reset;
+    }
+
+    private DemoReset withItsPauses(PipelineProviders providers, Path vault) {
         var beans = new StaticListableBeanFactory(Map.of("watcher", watcher, "bus", bus));
         var reset = new DemoReset(
                 providers,
@@ -521,7 +538,6 @@ class DemoResetTest {
                 beans.getBeanProvider(RabbitEventBus.class),
                 Clock.systemUTC());
         reset.vault = vault.toString();
-        reset.pauseAfterWriteMillis = 0;
         return reset;
     }
 

@@ -9,7 +9,7 @@ exists only with `CKA_DEMO_MODE=true`.
 | `DemoRepository` | Every check on the repository, and every write to GitHub |
 | `DemoData` | Every check on the database and vault, and the only code that deletes local data |
 | `DemoHistory` | The invented decisions in [`demo/history.json`](../../../../resources/demo/history.json), written the way real ones are |
-| `DemoStart` | Stops CKA starting in demo mode with real data |
+| `DemoStart` | Stops CKA starting in demo mode with real data, or out of it with the demo's |
 | `SeedIssue` | One issue in [`demo/issues.json`](../../../../resources/demo/issues.json), and its hidden marker |
 
 - **A write goes in `DemoRepository` and a deletion in `DemoData`, nowhere else.** Their constructors are private

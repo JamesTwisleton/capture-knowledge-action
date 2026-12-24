@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,14 @@ final class DemoData {
             SELECT name FROM sqlite_master WHERE type = 'table'
                 AND name NOT LIKE 'sqlite%' AND name NOT IN ('flyway_schema_history', 'prompt', 'action_threshold')""";
 
+    /** Prompts people wrote, which are always added and never changed in place. */
+    private static final String ADDED_PROMPTS =
+            "FROM prompt WHERE version > 1 OR content_type NOT IN ('Sprint Refinement', 'General')";
+
+    private static final String MOVED_LINES = """
+            FROM action_threshold WHERE pipeline_id <> 'default' OR mention <> 0.9 OR mention_floor <> 0.5
+                OR close <> 0.9 OR mention_moved_at IS NOT NULL OR mention_floor_moved_at IS NOT NULL""";
+
     private final JdbcOperations jdbc;
     private final Path vault;
 
@@ -45,11 +54,12 @@ final class DemoData {
                     isMarked(jdbc) || isEmpty(jdbc),
                     "the database holds data, and does not say that it is the demo's. " + startEmpty(database));
             require(
-                    Files.notExists(vault) || Files.exists(vault.resolve(VAULT_MARK)) || isEmpty(vault),
+                    Files.notExists(vault) || isMarked(vault) || isEmpty(vault),
                     "the vault holds files, and does not say that it is the demo's. " + startEmpty(vault.toString()));
             return new DemoData(jdbc, vault);
         } catch (IOException e) {
-            throw new IllegalStateException("Demo reset refused, and nothing was changed: could not check " + e, e);
+            throw new IllegalStateException(
+                    "Demo reset refused, and no notes or history were deleted: could not check " + e, e);
         }
     }
 
@@ -59,13 +69,17 @@ final class DemoData {
         var vault = real(Path.of(vaultPath).toAbsolutePath().normalize());
         var folder = real(Path.of(database).toAbsolutePath()).getParent();
         require(
-                folder.endsWith(Path.of("data", "demo")) && folder.equals(vault.getParent()),
+                isDemos(folder) && folder.equals(vault.getParent()),
                 "the database and the vault are not both directly inside data/demo, so they may be the real ones");
         return vault;
     }
 
+    static boolean isDemos(Path folder) {
+        return folder.endsWith(Path.of("data", "demo"));
+    }
+
     /** Follows every link in it, and works for a path whose last parts do not exist yet. */
-    private static Path real(Path path) throws IOException {
+    static Path real(Path path) throws IOException {
         return Files.exists(path, LinkOption.NOFOLLOW_LINKS)
                 ? path.toRealPath()
                 : real(path.getParent()).resolve(path.getFileName());
@@ -76,16 +90,29 @@ final class DemoData {
     }
 
     private static boolean isEmpty(JdbcOperations jdbc) {
-        return jdbc.queryForList(TABLES, String.class).stream()
-                .allMatch(table ->
-                        jdbc.queryForList("SELECT 1 FROM " + table + " LIMIT 1").isEmpty());
+        return jdbc.queryForList(TABLES, String.class).stream().allMatch(table -> hasNone(jdbc, "FROM " + table))
+                && hasNone(jdbc, ADDED_PROMPTS)
+                && hasNone(jdbc, MOVED_LINES);
+    }
+
+    private static boolean hasNone(JdbcOperations jdbc, String rows) {
+        return jdbc.queryForList("SELECT 1 " + rows + " LIMIT 1").isEmpty();
+    }
+
+    /** A link does not count, because it can lead to a real file. */
+    private static boolean isMarked(Path vault) {
+        return Files.isRegularFile(vault.resolve(VAULT_MARK), LinkOption.NOFOLLOW_LINKS);
     }
 
     /** Hidden files do not count: a Mac leaves one in every folder that was looked at. */
     private static boolean isEmpty(Path vault) throws IOException {
         try (var files = Files.list(vault)) {
-            return files.allMatch(file -> file.getFileName().toString().startsWith("."));
+            return files.allMatch(DemoData::isHidden);
         }
+    }
+
+    private static boolean isHidden(Path path) {
+        return path.getFileName().toString().startsWith(".");
     }
 
     private static String startEmpty(String what) {
@@ -94,7 +121,8 @@ final class DemoData {
 
     private static void require(boolean passed, String reason) {
         if (!passed) {
-            throw new IllegalStateException("Demo reset refused, and nothing was changed: " + reason + ".");
+            throw new IllegalStateException(
+                    "Demo reset refused, and no notes or history were deleted: " + reason + ".");
         }
     }
 
@@ -102,7 +130,7 @@ final class DemoData {
     void wipe() {
         jdbc.queryForList(TABLES, String.class).forEach(table -> jdbc.update("DELETE FROM " + table));
         // What the migrations put there. DemoDataTest compares the result with a new database.
-        jdbc.update("DELETE FROM prompt WHERE version > 1 OR content_type NOT IN ('Sprint Refinement', 'General')");
+        jdbc.update("DELETE " + ADDED_PROMPTS);
         jdbc.update("DELETE FROM action_threshold WHERE pipeline_id <> 'default'");
         jdbc.update("""
                 UPDATE action_threshold SET mention = 0.9, mention_floor = 0.5, close = 0.9,
@@ -110,8 +138,14 @@ final class DemoData {
         jdbc.execute("PRAGMA application_id = " + DATABASE_MARK);
         try {
             Files.createDirectories(vault);
-            Files.writeString(
-                    vault.resolve(VAULT_MARK), "This is the CKA demo's vault. Keep nothing of your own in it.\n");
+            if (!isMarked(vault)) {
+                // Fails if the name is taken, so it can never write over what a link leads to.
+                Files.writeString(
+                        vault.resolve(VAULT_MARK),
+                        "This is the CKA demo's vault. Keep nothing of your own in it.\n",
+                        StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE);
+            }
             // Goes through no link, so nothing outside the vault can be reached.
             Files.walkFileTree(vault, new DeleteNotes());
         } catch (IOException e) {
@@ -124,14 +158,12 @@ final class DemoData {
         /** Such as Obsidian's settings. */
         @Override
         public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
-            return folder.getFileName().toString().startsWith(".")
-                    ? FileVisitResult.SKIP_SUBTREE
-                    : FileVisitResult.CONTINUE;
+            return isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
         }
 
         @Override
         public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-            if (attributes.isRegularFile() && file.toString().endsWith(".md")) {
+            if (attributes.isRegularFile() && file.toString().endsWith(".md") && !isHidden(file)) {
                 Files.delete(file);
             }
             return FileVisitResult.CONTINUE;

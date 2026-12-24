@@ -109,7 +109,23 @@ class DemoDataTest {
                     Files.createDirectory(f.data().resolve("vault"));
                     return new Setup(f.database(), f.vault().toString());
                 }),
-                // Two that no path can show: the same thing Docker does when the wrong folder is mounted.
+                mistake("the vault's mark is a link to a real note", "the vault holds files", f -> {
+                    Files.createDirectory(f.vault());
+                    Files.createSymbolicLink(
+                            f.vault().resolve(DemoData.VAULT_MARK),
+                            f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
+                    return new Setup(f.database(), f.vault().toString());
+                }),
+                mistake("a real database with nothing but a prompt of its own", "the database holds data", f -> {
+                    realDatabaseWith(
+                            f, "INSERT INTO prompt (content_type, version, instructions) VALUES ('Retro', 1, 'x')");
+                    return new Setup(f.database(), f.vault().toString());
+                }),
+                mistake("a real database with nothing but a line that was moved", "the database holds data", f -> {
+                    realDatabaseWith(f, "UPDATE action_threshold SET mention = 0.7");
+                    return new Setup(f.database(), f.vault().toString());
+                }),
+                // Two more that no path can show: the same thing Docker does when the wrong folder is mounted.
                 mistake("the demo's database is the real one under a second name", "the database holds data", f -> {
                     Files.createLink(f.database(), f.data().resolve("db/cka.db"));
                     return new Setup(f.database(), f.vault().toString());
@@ -121,6 +137,15 @@ class DemoDataTest {
                             f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
                     return new Setup(f.database(), f.vault().toString());
                 }));
+    }
+
+    /** Started and hardly used, and then in the demo's place. */
+    private static void realDatabaseWith(DemoFolders folders, String change) throws IOException {
+        var real = folders.data().resolve("db/started.db");
+        var jdbc = DemoFolders.open(real);
+        jdbc.update(change);
+        DemoFolders.close(jdbc);
+        Files.createLink(folders.database(), real);
     }
 
     private static Arguments mistake(String name, String reason, Mistake mistake) {
@@ -213,6 +238,20 @@ class DemoDataTest {
 
         assertThat(folders.realData()).isEqualTo(before);
         assertThat(folders.vault().resolve(".obsidian/template.md")).exists();
+        assertThat(folders.vault().resolve("Linked.md")).exists();
+    }
+
+    @Test
+    @DisplayName("A mark that shares its file with a secret is never written to")
+    void neverWritesOverAMark() throws IOException {
+        Files.createDirectory(folders.vault());
+        Files.createLink(
+                folders.vault().resolve(DemoData.VAULT_MARK), folders.data().resolve("secrets/cka.llm.api-key"));
+        var before = folders.realData();
+
+        wipe(open(folders.database()), folders.vault().toString());
+
+        assertThat(folders.realData()).isEqualTo(before);
     }
 
     @Test
@@ -220,10 +259,12 @@ class DemoDataTest {
     void hiddenFilesAreNotData() throws IOException {
         Files.createDirectory(folders.vault());
         Files.writeString(folders.vault().resolve(".DS_Store"), "x");
+        Files.writeString(folders.vault().resolve(".private.md"), "x");
 
         wipe(open(folders.database()), folders.vault().toString());
 
         assertThat(folders.vault().resolve(DemoData.VAULT_MARK)).exists();
+        assertThat(folders.vault().resolve(".private.md")).exists();
     }
 
     private static void wipe(JdbcTemplate jdbc, String vault) {

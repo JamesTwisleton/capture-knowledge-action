@@ -10,8 +10,11 @@ import com.cka.CaptureKnowledgeActionApplication;
 import com.cka.core.MentionScores;
 import com.cka.core.Provenance;
 import com.cka.provider.ProviderFactory;
+import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.testsupport.Browser;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -64,12 +67,15 @@ class DemoWiringTest {
     @Configuration
     static class AModel {
 
+        static DecisionProvider inUse;
+
         @Bean
         ProviderFactory<DecisionProvider> model() {
             var model = mock(DecisionProvider.class);
             when(model.checkIsPaid()).thenReturn(true);
             when(model.scoreMentions(any(), any()))
                     .thenReturn(new MentionScores(Map.of("1", 0.5), 0.5, new Provenance("test", "in-use")));
+            inUse = model;
             return new ProviderFactory<>("test", _ -> model);
         }
     }
@@ -110,10 +116,8 @@ class DemoWiringTest {
     @ValueSource(strings = {"not set", "", "false", "yes", "1"})
     @DisplayName("Anything but CKA_DEMO_MODE=true answers 404, and nothing is asked of GitHub")
     void offUnlessTrue(String mode) {
-        // With the demo's own data, so that demo mode is the only thing missing.
-        var browser = mode.equals("not set")
-                ? start(folders.database(), folders.vault())
-                : start(folders.database(), folders.vault(), "--CKA_DEMO_MODE=" + mode);
+        var others = mode.equals("not set") ? new String[0] : new String[] {"--CKA_DEMO_MODE=" + mode};
+        var browser = start(folders.data().resolve("db/new.db"), folders.data().resolve("vault"), others);
 
         var answer = browser.post("/api/demo/reset", naming(FakeDemoGitHub.REPOSITORY));
 
@@ -143,6 +147,33 @@ class DemoWiringTest {
 
         assertThat(folders.realData()).isEqualTo(before);
         assertThat(folders.data().resolve("demo/new.db")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName(
+            "Out of demo mode it does not start with the demo's database or vault, where a reset would delete real work")
+    void doesNotStartRealWorkInTheDemo() {
+        var realDatabase = folders.data().resolve("db/new.db");
+        var realVault = folders.data().resolve("vault");
+
+        assertThatThrownBy(() -> start(folders.database(), realVault))
+                .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+        assertThatThrownBy(() -> start(realDatabase, folders.vault()))
+                .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+
+        assertThat(folders.database()).doesNotExist();
+        assertThat(realDatabase).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("A vault on a disk that is not plugged in does not stop real work from starting")
+    void startsWithAVaultThatIsNotThere() throws Exception {
+        var vault = Files.createSymbolicLink(directory.resolve("vault"), directory.resolve("not plugged in"));
+
+        assertThat(start(folders.data().resolve("db/new.db"), vault)
+                        .get("/api/status")
+                        .statusCode())
+                .isEqualTo(200);
     }
 
     @Test
@@ -203,7 +234,7 @@ class DemoWiringTest {
     }
 
     @Test
-    @DisplayName("After a line was moved and a prompt edited, a second reset gives the starting state again")
+    @DisplayName("After a line was moved, a second reset gives the starting state again")
     void resetsAgain() {
         var browser = startDemo();
         browser.post("/api/demo/reset", naming(FakeDemoGitHub.REPOSITORY));
@@ -219,7 +250,8 @@ class DemoWiringTest {
     }
 
     @Test
-    @DisplayName("A refusal answers 409 with the reason, and GitHub failing answers 502")
+    @DisplayName(
+            "A refusal answers 409 with the reason, GitHub or the model failing answers 502, and anything else says so too")
     void saysWhatWentWrong() {
         var browser = startDemo();
 
@@ -227,12 +259,21 @@ class DemoWiringTest {
         var empty = browser.post("/api/demo/reset", "{}");
         github.failingWrite = 1;
         var failed = browser.post("/api/demo/reset", naming(FakeDemoGitHub.REPOSITORY));
+        when(AModel.inUse.scoreMentions(any(), any()))
+                .thenThrow(new DecisionFailedException("no answer", null))
+                .thenThrow(new UncheckedIOException(new IOException("disk full")));
+        var noModel = browser.post("/api/demo/reset", naming(FakeDemoGitHub.REPOSITORY));
+        var broken = browser.post("/api/demo/reset", naming(FakeDemoGitHub.REPOSITORY));
 
         assertThat(refused.statusCode()).isEqualTo(409);
         assertThat(refused.body()).contains("the request does not name");
         assertThat(empty.statusCode()).isEqualTo(409);
         assertThat(failed.statusCode()).isEqualTo(502);
         assertThat(failed.body()).contains("no notes or history were deleted");
+        assertThat(noModel.statusCode()).isEqualTo(502);
+        assertThat(noModel.body()).contains("no notes or history were deleted", "no answer");
+        assertThat(broken.statusCode()).isEqualTo(500);
+        assertThat(broken.body()).contains("Try again", "disk full");
     }
 
     @Test

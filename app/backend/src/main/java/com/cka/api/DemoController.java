@@ -35,6 +35,9 @@ class DemoController {
                     HttpStatus.BAD_GATEWAY,
                     "Reset stopped, and no notes or history were deleted: " + e.getMessage() + ". Try again",
                     e);
+        } catch (RuntimeException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Reset stopped halfway. Try again: " + e.getMessage(), e);
         }
     }
 
