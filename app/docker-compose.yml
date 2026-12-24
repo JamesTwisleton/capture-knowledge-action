@@ -1,7 +1,8 @@
 name: capture-knowledge-action
 
-# Ports and credentials come from .env (copy .env.example). Compose reads that file
+# Ports and settings come from .env (copy .env.example). Compose reads that file
 # twice: to interpolate ${...} below, and via env_file to hand every value to the backend.
+# Secrets are files instead, because "docker inspect" shows a container's variables.
 #
 # Every port is published on 127.0.0.1. Without that prefix Docker listens on all network
 # interfaces, and there is no sign-in: anyone on the same network could use the API or run
@@ -42,6 +43,9 @@ services:
       # database in any SQL client.
       - ./data/vault:/data/vault
       - ./data/db:/data/db
+      # The backend reads every file in these two as the Spring setting it is named after.
+      - ./secrets:/run/secrets/cka:ro
+      - broker-password:/run/secrets/broker:ro
     networks:
       - cka-network
     depends_on:
@@ -91,11 +95,10 @@ services:
     container_name: cka-event-bus
     ports:
       - "127.0.0.1:${EVENT_BUS_PORT:-5672}:5672"
-      - "127.0.0.1:${EVENT_BUS_MGMT_PORT:-15672}:15672"
-    environment:
-      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-guest}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS:-guest}
+    entrypoint: ["bash", "/start-broker.sh"]
     volumes:
+      - ./scripts/start-broker.sh:/start-broker.sh:ro
+      - broker-password:/run/broker
       - event-bus-data:/var/lib/rabbitmq
     networks:
       - cka-network
@@ -115,4 +118,5 @@ networks:
 volumes:
   frontend-node-modules:
   frontend-next:
+  broker-password:
   event-bus-data:
