@@ -180,16 +180,22 @@ h3 { font-size: 15.5px; }
 }
 .proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
 
-/* Over the page, because a message inside it would push the buttons down. */
-.over-the-page { position: fixed; inset: auto 16px 16px; z-index: 20; pointer-events: none; }
-.over-the-page p {
+/* Over the page, because a message inside it would push the buttons down. It must take the taps on it: the button
+   that it covers may close a ticket. */
+.over-the-page {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 20;
   max-width: 640px;
-  margin: 8px auto 0;
+  margin: 0 auto;
   padding: 12px 16px;
   border: 1px solid var(--warning);
   border-radius: var(--radius);
   background: var(--surface-2);
 }
+/* Not hidden: a screen reader announces only what appears in something that was there already. */
+.over-the-page:empty { border: 0; padding: 0; }
+.over-the-page .btn { display: block; margin-top: 10px; background: var(--surface); }
 
 .accept-all { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
 

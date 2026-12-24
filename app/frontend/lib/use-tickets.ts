@@ -13,14 +13,14 @@ export function useTickets(ids: string[]) {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const wanted = [...new Set(ids)].filter((id) => !lookedFor.includes(id)).join();
+  const wanted = [...new Set(ids)].filter((id) => !lookedFor.includes(id)).join('\n');
   useEffect(() => {
     if (!wanted || busy) return;
     setBusy(true);
     request<Ticket[]>('/api/work-items', undefined, 60_000).then(
       (answer) => {
         setTickets(answer);
-        setLookedFor((ids) => [...ids, ...wanted.split(',')]);
+        setLookedFor((ids) => [...ids, ...wanted.split('\n')]);
         setProblem(undefined);
         setBusy(false);
       },

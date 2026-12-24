@@ -43,7 +43,7 @@ export function Waiting({
     if (failed) learn(failed);
   }, [failed]);
 
-  const { decide, sending, problems } = useDecision(learn, refresh);
+  const { decide, sending, problem, dismiss } = useDecision(learn, refresh);
 
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);
   const open = cards.filter((card) => stillWaits(card) && !sending.includes(card.id));
@@ -62,7 +62,9 @@ export function Waiting({
 
       {cards.map((card) => {
         const onItsWay = sending.includes(card.id) && card.state === 'PENDING';
-        const what = `${card.type === 'CLOSE' ? 'close' : 'comment on'} ${card.workItemId}`;
+        const what =
+          `${card.type === 'CLOSE' ? 'close' : 'comment on'} ${card.workItemId}` +
+          (card.meetingTitle ? `, from ${card.meetingTitle}` : '');
         const press = (answer: 'accept' | 'reject') => (event: MouseEvent<HTMLElement>) => {
           // The pressed button goes away, and would take the keyboard's place on the page with it.
           event.currentTarget.parentElement?.querySelector<HTMLElement>('[role=status]')?.focus({ preventScroll: true });
@@ -91,31 +93,36 @@ export function Waiting({
       })}
 
       <div role="alert" className="over-the-page">
-        {problems
-          .filter(({ ids }) => open.some(({ id }) => ids.includes(id)))
-          .map(({ ids, text }) => (
-            <p key={ids.join()}>{text} If it was carried out after all, its card will say so.</p>
-          ))}
+        {problem && open.some(({ id }) => problem.ids.includes(id)) && (
+          <>
+            {problem.text} If it was carried out after all, its card will say so.
+            <button className="btn" onClick={dismiss}>
+              Dismiss
+            </button>
+          </>
+        )}
       </div>
     </>
   );
 }
 
-/** Sends answers, and keeps which are on their way and which could not be sent. */
+/** Sends answers, and keeps which are on their way and the latest that failed. */
 function useDecision(learn: (news: Action[]) => void, refresh: () => void) {
   const [sending, setSending] = useState<number[]>([]);
-  const [problems, setProblems] = useState<{ ids: number[]; text: string }[]>([]);
+  const [problem, setProblem] = useState<{ ids: number[]; text: string }>();
+  const dismiss = () => setProblem(undefined);
 
   const decide = async (answer: 'accept' | 'reject', ids: number[], label: string) => {
     setSending((sending) => [...sending, ...ids]);
-    setProblems((problems) => problems.filter((problem) => !problem.ids.some((id) => ids.includes(id))));
+    dismiss();
     try {
-      learn(await request<Action[]>(`/api/actions/${answer}`, { ids }, ids.length * NO_ANSWER_MS_EACH));
+      // A change may be answered with nothing. Then the lists say what became of it.
+      learn((await request<Action[] | undefined>(`/api/actions/${answer}`, { ids }, ids.length * NO_ANSWER_MS_EACH)) ?? []);
     } catch (e) {
-      setProblems((problems) => [...problems, { ids, text: `“${label}” failed. ${(e as Error).message}` }]);
+      setProblem({ ids, text: `“${label}” failed. ${(e as Error).message}` });
     }
     setSending((sending) => sending.filter((id) => !ids.includes(id)));
     refresh(); // After a failure too: it may have been done.
   };
-  return { decide, sending, problems };
+  return { decide, sending, problem, dismiss };
 }

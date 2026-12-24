@@ -22,6 +22,14 @@ const waiting = (page: Page) => section(page, 'Waiting for you');
 const card = (page: Page, name: string) => waiting(page).getByRole('article', { name });
 const settle = (page: Page) => page.waitForTimeout(200);
 
+/** Lets the page ask again until `check` holds. More than once, because an answer may be slow to arrive. */
+const afterAsking = (page: Page, check: () => Promise<void>) =>
+  expect(async () => {
+    await page.clock.runFor(3_000);
+    await check();
+  }).toPass();
+const soon = { timeout: 1_000 };
+
 type Sent = { answer: string; ids: number[] };
 
 /** A back end that remembers answers. Change `actions` to have something happen elsewhere. */
@@ -69,7 +77,8 @@ test('a card shows the ticket, the passage and why CKA suggests it', async ({ pa
   );
   await expect(comment.getByRole('blockquote')).toHaveText('Priya: the polling one is still going red now and then.');
   await expect(comment).toContainText('CKA is 78% sure this ticket was discussed. It comments by itself from 90%.');
-  await expect(comment).toContainText('From Sprint 14 refinement. Suggested by anthropic, claude-sonnet-5, 23 minutes ago.');
+  await expect(comment).toContainText('From Sprint 14 refinement. Suggested by anthropic, claude-sonnet-5.');
+  await expect(comment).toContainText('Found 23 minutes ago.');
   await expect(page.getByRole('link', { name: 'Triage' })).toHaveAttribute('aria-current', 'page');
 });
 
@@ -199,9 +208,7 @@ test('accepting several shows each result as it comes, and waits longer than 10 
   };
   await page.goto('/triage');
   await page.getByRole('button', { name: 'Accept 2 comments' }).click();
-  await settle(page);
-  await page.clock.runFor(3_000);
-  await expect(card(page, 'Comment on ticket 11').getByRole('status')).toHaveText('Comment posted. Accepted by Sam.');
+  await afterAsking(page, () => expect(card(page, 'Comment on ticket 11').getByRole('status')).toHaveText('Comment posted. Accepted by Sam.', soon));
   const second = card(page, 'Comment on ticket 12');
   await expect(second.getByRole('status')).toHaveText('Sending your answer…');
 
@@ -222,9 +229,7 @@ test('cards keep their order when one is answered and when others arrive', async
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(/^Comment posted/);
   state.actions = [{ ...COMMENT, id: 9, workItemId: '160' }, ...state.actions];
-  await settle(page);
-  await page.clock.runFor(3_000);
-  await expect(card(page, 'Comment on ticket 160')).toBeVisible();
+  await afterAsking(page, () => expect(card(page, 'Comment on ticket 160')).toBeVisible(soon));
   expect(await names()).toEqual(['Comment on ticket 149', 'Close ticket 142', 'Comment on ticket 160']);
 });
 
@@ -269,6 +274,26 @@ test("nothing that happens to a card moves the next card's buttons", async ({ pa
   expect(await place()).toBe(before);
 });
 
+test('a card growing older moves nothing', async ({ page }) => {
+  // Titles of every length, because only some leave a line with room for "just now" and not for "1 minute ago".
+  const fresh = Array.from({ length: 50 }, (_, i) => ({
+    ...COMMENT,
+    id: 100 + i,
+    meetingTitle: 'a review '.repeat(10).slice(0, 10 + i),
+    createdAt: NOW.toISOString(),
+  }));
+  await backEnd(page, fresh);
+  await page.goto('/triage');
+  const cards = waiting(page).getByRole('article');
+  await expect(cards.last()).toContainText('Found just now.');
+  const heights = () => cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().height));
+  const before = await heights();
+  await settle(page);
+  await page.clock.runFor(57_000);
+  await afterAsking(page, () => expect(cards.last()).toContainText('Found 1 minute ago.', soon));
+  expect(await heights()).toEqual(before);
+});
+
 test('titles are asked for once, and again only for a ticket not seen before', async ({ page }) => {
   const failed = { ...example(5), id: 20 };
   const state = await backEnd(page, [failed, COMMENT]);
@@ -299,18 +324,14 @@ test('titles are asked for once, and again only for a ticket not seen before', a
 
   answer = gate();
   state.actions = [failed, CLOSE, COMMENT];
-  await settle(page);
-  await page.clock.runFor(3_000);
-  await expect.poll(() => asked).toBe(2);
+  await afterAsking(page, () => expect.poll(() => asked, soon).toBe(2));
   await expect(card(page, 'Close ticket 142')).toContainText('Reading its title…');
   answer.open();
   await expect(card(page, 'Close ticket 142')).toContainText('Not among the open tickets.');
 
   // 142 is closed, so it stays unknown. That must not stop the next one from being looked for.
   state.actions = [{ ...COMMENT, id: 9, workItemId: '160' }, failed, CLOSE, COMMENT];
-  await settle(page);
-  await page.clock.runFor(3_000);
-  await expect.poll(() => asked).toBe(3);
+  await afterAsking(page, () => expect.poll(() => asked, soon).toBe(3));
 });
 
 test('a card can still be answered when titles cannot be read', async ({ page }) => {
@@ -336,8 +357,7 @@ test('one that somebody else answered cannot be answered here', async ({ page })
   await expect(card(page, 'Close ticket 142').getByRole('button', { name: 'Accept' })).toBeVisible();
   await settle(page);
   state.actions = [{ ...CLOSE, state: 'REJECTED', decidedBy: 'Kim', decidedAt: NOW.toISOString() }];
-  await page.clock.runFor(3_000);
-  await expect(card(page, 'Close ticket 142').getByRole('status')).toHaveText(/^Rejected by Kim/);
+  await afterAsking(page, () => expect(card(page, 'Close ticket 142').getByRole('status')).toHaveText(/^Rejected by Kim/, soon));
   await expect(card(page, 'Close ticket 142').getByRole('button')).toHaveCount(0);
   // Not among the newest 100 either, so how it went is not known here.
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText('This has been answered already.');
@@ -354,11 +374,10 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(waiting(page).getByRole('alert')).toHaveText(
-    '“Accept: comment on 149” failed. Set CKA_USER_NAME in app/.env If it was carried out after all, its card will say so.',
+    '“Accept: comment on 149, from Sprint 14 refinement” failed. Set CKA_USER_NAME in app/.env If it was carried out after all, its card will say so.Dismiss',
   );
   await comment.getByRole('button', { name: 'Accept' }).click();
   await settle(page);
-  await expect(waiting(page).getByRole('alert').getByRole('paragraph')).toHaveCount(1);
 
   await page.unroute(`${ACTIONS}/accept`);
   const answer = gate();
@@ -373,6 +392,47 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   answer.open();
   await expect(comment.getByRole('status')).toHaveText(/^Comment posted/);
   await expect(waiting(page).getByRole('alert')).toBeEmpty();
+});
+
+test('a message is over the page: tapping it presses nothing underneath', async ({ page }) => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...CLOSE, id: 60 - i, workItemId: String(60 - i) }));
+  const state = await backEnd(page, many);
+  await page.route(`${ACTIONS}/accept`, (route) =>
+    route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({ status: 503, json: { detail: 'No.' } }),
+  );
+  await page.goto('/triage');
+  await page.getByRole('button', { name: 'Accept: close 49' }).click();
+  await page.getByRole('button', { name: 'Accept: close 50' }).click();
+  const message = waiting(page).getByRole('alert');
+  await expect(message).toContainText('close 50');
+  await expect(message).not.toContainText('close 49');
+  await page.unroute(`${ACTIONS}/accept`);
+
+  const box = (await message.boundingBox())!;
+  const [x, y] = [box.x + 30, box.y + 20];
+  const middle = async () => {
+    const button = await page.getByRole('button', { name: 'Accept: close 57' }).boundingBox();
+    return button!.y + button!.height / 2;
+  };
+  await page.evaluate((by) => window.scrollBy(0, by), (await middle()) - y);
+  expect(Math.abs((await middle()) - y)).toBeLessThan(5);
+  await page.mouse.click(Math.max(x, 60), y);
+  await message.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(message).toBeEmpty();
+  await settle(page);
+  expect(state.sent).toEqual([]);
+});
+
+test('a reply with nothing in it is no problem', async ({ page }) => {
+  const state = await backEnd(page, [COMMENT]);
+  await page.route(`${ACTIONS}/accept`, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.continue();
+    state.actions = [{ ...COMMENT, state: 'APPLIED', decidedBy: 'Sam' }];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/triage');
+  await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
+  await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText('Comment posted. Accepted by Sam.');
 });
 
 test('an answer that was carried out but whose reply was lost shows as done', async ({ page }) => {
@@ -515,8 +575,7 @@ test('when the back end stops, the cards stay and it says so', async ({ page }) 
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
   await settle(page);
   await page.route(`${BACK_END}/**`, (route) => route.abort());
-  await page.clock.runFor(3_000);
-  await expect(waiting(page)).toContainText('Cannot connect to the back end. This is the last answer it gave.');
+  await afterAsking(page, () => expect(waiting(page)).toContainText('Cannot connect to the back end. This is the last answer it gave.', soon));
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
 });
 

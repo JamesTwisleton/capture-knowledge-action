@@ -35,8 +35,10 @@ export function ProposalCard({
       <Passage text={action.excerpt} />
       <p>{why(action, waited)}</p>
       <p className="p-meta">
-        From {action.meetingTitle ?? 'a meeting CKA could not record'}. Suggested by{' '}
-        {action.provider}, {action.model}, <Age at={action.createdAt} />.
+        From {action.meetingTitle ?? 'a meeting CKA could not record'}. Suggested by {action.provider}, {action.model}.
+        {/* On its own line, or "1 minute ago" could wrap where "just now" did not, and move the buttons. */}
+        <br />
+        Found <Age at={action.createdAt} />.
       </p>
       {children}
     </article>
