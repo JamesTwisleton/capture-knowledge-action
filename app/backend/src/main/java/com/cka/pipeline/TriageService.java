@@ -193,7 +193,7 @@ public class TriageService {
                         Refused.Why.CONFLICT,
                         "This meeting's comment on " + workItemId + " was "
                                 + (comment.state() == ActionState.FAILED
-                                        ? "not posted: " + comment.error()
+                                        ? "not confirmed: " + comment.error()
                                         : "rejected by " + comment.decidedBy()));
         };
     }

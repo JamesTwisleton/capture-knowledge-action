@@ -646,7 +646,7 @@ class TriageServiceTest {
                         + switch (state) {
                             case PENDING -> "is waiting for a decision. Decide that first";
                             case REJECTED -> "was rejected by Priya";
-                            default -> "was not posted: GitHub answered 500";
+                            default -> "was not confirmed: GitHub answered 500";
                         });
 
         assertThat(states()).containsExactly(state);
