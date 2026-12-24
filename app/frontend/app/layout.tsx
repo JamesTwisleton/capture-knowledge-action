@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Aim } from './aim';
 import { Connection } from './connection';
 import './globals.css';
 import { Nav } from './nav';
@@ -23,7 +24,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <SignIn />
         </header>
         <main>
-          <ForOnePerson>{children}</ForOnePerson>
+          <Aim>
+            <ForOnePerson>{children}</ForOnePerson>
+          </Aim>
         </main>
       </body>
     </html>
