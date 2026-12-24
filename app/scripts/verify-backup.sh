@@ -56,6 +56,8 @@ class Meetings {
     public static void main(String[] args) throws Exception {
         int from = Integer.parseInt(args[0]), to = Integer.parseInt(args[1]);
         try (Connection db = DriverManager.getConnection("jdbc:sqlite:/data/db/cka.db?busy_timeout=5000")) {
+            // Takes a second to copy, in which an unpaused back end would store meetings that only the notes show.
+            db.createStatement().execute("CREATE TABLE IF NOT EXISTS filler AS SELECT randomblob(30000000) AS bytes");
             var capture = db.prepareStatement("INSERT INTO captured_item (title, captured_at) VALUES (?, ?)");
             var stored = db.prepareStatement("UPDATE captured_item SET stored_at = ? WHERE title = ?");
             for (int n = from; n <= to; n++) {
