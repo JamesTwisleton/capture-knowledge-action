@@ -49,7 +49,7 @@ public class AuditTrail {
     private final Clock clock;
 
     public void start() {
-        bus.subscribe(PipelineEvent.class, event -> audit.record(entryFor(event)));
+        bus.subscribe("audit", PipelineEvent.class, event -> audit.record(entryFor(event)));
     }
 
     /**
