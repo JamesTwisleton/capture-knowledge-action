@@ -20,20 +20,22 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| `not-found.json` | Every error, as `application/problem+json` | T15 B |
+| `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions covering every state a person sees.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
   down, so that it shows all three states.
+- **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
+  and decides nothing. Rejecting has no such rule.
 - **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
   `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
-- **An error has this body only if the controller throws `ResponseStatusException`** and
-  `spring.mvc.problemdetails.enabled` is on. T15 D switches that on; if part B is built first, it must.
+- **An error has this body when the request is refused**: a 4xx, or a 502 or 503 with a reason. A 500 is
+  Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

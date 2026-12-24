@@ -14,6 +14,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
   by a restart is judged again (T27). The row that exists wins, with one exception: an applied action replaces a
   proposal or a failure nobody decided on, because the comment is on the ticket.
+- **Only `TriageService` calls `decide` and `finish`**, so that a decision is never saved without its audit
+  entry.
 - **`decide` and `finish` each check the state in the `UPDATE` itself.** Reading it first would let two
   clicks both find it `PENDING`.
 - **A held-back comment is one whose confidence reached its threshold and still waited.** Nothing marks

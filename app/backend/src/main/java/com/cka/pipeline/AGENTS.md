@@ -13,6 +13,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `ActionStage` | `KnowledgeStored` | `WorkItemProvider`, `DecisionProvider` | `ActionApplied`, `ActionFailed` or `ActionProposed`; unmatched and ignored mentions go to the audit service |
 | `AuditTrail` | every event, plus direct calls | `AuditStore` | nothing |
 | `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
+| `TriageService` | a person's click, through `com.cka.api` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 
 ## Conventions specific to this package
@@ -53,12 +54,24 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **One ticket's failure stays its own.** A comment that fails is an `ActionFailed`; a request that
   cannot be judged is a `REQUEST_NOT_PROPOSED` entry saying why. The rest of the meeting goes on.
 
+## `TriageService` is the only place that carries out what a person accepted
+
+- **The decision and its audit entry are saved first, together; then the tracker is called, outside any
+  transaction.** The database has one connection, so a slow tracker must not hold it.
+- **Nothing here is tried twice.** An action still `ACCEPTED` at startup becomes `FAILED`, saying it may have
+  been done. Retrying is T17's, and a person's choice.
+- **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
+  broker after the ticket had changed.
+- **A close is accepted by itself**, because "accept all" covers comments only (T16, 1A).
+- **It is for people.** An assistant may approve comments only, so T18 must check the type before calling
+  `accept`: this service cannot tell who is calling.
+
 ## `AuditTrail` is the audit service, and the only thing that writes a chain
 
 T10 left the question open and T14 answered it: the steps with no event
 ([`AuditStep`](../core/AuditStep.java) says which) are methods on `AuditTrail`, not entries a
-caller builds and hands to the store. `ActionStage` calls five of them; T15's endpoints call
-`accepted` and `rejected`.
+caller builds and hands to the store. `ActionStage` calls five of them; `TriageService` calls
+`accepted`, `rejected`, `applied` and `failed`.
 
 - **Writing the store directly was fine while an entry was three fields.** Now that it is
   wider, two writers are two vocabularies, and the one that forgets the action type costs the trust

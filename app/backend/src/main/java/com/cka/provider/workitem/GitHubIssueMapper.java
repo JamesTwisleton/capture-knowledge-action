@@ -26,6 +26,7 @@ class GitHubIssueMapper implements WorkItemMapper<GitHubIssue> {
                 .providerTypeName(typeName)
                 .parentId(parentId(issue.parentIssueUrl()))
                 .closed(GitHubIssue.CLOSED.equals(issue.state()))
+                .url(issue.htmlUrl())
                 .build();
     }
 
@@ -38,7 +39,8 @@ class GitHubIssueMapper implements WorkItemMapper<GitHubIssue> {
                 item.closed() ? GitHubIssue.CLOSED : "open",
                 UNTYPED.equals(item.providerTypeName()) ? null : new GitHubIssue.Type(item.providerTypeName()),
                 item.parentId() == null ? null : issuesUrl + item.parentId(),
-                null);
+                null,
+                item.url());
     }
 
     /** Only a type with the same name. "Feature" is not a story, so it stays OTHER. */

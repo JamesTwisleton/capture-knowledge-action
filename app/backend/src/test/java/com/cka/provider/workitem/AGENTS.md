@@ -14,6 +14,7 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 | `GitHubIssueMapperTest` | the same contract, kept by the GitHub mapper |
 | `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |
 | `WorkItemWiringTest` | what the real `application.yaml` selects, and that it leaves the excerpt out |
+| `AcceptOnGitHubTest` | the whole application: an accepted proposal reaches `FakeGitHub` once, and a stop is recovered at startup |
 | `GitHubLiveTest` | a real repository; skipped unless its variables are set. Never `cka-demo`, whose numbers are reserved |
 
 - **A new mapper gets its own test.** Treat `WorkItemMapperTest` as the worked example to follow,
