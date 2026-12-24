@@ -182,6 +182,15 @@ class FailedStepsTest {
 
         steps = service(entries);
         steps.retry(1, "Sam");
+        // It reached the audit trail the first time, which does not say that it reached everybody.
+        entries.record(AuditEntry.builder()
+                .pipelineId("default")
+                .chainId(chain)
+                .step(AuditStep.CONTENT_SUMMARISED)
+                .detail("done")
+                .recordedAt(NOW)
+                .decider(Decider.system())
+                .build());
         runRetries();
 
         assertThat(bus.published()).containsExactly(made);

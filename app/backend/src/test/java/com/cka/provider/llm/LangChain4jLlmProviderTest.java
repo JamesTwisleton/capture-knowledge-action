@@ -1,6 +1,7 @@
 package com.cka.provider.llm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -183,6 +184,16 @@ class LangChain4jLlmProviderTest {
 
         assertThat(health.up()).isTrue();
         assertThat(health.detail()).contains("anthropic");
+    }
+
+    @Test
+    @DisplayName("A failed summary says what kind of failure it was, and not what the vendor answered (T17)")
+    void aFailedSummaryDoesNotRepeatTheVendorsAnswer() {
+        given(prompt("Sprint Refinement", 1, "Summarise."), "unused");
+        when(chat.chat(anyList())).thenThrow(new IllegalArgumentException("400: you sent 'We fixed login'"));
+
+        assertThatThrownBy(() -> provider.summarise(REFINEMENT))
+                .hasMessage("The LLM could not be asked: IllegalArgumentException");
     }
 
     @Test

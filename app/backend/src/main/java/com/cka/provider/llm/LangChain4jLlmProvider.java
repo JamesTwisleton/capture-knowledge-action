@@ -8,6 +8,7 @@ import com.cka.provider.prompt.PromptStore;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -53,8 +54,15 @@ public class LangChain4jLlmProvider implements LlmProvider {
     @Override
     public Summary summarise(CapturedContent content) {
         var prompt = prompts.current(content.contentType());
-        var response =
-                chat.chat(List.of(SystemMessage.from(prompt.instructions()), UserMessage.from(asOneDocument(content))));
+        ChatResponse response;
+        try {
+            response = chat.chat(
+                    List.of(SystemMessage.from(prompt.instructions()), UserMessage.from(asOneDocument(content))));
+        } catch (RuntimeException e) {
+            // People see this message (T17), and the vendor's own can repeat what it was sent.
+            throw new IllegalStateException(
+                    "The LLM could not be asked: " + e.getClass().getSimpleName(), e);
+        }
 
         return Summary.builder()
                 .text(response.aiMessage().text())

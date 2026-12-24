@@ -7,7 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Knowledge;
+import com.cka.core.PageReference;
+import com.cka.core.Provenance;
+import com.cka.core.Summary;
 import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.KnowledgeStored;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -36,6 +41,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -413,6 +419,99 @@ class DurableSubscriptionTest {
     }
 
     @Test
+    @DisplayName(
+            "A note announced twice reaches the subscriber that missed it, and no other, also after a restart (T17)")
+    void aRepeatedAnnouncementReachesOnlyWhoMissedIt() throws Exception {
+        var note = aNote();
+        var first = new LinkedBlockingQueue<KnowledgeStored>();
+        backend.subscribe(name, KnowledgeStored.class, first::add);
+        backend.publish(note);
+        assertThat(first.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(note);
+        await().until(() -> startedEvents.isFinished(name, "KnowledgeStored " + note.chainId()));
+        backend.stopListening();
+        backend = newBackend();
+        var second = new LinkedBlockingQueue<KnowledgeStored>();
+        backend.subscribe(name, KnowledgeStored.class, first::add);
+        backend.subscribe(name + "-missed", KnowledgeStored.class, second::add);
+        try {
+            backend.publish(note);
+
+            assertThat(second.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(note);
+            assertThat(first.poll(2, TimeUnit.SECONDS)).as("handled again").isNull();
+        } finally {
+            amqpAdmin.deleteQueue("cka.subscriber." + name + "-missed");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(names = {"DISMISSED", "DONE", "RETRYING"})
+    @DisplayName("An event given out again after a person dealt with it is not handled, and their entry stands (T17)")
+    void whatAPersonDealtWithIsLeftAlone(FailedEvent.State dealtWith) throws Exception {
+        for (var starts : List.of(1, 2)) {
+            var id = UUID.randomUUID().toString();
+            var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+            message.getMessageProperties().setMessageId(id);
+            failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+            jdbc.update("UPDATE failed_event SET state = ? WHERE message_id = ?", dealtWith.name(), id);
+            for (var start = 0; start < starts; start++) {
+                startedEvents.mayStart(name, id);
+            }
+            if (starts == 1) {
+                backend.subscribe(name, ContentCaptured.class, inbox::add);
+            }
+
+            rabbitTemplate.send("", "cka.subscriber." + name, message);
+
+            assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("handled again").isNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT state || ' ' || error FROM failed_event WHERE message_id = ?", String.class, id))
+                    .isEqualTo(dealtWith + " the LLM is down");
+        }
+    }
+
+    @Test
+    @DisplayName("Work that finished while the database was locked is not done again, nor left on the list (T17)")
+    void whatFinishedWhileTheDatabaseWasLockedIsNotDoneAgain() throws Exception {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        try (var other = DriverManager.getConnection(databaseUrl);
+                var statement = other.createStatement()) {
+            statement.execute("BEGIN IMMEDIATE");
+            finish.release(100);
+            Thread.sleep(8_000);
+            statement.execute("ROLLBACK");
+        }
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("A message published by hand, with anything in its headers, is listed and not lost (T17)")
+    void aMessagePublishedByHandIsListed() {
+        amqpAdmin.declareQueue(RabbitEventBus.failedQueue());
+        var properties = new MessageProperties();
+        properties.setHeader("__TypeId__", 7);
+        properties.setHeader("x-first-death-queue", 7);
+        rabbitTemplate.send("", RabbitEventBus.FAILED_QUEUE, new Message("hello".getBytes(), properties));
+        var reader = new FailedQueueReader(amqpAdmin, connectionFactory, failedEvents);
+        try {
+            reader.start();
+            await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                    .until(() -> failedEvents.open("default").size() == 1);
+        } finally {
+            reader.stop();
+        }
+    }
+
+    @Test
     @DisplayName("A failed event stays in the broker until its row is saved, and is listed once (T17)")
     void aFailedEventStaysUntilItsRowIsSaved() throws Exception {
         backend.subscribe(name, ContentCaptured.class, this::fail);
@@ -681,6 +780,23 @@ class DurableSubscriptionTest {
                         .contentType("Sprint Refinement")
                         .transcript("We agreed the login bug is a duplicate.")
                         .platformSummary("Login bug closed as duplicate.")
+                        .build())
+                .build();
+    }
+
+    private static KnowledgeStored aNote() {
+        var captured = aCapture();
+        return KnowledgeStored.builder()
+                .pipelineId("default")
+                .chainId(captured.chainId())
+                .knowledge(Knowledge.builder()
+                        .page(PageReference.builder().id("a.md").location("a").build())
+                        .content(captured.content())
+                        .summary(Summary.builder()
+                                .text("Fixed.")
+                                .producedBy(new Provenance("test", "test"))
+                                .promptVersion(1)
+                                .build())
                         .build())
                 .build();
     }

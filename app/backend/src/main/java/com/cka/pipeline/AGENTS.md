@@ -85,11 +85,13 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **Every subscriber is retryable without doing anything.** The pipeline subscribes through
   `FailedSteps.remembering`, which keeps each handler by name.
 - **A stage that makes something costly publishes it with `EventBus.handOver`.** If that fails, what was made is
-  saved with the failure, and a retry hands it on. Add a stage's `AuditStep` to `LEAVES` too, so that a
-  retry can see that the result had been handed on.
+  saved with the failure, and a retry hands it on. Its event needs a fixed message ID (`RabbitEventBus.named`), or a
+  step that had received it does its work again. Add the stage's `AuditStep` to `LEAVES` too: when nothing
+  was saved, that is how a retry sees that the result had been handed on.
 - **Judging is safe to repeat, so it does neither.** A comment is looked for first, and a row that exists wins.
 - **Throw `ProviderFailedException("decision", …)` when another decision provider could have done better.** Only
-  then is "switch provider" offered. A failure to list GitHub's tickets is not one.
+  then is "switch provider" offered. A failure to list GitHub's tickets is not one. Running out
+  of time counts as one, even if GitHub was the slow part.
 - **The other provider judges one meeting, with the same thresholds.** The setting does not change.
 - **Retries run one at a time**, on a thread of their own, beside whatever the bus is handling.
 

@@ -28,6 +28,20 @@ class StartedEvents {
                         """, subscriber, messageId, Instant.now(clock).toEpochMilli(), STARTS_ALLOWED) > 0;
     }
 
+    void finished(String subscriber, String messageId) {
+        jdbc.update(
+                "UPDATE started_event SET finished = 1 WHERE subscriber = ? AND message_id = ?", subscriber, messageId);
+    }
+
+    boolean isFinished(String subscriber, String messageId) {
+        return !jdbc.queryForList(
+                        "SELECT 1 FROM started_event WHERE subscriber = ? AND message_id = ? AND finished = 1",
+                        Integer.class,
+                        subscriber,
+                        messageId)
+                .isEmpty();
+    }
+
     void forgetOld() {
         jdbc.update(
                 "DELETE FROM started_event WHERE started_at < ?",

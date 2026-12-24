@@ -43,7 +43,9 @@ public class FailedEvents {
     /** Keeps a failed step. Nothing happens if this message is known already, whatever became of it. */
     public void add(String subscriber, Message message, Throwable error) {
         var properties = message.getMessageProperties();
-        var type = properties.<String>getHeader(AbstractJavaTypeMapper.DEFAULT_CLASSID_FIELD_NAME);
+        // As text, because one published by hand may hold anything.
+        var header = properties.getHeaders().get(AbstractJavaTypeMapper.DEFAULT_CLASSID_FIELD_NAME);
+        var type = header == null ? null : header.toString();
         var event = read(type, message.getBody());
         jdbc.update(
                 """
@@ -76,6 +78,10 @@ public class FailedEvents {
     /** It worked this time. The copy of the meeting goes. */
     public void done(long id) {
         end(id, FailedEvent.State.DONE, FailedEvent.State.RETRYING);
+    }
+
+    void done(String subscriber, String messageId) {
+        find(subscriber, messageId).ifPresent(row -> done(row.id()));
     }
 
     /** Gives it up. The copy of the meeting goes. @return as for {@link #claim} */

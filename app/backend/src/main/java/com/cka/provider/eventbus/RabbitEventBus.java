@@ -1,5 +1,7 @@
 package com.cka.provider.eventbus;
 
+import com.cka.core.event.ContentSummarised;
+import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
@@ -57,6 +59,7 @@ public class RabbitEventBus implements EventBus {
     private static final Duration FAILED_EVENTS_KEPT = Duration.ofDays(14);
     private static final long CONFIRM_TIMEOUT_SECONDS = 10;
     private static final long DATABASE_RETRY_MILLIS = 2_000;
+    static final String CUT_OFF_TWICE = "CKA stopped twice before this finished";
     static final String QUEUE_PREFIX = "cka.subscriber.";
     private static final String ROUTING_PREFIX = "cka.event.";
 
@@ -123,13 +126,25 @@ public class RabbitEventBus implements EventBus {
     @Override
     public void publish(PipelineEvent event) {
         var confirmation = new CorrelationData();
-        rabbitTemplate.convertAndSend(EXCHANGE, routingKey(event.getClass()), event, confirmation);
+        rabbitTemplate.convertAndSend(
+                EXCHANGE, routingKey(event.getClass()), event, message -> named(message, event), confirmation);
         // Without the wait, an event sent as the broker fails is gone and the caller never knows.
         // With it, an event reported as failed may still have reached some subscribers, or all.
         if (!confirmed(confirmation)) {
             throw new UnconfirmedException(describeBroker() + " did not confirm a "
                     + event.getClass().getSimpleName() + " [chain " + event.chainId() + "]");
         }
+    }
+
+    /**
+     * A meeting's summary and its note are each announced under one ID, however often. So when an announcement
+     * is repeated, a subscriber that has handled it does nothing, and one that missed it does its work.
+     */
+    private static Message named(Message message, PipelineEvent event) {
+        if (event instanceof ContentSummarised || event instanceof KnowledgeStored) {
+            message.getMessageProperties().setMessageId(event.getClass().getSimpleName() + " " + event.chainId());
+        }
+        return message;
     }
 
     // Not RabbitTemplate.waitForConfirmsOrDie: when it gives up it closes the channel, which waits
@@ -197,9 +212,10 @@ public class RabbitEventBus implements EventBus {
             var id = message.getMessageProperties().getMessageId();
             var before = Optional.<FailedEvent>empty();
             if (id != null) {
-                if (handled.contains(id)) {
+                if (handled.contains(id) || whenWritable(name, () -> startedEvents.isFinished(name, id))) {
                     // The broker never heard that it was, because the connection was lost or the handler
-                    // took longer than its 30 minutes.
+                    // took longer than its 30 minutes. Or it was announced twice.
+                    saveFinished(name, id);
                     return;
                 }
                 // One cut off part-way is given out again, and handling it without end could pay for
@@ -207,7 +223,8 @@ public class RabbitEventBus implements EventBus {
                 // tell: both also cover events sent to a connection that nobody was reading.
                 before = whenWritable(name, () -> failedEvents.find(name, id));
                 if (!whenWritable(name, () -> startedEvents.mayStart(name, id))) {
-                    keep(before, name, message, new IllegalStateException("CKA stopped twice before this finished"));
+                    // Not over a row that is there: a person may be retrying it now.
+                    keep(Optional.empty(), name, message, new IllegalStateException(CUT_OFF_TWICE));
                     throw new AmqpRejectAndDontRequeueException(
                             "A " + type.getSimpleName() + " was cut off too often to try again");
                 }
@@ -241,8 +258,8 @@ public class RabbitEventBus implements EventBus {
             }
             if (id != null) {
                 handled.add(id);
+                saveFinished(name, id);
             }
-            before.ifPresent(row -> failedEvents.done(row.id()));
         });
         // One at a time. The default hands over 250 at once, and each that waits longer than the
         // broker's 30 minutes is taken back. After 20 times it is set aside, never having been begun.
@@ -273,9 +290,18 @@ public class RabbitEventBus implements EventBus {
         try {
             before.ifPresentOrElse(
                     row -> failedEvents.failedAgain(row.id(), error), () -> failedEvents.add(name, message, error));
-        } catch (DataAccessException e) {
+        } catch (RuntimeException e) {
             log.warn("Could not save why {} failed", name, e);
         }
+    }
+
+    /** If the database cannot be written the broker gives the event out again, and this is all that is done. */
+    private void saveFinished(String name, String messageId) {
+        whenWritable(name, () -> {
+            startedEvents.finished(name, messageId);
+            failedEvents.done(name, messageId);
+            return null;
+        });
     }
 
     /** Puts the event back if the database cannot be written: nobody has begun it, so it has not failed. */

@@ -10,7 +10,6 @@ import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -43,11 +42,11 @@ public class FailedQueueReader {
     }
 
     void keep(Message message) {
-        var queue = message.getMessageProperties().<String>getHeader("x-first-death-queue");
-        var subscriber = queue == null ? "unknown" : queue.replace(RabbitEventBus.QUEUE_PREFIX, "");
+        var queue = message.getMessageProperties().getHeaders().getOrDefault("x-first-death-queue", "unknown");
+        var subscriber = queue.toString().replace(RabbitEventBus.QUEUE_PREFIX, "");
         try {
             failed.add(subscriber, message, new IllegalStateException("CKA could not finish this. Its log says why"));
-        } catch (DataAccessException e) {
+        } catch (RuntimeException e) {
             log.warn(
                     "Could not save a failed event, so it stays in {}: {}",
                     RabbitEventBus.FAILED_QUEUE,

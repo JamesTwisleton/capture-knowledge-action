@@ -24,3 +24,7 @@ CREATE TABLE failed_event (
     state           TEXT    NOT NULL,
     UNIQUE (subscriber, message_id)
 );
+
+-- Whether the subscriber finished the event. A summary or a note that is announced again, because nobody
+-- could tell whether the first time arrived, must not be handled again by a step that has.
+ALTER TABLE started_event ADD COLUMN finished INTEGER NOT NULL DEFAULT 0;

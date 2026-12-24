@@ -163,8 +163,12 @@ public class FailedSteps {
 
     private void run(FailedEvent step, PipelineEvent event, Consumer<PipelineEvent> handler) {
         try {
-            if (!handedOn(step)) {
-                failed.unsent(step.id()).ifPresentOrElse(bus::publish, () -> handler.accept(event));
+            var unsent = failed.unsent(step.id());
+            if (unsent.isPresent()) {
+                // Whoever received it the first time ignores it now.
+                bus.publish(unsent.get());
+            } else if (!handedOn(step)) {
+                handler.accept(event);
             }
             failed.done(step.id());
         } catch (Throwable e) {
@@ -177,7 +181,7 @@ public class FailedSteps {
         }
     }
 
-    /** A step can fail after its result was handed on, for example when CKA stopped just then. */
+    /** CKA can stop, twice, just after a step had handed on its result. */
     private boolean handedOn(FailedEvent step) {
         var leaves = LEAVES.get(step.subscriber());
         return leaves != null && entries.chain(step.chainId()).stream().anyMatch(entry -> entry.step() == leaves);
