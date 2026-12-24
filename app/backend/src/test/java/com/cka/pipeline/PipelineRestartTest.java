@@ -13,10 +13,20 @@ import com.cka.core.Provenance;
 import com.cka.core.RequestedChange;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.core.event.ActionApplied;
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.ContentSummarised;
+import com.cka.core.event.KnowledgeStored;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedEvent;
+import com.cka.provider.eventbus.FailedEvents;
+import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.ActionState;
@@ -24,6 +34,8 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestProviders;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -35,14 +47,19 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -78,6 +95,8 @@ class PipelineRestartTest {
     private final CountDownLatch testOver = new CountDownLatch(1);
     private FakeGitHub github;
     private volatile Moment cutOffAt;
+    private volatile Failure failing;
+    private final AtomicInteger summaries = new AtomicInteger();
     private volatile Consumer<CapturedContent> capture;
     private ConfigurableApplicationContext cka;
 
@@ -159,12 +178,152 @@ class PipelineRestartTest {
                         tuple("Refinement", ActionState.APPLIED),
                         tuple("Planning", ActionState.APPLIED),
                         tuple("Retro", ActionState.APPLIED)));
-        assertThat(cka.getBean(RabbitTemplate.class).receive("cka.failed"))
-                .as("set aside")
-                .isNull();
+        assertThat(cka.getBean(FailedSteps.class).open()).as("set aside").isEmpty();
         assertThat(notesNamed("Refinement")).isEqualTo(moment.notesOfTheFirstMeeting);
         assertThat(notesNamed("Planning")).isEqualTo(1);
         assertThat(notesNamed("Retro")).isEqualTo(1);
+    }
+
+    /** What goes wrong until {@link #failing} is cleared. */
+    enum Failure {
+        SUMMARISING("summarise"),
+        HANDING_ON_THE_SUMMARY("summarise"),
+        WRITING_THE_NOTE("knowledge"),
+        HANDING_ON_THE_NOTE("knowledge"),
+        JUDGING("action"),
+        SAYING_A_COMMENT_WAS_POSTED("action");
+
+        private final String step;
+
+        Failure(String step) {
+            this.step = step;
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource
+    @DisplayName(
+            "A retry after a restart does only what failed: one summary, one note and one comment in the end (T17)")
+    void aRetryRepeatsNothingThatWorked(Failure failure) throws Exception {
+        github = new FakeGitHub();
+        github.addIssue(142, "Login bug");
+        failing = failure;
+        cka = start();
+        capture.accept(meeting("Refinement"));
+        var step = awaitFailedStep(failure.step);
+        assertThat(step.meetingTitle()).isEqualTo("Refinement");
+        assertThat(step.error()).containsAnyOf("broken on purpose", "results could not be published");
+
+        // As when CKA is killed during a retry.
+        cka.getBean(FailedEvents.class).claim(step.id());
+        cka.close();
+        failing = null;
+        cka = start();
+        assertThat(cka.getBean(FailedSteps.class).open()).singleElement().satisfies(interrupted -> {
+            assertThat(interrupted.state()).isEqualTo(FailedEvent.State.FAILED);
+            assertThat(interrupted.error()).isEqualTo("CKA stopped while trying this again");
+        });
+
+        // Two clicks.
+        cka.getBean(FailedSteps.class).retry(step.id(), "Sam");
+        cka.getBean(FailedSteps.class).retry(step.id(), "Sam");
+
+        await().untilAsserted(() -> assertThat(cka.getBean(TriageStore.class).actions("default", null, 10))
+                .extracting(TriagedAction::state)
+                .containsExactly(ActionState.APPLIED));
+        await().untilAsserted(
+                        () -> assertThat(cka.getBean(FailedSteps.class).open()).isEmpty());
+        assertThat(summaries).as("summaries paid for").hasValue(1);
+        assertThat(notesNamed("Refinement")).isEqualTo(1);
+        assertThat(github.comments.get("142")).hasSize(1);
+        await().untilAsserted(() -> assertThat(chains().values())
+                .singleElement()
+                .satisfies(steps -> assertThat(steps)
+                        .containsOnlyOnce(
+                                AuditStep.CONTENT_CAPTURED,
+                                AuditStep.CONTENT_SUMMARISED,
+                                AuditStep.KNOWLEDGE_STORED,
+                                AuditStep.STEP_RETRIED,
+                                AuditStep.ACTION_APPLIED)));
+    }
+
+    @Test
+    @DisplayName("Closing CKA ends a retry that is running, and it is listed as interrupted at the next start (T17)")
+    void closingEndsARunningRetry() throws Exception {
+        github = new FakeGitHub();
+        failing = Failure.SUMMARISING;
+        cka = start();
+        capture.accept(meeting("Refinement"));
+        var step = awaitFailedStep("summarise");
+        var steps = cka.getBean(FailedSteps.class);
+        var running = new CountDownLatch(1);
+        var ended = new CountDownLatch(1);
+        // The same step, as one that takes long.
+        steps.remembering(new InMemoryEventBus()).subscribe("summarise", ContentCaptured.class, _ -> {
+            running.countDown();
+            try {
+                Thread.sleep(Duration.ofMinutes(5));
+            } catch (InterruptedException e) {
+                ended.countDown();
+            }
+            throw new IllegalStateException("interrupted");
+        });
+        steps.retry(step.id(), "Sam");
+        assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
+
+        cka.close();
+
+        assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+        cka = start();
+        assertThat(cka.getBean(FailedSteps.class).open())
+                .extracting(FailedStep::state)
+                .containsExactly(FailedEvent.State.FAILED);
+    }
+
+    @Test
+    @DisplayName("A meeting already set aside in cka.failed is listed once CKA starts, and can be retried (T17)")
+    void aMeetingAlreadySetAsideIsListed() throws Exception {
+        github = new FakeGitHub();
+        github.addIssue(142, "Login bug");
+        failing = Failure.WRITING_THE_NOTE;
+        cka = start();
+        capture.accept(meeting("Refinement"));
+        awaitFailedStep("knowledge");
+        // As it was before T17: only RabbitMQ has the meeting. The reader is stopped while it is put back.
+        var rabbit = cka.getBean(RabbitTemplate.class);
+        cka.getBean(FailedQueueReader.class).stop();
+        var event = rabbit.getMessageConverter()
+                .toMessage(cka.getBean(FailedEvents.class).event(1).orElseThrow(), new MessageProperties());
+        event.getMessageProperties().setHeader("x-first-death-queue", "cka.subscriber.knowledge");
+        rabbit.send("", "cka.failed", event);
+        cka.getBean(JdbcTemplate.class).update("DELETE FROM failed_event");
+        cka.close();
+        failing = null;
+
+        cka = start();
+
+        var step = awaitFailedStep("knowledge");
+        assertThat(step.meetingTitle()).isEqualTo("Refinement");
+        assertThat(step.error()).isEqualTo("CKA could not finish this. Its log says why");
+        cka.getBean(FailedSteps.class).retry(step.id(), "Sam");
+        await().untilAsserted(() ->
+                assertThat(github.comments.getOrDefault("142", List.of())).hasSize(1));
+        assertThat(summaries).hasValue(1);
+        assertThat(notesNamed("Refinement")).isEqualTo(1);
+    }
+
+    private FailedStep awaitFailedStep(String step) {
+        return await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> cka.getBean(FailedSteps.class).open(),
+                        open -> open.size() == 1 && open.getFirst().step().equals(step))
+                .getFirst();
+    }
+
+    private void failIf(Failure failure) {
+        if (failing == failure) {
+            throw new IllegalStateException("broken on purpose");
+        }
     }
 
     /** Stops the thread as a killed process would: it goes no further, and nothing hears from it. */
@@ -189,6 +348,7 @@ class PipelineRestartTest {
                     context.registerBean(ContentListener.class, Listener::new);
                     context.registerBean(LlmProvider.class, Llm::new);
                     context.registerBean(DecisionProvider.class, Decider::new);
+                    context.registerBean(TestProviders.class);
                     context.registerBean(CutOff.class, CutOff::new);
                 })
                 .run(
@@ -199,8 +359,8 @@ class PipelineRestartTest {
                         "--spring.rabbitmq.password=" + BROKER.getAdminPassword(),
                         "--cka.vault.path=" + data.resolve("vault"),
                         "--cka.provider.capture=none",
-                        "--cka.provider.llm=none",
-                        "--cka.provider.decision=none",
+                        "--cka.provider.llm=test",
+                        "--cka.provider.decision=test",
                         "--cka.provider.workitem=github",
                         "--cka.workitem.github.api-url=" + github.url(),
                         "--cka.workitem.github.repository=acme/shop",
@@ -252,6 +412,8 @@ class PipelineRestartTest {
         @Override
         public Summary summarise(CapturedContent content) {
             reached(Moment.SUMMARISING);
+            failIf(Failure.SUMMARISING);
+            summaries.incrementAndGet();
             return Summary.builder()
                     .text("The login bug.")
                     .producedBy(MODEL)
@@ -269,6 +431,7 @@ class PipelineRestartTest {
         @Override
         public MentionScores scoreMentions(String passage, List<WorkItem> candidatePool) {
             reached(Moment.JUDGING);
+            failIf(Failure.JUDGING);
             return MentionScores.builder()
                     .byWorkItemId(Map.of("142", 1.0))
                     .notListed(0.0)
@@ -292,25 +455,57 @@ class PipelineRestartTest {
         @Override
         public Object postProcessAfterInitialization(Object bean, String name) {
             return switch (bean) {
-                case KnowledgeProvider vault -> after(KnowledgeProvider.class, vault, "store", Moment.NOTE_WRITTEN);
-                case WorkItemProvider tracker ->
-                    after(WorkItemProvider.class, tracker, "comment", Moment.COMMENT_POSTED);
+                case PipelineProviders real -> cutOff(real);
+                case EventBus bus -> whichMayNotPublish(bus);
                 default -> bean;
             };
         }
 
-        private Object after(Class<?> type, Object bean, String method, Moment moment) {
-            return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (_, called, arguments) -> {
-                try {
-                    var result = called.invoke(bean, arguments);
-                    if (called.getName().equals(method)) {
-                        reached(moment);
+        private PipelineProviders cutOff(PipelineProviders real) {
+            return pipeline -> {
+                var set = real.current(pipeline);
+                return new ProviderSet(
+                        set.llm(),
+                        after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
+                        set.decision(),
+                        after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED));
+            };
+        }
+
+        /** The real bus by its own class, because Spring calls its listener methods too. */
+        private Object whichMayNotPublish(EventBus bus) {
+            var proxy = new ProxyFactory(bus);
+            proxy.setProxyTargetClass(true);
+            proxy.addAdvice((MethodInterceptor) call -> {
+                if (call.getMethod().getName().equals("publish")) {
+                    switch (call.getArguments()[0]) {
+                        case ContentSummarised _ -> failIf(Failure.HANDING_ON_THE_SUMMARY);
+                        case KnowledgeStored _ -> failIf(Failure.HANDING_ON_THE_NOTE);
+                        case ActionApplied _ -> failIf(Failure.SAYING_A_COMMENT_WAS_POSTED);
+                        default -> {}
                     }
-                    return result;
-                } catch (InvocationTargetException e) {
-                    throw e.getCause();
                 }
+                return call.proceed();
             });
+            return proxy.getProxy();
+        }
+
+        private <P> P after(Class<P> type, P bean, String method, Moment moment) {
+            return type.cast(Proxy.newProxyInstance(
+                    type.getClassLoader(), new Class<?>[] {type}, (_, called, arguments) -> {
+                        if (called.getName().equals("store")) {
+                            failIf(Failure.WRITING_THE_NOTE);
+                        }
+                        try {
+                            var result = called.invoke(bean, arguments);
+                            if (called.getName().equals(method)) {
+                                reached(moment);
+                            }
+                            return result;
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    }));
         }
     }
 

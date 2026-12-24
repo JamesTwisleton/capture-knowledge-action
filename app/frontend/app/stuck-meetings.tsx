@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Age } from '../components/Age';
-import { request, type UnstoredCapture } from '../lib/api';
+import { request, type UnstoredCapture, useMayDecide } from '../lib/api';
 
 const STUCK_AFTER_MS = 10 * 60_000;
 const SAY_ASKED_FOR_MS = 60_000;
@@ -41,6 +41,7 @@ function StuckMeeting({
 }: UnstoredCapture & { refresh: () => void; onAsked: () => void }) {
   const [step, setStep] = useState<'idle' | 'sending' | 'asked'>('idle');
   const [problem, setProblem] = useState<string>();
+  const mayDecide = useMayDecide();
 
   const retry = async () => {
     setStep('sending');
@@ -61,12 +62,14 @@ function StuckMeeting({
     <div className="warning-box">
       <h3>{title}</h3>
       <p>
-        Captured <Age at={capturedAt} />, but its note has not been written. Trying again pays for another
-        summary.
+        Captured <Age at={capturedAt} />, but its note has not been written.{' '}
+        {mayDecide ? 'Trying again pays for another summary.' : 'An approver can ask CKA to try again.'}
       </p>
-      <button className="btn" onClick={retry} disabled={step !== 'idle'} aria-label={`Try again: ${title}`}>
-        Try again
-      </button>
+      {mayDecide && (
+        <button className="btn" onClick={retry} disabled={step !== 'idle'} aria-label={`Try again: ${title}`}>
+          Try again
+        </button>
+      )}
       {problem && <p role="alert">{problem}</p>}
     </div>
   );

@@ -7,9 +7,11 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 | | |
 |---|---|
 | Selected by | `cka.provider.decision` (`CKA_PROVIDER_DECISION`), **`none` by default** |
-| `langchain4j` | `LlmQuestionProvider`, on the `ChatModel` that `cka.provider.llm=langchain4j` supplies |
+| `langchain4j` | `LlmQuestionProvider`, on the model that `cka.llm` describes. Refused while `cka.provider.llm` is `none` |
 | `jev` | `JevQuestionProvider`, on TypeSafe's HTTP API. Needs `TYPESAFE_API_KEY` |
 
+- **`OtherQuestionProvider` finds the one that is not selected**, if its key or model is set up all the same, so a
+  person can send it a meeting (T17).
 - **All or nothing.** Every question is answered or `UnansweredQuestionsException` is thrown. A
   missing answer read as 0 would silently say "not discussed". Never fill, clamp or drop one.
   `StrictAnswers` is that rule, for both.
@@ -22,7 +24,7 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 - **`retries` counts corrections only for the LLM.** LangChain4j repeats timeouts, 429 and
   5xx itself (twice by default) and does not say so. `latency` includes them.
 - **`checkHealth()` is a paid call**, and a slow one if the model hangs: three attempts of
-  `LLM_TIMEOUT_SECONDS` (180) each, or about 90 seconds in all for Jev. Mind both before polling it.
+  `LLM_TIMEOUT_SECONDS` (180) each, or about 90 seconds in all for Jev. `ProviderChecks` allows for both.
 - **A failed call reports no cost.** The exception carries no tokens, though attempts were paid for.
 - **An LLM's probabilities are not calibrated.** Live, nearly every score is close to 0 or 1. Do not tune a threshold on one provider and use it on the other.
 

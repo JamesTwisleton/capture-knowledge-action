@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 // The browser makes these calls, not the container, so the address must be reachable from the
 // host: Docker service names don't resolve outside the network.
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
 
 const REFRESH_MS = 3_000;
 const NO_ANSWER_MS = 10_000;
@@ -24,16 +24,58 @@ export type Status = {
 
 export type UnstoredCapture = { title: string; capturedAt: string };
 
+/** Who is signed in. */
+export type Me = {
+  name: string;
+  /** Null for somebody whom no administrator has given access. */
+  role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
+  csrfToken: string;
+};
+
+// Undefined until the back end has said, and null when nobody is signed in.
+let me: Me | null | undefined;
+const watchers = new Set<() => void>();
+
+function learn(now: Me | null) {
+  me = now;
+  watchers.forEach((changed) => changed());
+}
+
+function watch(changed: () => void) {
+  watchers.add(changed);
+  return () => watchers.delete(changed);
+}
+
+export const useMe = () =>
+  useSyncExternalStore(
+    watch,
+    () => me,
+    () => undefined,
+  );
+
+/** Whether to show the buttons that accept, reject and try again. */
+export function useMayDecide() {
+  const role = useMe()?.role;
+  return role === 'APPROVER' || role === 'ADMINISTRATOR';
+}
+
+/** The back end refused because of who is asking. What it showed them before must go. */
+class NoAccess extends Error {}
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown): Promise<T> {
+  // A change needs this token. It belongs to the session, which may have ended, so it is asked for each time.
+  const csrf = body !== undefined && (await request<Me>('/api/me')).csrfToken;
   let response: Response;
   let text: string;
   try {
     response = await fetch(API_URL + path, {
       signal: AbortSignal.timeout(NO_ANSWER_MS),
-      ...(body !== undefined && {
+      // The session is a cookie for the back end's address, which fetch leaves out unless told.
+      credentials: 'include',
+      ...(csrf && {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
         body: JSON.stringify(body),
       }),
     });
@@ -44,6 +86,14 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
     throw new Error('Cannot connect to the back end.');
   }
   const answer = parse(text);
+  if (response.status === 401) {
+    learn(null);
+    throw new NoAccess('Sign in to see this.');
+  }
+  if (path === '/api/me' && response.ok) learn(answer);
+  // Known before anything is shown, so that no button appears, or goes, a moment after its text.
+  else if (path.startsWith('/api/') && !me) await request('/api/me');
+  if (response.status === 403) throw new NoAccess('Your access does not allow this. Ask your CKA administrator.');
   if (!response.ok) {
     throw new Error(answer?.detail || `The back end answered with an error (${response.status}).`);
   }
@@ -62,7 +112,7 @@ function parse(text: string) {
 }
 
 export type Polled<T> = {
-  /** The last good answer, kept when a later request fails. */
+  /** The last good answer, kept when a later request fails, unless it failed because of who is asking. */
   data?: T;
   /** Why the latest request failed. */
   problem?: string;
@@ -84,14 +134,16 @@ export function usePolled<T>(path: string): Polled<T> {
       const mine = ++latest;
       let data: T | undefined;
       let problem: string | undefined;
+      let noAccess = false;
       try {
         data = await request<T>(path);
       } catch (e) {
         problem = (e as Error).message;
+        noAccess = e instanceof NoAccess;
       }
       // Somebody asked again meanwhile, or the page has gone: this answer is out of date.
       if (mine !== latest) return;
-      setAnswer((last) => (problem ? { data: last.data, problem } : { data }));
+      setAnswer((last) => (problem ? { data: noAccess ? undefined : last.data, problem } : { data }));
       if (!document.hidden) timer = setTimeout(ask.current, REFRESH_MS);
     };
 

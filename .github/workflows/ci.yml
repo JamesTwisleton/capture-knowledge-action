@@ -89,4 +89,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # t26 drives Chrome from a Node script.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - run: ./app/scripts/verify-acceptance.sh

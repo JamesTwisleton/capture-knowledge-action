@@ -29,6 +29,13 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
   headers block the read is indistinguishable from a stopped one *from this code's position*, and
   claiming otherwise is exactly the bug #24 had to fix. Report what you can actually observe.
 
+## Who may do what
+
+- **Show a button only to somebody who may use it.** Ask `useMayDecide()`, and say who can when it is false. The back
+  end refuses the rest whatever the page shows, so this is a kindness and not the protection.
+- Signing in happens on the back end's own page, so no password passes through here. `sign-in.tsx` shows who is signed
+  in. `t26_sign_in.test.sh` reads its `data-signed-in-as` attribute.
+
 ## Two couplings that are easy to break by accident
 
 Both are asserted by checks in [`app/scripts/tests/`](../../scripts/tests/), so breaking either

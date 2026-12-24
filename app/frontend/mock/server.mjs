@@ -11,6 +11,7 @@ const CHAIN = '01a29d20-56c0-7000-8000-000000000001';
 
 // A screen that calls something new adds its line. A file name is a 200 with that JSON.
 const ANSWERS = {
+  'POST /logout': 204,
   'GET /api/status': 'status.json',
   'GET /api/meetings': 'meetings.json',
   [`GET /api/meetings/${CHAIN}/note`]: 'note.json',
@@ -29,11 +30,16 @@ createServer(async (request, response) => {
   const { pathname } = new URL(request.url, 'http://mock');
   // As the real one does, it lets only the front end's address read its answers.
   response.setHeader('Access-Control-Allow-Origin', process.env.FRONT_END ?? 'http://localhost:3100');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN');
+  response.setHeader('Access-Control-Allow-Credentials', 'true');
   if (request.method === 'OPTIONS') return response.writeHead(204).end();
 
   response.setHeader('Content-Type', 'application/json');
   if (pathname === '/actuator/health') return response.end('{"status":"UP"}');
+  if (pathname === '/api/me') {
+    const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
+    return response.end(JSON.stringify({ name: `${name}@example.com`, role: 'ADMINISTRATOR', csrfToken: 'mock-token' }));
+  }
   const answer = ANSWERS[`${request.method} ${pathname}`] ?? 404;
   if (typeof answer === 'number') return response.writeHead(answer).end();
   response.end(await readFile(new URL(answer, EXAMPLES)));

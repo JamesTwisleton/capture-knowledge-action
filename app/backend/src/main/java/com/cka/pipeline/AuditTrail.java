@@ -3,6 +3,7 @@ package com.cka.pipeline;
 import com.cka.core.Action;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
+import com.cka.core.ChainId;
 import com.cka.core.Decider;
 import com.cka.core.Mention;
 import com.cka.core.event.ActionApplied;
@@ -13,9 +14,12 @@ import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
@@ -126,6 +130,46 @@ public class AuditTrail {
                 .build());
     }
 
+    /** A person had a failed action tried again. */
+    public void retried(ActionProposed failed, String human) {
+        audit.record(decision(failed, AuditStep.ACTION_RETRIED, "Retried", human));
+    }
+
+    /** A person gave a failed action up. @param error the failure they gave up on, which may say it was done */
+    public void dismissed(ActionProposed failed, String error, String human) {
+        audit.record(about(failed, AuditStep.ACTION_DISMISSED, failed.action())
+                .detail(describe("Dismissed", failed.action()) + ", which had failed: " + error)
+                .decider(Decider.human(human))
+                .build());
+    }
+
+    /** A person had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
+    public void stepRetried(PipelineEvent given, String step, String provider, String human) {
+        audit.record(entry(given, AuditStep.STEP_RETRIED)
+                .detail("Retried " + inWords(step) + (provider == null ? "" : ", with " + provider + " instead"))
+                .decider(Decider.human(human))
+                .build());
+    }
+
+    /** A person gave a failed step up. */
+    public void stepDismissed(String pipelineId, FailedEvent step, String human) {
+        audit.record(entry(pipelineId, step.chainId(), AuditStep.STEP_DISMISSED)
+                .detail("Gave up " + inWords(step.subscriber()) + ", which had failed: " + step.error())
+                .decider(Decider.human(human))
+                .build());
+    }
+
+    private static String inWords(String step) {
+        return switch (step) {
+            case "summarise" -> "summarising the meeting";
+            case "knowledge" -> "writing the note";
+            case "action" -> "judging the meeting";
+            case "audit" -> "recording a step of the meeting";
+            case "triage" -> "listing what CKA did with the meeting";
+            default -> step;
+        };
+    }
+
     /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
     public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, String human) {
         audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, human)
@@ -137,6 +181,29 @@ public class AuditTrail {
     public void mentionDismissed(String pipelineId, UnmatchedMention mention, String human) {
         audit.record(verdict(pipelineId, mention, AuditStep.MENTION_DISMISSED, human)
                 .detail("Dismissed as no ticket: \"" + mention.excerpt() + "\"")
+                .build());
+    }
+
+    /** @param suggested what CKA was suggesting, if it was this very move */
+    public void thresholdChanged(
+            String pipelineId,
+            SqlThresholds.Line line,
+            double from,
+            double to,
+            Optional<CalibrationSuggestion> suggested,
+            String human) {
+        audit.record(entry(pipelineId, ChainId.next(), AuditStep.THRESHOLD_CHANGED)
+                .decider(Decider.human(human))
+                .detail("Moved the "
+                        + switch (line) {
+                            case MENTION -> "line for automatic comments";
+                            case MENTION_FLOOR -> "mention floor";
+                        }
+                        + " from " + from + " to " + to
+                        + suggested
+                                .map(s -> ". CKA suggested it, from %d decisions in %d days"
+                                        .formatted(s.decisions(), s.windowDays()))
+                                .orElse(". CKA had not suggested it"))
                 .build());
     }
 

@@ -29,10 +29,21 @@ New on 23 December 2026. None of these holds up a builder yet:
 
 New on 24 December 2026. Each is built the cautious way for now, so none holds up a builder.
 
+Roles ([PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46)):
+
+- Only an administrator may dismiss anything, link a mention to a ticket, or see the list of open tickets. Should an
+  approver? *Suggested: yes. It is the same kind of judgement as accept and reject.*
+- Only an administrator may send a meeting to the other decision provider, or read the prompts, thresholds,
+  suggestions and migration history. *Suggested: keep. They are settings.*
+- Every viewer sees the status page, with the vault's folder, the Drive folder, the repository and the broker's address. *Suggested:
+  keep. The page is the first one everybody opens.*
+- Decisions now carry an email address, which every viewer can see. *Suggested: keep.*
+
 Unmatched mentions ([PR 67](https://github.com/JamesTwisleton/capture-knowledge-action/pull/67)):
 
-- Linking is refused when this meeting's comment on that ticket is waiting, failed or was rejected. Should it
-  post instead? *Suggested: keep refusing. The person can act on the comment that is already there.*
+- Linking is refused when this meeting's comment on that ticket is waiting, failed, was rejected or was dismissed.
+  Should it post instead? *Suggested: keep refusing. The person can act on one that is waiting or failed. One that was
+  rejected or dismissed stays so: comment on GitHub yourself.*
 - A closed ticket can't be linked. Should linking be allowed without a comment? *Suggested: not in the first version.*
 - A link or dismissal can't be undone. *Suggested: acceptable for the first version.*
 - If a meeting is done again, passages someone dismissed come back. *Suggested: acceptable for now.*

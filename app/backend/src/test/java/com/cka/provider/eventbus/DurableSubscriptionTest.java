@@ -2,21 +2,24 @@ package com.cka.provider.eventbus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Knowledge;
+import com.cka.core.PageReference;
+import com.cka.core.Provenance;
+import com.cka.core.Summary;
 import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.KnowledgeStored;
 import com.github.dockerjava.api.DockerClient;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.sql.DriverManager;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -49,6 +53,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -96,6 +101,13 @@ class DurableSubscriptionTest {
     private StartedEvents startedEvents;
 
     @Autowired
+    private FailedEvents failedEvents;
+
+    /** Never started here, or it would empty the failed queue before a test had looked. */
+    @MockitoBean
+    private FailedQueueReader failedQueueReader;
+
+    @Autowired
     private JdbcOperations jdbc;
 
     @Value("${spring.datasource.url}")
@@ -121,6 +133,7 @@ class DurableSubscriptionTest {
     void cleanUp() throws Exception {
         finish.release(100);
         backend.stopListening();
+        jdbc.update("DELETE FROM failed_event");
         amqpAdmin.deleteQueue("cka.subscriber." + name);
         amqpAdmin.deleteQueue(RabbitEventBus.FAILED_QUEUE);
         setDeadLetterRetry(180_000);
@@ -174,6 +187,9 @@ class DurableSubscriptionTest {
         }
 
         assertThat(messageConverter.fromMessage(nextFailed())).isEqualTo(cutOff);
+        assertThat(failedEvents.open("default"))
+                .extracting(FailedEvent::error)
+                .containsExactly("CKA stopped twice before this finished");
         assertThat(inbox).as("a third delivery").isEmpty();
     }
 
@@ -372,6 +388,251 @@ class DurableSubscriptionTest {
     }
 
     @Test
+    @DisplayName("What was made is handed on, and not made again, when the broker was away as it was finished (T17)")
+    void whatWasMadeIsHandedOnWhenTheBrokerComesBack() throws Exception {
+        var made = aCapture();
+        var arrived = new LinkedBlockingQueue<ContentCaptured>();
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            if (event.equals(made)) {
+                arrived.add(event);
+                return;
+            }
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            EventBus.handOver(backend, made);
+        });
+        var cutOff = aCapture();
+        backend.publish(cutOff);
+        assertThat(next()).isEqualTo(cutOff);
+
+        broker("rabbitmqctl", "stop_app");
+        finish.release(100);
+        Thread.sleep(2_000);
+        broker("rabbitmqctl", "start_app");
+
+        assertThat(arrived.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(made);
+        assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("made again").isNull();
+        await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
+    @DisplayName(
+            "A note announced twice reaches the subscriber that missed it, and no other, also after a restart (T17)")
+    void aRepeatedAnnouncementReachesOnlyWhoMissedIt() throws Exception {
+        var note = aNote();
+        var first = new LinkedBlockingQueue<KnowledgeStored>();
+        backend.subscribe(name, KnowledgeStored.class, first::add);
+        backend.publish(note);
+        assertThat(first.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(note);
+        await().until(() -> startedEvents.isFinished(name, "KnowledgeStored " + note.chainId()));
+        backend.stopListening();
+        // However long ago: a person may retry a step months later.
+        jdbc.update("UPDATE started_event SET started_at = 0");
+        backend = newBackend();
+        var second = new LinkedBlockingQueue<KnowledgeStored>();
+        backend.subscribe(name, KnowledgeStored.class, first::add);
+        backend.subscribe(name + "-missed", KnowledgeStored.class, second::add);
+        try {
+            backend.publish(note);
+
+            assertThat(second.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(note);
+            assertThat(first.poll(2, TimeUnit.SECONDS)).as("handled again").isNull();
+        } finally {
+            amqpAdmin.deleteQueue("cka.subscriber." + name + "-missed");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(names = {"DISMISSED", "DONE", "RETRYING"})
+    @DisplayName("An event given out again after a person dealt with it is not handled, and their entry stands (T17)")
+    void whatAPersonDealtWithIsLeftAlone(FailedEvent.State dealtWith) throws Exception {
+        for (var starts : List.of(1, 2)) {
+            var id = UUID.randomUUID().toString();
+            var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+            message.getMessageProperties().setMessageId(id);
+            failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+            jdbc.update("UPDATE failed_event SET state = ? WHERE message_id = ?", dealtWith.name(), id);
+            for (var start = 0; start < starts; start++) {
+                startedEvents.mayStart(name, id);
+            }
+            if (starts == 1) {
+                backend.subscribe(name, ContentCaptured.class, inbox::add);
+            }
+
+            rabbitTemplate.send("", "cka.subscriber." + name, message);
+
+            assertThat(inbox.poll(2, TimeUnit.SECONDS)).as("handled again").isNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT state || ' ' || error FROM failed_event WHERE message_id = ?", String.class, id))
+                    .isEqualTo(dealtWith + " the LLM is down");
+        }
+    }
+
+    @Test
+    @DisplayName("Work that finished while the database was locked is not done again, nor left on the list (T17)")
+    void whatFinishedWhileTheDatabaseWasLockedIsNotDoneAgain() throws Exception {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        finishWhileTheDatabaseIsLocked();
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("One that fails again while the database is locked can still be retried or dismissed (T17)")
+    void whatFailsAgainWhileTheDatabaseIsLockedIsNotStuck() throws Exception {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            throw new IllegalStateException("still down");
+        });
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        finishWhileTheDatabaseIsLocked();
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .untilAsserted(() -> assertThat(failedEvents.open("default"))
+                        .extracting(FailedEvent::state, FailedEvent::error)
+                        .containsExactly(tuple(FailedEvent.State.FAILED, "still down")));
+        assertThat(inbox).as("done again").isEmpty();
+    }
+
+    @Test
+    @DisplayName("What a step had made is kept, though the database was locked when it could not be handed on (T17)")
+    void whatWasMadeIsKeptThoughTheDatabaseWasLocked() throws Exception {
+        var made = aNote();
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+            throw new EventBus.HandoverException(made, new IllegalStateException("the broker is away"));
+        });
+        // Only to this subscriber: the application's own would fail during the lock too.
+        rabbitTemplate.send(
+                "", "cka.subscriber." + name, messageConverter.toMessage(aCapture(), new MessageProperties()));
+        next();
+
+        finishWhileTheDatabaseIsLocked();
+
+        await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                .until(() -> failedEvents.open("default").size() == 1);
+        assertThat(failedEvents.unsent(failedEvents.open("default").getFirst().id()))
+                .contains(made);
+    }
+
+    @Test
+    @DisplayName("A failure listed while another copy of the event is being handled ends with it (T17)")
+    void aFailureListedDuringASuccess() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, event -> {
+            inbox.add(event);
+            finish.acquireUninterruptibly();
+        });
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId("a");
+        rabbitTemplate.send("", "cka.subscriber." + name, message);
+        next();
+        failedEvents.add(name, message, new IllegalStateException("late"));
+
+        finish.release(100);
+
+        await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Killed between saving that a step is done and that its event is finished, it stays done (T17)")
+    void killedBetweenTheTwoRecords() throws Exception {
+        var id = UUID.randomUUID().toString();
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId(id);
+        failedEvents.add(name, message, new IllegalStateException("the LLM is down"));
+        jdbc.execute("CREATE TRIGGER killed BEFORE UPDATE OF finished ON started_event"
+                + " BEGIN SELECT RAISE(ABORT, 'killed'); END");
+        try {
+            backend.subscribe(name, ContentCaptured.class, inbox::add);
+            rabbitTemplate.send("", "cka.subscriber." + name, message);
+            next();
+            await().untilAsserted(() -> assertThat(failedEvents.open("default")).isEmpty());
+        } finally {
+            backend.stopListening();
+            jdbc.execute("DROP TRIGGER killed");
+        }
+        failedEvents.failInterrupted("CKA stopped");
+        backend = newBackend();
+        backend.subscribe(name, ContentCaptured.class, inbox::add);
+
+        assertThat(inbox.poll(3, TimeUnit.SECONDS)).as("handled again").isNull();
+        assertThat(failedEvents.open("default")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A failure that reaches the list after another copy of the event was handled is not listed (T17)")
+    void aFailureThatArrivesAfterASuccess() {
+        var message = messageConverter.toMessage(aCapture(), new MessageProperties());
+        message.getMessageProperties().setMessageId("a");
+        startedEvents.mayStart(name, "a");
+        startedEvents.finished(name, "a");
+
+        failedEvents.add(name, message, new IllegalStateException("late"));
+
+        assertThat(failedEvents.open("default")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A message published by hand, with anything in its headers, is listed and not lost (T17)")
+    void aMessagePublishedByHandIsListed() {
+        amqpAdmin.declareQueue(RabbitEventBus.failedQueue());
+        var properties = new MessageProperties();
+        properties.setHeader("__TypeId__", 7);
+        properties.setHeader("x-first-death-queue", 7);
+        rabbitTemplate.send("", RabbitEventBus.FAILED_QUEUE, new Message("hello".getBytes(), properties));
+        var reader = new FailedQueueReader(amqpAdmin, connectionFactory, failedEvents);
+        try {
+            reader.start();
+            await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                    .until(() -> failedEvents.open("default").size() == 1);
+        } finally {
+            reader.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("A failed event stays in the broker until its row is saved, and is listed once (T17)")
+    void aFailedEventStaysUntilItsRowIsSaved() throws Exception {
+        backend.subscribe(name, ContentCaptured.class, this::fail);
+        backend.publish(aCapture());
+        next();
+        await().until(() -> failedEvents.open("default").size() == 1);
+        // As if the database could not be written when it failed.
+        jdbc.update("DELETE FROM failed_event");
+        var reader = new FailedQueueReader(amqpAdmin, connectionFactory, failedEvents);
+        try {
+            try (var other = DriverManager.getConnection(databaseUrl);
+                    var statement = other.createStatement()) {
+                statement.execute("BEGIN IMMEDIATE");
+                reader.start();
+                Thread.sleep(8_000);
+                statement.execute("ROLLBACK");
+            }
+            await().atMost(Duration.ofSeconds(WAIT_SECONDS))
+                    .until(() -> failedEvents.open("default").size() == 1);
+            assertThat(failedEvents.open("default").getFirst().subscriber()).isEqualTo(name);
+        } finally {
+            reader.stop();
+        }
+        assertThat(rabbitTemplate.receive(RabbitEventBus.FAILED_QUEUE)).isNull();
+    }
+
+    @Test
     @DisplayName("Every named subscriber to an event receives it")
     void everyNamedSubscriberReceivesTheEvent() throws Exception {
         // More of them than one subscriber may start an event, in case they share a count.
@@ -502,7 +763,8 @@ class DurableSubscriptionTest {
                     throughProxy,
                     messageConverter,
                     exchange,
-                    startedEvents);
+                    startedEvents,
+                    failedEvents);
             backend.subscribe(name, ContentCaptured.class, inbox::add);
             try {
                 proxy.closeClientSideOnly();
@@ -567,22 +829,6 @@ class DurableSubscriptionTest {
     }
 
     @Test
-    @DisplayName("Old records of what was started are deleted, and recent ones kept")
-    void oldRecordsOfWhatWasStartedAreDeleted() {
-        var now = Instant.now();
-        for (var age : List.of(31, 29)) {
-            var then = new StartedEvents(jdbc, Clock.fixed(now.minus(Duration.ofDays(age)), ZoneOffset.UTC));
-            then.mayStart(name, "from " + age + " days ago");
-            then.mayStart(name, "from " + age + " days ago");
-        }
-
-        backend.subscribe(name, ContentCaptured.class, inbox::add);
-
-        assertThat(startedEvents.mayStart(name, "from 31 days ago")).isTrue();
-        assertThat(startedEvents.mayStart(name, "from 29 days ago")).isFalse();
-    }
-
-    @Test
     @DisplayName("Two subscribers cannot share a name")
     void twoSubscribersCannotShareAName() {
         backend.subscribe(name, ContentCaptured.class, inbox::add);
@@ -594,7 +840,7 @@ class DurableSubscriptionTest {
 
     private RabbitEventBus newBackend() {
         return new RabbitEventBus(
-                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
+                rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
     }
 
     private void fail(ContentCaptured event) {
@@ -612,6 +858,34 @@ class DurableSubscriptionTest {
                         .contentType("Sprint Refinement")
                         .transcript("We agreed the login bug is a duplicate.")
                         .platformSummary("Login bug closed as duplicate.")
+                        .build())
+                .build();
+    }
+
+    /** For longer than SQLite waits by itself. */
+    private void finishWhileTheDatabaseIsLocked() throws Exception {
+        try (var other = DriverManager.getConnection(databaseUrl);
+                var statement = other.createStatement()) {
+            statement.execute("BEGIN IMMEDIATE");
+            finish.release(100);
+            Thread.sleep(8_000);
+            statement.execute("ROLLBACK");
+        }
+    }
+
+    private static KnowledgeStored aNote() {
+        var captured = aCapture();
+        return KnowledgeStored.builder()
+                .pipelineId("default")
+                .chainId(captured.chainId())
+                .knowledge(Knowledge.builder()
+                        .page(PageReference.builder().id("a.md").location("a").build())
+                        .content(captured.content())
+                        .summary(Summary.builder()
+                                .text("Fixed.")
+                                .producedBy(new Provenance("test", "test"))
+                                .promptVersion(1)
+                                .build())
                         .build())
                 .build();
     }

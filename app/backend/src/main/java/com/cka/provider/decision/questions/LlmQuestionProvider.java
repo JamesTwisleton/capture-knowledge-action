@@ -23,10 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.NonNull;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -39,8 +35,6 @@ import tools.jackson.databind.json.JsonMapper;
  * rewriting the instructions. It cannot stop a model being <em>persuaded</em> by what it reads,
  * which is why a state change waits for a person whatever the score.
  */
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "decision", havingValue = "langchain4j")
 class LlmQuestionProvider implements QuestionProvider {
 
     /**
@@ -63,14 +57,6 @@ class LlmQuestionProvider implements QuestionProvider {
     private static final JsonMapper JSON = new JsonMapper();
 
     private final ChatModel chat;
-
-    @Autowired
-    LlmQuestionProvider(ObjectProvider<ChatModel> chat) {
-        this(chat.getIfAvailable(() -> {
-            throw new IllegalStateException("CKA_PROVIDER_DECISION=langchain4j asks the same model that summarises, "
-                    + "and there is none: set CKA_PROVIDER_LLM=langchain4j too.");
-        }));
-    }
 
     LlmQuestionProvider(ChatModel chat) {
         this.chat = chat;
