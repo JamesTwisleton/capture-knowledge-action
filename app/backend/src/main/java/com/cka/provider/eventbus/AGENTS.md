@@ -39,11 +39,26 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
 
 ## Gotchas
 
-- **Queues are auto-delete and non-durable, so an event published while the app is down is
-  lost.** Acceptable for now, and worth restating rather than discovering: nothing publishes
-  while the app is down either, since every producer is in this process. It stops being true the
-  moment a producer lives outside it, and that is the point to revisit durability — along with
-  whether `subscribe` should take a subscriber name so queues can be stable and durable.
+- **An event published while the backend is down is lost**, as is whatever was waiting or half
+  handled: each start makes new queues, and the old ones expire. A meeting lost before its note is written shows as
+  unstored, and a person can retry it. T27 makes queues durable, which needs `subscribe` to take a
+  subscriber name so a queue can be found again.
+- **A lost connection must not leave a subscriber deaf.** `RabbitAdmin` declares the queues again
+  on reconnect only because `setRedeclareManualDeclarations` asks it to. Without that the
+  listeners stopped for good while publishing worked, so meetings went to nobody. The queue must
+  not be exclusive either: when only this end notices the loss, the broker keeps an exclusive
+  queue for the old connection and refuses the new one, with the same result.
+- **An event a handler has already started is not handled again**, because one that outruns the
+  broker's limit would be repeated, and paid for, for ever. Told by the event's own message ID and
+  never by the broker's "redelivered" flag, which is also set on events no handler ever saw.
+- **One event at a time (`setPrefetchCount(1)`).** The broker closes a channel holding an event
+  unacknowledged for 30 minutes. The default hands over 250, so a folder of old meetings waiting
+  behind slow summaries reached that and was dropped.
+- **An event its handler throws on is dropped, not requeued.** The container's default puts it
+  back, and the broker redelivers at once — a failing summarise was retried back to back, a
+  paid LLM call each time, for as long as it failed. Recovery is a person's: the meeting stays captured and never stored, and
+  `api/UnstoredCapturesController` lists it with a retry. Don't add broker-side retries without
+  a limit and a delay.
 - **Boot's RabbitMQ health indicator is off**, by way of `management.health.rabbit.enabled:
   false`, so a broker hiccup cannot fail the healthcheck that Compose and T04 read as "is the
   backend up". Bus reachability is `checkHealth()` instead; the reasoning behind that split is in
