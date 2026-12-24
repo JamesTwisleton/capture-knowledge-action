@@ -18,7 +18,7 @@ export default function TriagePage() {
   const listed = [waiting, failed].every(({ data, problem }) => data || problem);
   const shown = listed ? [...(waiting.data ?? []), ...(failed.data ?? [])] : [];
   const tickets = useTickets(shown.map((action) => action.workItemId));
-  const refresh = () => Promise.all([waiting, failed, newest].map((list) => list.refresh()));
+  const refresh = () => [waiting, failed, newest].forEach((list) => list.refresh());
 
   return (
     <>

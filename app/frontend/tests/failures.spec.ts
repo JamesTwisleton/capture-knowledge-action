@@ -91,8 +91,50 @@ test('one that fails again says the new reason, and can be tried again', async (
   const card = failed(page, 'Close ticket 142');
   await card.getByRole('button', { name: 'Try again' }).click();
   await expect(card).toContainText('Failed: Somebody reopened it');
-  await expect(card.getByRole('button', { name: 'Try again' })).toBeEnabled();
-  await expect(card.getByRole('status')).toBeEmpty();
+  await expect(card.getByRole('status')).toHaveText('Tried again, and it failed again.');
+  await page.clock.runFor(1_000);
+  state.reply = { state: 'APPLIED' };
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('status')).toHaveText('Ticket closed. Accepted by Sam.');
+  await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('a retry stays under way while the list cannot be read', async ({ page }) => {
+  const state = await backEnd(page, { steps: [JUDGING] });
+  state.reply = { state: 'RETRYING' };
+  await page.goto('/');
+  const card = unfinished(page, 'Stand-up');
+  await expect(card.getByRole('button')).toHaveCount(3);
+  await page.route(`${BACK_END}/api/failed-steps`, (route) => route.abort());
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(section(page, 'Meetings CKA could not finish')).toContainText('Cannot connect');
+  await expect(card.getByRole('status')).toHaveText('CKA is trying again. Looking for tickets can take 25 minutes.');
+  await expect(card.getByRole('button')).toHaveCount(0);
+
+  await page.unroute(`${BACK_END}/api/failed-steps`);
+  state.steps = [{ ...JUDGING, error: 'It answered 429' }]; // It failed again before anybody saw it under way.
+  await backEnd(page, state);
+  await page.clock.runFor(3_000);
+  await expect(card).toContainText('It answered 429.');
+  await expect(card.getByRole('button')).toHaveCount(3);
+});
+
+test('a lost reply is not brought up again once the list has said what happened', async ({ page }) => {
+  const state = await backEnd(page, { steps: [JUDGING] });
+  state.reply = 'nothing';
+  await page.goto('/');
+  const card = unfinished(page, 'Stand-up');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByRole('alert')).toContainText('“Try again” failed.');
+  await settle(page);
+  state.steps = [{ ...JUDGING, state: 'RETRYING' }];
+  await page.clock.runFor(3_000);
+  await expect(card.getByRole('status')).toContainText('CKA is trying again.');
+  await settle(page);
+  state.steps = [JUDGING];
+  await page.clock.runFor(3_000);
+  await expect(card.getByRole('button')).toHaveCount(3);
+  await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
 test('a dismissed failure stays where it was, and says so', async ({ page }) => {
@@ -150,6 +192,7 @@ test('a refusal says why, and one with no answer says that it may have been done
   await expect(card.getByRole('alert')).toHaveText(
     '“Dismiss” failed. Cannot connect to the back end. If it was carried out after all, this will say so soon.',
   );
+  await expect(card.getByRole('status')).toBeEmpty(); // What the press before it said is history too.
   state.actions = [{ ...COMMENT, state: 'DISMISSED' }];
   await page.clock.runFor(3_000);
   await expect(card.getByRole('status')).toHaveText('Failed, then dismissed.');
@@ -195,6 +238,7 @@ test('a summary that failed says that another one may be paid for, and a record 
   await expect(unfinished(page, 'Retro')).toContainText('Its summary could not be written.');
   await expect(unfinished(page, 'Retro')).toContainText('Try again: sends the transcript to the AI model again, and may pay for another summary.');
   await expect(unfinished(page, 'Demo')).toContainText('Try again: costs nothing, and sends nothing to anybody.');
+  await expect(unfinished(page, 'Demo')).toContainText('Its history stays incomplete, and a proposal may be missing from Triage.');
 });
 
 test('switching is offered only where the back end offers it, and otherwise says why not', async ({ page }) => {
@@ -343,6 +387,26 @@ for (const next of ['a later press', 'the keyboard']) {
     await expect.poll(() => sent).toEqual([`${BACK_END}/api/actions/accept`]);
   });
 }
+
+test('words that grow a line move buttons too', async ({ page }) => {
+  const state = await backEnd(page, { actions: [COMMENT, { ...COMMENT, id: 9, workItemId: '128' }] });
+  await page.goto('/triage');
+  await page.addStyleTag({
+    content: '* { overflow-anchor: none } .proposal { height: 700px; margin: 0 0 20px } .lede { white-space: pre; line-height: 720px }',
+  });
+  const second = failed(page, 'Comment on ticket 128').getByRole('button', { name: 'Try again' });
+  await second.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+  await page.clock.runFor(60_000); // The ages change, so where the buttons are is noticed again.
+  await settle(page);
+  await page.clock.runFor(600);
+  const { x, y } = (await second.boundingBox())!;
+  await page.evaluate(() => (document.querySelector('.lede')!.firstChild!.nodeValue = 'One line\nand another'));
+  await settle(page);
+  expect((await failed(page, 'Comment on ticket 138').getByRole('button', { name: 'Try again' }).boundingBox())!.y).toBeCloseTo(y, 0);
+  await page.mouse.click(x + 5, y + 5);
+  await settle(page);
+  expect(state.sent).toEqual([]);
+});
 
 test('the button you aimed at still works when the browser scrolls to keep it under your finger', async ({ page }) => {
   const second = { ...COMMENT, id: 9, workItemId: '128' };

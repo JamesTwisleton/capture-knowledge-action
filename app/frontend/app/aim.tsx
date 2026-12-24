@@ -24,7 +24,7 @@ export function Aim({ children }: { children: ReactNode }) {
       if (!same(now, next)) before.current = [...recent(before.current), { until: performance.now() + JUST_NOW_MS, scroll, buttons: now }];
       now = next;
     });
-    changes.observe(page.current!, { childList: true, subtree: true, characterData: true, attributes: true });
+    changes.observe(page.current!, { childList: true, subtree: true, characterData: true });
     window.addEventListener('scroll', scrolled, { passive: true });
     return () => {
       changes.disconnect();
