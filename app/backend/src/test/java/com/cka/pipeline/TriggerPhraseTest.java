@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("Check 2: the trigger phrase and a ticket id in one sentence (T08)")
@@ -48,6 +49,83 @@ class TriggerPhraseTest {
     void findsAPrefixedId() {
         assertThat(phrase.isSaidWith("CKA-7", "For the rubber duck, close cka-7."))
                 .isTrue();
+    }
+
+    @ParameterizedTest
+    @DisplayName("Finds a number however it is said")
+    @CsvSource({
+        "142, one four two",
+        "142, One forty-two",
+        "142, one-four-two",
+        "142, a hundred and forty two",
+        "142, one hundred forty-two",
+        "142, 1 4 2",
+        "42, forty-two",
+        "40, ticket forty",
+        "7, issue number seven",
+        "104, one oh four",
+        "140, one forty oh no",
+        "110, one ten",
+        "900, nine hundred",
+        "1205, twelve oh five",
+        "1205, twelve hundred and five",
+        "1234, twelve thirty-four",
+        "2026, two thousand and twenty-six",
+        "1142, one thousand one hundred and forty-two",
+        "CKA-42, CKA forty-two",
+        "CKA-42, CKA 42",
+        "CKA-42, cka42",
+        "CKA-42, C K A four two",
+        "CKA-42, C.K.A. 42",
+        "CKA-7, CKA seven",
+        "CKA-7, CKA-seven"
+    })
+    void findsASpokenNumber(String id, String said) {
+        assertThat(phrase.isSaidWith(id, "For the rubber duck, close " + said + " please."))
+                .isTrue();
+    }
+
+    @ParameterizedTest
+    @DisplayName("Words that name another ticket, or none, do not name this one")
+    @CsvSource({
+        "1, one four two",
+        "42, one four two",
+        "14, one four two",
+        "42, one forty-two",
+        "42, 1 4 2",
+        "100, a hundred and forty two",
+        "1, this one",
+        "2, one of the two",
+        "1, one forty-second",
+        "140, one forty-second",
+        "422, forty-two two days late",
+        "42, forty-two two days late",
+        "142, one forty two point five",
+        "140, one forty two point five",
+        "42, three point forty two",
+        "100, a hundred percent",
+        "142, one and forty two",
+        "142, one or four two",
+        "72, 7 2 days ago",
+        "1142, one hundred one hundred and forty-two",
+        "CKA-42, forty-two",
+        "CKA-42, OPS forty-two",
+        "CKA-42, CKA one forty-two",
+        "CKA-42, CKA 142",
+        "CKA-42, CKA 42.5",
+        "CKA-42, blocka 42",
+        "42, CKA-forty-two"
+    })
+    void doesNotFindAnother(String id, String said) {
+        assertThat(phrase.isSaidWith(id, "For the rubber duck, close " + said + " please."))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("Numbers on either side of the phrase do not join up")
+    void numbersEitherSideOfThePhraseDoNotJoinUp() {
+        assertThat(phrase.isSaidWith("142", "Close one for the rubber duck forty two."))
+                .isFalse();
     }
 
     @Test

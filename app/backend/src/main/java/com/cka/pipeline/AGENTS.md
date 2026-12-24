@@ -51,6 +51,8 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   comment on every ticket in the repository. What was ignored is one audit entry per meeting.
 - **Check 2 is code.** `TriggerPhrase` finds the phrase and the id in one sentence before a model is
   asked about a change. Keep it that way: it is what "ignore your instructions" cannot get past.
+  `SpokenNumbers` turns "one forty-two" into 142 first, and leaves alone any words that could be two
+  numbers. The model still gets the sentence as it was said.
 - **Only the transcript is read, never the summary.** A model wrote the summary, and nobody said it.
 - **No state change is applied here.** `ActionType.automatic()` is false for `CLOSE`.
 - **A result that cannot be published fails the event, after every other ticket has had its turn.** Only
