@@ -51,7 +51,8 @@ class LangChain4jConfiguration {
         if (!key.matches("[!-~]+")) {
             // Checked here because the HTTP client's own complaint about a bad header quotes the whole value.
             throw new IllegalStateException(
-                    "The LLM API key in app/data/secrets/cka.llm.api-key has a character in it that no key has.");
+                    "The LLM API key (app/data/secrets/cka.llm.api-key, or LLM_API_KEY in app/.env) "
+                            + "has a character in it that no key has.");
         }
         var claude = AnthropicChatModel.builder()
                 .apiKey(key)

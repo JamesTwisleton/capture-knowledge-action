@@ -13,6 +13,7 @@ import com.cka.provider.llm.LangChain4jLlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.util.List;
+import java.util.Locale;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,9 @@ class ProvidersConfigurationTest {
                     assertThat(all.llm()).isInstanceOf(LangChain4jLlmProvider.class);
                     assertThat(all.decision()).isInstanceOf(QuestionDecisionProvider.class);
                     assertThat(all.workItems()).isInstanceOf(GitHubWorkItemProvider.class);
+                    assertThat(providers(app))
+                            .as("built once, not for each event")
+                            .isSameAs(all);
                 });
     }
 
@@ -116,7 +120,7 @@ class ProvidersConfigurationTest {
         context.withPropertyValues("cka.provider." + capability + "=" + SECRET).run(app -> {
             assertThat(app).hasNotFailed();
             var unknown = unknown(providers(app), capability);
-            var reason = "CKA_PROVIDER_" + capability.toUpperCase()
+            var reason = "CKA_PROVIDER_" + capability.toUpperCase(Locale.ROOT)
                     + " names a provider that CKA does not have. It can be " + choices;
             assertThat(unknown.checkHealth().up()).isFalse();
             assertThat(unknown.checkHealth().detail()).isEqualTo(reason);

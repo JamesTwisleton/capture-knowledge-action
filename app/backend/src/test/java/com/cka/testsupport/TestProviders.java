@@ -3,7 +3,6 @@ package com.cka.testsupport;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.decision.DecisionProvider;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
 import org.springframework.beans.factory.ObjectProvider;
@@ -19,11 +18,6 @@ public class TestProviders {
 
     @Bean
     ProviderFactory<LlmProvider> testLlm(ObjectProvider<LlmProvider> own) {
-        return named(own);
-    }
-
-    @Bean
-    ProviderFactory<KnowledgeProvider> testKnowledge(ObjectProvider<KnowledgeProvider> own) {
         return named(own);
     }
 

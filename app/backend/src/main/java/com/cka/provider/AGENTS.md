@@ -72,8 +72,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **`CaptureStage`, `RecaptureDeletedNotes` and `ProviderChecks` still keep the provider they started with.**
-  T25-3 has to settle all three first. The check for deleted notes must not simply ask for the current
+- **`CaptureStage`, `RecaptureDeletedNotes`, `ProviderChecks` and `OtherQuestionProvider` still go by what
+  CKA started with.** T25-3 has to settle all four first. The check for deleted notes must not simply ask for the current
   store: every old note would look deleted (T24).
 
 ## Gotchas

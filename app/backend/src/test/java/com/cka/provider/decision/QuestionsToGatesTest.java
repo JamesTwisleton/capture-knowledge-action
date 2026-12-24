@@ -28,6 +28,7 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
@@ -74,7 +75,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.audit=sql",
             "cka.provider.decision=jev",
             "cka.provider.workitem=test",
-            "TYPESAFE_API_KEY=" + QuestionsToGatesTest.KEY,
+            // Not TYPESAFE_API_KEY: a real key in the secrets folder would win over that, and be printed below.
+            "cka.jev.api-key=" + QuestionsToGatesTest.KEY,
             "cka.jev.timeout-seconds=10",
             "cka.decision.trigger-phrase=for the rubber duck",
             "cka.decision.max-automatic-comments=10"
@@ -102,6 +104,10 @@ class QuestionsToGatesTest {
 
     @MockitoBean
     private WorkItemProvider workItems;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void localServices(DynamicPropertyRegistry registry) throws IOException {

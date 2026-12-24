@@ -20,6 +20,7 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -81,6 +82,10 @@ class ActionsControllerTest {
 
     @MockitoBean
     private WorkItemProvider tracker;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {

@@ -20,6 +20,7 @@ import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.KnowledgeStored;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
@@ -87,6 +88,10 @@ class ActionStageWiringTest {
 
     @MockitoBean
     private WorkItemProvider workItems;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {

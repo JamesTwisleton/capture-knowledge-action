@@ -37,7 +37,7 @@ class QuestionProviderWiringTest {
     })
     void theOtherOne(String selected, String llm, String jevKey, String name, String needs) {
         context.withPropertyValues(
-                        "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "TYPESAFE_API_KEY=" + jevKey)
+                        "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "cka.jev.api-key=" + jevKey)
                 .run(it -> {
                     var other = new OtherQuestionProvider(it.getEnvironment(), _ -> mock(ChatModel.class)).find();
 
