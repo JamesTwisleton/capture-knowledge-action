@@ -113,7 +113,7 @@ public class FailedSteps {
         if (by.isAssistant() && !step.subscriber().equals(JUDGING)) {
             throw new Refused(
                     Refused.Why.NEEDS_A_PERSON,
-                    "An assistant may only have a meeting judged again. A person retries this step on CKA's own page");
+                    "An assistant may only have a meeting judged again. A person has to retry this step in CKA");
         }
         return again(step, steps.get(step.subscriber()), by, null);
     }

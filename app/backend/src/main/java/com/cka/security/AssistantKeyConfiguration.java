@@ -49,7 +49,8 @@ class AssistantKeyConfiguration {
         if (environment.acceptsProfiles(Profiles.of("production"))) {
             throw new IllegalStateException(
                     "The production profile does not allow an assistant key (cka.mcp.assistant-key):"
-                            + " everybody who has it can read about every meeting and post comments, and nothing records which of them did.");
+                            + " everybody who has it can read about every meeting and post comments, and nothing records"
+                            + " which of them did.");
         }
         if (!KEY.matcher(key).matches()) {
             throw new IllegalStateException(

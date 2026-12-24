@@ -56,7 +56,8 @@ class ActingTools {
     @McpTool(
             name = "approve_comment",
             description = "Approves one comment CKA proposed, and posts it on the ticket. The state in the answer says"
-                    + " how that went: APPLIED means it is there, FAILED that it may not be, ACCEPTED that it is on its way. With any other, nothing was posted. It does not approve a"
+                    + " how that went: APPLIED means it is there, FAILED or DISMISSED that it may not be,"
+                    + " ACCEPTED that it is on its way, and REJECTED that it was not posted. It does not approve a"
                     + " close: only a person can, on CKA's triage page." + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
@@ -97,9 +98,9 @@ class ActingTools {
     @McpTool(
             name = "retry_failure",
             description = "Tries something in list_failures again: a comment that failed, or the step called action,"
-                    + " which judges a meeting. Judging can post comments by itself, as it would have the first time. It"
-                    + " takes minutes and costs money, so look in list_failures for how it went before trying again."
-                    + " A person has to retry a close, or any other step, on CKA's own page."
+                    + " which judges a meeting. Judging can post comments by itself, as it would have the"
+                    + " first time. It takes minutes and costs money, so look in list_failures for how it went before trying again."
+                    + " A person has to retry a close, or any other step, in CKA."
                     + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations())
@@ -119,7 +120,7 @@ class ActingTools {
             description = "Gives up on one of the failedItems in list_failures, so that nobody is asked about it again."
                     + " It cannot be undone, and changes no ticket: one that may have been changed stays as it is."
                     + " The state in the answer is DISMISSED, or nothing was done. A person has to give up on a"
-                    + " failed step, on CKA's own page." + ONLY_WHEN_ASKED + QUOTED,
+                    + " failed step, in CKA." + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
     public Item dismissFailure(@McpToolParam(description = "The itemId of one of the failedItems") long itemId) {

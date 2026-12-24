@@ -130,12 +130,12 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A person had a failed action tried again. */
+    /** Somebody had a failed action tried again. */
     public void retried(ActionProposed failed, Decider by) {
         audit.record(decision(failed, AuditStep.ACTION_RETRIED, "Retried", by));
     }
 
-    /** A person gave a failed action up. @param error the failure they gave up on, which may say it was done */
+    /** Somebody gave a failed action up. @param error the failure they gave up on, which may say it was done */
     public void dismissed(ActionProposed failed, String error, Decider by) {
         audit.record(about(failed, AuditStep.ACTION_DISMISSED, failed.action())
                 .detail(describe("Dismissed", failed.action()) + ", which had failed: " + error)
@@ -143,7 +143,7 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A person had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
+    /** Somebody had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
     public void stepRetried(PipelineEvent given, String step, String provider, Decider by) {
         audit.record(entry(given, AuditStep.STEP_RETRIED)
                 .detail("Retried " + inWords(step) + (provider == null ? "" : ", with " + provider + " instead"))
@@ -151,7 +151,7 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A person gave a failed step up. */
+    /** Somebody gave a failed step up. */
     public void stepDismissed(String pipelineId, FailedEvent step, Decider by) {
         audit.record(entry(pipelineId, step.chainId(), AuditStep.STEP_DISMISSED)
                 .detail("Gave up " + inWords(step.subscriber()) + ", which had failed: " + step.error())
@@ -170,14 +170,14 @@ public class AuditTrail {
         };
     }
 
-    /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
+    /** Somebody said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
     public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, Decider by) {
         audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, by)
                 .detail("Linked to " + workItemId + ": \"" + mention.excerpt() + "\"")
                 .build());
     }
 
-    /** A person said an unmatched mention meant no ticket. */
+    /** Somebody said an unmatched mention meant no ticket. */
     public void mentionDismissed(String pipelineId, UnmatchedMention mention, Decider by) {
         audit.record(verdict(pipelineId, mention, AuditStep.MENTION_DISMISSED, by)
                 .detail("Dismissed as no ticket: \"" + mention.excerpt() + "\"")

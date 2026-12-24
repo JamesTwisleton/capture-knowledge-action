@@ -209,7 +209,7 @@ public class TriageService {
             throw new Refused(
                     Refused.Why.NEEDS_A_PERSON,
                     "An assistant may only have comments carried out. This is a " + action.type() + " on "
-                            + action.workItemId() + ", which a person decides on CKA's own page");
+                            + action.workItemId() + ", which a person has to decide in CKA");
         }
     }
 

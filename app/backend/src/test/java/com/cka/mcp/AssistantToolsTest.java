@@ -195,10 +195,14 @@ class AssistantToolsTest {
     }
 
     private void propose(ActionType type, String ticket, ActionState state) {
-        store.addMeeting(PIPELINE, REFINEMENT, content("Sprint 14 refinement"));
+        propose(REFINEMENT, type, ticket, state);
+    }
+
+    private void propose(UUID meeting, ActionType type, String ticket, ActionState state) {
+        store.addMeeting(PIPELINE, meeting, content("Sprint 14 refinement"));
         store.addAction(
                 PIPELINE,
-                REFINEMENT,
+                meeting,
                 Action.builder()
                         .type(type)
                         .workItemId(ticket)
@@ -303,7 +307,8 @@ class AssistantToolsTest {
         propose(ActionType.COMMENT, "142", ActionState.APPLIED);
         propose(ActionType.CLOSE, "142", ActionState.REJECTED);
         for (var newer = 0; newer <= 50; newer++) {
-            propose(ActionType.COMMENT, "1420", ActionState.APPLIED);
+            // One meeting comments on a ticket once.
+            propose(ChainId.next(), ActionType.COMMENT, "1420", ActionState.APPLIED);
         }
 
         for (var written : List.of("142", " #142")) {
@@ -317,6 +322,9 @@ class AssistantToolsTest {
                     "get_review_item", Map.of("itemId", items.at("/1/itemId").asLong()));
             assertThat(why.path("quotedPassage").asString()).isEqualTo("Priya: 142 is merged.");
         }
+        var many = json("list_items_about_ticket", Map.of("ticket", "1420"));
+        assertThat(many.path("items").size()).isEqualTo(50);
+        assertThat(many.path("thereAreMore").asBoolean()).isTrue();
         assertThat(json("list_items_about_ticket", Map.of("ticket", "7"))
                         .path("items")
                         .size())

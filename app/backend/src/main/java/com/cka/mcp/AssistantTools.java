@@ -44,7 +44,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * What somebody's own assistant can ask CKA (T18); {@link ActingTools} has what it can do. The descriptions are how it picks a tool.
+ * What somebody's own assistant can ask CKA (T18); {@link ActingTools} has what it can do. The descriptions are how
+ * it picks a tool.
  *
  * <p>Whatever a person said or typed goes in a field whose name starts with {@code quoted}. CKA adds no error
  * text, path, address or person's name: the records below leave them out. A note is sent as it is written, so
@@ -100,8 +101,8 @@ class AssistantTools {
     @McpTool(
             name = "get_review_item",
             description = "Explains one comment or close, waiting or finished: the passage of the meeting behind it,"
-                    + " how sure CKA was, the score it needed to act by itself, and what became of it. get_decision_history"
-                    + " says who or what decided."
+                    + " how sure CKA was, the score it needed to act by itself, and what became of it."
+                    + " get_decision_history says whether CKA, a person or an assistant decided."
                     + QUOTED,
             generateOutputSchema = true,
             annotations =
@@ -162,8 +163,8 @@ class AssistantTools {
             description = "Tells step by step what CKA and people did with one meeting, oldest first, with the scores"
                     + " behind each decision. Use it when somebody asks why CKA did something, or did not. It says"
                     + " that something failed or was not proposed but not why, and whether CKA (SYSTEM), a person"
-                    + " (HUMAN) or an ASSISTANT decided but not who: CKA itself keeps both. A summary or a note that failed is in list_failures, and here"
-                    + " only once a person retries it or gives up."
+                    + " (HUMAN) or an ASSISTANT decided but not who: CKA itself keeps both. A summary or"
+                    + " a note that failed is in list_failures, and here only once a person retries it or gives up."
                     + QUOTED,
             generateOutputSchema = true,
             annotations =

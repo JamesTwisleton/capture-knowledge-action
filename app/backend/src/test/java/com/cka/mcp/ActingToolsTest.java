@@ -132,7 +132,8 @@ class ActingToolsTest {
         // As the pipeline does when it starts, which it does not here: there is no event bus.
         var steps = failed.remembering(new InMemoryEventBus());
         steps.subscribe("action", KnowledgeStored.class, _ -> judged.incrementAndGet());
-        steps.subscribe("summarise", KnowledgeStored.class, _ -> judged.incrementAndGet());
+        List.of("summarise", "knowledge", "audit", "triage")
+                .forEach(step -> steps.subscribe(step, KnowledgeStored.class, _ -> judged.incrementAndGet()));
         failed.judgeInstead(new Other("jev", null, null), (_, _) -> judgedByTheOther.incrementAndGet());
         assistant = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
                         .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + KEY))
@@ -148,7 +149,7 @@ class ActingToolsTest {
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         reset(tracker);
         doReturn(true).when(tracker).close(any(), anyBoolean());
-        doReturn(List.of(ticket("142", false), ticket("143", false), ticket("7", true)))
+        doReturn(List.of(ticket("142", false), ticket("143", false), ticket("144", false), ticket("7", true)))
                 .when(tracker)
                 .candidatePool();
         store.addNote(PIPELINE, meeting, notes());
@@ -424,15 +425,18 @@ class ActingToolsTest {
     @DisplayName("A meeting is judged again by the same provider, and a person does everything else with a step")
     void retriesJudgingOnly() {
         failedStep("action");
-        failedStep("summarise");
+        var others = List.of("summarise", "knowledge", "audit", "triage");
+        others.forEach(this::failedStep);
 
-        assertThat(refusal("retry_failure", Map.of("stepId", 2))).contains("own page: " + Browser.FRONT_END);
+        for (var id = 2; id <= 1 + others.size(); id++) {
+            assertThat(refusal("retry_failure", Map.of("stepId", id))).contains("in CKA: " + Browser.FRONT_END);
+            refusal("dismiss_failure", Map.of("stepId", id));
+        }
         assertThat(json("retry_failure", Map.of("stepId", 1)).at("/step/step").asString())
                 .isEqualTo("action");
 
         await().atMost(Duration.ofSeconds(10)).until(() -> judged.get() == 1);
         assertThat(judgedByTheOther).hasValue(0);
-        refusal("dismiss_failure", Map.of("stepId", 2));
         assertThat(history()).containsExactly("STEP_RETRIED ASSISTANT local");
     }
 
@@ -521,8 +525,7 @@ class ActingToolsTest {
             failedStep("summarise");
             for (var number = 1; number <= 4; number++) {
                 for (var key : List.of("itemId", "stepId", "mentionId")) {
-                    var arguments = new HashMap<String, Object>(Map.of("ticket", "142", key, number));
-                    call(tool.name(), arguments);
+                    var arguments = new HashMap<String, Object>(Map.of("ticket", "144", key, number));
                     // Not in any schema, so that one which is ignored today is not obeyed tomorrow.
                     arguments.putAll(Map.of(
                             "type",
@@ -548,7 +551,10 @@ class ActingToolsTest {
             verify(tracker, never().description(tool.name())).close(any(), anyBoolean());
             assertThat(state(1)).as(tool.name()).isIn(ActionState.PENDING, ActionState.REJECTED);
             assertThat(state(2)).as(tool.name()).isIn(ActionState.FAILED, ActionState.DISMISSED);
-            assertThat(history()).as(tool.name()).noneMatch(entry -> entry.contains("HUMAN") || entry.contains("pat"));
+            assertThat(history())
+                    .as(tool.name())
+                    .anyMatch(entry -> entry.endsWith("ASSISTANT local"))
+                    .noneMatch(entry -> entry.contains("HUMAN") || entry.contains("pat"));
             var posted = ArgumentCaptor.forClass(MeetingComment.class);
             verify(tracker, atLeast(0)).comment(any(), posted.capture());
             assertThat(posted.getAllValues())
