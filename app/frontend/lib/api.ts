@@ -85,6 +85,30 @@ export type FailedStep = {
   whyNotSwitch: string | null;
 };
 
+/** Talk that may be about a ticket CKA could not name. */
+export type Mention = {
+  id: number;
+  meetingTitle: string | null;
+  excerpt: string;
+  confidence: number;
+  foundAt: string;
+  state: 'OPEN' | 'LINKED' | 'DISMISSED';
+  workItemId: string | null;
+  decidedBy: string | null;
+};
+
+/** Where people's decisions say that a line should sit. */
+export type Suggestion = {
+  kind: 'LOWER_THRESHOLD' | 'RAISE_FLOOR' | 'CHANGE_MODEL';
+  from: number | null;
+  to: number | null;
+  supporting: number;
+  decisions: number;
+  windowDays: number;
+  /** How weak the evidence is. Always shown. */
+  caution: string;
+};
+
 export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
@@ -151,8 +175,8 @@ export class NoAccess extends Error {}
 /** Somebody else is signed in now, or nobody, so the change was not sent. */
 export class NotSent extends NoAccess {}
 
-/** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
-export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
+/** Asks the back end. What it throws has a message a person can read. Given a body, it is a change. */
+export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS, method = 'POST'): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
   let response: Response;
   let text: string;
@@ -162,7 +186,7 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       ...(csrf && {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
         body: JSON.stringify(body),
       }),

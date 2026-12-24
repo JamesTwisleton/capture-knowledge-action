@@ -191,10 +191,28 @@ h3 { font-size: 15.5px; }
 }
 .proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
 
-/* The buttons on what failed, with what each costs above them. */
+/* The buttons on what failed, on a mention and on a suggestion, with what each costs above them. */
 .answers .p-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .answers strong { color: var(--ink-2); }
 .answers > * + *:not(:empty) { margin-top: 6px; }
+.choose { margin-bottom: 10px; }
+.choose label { display: block; font-size: 13.5px; }
+/* 16px, or an iPhone zooms in on it. */
+.choose select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 32px 8px 8px;
+  appearance: none; /* Or Safari keeps its own height. */
+  color: var(--ink);
+  background: var(--surface-2) no-repeat right 10px center / 12px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='2'/%3E%3C/svg%3E");
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+}
+@media (pointer: coarse) { .choose select { min-height: 44px; } }
 
 /* Over the page, because a message inside it would push the buttons down. It must take the taps on it: the button
    that it covers may close a ticket. */
