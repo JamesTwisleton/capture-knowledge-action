@@ -1,0 +1,52 @@
+{
+  "demo": false,
+  "polling": {
+    "polls": 42,
+    "captured": 2,
+    "lastPolledAt": "2026-12-22T10:05:30Z"
+  },
+  "providers": [
+    {
+      "capability": "capture",
+      "state": "UP",
+      "detail": "Can read the folder",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    },
+    {
+      "capability": "knowledge",
+      "state": "UP",
+      "detail": "Can write to the vault",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    },
+    {
+      "capability": "llm",
+      "state": "UP",
+      "detail": "The model answered",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    },
+    {
+      "capability": "decision",
+      "state": "OFF",
+      "detail": "Not configured",
+      "checkedAt": null
+    },
+    {
+      "capability": "workitem",
+      "state": "DOWN",
+      "detail": "GitHub answered 502",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    },
+    {
+      "capability": "eventbus",
+      "state": "UP",
+      "detail": "Connected",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    },
+    {
+      "capability": "audit",
+      "state": "UP",
+      "detail": "Connected",
+      "checkedAt": "2026-12-22T10:05:00Z"
+    }
+  ]
+}

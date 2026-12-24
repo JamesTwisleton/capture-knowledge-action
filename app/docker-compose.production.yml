@@ -51,7 +51,7 @@ services:
       - DB_PATH=/data/db/cka.db
       - VAULT_PATH=/data/vault
       - CKA_API_ALLOWED_ORIGIN=https://${CKA_HOSTNAME}
-      # The name Caddy passes on. The back end refuses any other (PR 65).
+      # The name Caddy passes on. The back end refuses any other.
       - CKA_ALLOWED_HOSTS=${CKA_HOSTNAME}
     volumes:
       - type: bind
@@ -62,6 +62,13 @@ services:
         source: ${CKA_DATA_FOLDER:-./data/production}/vault
         target: /data/vault
         bind: *must-exist
+      # The backend reads every file in these two as the Spring setting it is named after.
+      - type: bind
+        source: ${CKA_KEYS_FOLDER:-./data/secrets}
+        target: /run/secrets/cka
+        read_only: true
+        bind: *must-exist
+      - broker-password:/run/secrets/broker:ro
     depends_on:
       event-bus:
         condition: service_healthy
@@ -95,10 +102,10 @@ services:
     restart: unless-stopped
     # RabbitMQ files its data under its hostname, so a replaced container needs the same one.
     hostname: event-bus
-    environment:
-      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:?set it in .env}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS:?set it in .env}
+    entrypoint: ["bash", "/start-broker.sh"]
     volumes:
+      - ./scripts/start-broker.sh:/start-broker.sh:ro
+      - broker-password:/run/broker
       - event-bus-data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
@@ -108,4 +115,5 @@ services:
       start_period: 20s
 
 volumes:
+  broker-password:
   event-bus-data:

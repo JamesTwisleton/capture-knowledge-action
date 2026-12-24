@@ -1,0 +1,254 @@
+/* The prototype's look, copied from site/app/styles.css, which stays separate. Dark only. */
+
+:root {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --surface-2: #232322;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --ink-muted: #9b9992;
+  --hairline: #2c2c2a;
+  --border: rgba(255, 255, 255, 0.1);
+  --blue: #3987e5;
+  --orange: #d95926;
+  --good: #0ca30c;
+  --good-ink: #4ec24e;
+  --warning: #fab219;
+  --critical: #d03b3b;
+  --critical-ink: #e66767;
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* A long title or link wraps, rather than making a phone scroll sideways. */
+  overflow-wrap: anywhere;
+}
+
+a { color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ---------- Shell ---------- */
+
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--page);
+}
+.wordmark { font-weight: 700; font-size: 16px; white-space: nowrap; }
+.wordmark .dot { color: var(--ink-muted); padding: 0 3px; }
+.wordmark .words { color: var(--ink-muted); font-weight: 500; font-size: 13px; }
+/* Cut short rather than wrapped, so that losing the connection does not push the page down. */
+.connection {
+  flex: 1 1 110px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* Its own row, so that a long address does not squeeze the rest. */
+.who { display: flex; gap: 4px 12px; align-items: center; flex-basis: 100%; justify-content: flex-end; color: var(--ink-2); font-size: 13px; }
+.connection::before { content: "● "; }
+
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs a {
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  border: 1px solid transparent;
+  text-decoration: none;
+}
+.tabs a:hover { color: var(--ink); background: var(--surface); }
+.tabs a[aria-current] { color: var(--ink); background: var(--surface); border-color: var(--border); }
+
+main { max-width: 980px; margin: 0 auto; padding: 32px 24px 80px; }
+
+@media (max-width: 600px) {
+  .wordmark .words, .wordmark .dot { display: none; }
+  .appbar { padding: 10px 16px; }
+  main { padding: 20px 16px 60px; }
+}
+
+/* ---------- On every page ---------- */
+
+h1 { font-size: 26px; line-height: 1.25; margin-bottom: 6px; }
+h2 { font-size: 19px; margin: 34px 0 10px; }
+h3 { font-size: 15.5px; }
+.lede { color: var(--ink-2); max-width: 64ch; }
+.muted { color: var(--ink-muted); }
+.small { font-size: 13px; }
+.problem { color: var(--warning); font-size: 13.5px; margin-bottom: 10px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin: 14px 0;
+}
+
+.btn {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+.btn:hover { background: var(--hairline); }
+.btn.primary { background: #2468c0; }
+.btn.good { background: #0a7d0a; }
+.btn.danger { background: transparent; border-color: var(--critical); color: var(--critical-ink); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+/* A finger needs a bigger target than a mouse. */
+@media (pointer: coarse) { .btn, .tabs a { min-height: 44px; } }
+
+.badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.badge.blue { color: #9ec5f4; border-color: rgba(57, 135, 229, 0.5); }
+.badge.good { color: var(--good-ink); border-color: rgba(12, 163, 12, 0.5); }
+.badge.warn { color: var(--warning); border-color: rgba(250, 178, 25, 0.45); }
+.badge.crit { color: var(--critical-ink); border-color: rgba(208, 59, 59, 0.55); }
+.badge.dim { color: var(--ink-muted); }
+
+.warning-box {
+  border: 1px solid rgba(250, 178, 25, 0.5);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius);
+  background: rgba(250, 178, 25, 0.06);
+  color: var(--ink-2);
+  padding: 14px 18px;
+  margin: 14px 0;
+}
+.warning-box h3 { color: var(--ink); }
+.warning-box .btn { margin-top: 10px; }
+
+/* ---------- Status ---------- */
+
+.stack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  list-style: none;
+}
+.stack-cell {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.stack-cell .cat { font-weight: 600; margin-bottom: 4px; }
+.stack-cell .val { font-size: 13.5px; margin-top: 6px; }
+
+/* ---------- Triage (PRs B and E) ---------- */
+
+.proposal { border-left: 4px solid var(--blue); }
+.proposal.close { border-left-color: var(--orange); }
+.proposal .p-head, .proposal .p-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* What changes on a card takes the same room before and after, so that the cards below stay where they are. */
+.proposal .p-actions { min-height: 48px; }
+.proposal .ticket-title { min-height: 2lh; }
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.two-lines a:focus-visible { outline-offset: -2px; }
+.proposal .p-meta { color: var(--ink-muted); font-size: 12.5px; margin-bottom: 10px; }
+.proposal blockquote {
+  border-left: 2px solid var(--hairline);
+  padding: 4px 12px;
+  margin: 10px 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-style: italic;
+  white-space: pre-line;
+}
+.proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
+
+/* Over the page, because a message inside it would push the buttons down. It must take the taps on it: the button
+   that it covers may close a ticket. */
+.over-the-page {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 20;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+/* Not hidden: a screen reader announces only what appears in something that was there already. */
+.over-the-page:empty { border: 0; padding: 0; }
+.over-the-page .btn { display: block; margin-top: 10px; background: var(--surface); }
+
+.accept-all { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
+.accept-all .two-lines { flex: 1 1 240px; min-height: 2lh; margin: 0; font-size: 13px; }
+
+.history { list-style: none; }
+.history li {
+  display: flex;
+  gap: 4px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.suggestion {
+  border: 1px solid rgba(57, 135, 229, 0.45);
+  border-left: 4px solid var(--blue);
+  border-radius: var(--radius);
+  background: rgba(57, 135, 229, 0.06);
+  padding: 14px 18px;
+  margin: 14px 0;
+}
+.suggestion .stitle { font-weight: 650; font-size: 14px; }
+.suggestion p { color: var(--ink-2); font-size: 13.5px; margin: 6px 0 10px; }
+
+/* ---------- Meetings ---------- */
+
+.meetings { list-style: none; }
+@media (pointer: coarse) { .tap { display: inline-flex; align-items: center; min-height: 44px; } }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badges:not(:empty) { margin-top: 8px; }
+
+.note > * + * { margin-top: 12px; }
+.note h3 { font-size: 18px; margin-top: 26px; }
+.note h4, .note h5, .note h6 { font-size: 15px; }
+.note ul, .note ol { padding-left: 22px; }
+.note summary { font-size: 18px; font-weight: 650; cursor: pointer; padding: 10px 0; }
+.plain { white-space: pre-wrap; }
+.note pre { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+.note code { font-family: var(--mono); font-size: 13px; }
+.note blockquote { border-left: 2px solid var(--hairline); padding-left: 12px; color: var(--ink-2); }
+
+.steps { padding-left: 38px; }
+.steps li + li { margin-top: 14px; }
+.steps li::marker { color: var(--ink-muted); }

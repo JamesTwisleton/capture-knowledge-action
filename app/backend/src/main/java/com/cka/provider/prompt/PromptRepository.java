@@ -7,7 +7,7 @@ import org.springframework.data.repository.CrudRepository;
 interface PromptRepository extends CrudRepository<PromptRow, Long> {
 
     /**
-     * One derived query serves all three operations: the history as it stands, the current
+     * Serves everything that asks about one content type: the history as it stands, the current
      * version at its head, and the number the next version takes. A content type's history is a
      * handful of rows, so a second query to fetch only the newest would be a second thing to
      * keep correct for no measurable gain.
@@ -16,4 +16,6 @@ interface PromptRepository extends CrudRepository<PromptRow, Long> {
      * chain records and what the UI shows, so it is the column that must be right.
      */
     List<PromptRow> findByContentTypeOrderByVersionDesc(String contentType);
+
+    List<PromptRow> findAllByOrderByContentTypeAscVersionDesc();
 }

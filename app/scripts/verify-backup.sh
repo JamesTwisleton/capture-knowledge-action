@@ -26,7 +26,7 @@ export CKA_DATA_FOLDER; CKA_DATA_FOLDER=$(docker volume inspect -f '{{.Mountpoin
 echo CKA_PROVIDER_CAPTURE=made-up >>"$WORK/env"
 
 has() { grep "$@" >/dev/null; }   # not grep -q: see verify-production.sh
-compose() { docker compose --env-file "$WORK/env" -f docker-compose.production.yml "$@"; }
+compose() { docker compose --env-file "$WORK/env" -f docker-compose.production.yml ${CKA_CHECK_COMPOSE_EXTRA:+-f "$CKA_CHECK_COMPOSE_EXTRA"} "$@"; }
 in_data() { docker run --rm -i -v cka-backup-check-data:/data -w /data alpine:3 sh -c "$1"; }
 empty_folders() { in_data 'rm -rf /data/* && mkdir db vault caddy && chown 1000:1000 *'; }
 
@@ -35,6 +35,7 @@ cleanup() {
   compose down -v --rmi local >/dev/null 2>&1 || true
   docker volume rm cka-backup-check-data >/dev/null 2>&1 || true
   docker rmi cka-backup-check-tools >/dev/null 2>&1 || true
+  docker run --rm -v "$WORK:/work" alpine:3 rm -rf /work/keys || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT

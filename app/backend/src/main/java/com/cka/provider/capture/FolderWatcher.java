@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -159,6 +161,11 @@ public class FolderWatcher implements ContentListener {
         return folder.checkHealth();
     }
 
+    /** The meetings with a file in the folder now, whether or not they have been handed on. */
+    public Set<String> titles() {
+        return meetingsIn(folder.list()).keySet();
+    }
+
     /** What this watcher has been doing, for the activity log (T16). */
     public PollingStatus status() {
         return status;
@@ -224,8 +231,9 @@ public class FolderWatcher implements ContentListener {
 
     /**
      * Claims the meeting, then hands it on. A failed hand-off gives the claim back, so the next
-     * poll tries again. A crash between the two leaves the claim, and the meeting on the unstored
-     * list for a person to retry, rather than summarised and paid for twice.
+     * poll tries again. A crash between the two, or a hand-off that may have worked, leaves the
+     * claim, and the meeting on the unstored list for a person to retry, rather than summarised
+     * and paid for again on every poll.
      */
     private boolean handOn(CapturedContent content, Consumer<CapturedContent> onContent) {
         if (!captured.remember(content.title())) {
@@ -233,6 +241,11 @@ public class FolderWatcher implements ContentListener {
         }
         try {
             onContent.accept(content);
+        } catch (EventBus.UnconfirmedException e) {
+            log.warn(
+                    "\"{}\" may not have been handed on; if no note appears, retry it: {}",
+                    content.title(),
+                    e.getMessage());
         } catch (RuntimeException e) {
             captured.forget(content.title());
             throw e;

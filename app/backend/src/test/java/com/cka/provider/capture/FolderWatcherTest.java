@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -151,6 +152,16 @@ class FolderWatcherTest {
         assertThat(content.title()).isEqualTo("Sprint Refinement started 2026/11/08 14:32 GMT");
         assertThat(content.transcript()).isEqualTo("Priya: #142 is merged, so it can be closed.");
         assertThat(content.platformSummary()).isEqualTo("The team agreed #142 is done.");
+    }
+
+    @Test
+    @DisplayName("A meeting is still in the folder after it is handed on, and other files are not meetings (T19)")
+    void namesTheMeetingsInTheFolder() {
+        aMeetingCalled("Planning");
+        folder.put("Shopping list", "");
+        watcher.pollOnce(captured::add);
+
+        assertThat(watcher.titles()).containsExactly("Planning");
     }
 
     @Test
@@ -348,6 +359,22 @@ class FolderWatcherTest {
 
         assertThat(captured).hasSize(1);
         assertThat(captured.getFirst().transcript()).isEqualTo("Priya: #142 is done.");
+    }
+
+    @Test
+    @DisplayName("A meeting that may have been handed on is not handed on again")
+    void aMeetingThatMayHaveBeenHandedOnIsNotHandedOnAgain() {
+        // Only the broker's answer was lost. Handed on again, it would be paid for on every poll.
+        aMeetingCalled("Sprint Refinement");
+        for (var poll = 0; poll < 2; poll++) {
+            watcher.pollOnce(content -> {
+                captured.add(content);
+                throw new EventBus.UnconfirmedException("no answer");
+            });
+        }
+
+        assertThat(captured).hasSize(1);
+        assertThat(remembered.allTitles()).containsExactly("Sprint Refinement");
     }
 
     @Test

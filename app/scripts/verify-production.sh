@@ -25,7 +25,7 @@ source scripts/tests/production-env.sh
 
 # grep -q stops reading at the first match, which pipefail can report as the writer failing.
 has() { grep "$@" >/dev/null; }
-compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
+compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml ${CKA_CHECK_COMPOSE_EXTRA:+-f "$CKA_CHECK_COMPOSE_EXTRA"} "$@"; }
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
@@ -33,7 +33,7 @@ as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
 cleanup() {
   docker rm -f ${db_folder:-} ${db_file:-} ${vault:-} ${caddy:-} >/dev/null 2>&1 || true
   compose down -v --rmi local >/dev/null 2>&1 || true
-  as_root 'rm -rf /work/data' || true
+  as_root 'rm -rf /work/data /work/keys' || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -71,7 +71,7 @@ site() { curl -sS -m 10 --cacert "$WORK/ca.crt" --connect-to "$HOST:443:127.0.0.
 site /actuator/health | has '"UP"' \
   && pass "the back end answers over HTTPS, with a certificate that verifies" \
   || fail "no healthy back end at https://$HOST/actuator/health"
-site / | has '<h1>Capture-Knowledge-Action</h1>' \
+site / | has '<title>Capture-Knowledge-Action</title>' \
   && pass "the front end answers at the same address" \
   || fail "no front end at https://$HOST/"
 
@@ -80,17 +80,25 @@ redirect=$(curl -sS -m 10 -o /dev/null -w '%{redirect_url}' -H "Host: $HOST" "ht
   && pass "plain HTTP is sent to HTTPS" \
   || fail "plain HTTP went to '$redirect'"
 
-# What only the back end sends: its 404 names the path it was asked for, and once T26's sign-in is merged
-# its answers vary by origin. The two paths that start a sign-in must then also be right, not just answered.
+# Only the back end's answers vary by origin. The two paths that start a sign-in must also be right.
 wrong=""
-reaches() { # path, what the back end answers once sign-in is merged, curl options
-  site "$1" -i "${@:3}" | has -iE "\"path\":\"$1\"|$2" || wrong="$wrong $1"
-}
+reaches() { site "$1" -i "${@:3}" | has -iE "$2" || wrong="$wrong $1"; } # path, what it answers, curl options
 reaches /login 'href="/oauth2/authorization/company"'
-reaches /oauth2/authorization/company "^location:.*redirect_uri=https://$HOST/login/oauth2/code/company"
+reaches /oauth2/authorization/company "^location:.*client_id=id-from-a-file&.*redirect_uri=https://$HOST/login/oauth2/code/company"
 for path in /api/captures/unstored /login/oauth2/code/company /logout /default-ui.css; do reaches "$path" '^vary: origin'; done
 reaches /logout '^vary: origin' -X POST
 [ -z "$wrong" ] && pass "the API and sign-in paths reach the back end" || fail "not answered by the back end:$wrong"
+
+# JUnit tests every endpoint. This is that production runs with those rules on, and so with no local account.
+answer() { site "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
+tools='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+mcp() { answer /mcp -d "$tools" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "$@"; }
+[ "$(answer /api/me) $(answer /api/meetings)" = "401 401" ] && ! site /login | has 'type="password"' \
+  && pass "a stranger is refused, and can sign in only with the identity provider" \
+  || fail "a stranger gets $(answer /api/me) from /api/me and $(answer /api/meetings) from /api/meetings"
+[ "$(mcp) $(mcp -H "Authorization: Bearer $(printf 'x%.0s' {1..64})")" = "401 401" ] \
+  && pass "the assistants' address refuses a call with no key, or with a wrong one" \
+  || fail "/mcp answers $(mcp) without a key"
 wrong=""
 # Only the front end's pages, its 404 included, load anything from /_next/.
 from_front_end() { site "$1" | has '/_next/'; }
@@ -163,12 +171,12 @@ given=$(inside frontend env)
 # switched off; it is switched on here, inside a broker that is about to be thrown away.
 inside event-bus rabbitmq-plugins enable rabbitmq_management >/dev/null
 broker() {
-  inside event-bus wget -qO- --header "Authorization: Basic $(printf 'check:made-up-for-this-check' | base64)" \
+  inside event-bus wget -qO- --header "Authorization: Basic $(printf 'cka:%s' "$(inside event-bus cat /run/broker/spring.rabbitmq.password)" | base64 | tr -d '\n')" \
     --header 'Content-Type: application/json' --post-data "$2" "http://127.0.0.1:15672/api/$1"
 }
 broker exchanges/%2F/cka.events/publish '{"routing_key":"cka.event.ContentSummarised","payload_encoding":"string",
   "properties":{"content_type":"application/json","headers":{"__TypeId__":"ContentSummarised"}},
-  "payload":"{\"chainId\":\"11111111-2222-3333-4444-555555555555\",\"content\":{\"sourceUri\":\"https://example.test/check\",\"title\":\"Production check\",\"contentType\":\"Sprint Refinement\",\"transcript\":\"Said.\",\"platformSummary\":\"Summed.\"},\"summary\":{\"text\":\"Written before the containers were replaced.\",\"producedBy\":{\"provider\":\"check\",\"model\":\"none\"},\"promptVersion\":1}}"}' >/dev/null
+  "payload":"{\"pipelineId\":\"default\",\"chainId\":\"11111111-2222-3333-4444-555555555555\",\"content\":{\"sourceUri\":\"https://example.test/check\",\"title\":\"Production check\",\"contentType\":\"Sprint Refinement\",\"transcript\":\"Said.\",\"platformSummary\":\"Summed.\"},\"summary\":{\"text\":\"Written before the containers were replaced.\",\"producedBy\":{\"provider\":\"check\",\"model\":\"none\"},\"promptVersion\":1}}"}' >/dev/null
 
 # Read by whoever runs this, not by the containers' account: on CI those are different people.
 note_readable() { grep -q 'Written before the containers were replaced' "$WORK/data/vault/Production check.md" 2>/dev/null; }
@@ -179,7 +187,7 @@ wait_for 30 note_readable \
 # The moment the database was created. A new database would have a later one.
 created() { [ -e "$WORK/data/db/cka.db" ] && python3 -Ic 'import sqlite3, sys; print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("select max(installed_on) from flyway_schema_history").fetchone()[0])' "$WORK/data/db/cka.db" || true; }
 # An event nobody has read yet.
-inside event-bus rabbitmqctl -q eval 'rabbit_amqqueue:declare(rabbit_misc:r(<<"/">>, queue, <<"waiting">>), true, false, [], none, <<"check">>).' >/dev/null
+inside event-bus rabbitmqctl -q eval 'rabbit_amqqueue:declare(rabbit_misc:r(<<"/">>, queue, <<"waiting">>), true, false, [], none, <<"cka">>).' >/dev/null
 broker exchanges/%2F/amq.default/publish '{"routing_key":"waiting","payload":"x","payload_encoding":"string","properties":{"delivery_mode":2}}' >/dev/null
 waiting() { inside event-bus rabbitmqctl -q list_queues name messages | grep "^waiting.1$" || true; }
 
