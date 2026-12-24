@@ -5,8 +5,8 @@ name: capture-knowledge-action
 # Secrets are files instead, because "docker inspect" shows a container's variables.
 #
 # Every port is published on 127.0.0.1. Without that prefix Docker listens on all network
-# interfaces, and there is no sign-in: anyone on the same network could use the API or run
-# code through the debuggers. t01_environment.test.sh fails on a port that leaves it out.
+# interfaces, and anyone on the same network could run code through the debuggers, which ask for
+# no password. t01_environment.test.sh fails on a port that leaves it out.
 
 services:
   backend:
@@ -37,12 +37,11 @@ services:
       # The Markdown vault (T06), on the volume mounted below for the same reason as the
       # database: the notes outlive the container and open in Obsidian from the host.
       - VAULT_PATH=${VAULT_PATH:-/data/vault}
-      # The browser calls this cross-origin (port 3000 -> 8080), so without CORS
-      # Actuator's response is opaque to fetch() even though curl sees it fine.
-      # Actuator's own CORS support, not a hand-written filter (T04 needs this too).
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_ORIGINS=http://localhost:${FRONTEND_PORT:-3000}
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_METHODS=GET
-      # The same origin for CKA's own /api/ endpoints, which are not Actuator's.
+      # The laptop trial's account (T26), for the acceptance checks, which make a password up for each
+      # run. Yours is a file in data/secrets, which wins over this.
+      - CKA_LOCAL_PASSWORD=${CKA_LOCAL_PASSWORD:-}
+      # The one origin a browser may call this from: port 3000 to 8080 is cross-origin, so without
+      # it every response is opaque to fetch() even though curl sees it fine.
       - CKA_API_ALLOWED_ORIGIN=http://localhost:${FRONTEND_PORT:-3000}
     volumes:
       - ./backend:/app

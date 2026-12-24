@@ -16,11 +16,9 @@ import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.testsupport.Browser;
 import com.cka.testsupport.TestProviders;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.time.Duration;
@@ -28,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -49,7 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.provider.llm=test",
             "cka.provider.decision=test",
             "cka.provider.workitem=misspelt",
-            "cka.api.allowed-origin=http://localhost:3999"
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
         })
 @Import(TestProviders.class)
 @DisplayName("Provider status is answered at once, and asking for it costs nothing")
@@ -62,6 +62,13 @@ class StatusControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @Autowired
     private JsonMapper json;
@@ -143,7 +150,6 @@ class StatusControllerTest {
         assertThat(reply.at("/providers/5/detail").asString()).isEqualTo("the bus");
         assertThat(reply.path("polling").isNull()).isTrue();
         assertThat(ask().body()).doesNotContain("pipeline");
-        assertThat(ask().headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3999");
         assertThat(CALLS).hasValue(1);
         verify(decisions, never()).checkHealth();
     }
@@ -180,11 +186,7 @@ class StatusControllerTest {
         };
     }
 
-    private HttpResponse<String> ask() throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/status"))
-                .header("Origin", "http://localhost:3999")
-                .timeout(Duration.ofSeconds(2))
-                .build();
-        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> ask() {
+        return browser.send(browser.to("/api/status").timeout(Duration.ofSeconds(2)));
     }
 }

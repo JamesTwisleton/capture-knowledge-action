@@ -1,7 +1,7 @@
 package com.cka.api;
 
+import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -25,15 +25,13 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.Browser;
+import com.cka.testsupport.SignedInAsPat;
 import com.cka.testsupport.TestProviders;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.util.List;
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,9 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
@@ -59,10 +55,10 @@ import tools.jackson.databind.json.JsonMapper;
         properties = {
             "cka.provider.eventbus=none",
             "cka.provider.workitem=test",
-            "cka.user-name=Sam",
-            "cka.api.allowed-origin=http://localhost:3000"
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
         })
-@Import(TestProviders.class)
+@Import({TestProviders.class, SignedInAsPat.class})
 @DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
@@ -70,6 +66,13 @@ class ActionsControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @Autowired
     private TriageService triage;
@@ -118,33 +121,33 @@ class ActionsControllerTest {
     @Test
     @DisplayName("The list has the agreed fields, newest first, and can be narrowed")
     void lists() throws Exception {
-        var all = send(get("/api/actions").header("Origin", "http://localhost:3000"));
+        var all = browser.get("/api/actions");
 
         assertThat(all.statusCode()).isEqualTo(200);
-        assertThat(all.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
         assertThat(ids(all)).containsExactly(2, 1);
         assertThat(JSON.readTree(all.body()).get(0).propertyNames())
                 .containsExactlyElementsOf(example("actions.json").get(0).propertyNames());
-        assertThat(ids(send(get("/api/actions?limit=1")))).containsExactly(2);
-        assertThat(ids(send(get("/api/actions?state=APPLIED")))).isEmpty();
+        assertThat(ids(browser.get("/api/actions?limit=1"))).containsExactly(2);
+        assertThat(ids(browser.get("/api/actions?state=APPLIED"))).isEmpty();
     }
 
     @Test
-    @DisplayName("Accepting answers with the action as it now stands, under the installation's name")
+    @DisplayName("Accepting answers with the action as it now stands, under the name of whoever is signed in")
     void accepts() throws Exception {
-        var response =
-                send(post("/api/actions/accept", example("decide-request.json").toString()));
+        var response = browser.post(
+                "/api/actions/accept", example("decide-request.json").toString());
 
         assertThat(response.statusCode()).isEqualTo(200);
         var action = JSON.readTree(response.body()).get(0);
         assertThat(action.get("state").asString()).isEqualTo("APPLIED");
-        assertThat(action.get("decidedBy").asString()).isEqualTo("Sam");
+        assertThat(action.get("decidedBy").asString()).isEqualTo(PAT);
         verify(tracker).close(eq("142"), anyBoolean());
-        assertThat(ids(send(get("/api/actions?state=PENDING")))).containsExactly(2);
+        assertThat(ids(browser.get("/api/actions?state=PENDING"))).containsExactly(2);
     }
 
     @Test
-    @DisplayName("A failed action is retried or dismissed under the installation's name, and the list can show each")
+    @DisplayName(
+            "A failed action is retried or dismissed under the name of whoever is signed in, and the list can show each")
     void retriesAndDismisses() throws Exception {
         when(tracker.close(any(), anyBoolean()))
                 .thenThrow(new IllegalStateException("Bad credentials"))
@@ -152,89 +155,56 @@ class ActionsControllerTest {
                 .thenReturn(true);
         triage.accept(List.of(1L), "Sam");
         triage.accept(List.of(2L), "Sam");
-        assertThat(ids(send(get("/api/actions?state=FAILED")))).containsExactly(2, 1);
+        assertThat(ids(browser.get("/api/actions?state=FAILED"))).containsExactly(2, 1);
 
-        var retried = send(post("/api/actions/1/retry", "{\"person\":\"Mallory\"}"));
-        var dismissed = send(post("/api/actions/2/dismiss", "{\"person\":\"Mallory\"}"));
+        var retried = browser.post("/api/actions/1/retry", "{\"person\":\"Mallory\"}");
+        var dismissed = browser.post("/api/actions/2/dismiss", "{\"person\":\"Mallory\"}");
 
         assertThat(retried.statusCode()).isEqualTo(200);
         assertThat(JSON.readTree(retried.body()).get("state").asString()).isEqualTo("APPLIED");
         assertThat(JSON.readTree(dismissed.body()).get("state").asString()).isEqualTo("DISMISSED");
         assertThat(JSON.readTree(dismissed.body()).propertyNames())
                 .containsExactlyElementsOf(example("actions.json").get(0).propertyNames());
-        assertThat(ids(send(get("/api/actions?state=DISMISSED")))).containsExactly(2);
+        assertThat(ids(browser.get("/api/actions?state=DISMISSED"))).containsExactly(2);
         assertThat(jdbc.queryForList(
                         "SELECT decider_name FROM audit_entry WHERE step IN ('ACTION_RETRIED', 'ACTION_DISMISSED')",
                         String.class))
-                .containsExactly("Sam", "Sam");
+                .containsExactly(PAT, PAT);
 
         for (var path : List.of("/api/actions/99/retry", "/api/actions/99/dismiss")) {
-            assertThat(send(post(path, "{}")).statusCode()).isEqualTo(404);
+            assertThat(browser.post(path, "{}").statusCode()).isEqualTo(404);
         }
     }
 
     @ParameterizedTest
-    @DisplayName("Neither a form on another website nor a nameless installation can retry or dismiss")
+    @DisplayName("A form on another website cannot retry or dismiss")
     @ValueSource(strings = {"retry", "dismiss"})
-    void nobodyElseRetriesOrDismisses(String path) throws Exception {
+    void aFormRetriesAndDismissesNothing(String path) throws Exception {
         jdbc.update("UPDATE action SET state = 'FAILED', error = 'Bad credentials'");
         for (var type : List.of("text/plain", "application/x-www-form-urlencoded")) {
-            var form = HttpRequest.newBuilder(at("/api/actions/1/" + path))
-                    .header("Content-Type", type)
-                    .POST(HttpRequest.BodyPublishers.ofString("{}"));
-            assertThat(send(form).statusCode()).isEqualTo(415);
+            assertThat(browser.postForm("/api/actions/1/" + path, type, "{}").statusCode())
+                    .isEqualTo(415);
         }
-        assertThat(send(HttpRequest.newBuilder(at("/api/actions/1/" + path)).POST(HttpRequest.BodyPublishers.noBody()))
-                        .statusCode())
+        assertThat(browser.postForm("/api/actions/1/" + path, null, "").statusCode())
                 .isEqualTo(415);
-        var nameless = new ActionsController(triage, new DecidingPerson(" "));
-        assertThatThrownBy(() -> {
-                    if (path.equals("retry")) {
-                        nameless.retry(1);
-                    } else {
-                        nameless.dismiss(1);
-                    }
-                })
-                .hasMessageContaining("CKA_USER_NAME");
 
-        assertThat(ids(send(get("/api/actions?state=FAILED")))).containsExactly(2, 1);
+        assertThat(ids(browser.get("/api/actions?state=FAILED"))).containsExactly(2, 1);
     }
 
     @Test
     @DisplayName("A request cannot supply the name that goes on a decision")
     void theNameIsNeverTheRequests() throws Exception {
-        var response = send(post("/api/actions/reject?person=Mallory&decidedBy=Mallory&userName=Mallory", """
-                        {"ids":[1],"person":"Mallory","decidedBy":"Mallory","userName":"Mallory"}""")
-                .header("X-Forwarded-User", "Mallory"));
+        var response = browser.post(
+                "/api/actions/reject?person=Mallory&decidedBy=Mallory&userName=Mallory",
+                """
+                        {"ids":[1],"person":"Mallory","decidedBy":"Mallory","userName":"Mallory"}""",
+                "X-Forwarded-User",
+                "Mallory");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("\"decidedBy\":\"Sam\"").doesNotContain("Mallory");
+        assertThat(response.body()).contains("\"decidedBy\":\"" + PAT + "\"").doesNotContain("Mallory");
         assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry ORDER BY id DESC LIMIT 1", String.class))
-                .isEqualTo("Sam");
-    }
-
-    @Test
-    @DisplayName("With no name configured nothing can be decided, and the refusal says what to set")
-    void withoutANameNothingIsDecided() {
-        var nameless = new ActionsController(triage, new DecidingPerson(" "));
-        var one = new ActionsController.Decision(List.of(1L));
-
-        for (ThrowingCallable decision :
-                List.<ThrowingCallable>of(() -> nameless.accept(one), () -> nameless.reject(one))) {
-            assertThatThrownBy(decision).hasMessageContaining("503").hasMessageContaining("CKA_USER_NAME");
-        }
-        assertThat(nameless.list(ActionState.PENDING, 10)).hasSize(2);
-    }
-
-    @Test
-    @DisplayName("Nobody is named unless somebody sets the name")
-    void nobodyIsNamedByDefault() {
-        new ApplicationContextRunner()
-                .withInitializer(
-                        app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
-                .withInitializer(new ConfigDataApplicationContextInitializer())
-                .run(app -> assertThat(app.getEnvironment().getProperty("cka.user-name"))
-                        .isEmpty());
+                .isEqualTo(PAT);
     }
 
     @Test
@@ -243,17 +213,16 @@ class ActionsControllerTest {
         var none = new ProviderSet(null, null, null, null);
         assertThat(new WorkItemsController(_ -> none).list()).isEmpty();
 
-        var controller = new ActionsController(
-                new TriageService("default", store, null, _ -> none, null, null), new DecidingPerson("Sam"));
+        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null));
         var refused = catchThrowableOfType(
-                Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L))));
+                Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> PAT));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);
     }
 
     @Test
     @DisplayName("An unknown number is the agreed 404, and nothing is decided")
     void anUnknownNumberIsNotFound() throws Exception {
-        var response = send(post("/api/actions/accept", "{\"ids\":[99]}"));
+        var response = browser.post("/api/actions/accept", "{\"ids\":[99]}");
 
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
@@ -264,65 +233,64 @@ class ActionsControllerTest {
     @DisplayName("Naming nothing is never read as everything, and a close is not accepted along with another")
     @ValueSource(strings = {"{}", "{\"ids\":[]}", "{\"ids\":[null]}", "{\"ids\":\"all\"}", "{\"ids\":[1,2]}", ""})
     void aRequestMustNameWhatItMeans(String body) throws Exception {
-        assertThat(send(post("/api/actions/accept", body)).statusCode()).isEqualTo(400);
+        assertThat(browser.post("/api/actions/accept", body).statusCode()).isEqualTo(400);
 
         verifyNoInteractions(tracker);
-        assertThat(ids(send(get("/api/actions?state=PENDING")))).containsExactly(2, 1);
+        assertThat(ids(browser.get("/api/actions?state=PENDING"))).containsExactly(2, 1);
     }
 
     @ParameterizedTest
     @DisplayName("A form on another website cannot decide anything")
     @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded"})
     void aFormIsRefused(String type) throws Exception {
-        var form = HttpRequest.newBuilder(at("/api/actions/accept"))
-                .header("Content-Type", type)
-                .POST(HttpRequest.BodyPublishers.ofString("{\"ids\":[1]}"));
-
-        assertThat(send(form).statusCode()).isEqualTo(415);
+        assertThat(browser.postForm("/api/actions/accept", type, "{\"ids\":[1]}")
+                        .statusCode())
+                .isEqualTo(415);
         verifyNoInteractions(tracker);
     }
 
     @Test
     @DisplayName("A limit below one is refused, because SQLite reads it as no limit")
     void aLimitIsPositive() throws Exception {
-        assertThat(send(get("/api/actions?limit=-1")).statusCode()).isEqualTo(400);
+        assertThat(browser.get("/api/actions?limit=-1").statusCode()).isEqualTo(400);
     }
 
     @Test
-    @DisplayName("Linking answers with the mention as it now stands, under the installation's name, whatever is sent")
+    @DisplayName(
+            "Linking answers with the mention as it now stands, under the name of whoever is signed in, whatever is sent")
     void links() throws Exception {
         when(tracker.candidatePool())
                 .thenReturn(List.of(ticket(example("work-items.json").get(1), false)));
         var ticket = example("link-request.json").get("workItemId").asString();
 
-        var response =
-                send(post("/api/unmatched-mentions/1/link?person=Mallory&decidedBy=Mallory", """
-                        {"workItemId":"%s","person":"Mallory","decidedBy":"Mallory","repository":"other/shop"}""".formatted(ticket))
-                        .header("X-Forwarded-User", "Mallory")
-                        .header("Origin", "http://localhost:3000"));
+        var response = browser.post(
+                "/api/unmatched-mentions/1/link?person=Mallory&decidedBy=Mallory",
+                """
+                        {"workItemId":"%s","person":"Mallory","decidedBy":"Mallory","repository":"other/shop"}""".formatted(ticket),
+                "X-Forwarded-User",
+                "Mallory");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
         var mention = JSON.readTree(response.body());
         assertThat(mention.propertyNames())
                 .containsExactlyElementsOf(
                         example("unmatched-mentions.json").get(0).propertyNames());
         assertThat(mention.get("state").asString()).isEqualTo("LINKED");
         assertThat(mention.get("workItemId").asString()).isEqualTo(ticket);
-        assertThat(mention.get("decidedBy").asString()).isEqualTo("Sam");
+        assertThat(mention.get("decidedBy").asString()).isEqualTo(PAT);
         verify(tracker).comment(eq(ticket), any());
         assertThat(jdbc.queryForObject("SELECT decided_by FROM action WHERE type = 'COMMENT'", String.class))
-                .isEqualTo("Sam");
+                .isEqualTo(PAT);
     }
 
     @Test
-    @DisplayName("Dismissing answers with the mention as it now stands, under the installation's name")
+    @DisplayName("Dismissing answers with the mention as it now stands, under the name of whoever is signed in")
     void dismisses() throws Exception {
-        var response = send(post("/api/unmatched-mentions/1/dismiss?person=Mallory", "{\"decidedBy\":\"Mallory\"}"));
+        var response = browser.post("/api/unmatched-mentions/1/dismiss?person=Mallory", "{\"decidedBy\":\"Mallory\"}");
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body())
-                .contains("\"state\":\"DISMISSED\"", "\"decidedBy\":\"Sam\"")
+                .contains("\"state\":\"DISMISSED\"", "\"decidedBy\":\"" + PAT + "\"")
                 .doesNotContain("Mallory");
     }
 
@@ -342,7 +310,7 @@ class ActionsControllerTest {
         var tickets = example("work-items.json");
         when(tracker.candidatePool()).thenReturn(List.of(ticket(tickets.get(0), true), ticket(tickets.get(1), false)));
 
-        var response = send(post("/api/unmatched-mentions/" + path, body));
+        var response = browser.post("/api/unmatched-mentions/" + path, body);
 
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
@@ -354,7 +322,7 @@ class ActionsControllerTest {
     void linkingWithAnUnreadableTracker() throws Exception {
         when(tracker.candidatePool()).thenThrow(new IllegalStateException("GitHub answered 401"));
 
-        var response = send(post("/api/unmatched-mentions/1/link", "{\"workItemId\":\"128\"}"));
+        var response = browser.post("/api/unmatched-mentions/1/link", "{\"workItemId\":\"128\"}");
 
         assertThat(response.statusCode()).isEqualTo(502);
         assertThat(JSON.readTree(response.body()).get("detail").asString()).contains("GitHub answered 401");
@@ -371,25 +339,9 @@ class ActionsControllerTest {
         "dismiss, "
     })
     void aFormResolvesNothing(String path, String type) throws Exception {
-        var form = HttpRequest.newBuilder(at("/api/unmatched-mentions/1/" + path))
-                .POST(HttpRequest.BodyPublishers.ofString("{\"workItemId\":\"128\"}"));
-        if (type != null) {
-            form.header("Content-Type", type);
-        }
-
-        assertThat(send(form).statusCode()).isEqualTo(415);
-        assertMentionIsOpen();
-    }
-
-    @Test
-    @DisplayName("With no name configured no mention is linked or dismissed")
-    void withoutANameNoMentionIsResolved() {
-        var nameless = new UnmatchedMentionsController(triage, new DecidingPerson(" "));
-
-        for (ThrowingCallable decision : List.<ThrowingCallable>of(
-                () -> nameless.link(1, new UnmatchedMentionsController.Link("128")), () -> nameless.dismiss(1))) {
-            assertThatThrownBy(decision).hasMessageContaining("503").hasMessageContaining("CKA_USER_NAME");
-        }
+        assertThat(browser.postForm("/api/unmatched-mentions/1/" + path, type, "{\"workItemId\":\"128\"}")
+                        .statusCode())
+                .isEqualTo(415);
         assertMentionIsOpen();
     }
 
@@ -407,10 +359,9 @@ class ActionsControllerTest {
                 .thenReturn(List.of(
                         ticket(expected.get(0), false), ticket(expected.get(1), false), ticket(expected.get(1), true)));
 
-        var response = send(get("/api/work-items").header("Origin", "http://localhost:3000"));
+        var response = browser.get("/api/work-items");
 
         assertThat(JSON.readTree(response.body())).isEqualTo(expected);
-        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
     }
 
     @Test
@@ -418,7 +369,7 @@ class ActionsControllerTest {
     void anUnreadableTrackerSaysWhy() throws Exception {
         when(tracker.candidatePool()).thenThrow(new IllegalStateException("GitHub answered 401"));
 
-        var response = send(get("/api/work-items"));
+        var response = browser.get("/api/work-items");
 
         assertThat(response.statusCode()).isEqualTo(502);
         assertThat(JSON.readTree(response.body()).get("detail").asString()).isEqualTo("GitHub answered 401");
@@ -469,23 +420,5 @@ class ActionsControllerTest {
         try (var file = new ClassPathResource("api/" + name).getInputStream()) {
             return JSON.readTree(file.readAllBytes());
         }
-    }
-
-    private URI at(String path) {
-        return URI.create("http://localhost:" + port + path);
-    }
-
-    private HttpRequest.Builder get(String path) {
-        return HttpRequest.newBuilder(at(path));
-    }
-
-    private HttpRequest.Builder post(String path, String body) {
-        return HttpRequest.newBuilder(at(path))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body));
-    }
-
-    private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

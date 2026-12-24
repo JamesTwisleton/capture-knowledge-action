@@ -4,7 +4,7 @@ Tests for [`main/.../api`](../../../../../main/java/com/cka/api/AGENTS.md).
 
 | Class | Covers |
 |---|---|
-| `UnstoredCapturesControllerTest` | listing and retrying unstored meetings over HTTP, and the CORS header the front end needs |
+| `UnstoredCapturesControllerTest` | listing and retrying unstored meetings over HTTP |
 | `MeetingsControllerTest` | meetings, notes, chains, unmatched mentions and trust over HTTP; that no page ID or request reads a file outside the vault |
 | `StatusControllerTest` | with the real timer: a hanging provider holds no request up and is asked once, and requests cost no paid check |
 | `PromptsControllerTest` | listing and saving prompts, the shape of a refusal, and what another website may not do |

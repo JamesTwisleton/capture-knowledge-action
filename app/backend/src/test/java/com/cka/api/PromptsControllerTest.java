@@ -4,17 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.Prompt;
 import com.cka.provider.prompt.PromptStore;
+import com.cka.testsupport.Browser;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,7 +30,11 @@ import tools.jackson.databind.json.JsonMapper;
 /** Each test uses its own content type, because the class shares one database file. */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"cka.provider.eventbus=none", "cka.api.allowed-origin=http://localhost:3999"})
+        properties = {
+            "cka.provider.eventbus=none",
+            "cka.access.local-password=made-up-for-this-test",
+            "cka.api.allowed-origin=" + Browser.FRONT_END
+        })
 @DisplayName("Summary prompts can be listed and edited over HTTP")
 class PromptsControllerTest {
 
@@ -40,6 +43,13 @@ class PromptsControllerTest {
 
     @LocalServerPort
     private int port;
+
+    private Browser browser;
+
+    @BeforeEach
+    void signIn() {
+        browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+    }
 
     @Autowired
     private PromptStore prompts;
@@ -57,16 +67,8 @@ class PromptsControllerTest {
         }
     }
 
-    private HttpRequest.Builder request() {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/prompts"));
-    }
-
-    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
     private HttpResponse<String> post(String contentType, String body) throws Exception {
-        return send(request().header("Content-Type", contentType).POST(HttpRequest.BodyPublishers.ofString(body)));
+        return browser.postForm("/api/prompts", contentType, body);
     }
 
     private HttpResponse<String> save(String contentType, String instructions) throws Exception {
@@ -91,7 +93,7 @@ class PromptsControllerTest {
         save("Design review", "Summarise the decision and who made it.");
         var newest = post("application/json", example("prompt-request.json"));
 
-        var listed = JSON.readTree(send(request()).body());
+        var listed = JSON.readTree(browser.get("/api/prompts").body());
 
         assertThat(newest.statusCode()).isEqualTo(201);
         assertThat(JSON.readTree(newest.body())).isEqualTo(example.get(1));
@@ -143,11 +145,11 @@ class PromptsControllerTest {
             """)
     @DisplayName("A request with no content type or no instructions is refused, naming the field, and saves nothing")
     void anIncompletePromptIsRefused(String body, String detail) throws Exception {
-        var before = send(request()).body();
+        var before = browser.get("/api/prompts").body();
 
         assertIsProblem(post("application/json", body), 400, detail);
 
-        assertThat(send(request()).body()).isEqualTo(before);
+        assertThat(browser.get("/api/prompts").body()).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -161,25 +163,5 @@ class PromptsControllerTest {
                 post(contentType, body), 415, "Content-Type '" + contentType + ";charset=UTF-8' is not supported.");
 
         assertThat(prompts.versions("Forged")).isEmpty();
-    }
-
-    @Test
-    @DisplayName("Only the front end's own address may read or change prompts from a browser")
-    void onlyTheFrontEndMayCall() throws Exception {
-        assertThat(preflightFrom("http://localhost:3999").statusCode()).isEqualTo(200);
-        assertThat(preflightFrom("https://elsewhere.example").statusCode()).isEqualTo(403);
-        assertThat(send(request().header("Origin", "http://localhost:3999"))
-                        .headers()
-                        .firstValue("Access-Control-Allow-Origin"))
-                .contains("http://localhost:3999");
-    }
-
-    /** What a browser asks before sending JSON to another address. */
-    private HttpResponse<String> preflightFrom(String origin) throws Exception {
-        return send(request()
-                .header("Origin", origin)
-                .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "content-type")
-                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
     }
 }

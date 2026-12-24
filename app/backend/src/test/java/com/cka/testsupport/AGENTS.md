@@ -1,6 +1,6 @@
 # `com.cka.testsupport` — shared test fixtures
 
-Four classes, and only four. Everything else a test needs from a provider is a Mockito mock
+Seven classes, and only seven. Everything else a test needs from a provider is a Mockito mock
 declared in the test itself.
 
 | Class | Why it is a class and not a mock |
@@ -9,6 +9,9 @@ declared in the test itself.
 | `TestProviders` | Providers are built by name, so a mock in the context is not used by itself. This makes the name `test` choose it. |
 | `Ticket` | A stand-in for a tracker's native work item, deliberately not shaped like `WorkItem` so a mapper has real converting to do. |
 | `TicketMapper` | A mocked mapper is vacuous: stubbing `toWorkItem` to return a `WorkItem` asserts nothing, because the mapping *is* the thing under test. One real mapper over `Ticket` is what makes `WorkItemMapper` testable before T13 ships a real one. |
+| `Browser` | Every HTTP test needs a session cookie and the forged-request token, and signing in is several redirects. |
+| `SignedInAsPat` | The laptop account is always `local`, so a controller that wrote `local` instead of asking who is signed in would pass. Import this and expect `PAT`. |
+| `FakeIdentityProvider` | Spring calls a provider over HTTP and checks its signatures. A mock inside Spring Security would skip both. |
 
 ## Conventions specific to this package
 
@@ -18,7 +21,7 @@ declared in the test itself.
   maintain in place of an installed dependency, which is exactly what the Ponytail rule in the
   root [`AGENTS.md`](../../../../../../../../AGENTS.md) asks you not to do.
 - **Something belongs here only when a mock genuinely cannot do it** — real behaviour under test,
-  or a type a mock would make vacuous. The exceptions above are one of those. Add a fifth class
+  or a type a mock would make vacuous. Each class above is one of those. Add another
   only with that argument in hand, and write it in the table.
 - **These are test-scoped.** `main` must never depend on this package.
 

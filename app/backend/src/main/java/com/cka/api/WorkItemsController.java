@@ -6,7 +6,6 @@ import com.cka.provider.PipelineProviders;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 /** The open tickets, by name. Every call reads them all from the tracker, so this is not for polling. */
 @RestController
 @RequestMapping("/api/work-items")
-@CrossOrigin(origins = "${cka.api.allowed-origin}")
 @RequiredArgsConstructor
 class WorkItemsController {
 
