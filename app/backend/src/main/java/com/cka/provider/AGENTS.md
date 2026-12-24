@@ -36,7 +36,7 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 
 Each implementation declares a `ProviderFactory` bean: the name that chooses it, and how to build it from
 the settings (T25). It is always registered, and building it twice with different settings gives two
-providers. `ProvidersConfiguration` builds the ones the settings name. What it reads must be listed
+providers. `LivePipeline` builds the ones the settings name. What it reads must be listed
 in `PipelineSettings`, so that a version records it.
 
 ```java
@@ -57,7 +57,7 @@ ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
   the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
 - **Provider types stay registrable** (PRD 10): a new type is a new interface. If each pipeline chooses its own,
-  add it to `ProviderSet` and `ProvidersConfiguration`.
+  add it to `ProviderSet` and `LivePipeline`.
 - The stages get wired into Spring in [`com.cka.config`](../config/AGENTS.md) by the same ticket.
   T12 was the first to do it: shipping `LangChain4jLlmProvider` is what gave `SummariseStage` a
   provider to call, so the two landed together. An interface with no implementation yet is simply
@@ -73,9 +73,10 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **`CaptureStage`, `RecaptureDeletedNotes`, `ProviderChecks` and `OtherQuestionProvider` still go by what
-  CKA started with.** T25-3 has to settle all four first. The check for deleted notes must not simply ask for the current
-  store: every old note would look deleted (T24).
+- **Only capture still goes by what CKA started with.** Anything else that outlives an event asks again, or is told
+  by `PipelineProviders.afterChange`.
+- **Do not let a second kind of store be chosen while CKA runs before T24.** Every note in the old one would look
+  deleted, and up to three would be captured again.
 
 ## Gotchas
 

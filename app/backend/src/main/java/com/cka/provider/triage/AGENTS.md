@@ -6,14 +6,15 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 
 | | |
 |---|---|
-| Tables | `meeting`, `action`, `unmatched_mention`, created by `V8__triage.sql`; `V9` adds a mention's floor |
+| Tables | `meeting`, `action`, `unmatched_mention`, created by `V8__triage.sql`; `V9` adds a mention's floor, `V12` whether an assistant decided, and `V21` which tracker an action is about |
 | Filled by | [`TriageRecorder`](../../pipeline/TriageRecorder.java), from the bus |
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
 - **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
-  by a restart is judged again (T27). The row that exists wins, with one exception: an applied action replaces a
-  proposal or a failure nobody decided on, because the comment is on the ticket.
+  by a restart is judged again (T27). The row that exists wins, with two exceptions: an applied action replaces a
+  proposal or a failure nobody decided on, because the comment is on the ticket; and anything about another
+  tracker's ticket of that number replaces an undecided proposal, which nobody can accept now (T25).
 - **Only `TriageService` calls `decide`, `resolve`, `addLinked`, `finish`, `retry` and `dismiss`**, so that a decision is never saved without its audit
   entry.
 - **`decide`, `resolve`, `finish`, `retry` and `dismiss` each check the state in the `UPDATE` itself.** Reading it first would let two
@@ -23,7 +24,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **A comment made by linking a mention carries the mention's score and the floor it had reached**, never
   the comment line. So its confidence is at or above its threshold too, and `CalibrationService`
   leaves out both kinds by that rule: the line did not hold them back.
-- **`Verdicts` reads back what people decided**, for calibration, and writes nothing. It takes any decided comment
+- **`Verdicts` reads back what people decided**, for calibration, and writes nothing. What an assistant decided is
+  left out: it could otherwise support a suggestion, or stop one (T18). It takes any decided comment
   that is not `REJECTED` as accepted, so a later state must keep `decided_by`, `decided_at` and `decided_in_bulk`.
 - **`decided_in_bulk` is stored and not sent.**
 - **`page_id` and `page_location` are stored and not sent either.** A browser names a meeting, never a

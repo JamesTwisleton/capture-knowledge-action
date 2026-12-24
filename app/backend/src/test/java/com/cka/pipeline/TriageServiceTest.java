@@ -23,6 +23,7 @@ import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.PageReference;
@@ -143,8 +144,13 @@ class TriageServiceTest {
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
-                .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT))
+                .isInstanceOfSatisfying(Refused.class, refused -> {
+                    assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT);
+                    // An assistant could edit the settings, or reject it for good.
+                    assertThat(refused.forAssistants())
+                            .contains("Tell the user")
+                            .doesNotContain("Change them back", "reject");
+                })
                 .hasMessageContaining("before its settings changed. Change them back, or reject this");
         assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
 
@@ -189,7 +195,7 @@ class TriageServiceTest {
         store.addAction("default", chain, about("149", "github acme/other"), ActionState.PENDING, null);
         assertThat(store.tracker(1)).contains("github acme/other");
 
-        store.decide("default", 1, false, "Sam", false);
+        store.decide("default", 1, false, Decider.human("Sam"), false);
         store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
         assertThat(store.tracker(1)).contains("github acme/other");
         assertThat(triage.find(1).state()).isEqualTo(ActionState.REJECTED);
@@ -216,7 +222,12 @@ class TriageServiceTest {
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
-                .isInstanceOf(Refused.class)
+                .isInstanceOfSatisfying(
+                        Refused.class,
+                        // An assistant that can reach GitHub could post there, with no trace in CKA.
+                        refused -> assertThat(refused.forAssistants())
+                                .contains("Tell the user")
+                                .doesNotContain("yourself", "dismiss"))
                 .hasMessageContaining("149 of the tracker CKA used before");
 
         assertThat(mention().state()).isEqualTo("OPEN");

@@ -104,7 +104,7 @@ class MeetingsController {
                     by.map(Provenance::model).orElse(null),
                     entry.confidence(),
                     entry.threshold(),
-                    entry.decider().name(),
+                    entry.decider().inWords(),
                     entry.promptVersion());
         }
     }

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { me, signedInAs } from './people';
 
 const BACK_END = 'http://localhost:8180';
 const ME = `${BACK_END}/api/me`;
@@ -12,24 +13,21 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
-
-const signedInAs = (page: Page, role: Role, name = 'pat@example.com') =>
-  page.route(ME, (route) => route.fulfill({ json: { name, role, csrfToken: `token of ${name}` } }));
 /** As the back end refuses: every question but the one that asks whether it is up. */
 const refuse = (page: Page, status: number, path = '**') =>
   page.route(`${BACK_END}/api/${path}`, (route) =>
     route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({ status, body: '' }),
   );
 const who = (page: Page) => page.locator('[data-signed-in-as]');
-const tryAgain = (page: Page) => page.getByRole('button', { name: 'Try again: Stand-up' });
+const tryAgain = (page: Page) =>
+  page.getByRole('region', { name: 'Stuck meetings' }).getByRole('button', { name: 'Try again: Stand-up' });
 const settle = (page: Page) => page.waitForTimeout(200);
 
 test('somebody signed out is sent to the back end to sign in, and sees nothing else', async ({ page }) => {
   await refuse(page, 401);
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', `${BACK_END}/login`);
-  await expect(page.getByRole('main').getByText('Sign in to see this.')).toHaveCount(4);
+  await expect(page.getByRole('main').getByText('Sign in to see this.')).toHaveCount(5);
   await expect(page.locator('[data-connection-state=connected]')).toBeVisible();
   await expect(page.getByRole('button')).toHaveCount(0);
 });
@@ -72,13 +70,13 @@ test('nothing is shown before the page knows who is asking, so no button comes o
   const held = new Promise<void>((resolve) => (say = resolve));
   await page.route(ME, async (route) => {
     await held;
-    await route.fulfill({ json: { name: 'pat@example.com', role: 'VIEWER', csrfToken: 't' } });
+    await route.fulfill({ json: me('VIEWER') });
   });
   const answered = page.waitForResponse(`${BACK_END}/api/captures/unstored`);
   await page.goto('/');
   await (await answered).finished();
   await settle(page);
-  await expect(page.getByText('Loading…')).toHaveCount(4);
+  await expect(page.getByText('Loading…')).toHaveCount(5);
   say();
   await expect(page.getByText('An approver can ask CKA to try again.')).toBeVisible();
 });
@@ -88,7 +86,7 @@ test('somebody without a role is told what to do about it', async ({ page }) => 
   await signedInAs(page, null);
   await page.goto('/');
   await expect(who(page)).toContainText('pat@example.com has not been given access yet. Ask your CKA administrator.');
-  await expect(page.getByRole('main').getByText('Your access does not allow this.')).toHaveCount(4);
+  await expect(page.getByRole('main').getByText('Your access does not allow this.')).toHaveCount(5);
 });
 
 test('a change the back end refuses says so', async ({ page }) => {
@@ -135,7 +133,7 @@ test('the session is sent to the back end, and a change also carries its token',
 
   const changed = page.waitForRequest((request) => request.url() === RETRY && request.method() === 'POST');
   await tryAgain(page).click();
-  expect((await changed).headers()['x-csrf-token']).toBe('mock-token');
+  expect((await changed).headers()['x-csrf-token']).toBe('example-token');
 });
 
 test('signing out ends the session at the back end, and leaves nothing on the page', async ({ page }) => {
@@ -218,9 +216,9 @@ test('a back end that cannot say who is asking is a problem, and is not asked wi
   let asked = 0;
   page.on('request', (request) => request.url() === ME && asked++);
   await page.goto('/');
-  await expect(page.getByRole('main').getByText('The back end answered with an error (500).')).toHaveCount(4);
+  await expect(page.getByRole('main').getByText('The back end answered with an error (500).')).toHaveCount(5);
   await settle(page);
-  expect(asked).toBeLessThanOrEqual(5); // The header's own question, and one for each of the page's.
+  expect(asked).toBeLessThanOrEqual(6); // The header's own question, and one for each of the page's.
 });
 
 test('signing out says that it is under way', async ({ page }) => {
