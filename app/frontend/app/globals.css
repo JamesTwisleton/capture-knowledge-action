@@ -160,16 +160,14 @@ h3 { font-size: 15.5px; }
 
 /* ---------- Triage (PRs B and E) ---------- */
 
-.conf { display: flex; align-items: center; gap: 10px; min-width: 140px; }
-.conf .track { flex: 1; height: 6px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.conf .fill { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
-.conf .val { font-variant-numeric: tabular-nums; font-size: 12.5px; width: 34px; text-align: right; }
-
 .proposal { border-left: 4px solid var(--blue); }
 .proposal.close { border-left-color: var(--orange); }
 .proposal .p-head, .proposal .p-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-/* As tall with buttons as with the answer that replaces them, so that the cards below stay where they are. */
-.proposal .p-actions { min-height: 48px; }
+/* What changes on a card takes the same room before and after, so that the cards below stay where they are. */
+.proposal .p-actions { min-height: 48px; flex-wrap: nowrap; }
+.proposal .ticket-title { min-height: 2lh; }
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.two-lines a:focus-visible { outline-offset: -2px; }
 .proposal .p-meta { color: var(--ink-muted); font-size: 12.5px; margin-bottom: 10px; }
 .proposal blockquote {
   border-left: 2px solid var(--hairline);
@@ -181,6 +179,17 @@ h3 { font-size: 15.5px; }
   white-space: pre-line;
 }
 .proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
+
+/* Over the page, because a message inside it would push the buttons down. */
+.over-the-page { position: fixed; inset: auto 16px 16px; z-index: 20; pointer-events: none; }
+.over-the-page p {
+  max-width: 640px;
+  margin: 8px auto 0;
+  padding: 12px 16px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
 
 .accept-all { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
 

@@ -45,7 +45,7 @@ export type Action = {
   decidedAt: string | null;
 };
 
-export type Ticket = { id: string; title: string; url: string };
+export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
 

@@ -11,4 +11,7 @@ Pages ask through `api.ts` and never call `fetch` themselves, so what every call
 - A call that gets no answer in 10 seconds has failed. A change may still have been made, so refresh after a
   failure too.
 
+`use-tickets.ts` gives the titles of open tickets. Never poll `/api/work-items`: each call reads every ticket from the
+ticket system.
+
 Types describe the [example JSON](../../backend/src/test/resources/api/AGENTS.md). Add a page's types here.

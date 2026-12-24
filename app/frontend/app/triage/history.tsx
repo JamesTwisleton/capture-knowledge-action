@@ -2,7 +2,7 @@ import { Age } from '../../components/Age';
 import { TicketTitle } from '../../components/ProposalCard';
 import type { Action } from '../../lib/api';
 import { outcome } from './outcome';
-import type { Tickets } from './use-tickets';
+import type { Tickets } from '../../lib/use-tickets';
 
 export function History({ actions, tickets }: { actions: Action[]; tickets: Tickets }) {
   const settled = actions.filter(({ state }) => state !== 'PENDING' && state !== 'FAILED');

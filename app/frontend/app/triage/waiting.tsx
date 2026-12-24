@@ -1,8 +1,8 @@
-import { useLayoutEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
 import { type Action, request } from '../../lib/api';
 import { outcome } from './outcome';
-import type { Tickets } from './use-tickets';
+import type { Tickets } from '../../lib/use-tickets';
 
 /** Several are accepted in one request, and the ticket system is asked about each in turn. */
 const NO_ANSWER_MS_EACH = 60_000;
@@ -14,41 +14,48 @@ const NO_ANSWER_MS_EACH = 60_000;
 export function Waiting({
   waiting,
   newest,
+  failed,
   tickets,
   refresh,
 }: {
   waiting: Action[];
   newest?: Action[];
+  failed?: Action[];
   tickets: Tickets;
   refresh: () => void;
 }) {
-  const [cards, setCards] = useState<Action[]>([]);
+  const [cards, setCards] = useState(() => [...waiting].reverse());
   const learn = (news: Action[]) =>
     setCards((cards) => cards.map((card) => news.find((action) => action.id === card.id) ?? card));
 
-  // Before the screen is painted, so that it never says "nothing" while there is something.
-  useLayoutEffect(() => {
+  useEffect(() => {
     learn(waiting);
     setCards((cards) => [
       ...cards,
       ...waiting.filter((action) => !cards.some((card) => card.id === action.id)).reverse(),
     ]);
   }, [waiting]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (newest) learn(newest);
   }, [newest]);
+  // An old one is not among the newest.
+  useEffect(() => {
+    if (failed) learn(failed);
+  }, [failed]);
 
   const { decide, sending, problems } = useDecision(learn, refresh);
+
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);
-  const open = cards.filter(stillWaits);
-  const comments = open.filter(({ id, type }) => type === 'COMMENT' && !sending.includes(id)).map(({ id }) => id);
+  const open = cards.filter((card) => stillWaits(card) && !sending.includes(card.id));
+  const comments = open.filter(({ type }) => type === 'COMMENT').map(({ id }) => id);
+  const acceptAll = `Accept ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`;
 
   if (!cards.length) return <p className="muted">Nothing is waiting.</p>;
   return (
     <>
       <div className="accept-all">
-        <button className="btn good" onClick={() => decide('accept', comments)} disabled={!comments.length}>
-          Accept {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+        <button className="btn good" onClick={() => decide('accept', comments, acceptAll)} disabled={!comments.length}>
+          {acceptAll}
         </button>
         <span className="muted small">Closing a ticket is never included. Each one needs its own answer.</span>
       </div>
@@ -56,55 +63,56 @@ export function Waiting({
       {cards.map((card) => {
         const onItsWay = sending.includes(card.id) && card.state === 'PENDING';
         const what = `${card.type === 'CLOSE' ? 'close' : 'comment on'} ${card.workItemId}`;
+        const press = (answer: 'accept' | 'reject') => (event: MouseEvent<HTMLElement>) => {
+          // The pressed button goes away, and would take the keyboard's place on the page with it.
+          event.currentTarget.parentElement?.querySelector<HTMLElement>('[role=status]')?.focus({ preventScroll: true });
+          decide(answer, [card.id], `${answer === 'accept' ? 'Accept' : 'Reject'}: ${what}`);
+        };
         return (
-          <ProposalCard
-            key={card.id}
-            action={card}
-            ticket={tickets.find(card.workItemId)}
-            noTicket={tickets.missing}
-          >
+          <ProposalCard key={card.id} action={card} tickets={tickets} waited>
             <div className="p-actions">
-              {stillWaits(card) && !onItsWay && (
+              {open.includes(card) && (
                 <>
-                  <button className="btn good" onClick={() => decide('accept', [card.id])}>
-                    Accept: {what}
+                  <button className="btn good" onClick={press('accept')} aria-label={`Accept: ${what}`}>
+                    {card.type === 'CLOSE' ? 'Accept: close' : 'Accept: comment'}
                   </button>
-                  <button className="btn danger" onClick={() => decide('reject', [card.id])} aria-label={`Reject: ${what}`}>
+                  <button className="btn danger" onClick={press('reject')} aria-label={`Reject: ${what}`}>
                     Reject
                   </button>
                 </>
               )}
-              <p role="status">
+              <p role="status" tabIndex={-1} className="two-lines">
                 {onItsWay && 'Sending your answer…'}
                 {!stillWaits(card) && !onItsWay && (outcome(card) || 'This has been answered already.')}
               </p>
             </div>
-            {stillWaits(card) && problems[card.id] && (
-              <p role="alert" className="problem">
-                {problems[card.id]}
-              </p>
-            )}
           </ProposalCard>
         );
       })}
+
+      <div role="alert" className="over-the-page">
+        {problems
+          .filter(({ ids }) => open.some(({ id }) => ids.includes(id)))
+          .map(({ ids, text }) => (
+            <p key={ids.join()}>{text} If it was carried out after all, its card will say so.</p>
+          ))}
+      </div>
     </>
   );
 }
 
-/** Sends answers, and keeps which are on their way and why any could not be sent. */
+/** Sends answers, and keeps which are on their way and which could not be sent. */
 function useDecision(learn: (news: Action[]) => void, refresh: () => void) {
   const [sending, setSending] = useState<number[]>([]);
-  const [problems, setProblems] = useState<Record<number, string | undefined>>({});
+  const [problems, setProblems] = useState<{ ids: number[]; text: string }[]>([]);
 
-  const decide = async (answer: 'accept' | 'reject', ids: number[]) => {
-    const say = (text?: string) =>
-      setProblems((problems) => ({ ...problems, ...Object.fromEntries(ids.map((id) => [id, text])) }));
+  const decide = async (answer: 'accept' | 'reject', ids: number[], label: string) => {
     setSending((sending) => [...sending, ...ids]);
-    say(undefined);
+    setProblems((problems) => problems.filter((problem) => !problem.ids.some((id) => ids.includes(id))));
     try {
       learn(await request<Action[]>(`/api/actions/${answer}`, { ids }, ids.length * NO_ANSWER_MS_EACH));
     } catch (e) {
-      say((e as Error).message);
+      setProblems((problems) => [...problems, { ids, text: `“${label}” failed. ${(e as Error).message}` }]);
     }
     setSending((sending) => sending.filter((id) => !ids.includes(id)));
     refresh(); // After a failure too: it may have been done.
