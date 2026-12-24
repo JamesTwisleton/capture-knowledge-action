@@ -110,7 +110,7 @@ class LlmProviderWiringTest {
                         .build());
 
         var summarised = new ArrayList<ContentSummarised>();
-        bus.subscribe(ContentSummarised.class, summarised::add);
+        bus.subscribe("test", ContentSummarised.class, summarised::add);
         bus.publish(ContentCaptured.builder()
                 .pipelineId("default")
                 .chainId(UUID.randomUUID())

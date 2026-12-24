@@ -11,8 +11,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
-- **An event never changes what a person decided.** It may arrive twice or late, and once events survive a
-  restart (T27) a meeting may be judged again. The row that exists wins, with one exception: an applied action replaces a
+- **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
+  by a restart is judged again (T27). The row that exists wins, with one exception: an applied action replaces a
   proposal or a failure nobody decided on, because the comment is on the ticket.
 - **Only `TriageService` calls `decide` and `finish`**, so that a decision is never saved without its audit
   entry.

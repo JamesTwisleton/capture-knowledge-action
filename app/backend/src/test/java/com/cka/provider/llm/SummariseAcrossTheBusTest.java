@@ -48,7 +48,7 @@ class SummariseAcrossTheBusTest {
     @DisplayName("Publishing content captured publishes content summarised, in the prompt's shape")
     void publishingContentCapturedPublishesContentSummarised() {
         var published = new ArrayList<PipelineEvent>();
-        bus.subscribe(PipelineEvent.class, published::add);
+        bus.subscribe("test", PipelineEvent.class, published::add);
 
         when(prompts.current("Sprint Refinement"))
                 .thenReturn(Prompt.builder()
@@ -120,7 +120,7 @@ class SummariseAcrossTheBusTest {
                         .build());
 
         var published = new ArrayList<ContentSummarised>();
-        bus.subscribe(ContentSummarised.class, published::add);
+        bus.subscribe("test", ContentSummarised.class, published::add);
         new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
 
         bus.publish(ContentCaptured.builder()

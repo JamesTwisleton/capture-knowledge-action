@@ -63,8 +63,7 @@ trusted laptop. These close that gap. Not filed as issues yet.
   for MCP, credentials encrypted or held in a secrets manager. The audit trail then names real
   people. *Done when* an anonymous caller can do
   nothing but read the health check.
-- **T27. Safe to operate.** Durable queues, so an event in flight survives a restart (today it does
-  not); a production image; backup and restore; metrics; spend limits; dependency and
+- **T27. Safe to operate.** Durable queues, so an event in flight survives a restart; a production image; backup and restore; metrics; spend limits; dependency and
   image scanning; one tested cloud deployment.
 - **T30. Several pipelines.** One CKA serves several routes, each with its own providers, trigger
   phrase, lines and history. With one route, the word "pipeline" appears nowhere. **Part 1, before

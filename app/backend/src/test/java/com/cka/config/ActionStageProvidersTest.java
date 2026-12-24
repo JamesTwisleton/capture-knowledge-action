@@ -68,9 +68,10 @@ class ActionStageProvidersTest {
 
         runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
-        verify(bus, never()).subscribe(eq(KnowledgeStored.class), any());
+        verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
         // The triage list is kept whatever is missing. The audit trail listens to every event too.
-        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2)).subscribe(eq(PipelineEvent.class), any());
+        verify(bus, times(missing.equals("cka.provider.audit") ? 1 : 2))
+                .subscribe(any(), eq(PipelineEvent.class), any());
         assertThat(output).contains("Action stage not started: no provider (" + missing + ")");
     }
 
