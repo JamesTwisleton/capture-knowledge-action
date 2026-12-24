@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Age } from '../../components/Age';
 import { Answers, type Choice } from '../../components/Answers';
 import { Passage, percent } from '../../components/ProposalCard';
@@ -23,7 +23,7 @@ export function Unmatched({ mentions, refresh }: { mentions: Mention[]; refresh:
       <p className="muted">CKA thinks that a ticket was meant here, and cannot tell which. Leaving one alone is fine too.</p>
       {kept.map(({ thing, gone }) => {
         const now = mentions.find(({ id }) => id === thing.id);
-        const became = gone && (now ? outcome(now) : 'This has been answered.');
+        const became = gone && (now ? outcome(now) : 'This is no longer in the list. It may have been answered.');
         return <Card key={thing.id} mention={thing} became={became} tickets={tickets} refresh={refresh} />;
       })}
     </>
@@ -43,9 +43,15 @@ function Card({
 }) {
   const { id, meetingTitle, excerpt, confidence, foundAt } = mention;
   const [ticket, setTicket] = useState('');
-  const [asked, setAsked] = useState(false); // On this card, though the answer is for all of them.
+  const select = useRef<HTMLSelectElement>(null);
   const may = useMay();
   const from = meetingTitle ?? 'a meeting CKA could not record';
+  const ask = tickets.reading ? 'Reading the open tickets…' : 'Link to a ticket…';
+  useEffect(() => {
+    // The button that asked has gone, and took the keyboard's place with it, unless somebody has moved on.
+    if (tickets.askedOn === id && document.activeElement === document.body) select.current?.focus();
+  }, [tickets.open]);
+
   const choices: Choice[] = [
     {
       ask: 'POST /api/unmatched-mentions/{id}/dismiss',
@@ -60,7 +66,7 @@ function Card({
       label: 'Link',
       look: 'primary',
       means:
-        'CKA comments on the ticket at once, quoting this passage, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
+        'CKA comments on the ticket at once, with a link to the meeting’s note, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
       body: { workItemId: ticket },
       disabled: !ticket,
     });
@@ -84,12 +90,10 @@ function Card({
       >
         {may(LINK) && may('GET /api/work-items') && (
           <div className="choose">
-            {tickets.open?.length === 0 ? (
-              'There are no open tickets to link it to.'
-            ) : tickets.open ? (
+            {tickets.open?.length ? (
               <label>
                 Which ticket was meant?
-                <select autoFocus={asked} value={ticket} onChange={(event) => setTicket(event.target.value)}>
+                <select ref={select} value={ticket} onChange={(event) => setTicket(event.target.value)}>
                   <option value="">Choose one</option>
                   {tickets.open.map(({ id, title }) => (
                     <option key={id} value={id}>
@@ -99,18 +103,12 @@ function Card({
                 </select>
               </label>
             ) : (
-              <button
-                className="btn"
-                disabled={tickets.reading}
-                onClick={() => {
-                  setAsked(true);
-                  tickets.read();
-                }}
-              >
-                {tickets.reading ? 'Reading the open tickets…' : 'Link to a ticket…'}
+              // Not disabled while it reads, which would lose the keyboard's place.
+              <button className="btn" onClick={() => tickets.read(id)} aria-label={`${ask}: from ${from}`}>
+                {ask}
               </button>
             )}
-            {asked && tickets.problem && (
+            {tickets.askedOn === id && tickets.problem && (
               <p role="alert" className="problem">
                 {tickets.problem}
               </p>
@@ -125,17 +123,22 @@ function Card({
 /** Read when somebody wants to choose one, because each question reads every ticket from the ticket system. */
 function useOpenTickets() {
   const [open, setOpen] = useState<Ticket[]>();
+  const [askedOn, setAskedOn] = useState<number>(); // The card, though the answer is for all of them.
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const read = async () => {
+  const read = async (card: number) => {
+    if (reading) return;
+    setAskedOn(card);
     setReading(true);
     setProblem(undefined);
     try {
-      setOpen(await request<Ticket[]>('/api/work-items', undefined, 60_000));
+      const answer = await request<Ticket[]>('/api/work-items', undefined, 60_000);
+      setOpen(answer);
+      if (!answer.length) setProblem('CKA found no open tickets.');
     } catch (e) {
       setProblem(`The open tickets could not be read. ${(e as Error).message}`);
     }
     setReading(false);
   };
-  return { open, reading, problem, read };
+  return { open, askedOn, reading, problem, read };
 }

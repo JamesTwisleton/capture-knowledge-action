@@ -79,7 +79,7 @@ test('a mention is linked to the ticket somebody chooses, and says where the com
   const link = card(page).getByRole('button', { name: 'Link: from Sprint 14 refinement' });
   await expect(link).toBeDisabled();
   await expect(card(page)).toContainText(
-    'Link: CKA comments on the ticket at once, quoting this passage, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
+    'Link: CKA comments on the ticket at once, with a link to the meeting’s note, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
   );
 
   await choice.selectOption(TICKETS[1].id);
@@ -120,22 +120,58 @@ test('says why the tickets could not be read, once, and asks again when told to'
   await expect(card(page).getByRole('alert')).toHaveCount(0);
 });
 
-test('asking for the tickets keeps the keyboard’s place, on the card that asked', async ({ page }) => {
-  await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
+test('asking for the tickets keeps the keyboard’s place, and takes it from nobody', async ({ page }) => {
+  const state = await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
   await open(page, '/triage');
   const cards = section(page, 'Unmatched mentions').getByRole('article');
-  await cards.first().getByRole('button', { name: 'Link to a ticket…' }).press('Enter');
-  await expect(cards.nth(1).getByRole('combobox')).toBeVisible();
-  await expect(cards.first().getByRole('combobox')).toBeFocused();
+  const ask = (index: number) => cards.nth(index).getByRole('button', { name: 'Link to a ticket…: from Sprint 14 refinement' });
+  state.refused = 'GitHub answered 502';
+  await ask(0).press('Enter');
+  await expect(cards.first().getByRole('alert')).toBeVisible();
+  await expect(ask(0)).toBeFocused();
+
+  state.refused = '';
+  await ask(1).press('Enter');
+  await expect(cards.first().getByRole('combobox')).toBeVisible();
+  await expect(cards.nth(1).getByRole('combobox')).toBeFocused();
+
+  // A refusal is read out from where the answer is said, and the list of tickets comes back without taking over.
+  await cards.nth(1).getByRole('combobox').selectOption(TICKETS[0].id);
+  state.refused = 'No';
+  await page.clock.runFor(600);
+  await cards.nth(1).getByRole('button', { name: 'Link: ' }).press('Enter');
+  await expect(cards.nth(1).getByRole('alert')).toBeVisible();
+  await expect(cards.nth(1).getByRole('status')).toBeFocused();
 });
 
-test('says so when there is no ticket to link to', async ({ page }) => {
+test('tickets that arrive late do not take the keyboard from another card', async ({ page }) => {
+  await backEnd(page, { mentions: [MENTION, { ...MENTION, id: 2 }] });
+  await open(page, '/triage');
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => (answerNow = resolve));
+  await page.route(`${BACK_END}/api/work-items`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await card(page).getByRole('button', { name: 'Link to a ticket…' }).press('Enter');
+  const other = section(page, 'Unmatched mentions').getByRole('article').nth(1).getByRole('button', { name: 'Dismiss' });
+  await other.focus();
+  answerNow();
+  await expect(card(page).getByRole('combobox')).toBeVisible();
+  await expect(other).toBeFocused();
+});
+
+test('says so when there is no ticket to link to, and can look again', async ({ page }) => {
   await backEnd(page);
-  await page.route(`${BACK_END}/api/work-items`, (route) => route.fulfill({ json: [] }));
+  let tickets: Ticket[] = [];
+  await page.route(`${BACK_END}/api/work-items`, (route) => route.fulfill({ json: tickets }));
   await open(page, '/triage');
   await card(page).getByRole('button', { name: 'Link to a ticket…' }).click();
-  await expect(card(page)).toContainText('There are no open tickets to link it to.');
-  await expect(card(page).getByRole('button')).toHaveText(['Dismiss']);
+  await expect(card(page).getByRole('alert')).toHaveText('CKA found no open tickets.');
+  await expect(card(page).getByRole('button', { name: 'Link: ' })).toHaveCount(0);
+  tickets = TICKETS;
+  await card(page).getByRole('button', { name: 'Link to a ticket…' }).click();
+  await expect(card(page).getByRole('combobox')).toBeVisible();
 });
 
 test('a dismissed mention says who by, and stays where it was', async ({ page }) => {
@@ -160,7 +196,7 @@ test('a mention somebody else resolved says so', async ({ page }) => {
   await settle(page);
   state.mentions = []; // Only the newest are listed.
   await page.clock.runFor(3_000);
-  await expect(card(page).getByRole('status')).toHaveText('This has been answered.');
+  await expect(card(page).getByRole('status')).toHaveText('This is no longer in the list. It may have been answered.');
 
   state.mentions = [{ ...MENTION, state: 'LINKED', workItemId: '1', decidedBy: 'pat@example.com' }];
   await open(page, '/triage'); // Somebody who opens the page now has nothing to answer.
@@ -184,7 +220,7 @@ test('lowering the line says what follows, how weak the evidence is, and sends e
   await expect(lower).toContainText('Comment without asking from 70%, and not from 90%?');
   await expect(lower).toContainText('That is 36 of 36 decisions in 30 days.');
   await expect(lower).toContainText(LOWER.caution);
-  await expect(lower).toContainText('from the next meeting, CKA posts a comment by itself when it is at least 70% sure.');
+  await expect(lower).toContainText('from the next meeting, CKA posts a comment by itself when it is at least 70% sure, up to its limit for each meeting.');
   await expect(lower).toContainText('No page moves it back yet.');
   await lower.getByRole('button', { name: 'Change threshold to 70%' }).click();
   await expect(lower.getByRole('status')).toHaveText('CKA comments by itself from 70% now.');
