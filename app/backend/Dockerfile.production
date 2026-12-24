@@ -1,15 +1,11 @@
 # The image an organisation runs. Dockerfile beside this one is for development.
-
-# Empty, unless CI puts its cached downloads here (.github/compose.maven-cache.yml).
-FROM scratch AS maven-repository
-
 FROM maven:3.9.16-eclipse-temurin-25-noble AS build
 WORKDIR /build
 COPY .mvn .mvn
 COPY pom.xml .
 COPY src ./src
 # CI's own job runs the tests. The cache mount keeps downloads between builds and out of the image.
-RUN --mount=type=cache,from=maven-repository,target=/root/.m2/repository mvn -B package -Dmaven.test.skip=true
+RUN --mount=type=cache,target=/root/.m2 mvn -B package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 COPY --from=build /build/target/cka-backend-*.jar /app/cka.jar

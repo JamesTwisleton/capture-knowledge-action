@@ -46,7 +46,7 @@ has() { grep "$@" >/dev/null; }
 # your shell would send this check's data into your real folder.
 set -a; source "$WORK/env"; set +a
 
-compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml ${CKA_CHECK_COMPOSE_EXTRA:+-f "$CKA_CHECK_COMPOSE_EXTRA"} "$@"; }
+compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }

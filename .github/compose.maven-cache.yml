@@ -1,4 +1,4 @@
-# CI only. Added to either Compose file in app/ so the backend image starts with the downloads CI has cached.
+# CI only. Added to app/docker-compose.yml so the backend image starts with the downloads CI has cached.
 services:
   backend:
     build:

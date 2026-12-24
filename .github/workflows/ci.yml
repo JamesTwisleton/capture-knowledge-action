@@ -133,6 +133,5 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
-      - run: mkdir -p ~/.m2/repository && ./app/scripts/verify-production.sh
-        env:
-          CKA_CHECK_COMPOSE_EXTRA: ../.github/compose.maven-cache.yml
+      - run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
+      - run: ./app/scripts/verify-production.sh

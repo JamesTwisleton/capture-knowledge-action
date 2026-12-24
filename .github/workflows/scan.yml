@@ -90,6 +90,8 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
+      - if: matrix.image == 'backend' && matrix.dockerfile == 'Dockerfile.production'
+        run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
       - run: mkdir -p ~/.m2/repository && docker build -t cka-${{ matrix.image }} --build-context maven-repository=$HOME/.m2/repository -f app/${{ matrix.image }}/${{ matrix.dockerfile }} app/${{ matrix.image }}
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
