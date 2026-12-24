@@ -3,8 +3,8 @@
 {$CKA_HOSTNAME} {
 	# The back end's public paths. Everything else is the front end's, so another Actuator endpoint
 	# is not public unless it is added here. The /login, /logout, /oauth2 and default-ui.css paths
-	# are Spring Security's sign-in pages.
-	@backend path /api/* /actuator/health /login /login/* /logout /oauth2/* /default-ui.css
+	# are Spring Security's sign-in pages. /mcp is for assistants, and refuses everybody without its key.
+	@backend path /api/* /mcp /actuator/health /login /login/* /logout /oauth2/* /default-ui.css
 	reverse_proxy @backend backend:8080
 
 	reverse_proxy frontend:3000

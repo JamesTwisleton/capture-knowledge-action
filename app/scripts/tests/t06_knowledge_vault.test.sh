@@ -18,12 +18,6 @@ cd "$(dirname "$0")/../.."   # app/
 source scripts/tests/lib.sh
 FAILURES=0
 
-MGMT_PORT="${EVENT_BUS_MGMT_PORT:-15672}"
-MGMT_USER="${RABBITMQ_USER:-guest}"
-MGMT_PASS="${RABBITMQ_PASS:-guest}"
-API="http://localhost:${MGMT_PORT}/api"
-mgmt() { curl -fsS -m 5 -u "${MGMT_USER}:${MGMT_PASS}" "$@"; }
-
 # The host side of the volume mount in docker-compose.yml, which is always ./data/vault. The
 # container path comes from .env; this is where it has to surface for Obsidian to open it.
 VAULT_DIR="data/vault"
@@ -39,7 +33,7 @@ healthy backend \
 # RabbitEventBusConfiguration's class mapper reads to decide which event this is — a payload
 # without it is rejected by the consumer rather than silently mis-handled.
 PAYLOAD=$(cat <<JSON
-{"chainId":"11111111-2222-3333-4444-555555555555",
+{"pipelineId":"default","chainId":"11111111-2222-3333-4444-555555555555",
  "content":{"sourceUri":"https://example.test/acceptance","title":"${TITLE}",
             "contentType":"Sprint Refinement","transcript":"The acceptance check said this.",
             "platformSummary":"The platform summarised it."},
@@ -51,7 +45,7 @@ JSON
 # into one. sed is enough: the payload is ours and contains no backslashes or control characters.
 ESCAPED=$(printf '%s' "$PAYLOAD" | tr -d '\n' | sed 's/"/\\"/g')
 
-mgmt -X POST "${API}/exchanges/%2F/cka.events/publish" \
+broker_api /exchanges/%2F/cka.events/publish -X POST \
      -H "content-type: application/json" \
      -d "{\"properties\":{\"headers\":{\"__TypeId__\":\"ContentSummarised\"},\"content_type\":\"application/json\"},
           \"routing_key\":\"cka.event.ContentSummarised\",
@@ -83,7 +77,7 @@ if note_written; then
     || fail "the note has no [[content type]] link"
 
   # Removed again: this is somebody's real vault when the stack is run for the demo, and a note
-  # per acceptance run would accumulate there. The reset in T19 does not cover the vault yet.
+  # per acceptance run would accumulate there. The reset in T19 is only for the demo's vault.
   #
   # Deleted from inside the container, because removing a file needs write permission on its
   # *directory* — and the vault directory belongs to the container's user, so on a Linux host
@@ -91,5 +85,12 @@ if note_written; then
   # permission it created the directory with.
   docker compose exec -T backend rm -f "${VAULT_PATH:-/data/vault}/${TITLE}.md"     && pass "the note was removed again, leaving the vault as it was"     || fail "could not remove $NOTE — it will be left in the vault"
 fi
+
+# The demo's data has a mount of its own (T19). Without it the demo's notes would exist only in the container.
+MARK="mounted-$$"
+docker compose exec -T backend touch "/data/demo/$MARK" && [ -e "data/demo/$MARK" ] \
+  && pass "data/demo is mounted, for the demo's own database and vault" \
+  || fail "a file written to /data/demo did not reach data/demo on the host"
+docker compose exec -T backend rm -f "/data/demo/$MARK"
 
 exit $(( FAILURES > 0 ))

@@ -8,6 +8,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.Prompt;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.testsupport.InMemoryEventBus;
@@ -15,6 +16,8 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +27,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -45,6 +51,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.llm=langchain4j",
             "cka.llm.api-key=not-a-real-key-and-never-used",
             "cka.provider.eventbus=none",
+            "cka.provider.audit=none",
+            "cka.provider.capture=none",
+            "cka.provider.decision=none",
             // The Knowledge stage is wired too, and it subscribes to what the Summarise stage
             // publishes — so without this the note would land in the repository's own vault.
             "cka.vault.path=${java.io.tmpdir}/cka-wiring-test-vault"
@@ -53,8 +62,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @DisplayName("Selecting the LangChain4j provider wires it and the Summarise stage")
 class LlmProviderWiringTest {
 
+    /** Its own: starting CKA on the developer's changes what is in it. */
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-llm-wiring").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
+
     @Autowired
-    private LlmProvider llm;
+    private PipelineProviders providers;
 
     @Autowired
     private EventBus bus;
@@ -66,9 +82,9 @@ class LlmProviderWiringTest {
     private PromptStore prompts;
 
     @Test
-    @DisplayName("The provider bean is the LangChain4j one")
+    @DisplayName("The provider is the LangChain4j one")
     void theProviderBeanIsTheLangChain4jOne() {
-        assertThat(llm).isInstanceOf(LangChain4jLlmProvider.class);
+        assertThat(providers.current("default").llm()).isInstanceOf(LangChain4jLlmProvider.class);
     }
 
     /**
@@ -79,6 +95,12 @@ class LlmProviderWiringTest {
      */
     @TestConfiguration
     static class AnEventBusThatNeedsNoBroker {
+
+        @Bean
+        @Primary
+        ChatModels theMockedModel(ChatModel mocked) {
+            return _ -> mocked;
+        }
 
         @Bean
         EventBus eventBus() {
@@ -107,8 +129,9 @@ class LlmProviderWiringTest {
                         .build());
 
         var summarised = new ArrayList<ContentSummarised>();
-        bus.subscribe(ContentSummarised.class, summarised::add);
+        bus.subscribe("test", ContentSummarised.class, summarised::add);
         bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://drive.google.com/file/refinement")

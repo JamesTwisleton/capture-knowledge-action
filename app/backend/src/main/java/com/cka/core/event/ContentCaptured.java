@@ -8,4 +8,6 @@ import lombok.NonNull;
 /** Published by the capture provider's content listener; consumed by the LLM provider. */
 @Builder
 public record ContentCaptured(
-        @NonNull UUID chainId, @NonNull CapturedContent content) implements PipelineEvent {}
+        @NonNull String pipelineId,
+        @NonNull UUID chainId,
+        @NonNull CapturedContent content) implements PipelineEvent {}

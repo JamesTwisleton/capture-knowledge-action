@@ -15,6 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class CaptureStage {
 
+    /** Where a pipeline's ID enters: every later stage copies it from the event it received. */
+    private final String pipelineId;
+
     private final ContentListener listener;
     private final EventBus bus;
 
@@ -29,8 +32,11 @@ public class CaptureStage {
                     content.contentType(),
                     content.transcript().length(),
                     chainId);
-            bus.publish(
-                    ContentCaptured.builder().chainId(chainId).content(content).build());
+            bus.publish(ContentCaptured.builder()
+                    .pipelineId(pipelineId)
+                    .chainId(chainId)
+                    .content(content)
+                    .build());
         });
     }
 }

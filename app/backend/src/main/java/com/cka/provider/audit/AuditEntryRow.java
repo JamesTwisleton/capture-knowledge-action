@@ -23,6 +23,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * decided" or "everything James rejected" an ordinary query, and the conversion is a line each.
  *
  * @param id          the ordering column, assigned by the database; {@code null} before insert
+ * @param pipelineId  the pipeline the chain belongs to
  * @param chainId     the chain's UUID as text, because SQLite has no UUID type and the driver
  *                    cannot bind one — converting at this boundary keeps that fact out of the core
  * @param step        mapped to its name by Spring Data's default enum handling
@@ -33,6 +34,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * @param model       the second half; the two are null or set together
  * @param confidence  {@code null} where nothing scored the step, rather than a zero that would
  *                    read as a real score
+ * @param threshold   what the confidence was compared with, {@code null} with it
  * @param deciderKind SYSTEM or HUMAN, never null — every step is decided by one or the other
  * @param deciderName the human's name, {@code null} for the system
  * @param promptVersion the prompt version behind the chain, set on the summarised step only
@@ -40,6 +42,7 @@ import org.springframework.data.relational.core.mapping.Table;
 @Table("audit_entry")
 record AuditEntryRow(
         @Id Long id,
+        String pipelineId,
         String chainId,
         AuditStep step,
         long recordedAt,
@@ -48,6 +51,7 @@ record AuditEntryRow(
         String provider,
         String model,
         Double confidence,
+        Double threshold,
         Decider.Kind deciderKind,
         String deciderName,
         Integer promptVersion) {
@@ -56,6 +60,7 @@ record AuditEntryRow(
     static AuditEntryRow of(AuditEntry entry) {
         return new AuditEntryRow(
                 null,
+                entry.pipelineId(),
                 entry.chainId().toString(),
                 entry.step(),
                 entry.recordedAt().toEpochMilli(),
@@ -64,6 +69,7 @@ record AuditEntryRow(
                 entry.producedBy() == null ? null : entry.producedBy().provider(),
                 entry.producedBy() == null ? null : entry.producedBy().model(),
                 entry.confidence(),
+                entry.threshold(),
                 entry.decider().kind(),
                 entry.decider().name(),
                 entry.promptVersion());
@@ -71,6 +77,7 @@ record AuditEntryRow(
 
     AuditEntry toEntry() {
         return AuditEntry.builder()
+                .pipelineId(pipelineId)
                 .chainId(UUID.fromString(chainId))
                 .step(step)
                 .recordedAt(Instant.ofEpochMilli(recordedAt))
@@ -84,6 +91,7 @@ record AuditEntryRow(
                                         .model(model)
                                         .build())
                 .confidence(confidence)
+                .threshold(threshold)
                 .decider(new Decider(deciderKind, deciderName))
                 .promptVersion(promptVersion)
                 .build();

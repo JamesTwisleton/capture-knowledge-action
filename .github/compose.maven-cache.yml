@@ -1,0 +1,6 @@
+# CI only. Added to either Compose file in app/ so the backend image starts with the downloads CI has cached.
+services:
+  backend:
+    build:
+      additional_contexts:
+        maven-repository: ${HOME}/.m2/repository

@@ -37,7 +37,7 @@ MARK="hot-reload-probe-$$"
 # and prints the result (the file itself is untouched unless redirected, as it is
 # here into $PAGE). The delimiter is normally "/", but "|" is used instead simply
 # because it doesn't appear in either OLD or NEW, so nothing needs escaping.
-sed "s|Frontend stub|$MARK|" "$PAGE_BACKUP" > "$PAGE"
+sed "s|What CKA is connected to|$MARK|" "$PAGE_BACKUP" > "$PAGE"
 visible() { curl -fsS -m 10 "http://localhost:${FRONTEND_PORT}" 2>/dev/null | grep -q "$MARK"; }
 wait_for 120 visible \
   && pass "edit to page.tsx served without an image rebuild" \
