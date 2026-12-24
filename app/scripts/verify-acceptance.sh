@@ -216,6 +216,9 @@ run_phase scripts/tests/t04_connectivity.test.sh
 # After t04, because it restarts the broker.
 run_phase scripts/tests/t26_broker_password.test.sh
 
+# Last, because it restarts the backend.
+run_phase scripts/tests/t20_setup_and_start.test.sh
+
 echo
 [ "$FAILURES" -eq 0 ] && { echo "All acceptance criteria verified."; exit 0; }
 echo "$FAILURES check file(s) failed."
