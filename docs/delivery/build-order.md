@@ -31,7 +31,7 @@ without tests.
 | T18-2 | The published spec, covering every tool | T18-4 | 400 |
 | T18-3 | Read tools | T15, T18-1 | 300 |
 | T18-4 | Acting tools, assistant test | T17, T23, T18-3 | 350 |
-| T20-2 | Google consent in a container | PR 41, T26 PR 1. In review: [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59) | 150 |
+| T20-2 | Google consent in a container | PR 41, T26 PR 1. In review: [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59), stacked on PR 55 | 150 |
 | T20-3 | `setup.sh`, `start.sh`, acceptance check | T20-2, T13, T18-1, T26 PR 2, and the setting names from T08 parts 2 and 3 | 400 |
 | T20-4 | Setup guide | T20-3 | 250 |
 | T24 | A second provider per stage | T25-1, T30 part 1 | see brief |
