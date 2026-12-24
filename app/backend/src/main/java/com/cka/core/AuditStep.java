@@ -8,18 +8,18 @@ import java.util.Set;
  * it: what judging a meeting found and did not act on, and a human's accept or reject in triage,
  * which is the final approval and not a request to anyone else (PRD 9.1).
  *
- * <p>Not the whole chain as the PRD now describes it. An unmatched mention can be <em>linked</em>
- * to the work item it meant or <em>dismissed</em> as nothing, and a human changing an action
- * threshold is itself an audited decision — three steps this enum does not have, because T23
- * builds them and the constants arrive with the code and the tests that write them. Until then
- * `MENTION_UNMATCHED` is the end of that branch here, which is a statement about what is built
- * rather than about what the chain is (PRD 9.2).
+ * <p>Not the whole chain as the PRD now describes it. A human changing an action threshold is itself
+ * an audited decision (PRD 9.2), and its step arrives with the code that writes it, in T23's third part.
  */
 public enum AuditStep {
     CONTENT_CAPTURED,
     CONTENT_SUMMARISED,
     KNOWLEDGE_STORED,
     MENTION_UNMATCHED,
+    /** A person said which ticket an unmatched mention meant. The comment that follows is a step of its own. */
+    MENTION_LINKED,
+    /** A person said an unmatched mention meant no ticket. */
+    MENTION_DISMISSED,
     /** One per meeting: how many tickets scored below the mention floor, and the closest. */
     MENTIONS_IGNORED,
     /** The decision or work item provider failed, so nothing in the meeting was judged. */
@@ -52,7 +52,7 @@ public enum AuditStep {
      * decides <em>where a threshold sits</em> and reads a human's verdict on mention detection.
      * They are both "human decisions", which is the trap — adding a linked unmatched mention here
      * would move a trust score on evidence about something else entirely, and nothing would fail.
-     * T23 gets its own set.
+     * Calibration reads those from the triage tables instead.
      */
     public static Set<AuditStep> humanDecisions() {
         return HUMAN_DECISIONS;

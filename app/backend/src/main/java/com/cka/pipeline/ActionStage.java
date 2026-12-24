@@ -186,7 +186,7 @@ public class ActionStage {
                         item -> entries.add(() -> audit.requestNotProposed(stored, item.id(), "it is already closed")));
         notListed.forEach(mention -> {
             entries.add(() -> audit.mentionUnmatched(stored, mention, limits.mentionFloor()));
-            entries.add(() -> triage.mentionUnmatched(stored, mention));
+            entries.add(() -> triage.mentionUnmatched(stored, mention, limits.mentionFloor()));
         });
         ignored.stream()
                 .max(Comparator.comparingDouble(Mention::confidence))

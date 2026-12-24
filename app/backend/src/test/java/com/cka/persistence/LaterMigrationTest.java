@@ -75,6 +75,30 @@ class LaterMigrationTest {
         }
     }
 
+    @Test
+    @DisplayName("A mention found before V9 has the only floor there was, and stays open")
+    void v9GivesOlderMentionsTheirFloor() throws Exception {
+        var url = "jdbc:sqlite:" + temporaryDatabase();
+        var flyway = Flyway.configure().dataSource(url, null, null).locations(SHIPPED);
+        flyway.target("8").load().migrate();
+        try (var connection = DriverManager.getConnection(url);
+                var statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, provider, model, found_at)
+                    VALUES ('default', 'chain-1', 'the old payments ticket', 0.64, 'anthropic', 'claude-sonnet-5', 1)""");
+        }
+
+        flyway.target("9").load().migrate();
+
+        try (var connection = DriverManager.getConnection(url);
+                var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT threshold, state FROM unmatched_mention")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getDouble("threshold")).isEqualTo(0.5);
+            assertThat(rows.getString("state")).isEqualTo("OPEN");
+        }
+    }
+
     /**
      * Writes {@link #LATER_MIGRATION} to a temp directory, versioned one sub-version past the
      * database's current one, and returns the directory for Flyway to read as a location.

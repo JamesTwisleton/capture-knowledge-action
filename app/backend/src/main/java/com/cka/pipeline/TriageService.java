@@ -3,11 +3,13 @@ package com.cka.pipeline;
 import com.cka.core.Action;
 import com.cka.core.ActionType;
 import com.cka.core.Provenance;
+import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
+import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.util.List;
@@ -17,7 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * What a person does with a proposal, and the only place that carries out one they accepted (T15).
+ * What a person does with a proposal or an unmatched mention, and the only place that carries out
+ * what they agreed to (T15, T23).
  *
  * <p>The decision and its audit entry are saved together, before the tracker is called and outside
  * that call. So of two clicks one decides, and if CKA stops halfway the action is still
@@ -54,10 +57,7 @@ public class TriageService {
      * @return these actions as they now stand
      */
     public List<TriagedAction> accept(List<Long> ids, String person) {
-        if (workItems == null) {
-            throw new Refused(
-                    Refused.Why.NOT_CONFIGURED, "Nothing can be accepted while CKA_PROVIDER_WORKITEM is none");
-        }
+        requireTracker();
         var actions = named(ids, true);
         for (var action : actions) {
             if (decide(action, true, person, actions.size() > 1)) {
@@ -75,6 +75,41 @@ public class TriageService {
     }
 
     /**
+     * Links an unmatched mention to the ticket it meant, and posts the comment there that CKA would have
+     * posted had it known. Whatever goes wrong with that shows on the comment, as for any accepted one.
+     *
+     * <p>A meeting gets one comment on a ticket. If it is already posted, linking adds none.
+     *
+     * @return the mention as it now stands, unchanged if somebody had already resolved it
+     */
+    public UnmatchedMention link(long mentionId, String workItemId, String person) {
+        requireTracker();
+        requireAudit();
+        var mention = findMention(mentionId);
+        if (!mention.state().equals(UnmatchedMention.OPEN)) {
+            return mention;
+        }
+        requireOpenTicket(workItemId);
+        var comment = transaction.execute(_ -> saveLink(mention, workItemId, person));
+        if (comment != null) {
+            carryOut(comment);
+        }
+        return findMention(mentionId);
+    }
+
+    /** Says an unmatched mention meant no ticket. @return as for {@link #link} */
+    public UnmatchedMention dismiss(long mentionId, String person) {
+        requireAudit();
+        var mention = findMention(mentionId);
+        transaction.executeWithoutResult(_ -> {
+            if (triage.resolve(pipelineId, mentionId, UnmatchedMention.DISMISSED, null, person)) {
+                audit.mentionDismissed(pipelineId, mention, person);
+            }
+        });
+        return findMention(mentionId);
+    }
+
+    /**
      * For startup, before a request can arrive: an action still {@code ACCEPTED} then was being
      * carried out when CKA stopped.
      */
@@ -87,15 +122,73 @@ public class TriageService {
 
     /** The actions a request names, or a refusal before anything is decided. */
     private List<TriagedAction> named(List<Long> ids, boolean accept) {
-        if (audit == null) {
-            throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided while CKA_PROVIDER_AUDIT is none");
-        }
+        requireAudit();
         var named = ids.stream().distinct().map(this::find).toList();
         if (accept && named.size() > 1 && named.stream().anyMatch(action -> action.type() != ActionType.COMMENT)) {
             throw new Refused(
                     Refused.Why.NOT_TOGETHER, "Only comments can be accepted together. Accept a close by itself");
         }
         return named;
+    }
+
+    private void requireTracker() {
+        if (workItems == null) {
+            throw new Refused(
+                    Refused.Why.NOT_CONFIGURED, "Nothing can be accepted while CKA_PROVIDER_WORKITEM is none");
+        }
+    }
+
+    private void requireAudit() {
+        if (audit == null) {
+            throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided while CKA_PROVIDER_AUDIT is none");
+        }
+    }
+
+    /** Before anything is saved, because a mention is linked once. Only the configured tracker's own list counts. */
+    private void requireOpenTicket(String workItemId) {
+        List<WorkItem> tickets;
+        try {
+            tickets = workItems.candidatePool();
+        } catch (RuntimeException e) {
+            throw new Refused(Refused.Why.TRACKER_FAILED, "Could not look for the ticket: " + reason(e));
+        }
+        var ticket = tickets.stream()
+                .filter(item -> item.id().equals(workItemId))
+                .findFirst()
+                .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no ticket " + workItemId));
+        if (ticket.closed()) {
+            throw new Refused(Refused.Why.CONFLICT, "Ticket " + workItemId + " has been closed");
+        }
+    }
+
+    /**
+     * The link, its audit entry and the comment it asks for, together.
+     *
+     * @return the comment to post, or {@code null} if there is nothing to post
+     */
+    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, String person) {
+        if (!triage.resolve(pipelineId, mention.id(), UnmatchedMention.LINKED, workItemId, person)) {
+            return null;
+        }
+        audit.mentionLinked(pipelineId, mention, workItemId, person);
+        var added = triage.addLinked(pipelineId, mention, workItemId, person);
+        var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
+        return switch (comment.state()) {
+            case ACCEPTED -> added ? comment : null;
+            case APPLIED -> null;
+            // Thrown inside the transaction, so the mention stays open.
+            case PENDING ->
+                throw new Refused(
+                        Refused.Why.CONFLICT,
+                        "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first");
+            case REJECTED, FAILED ->
+                throw new Refused(
+                        Refused.Why.CONFLICT,
+                        "This meeting's comment on " + workItemId + " was "
+                                + (comment.state() == ActionState.FAILED
+                                        ? "not posted: " + comment.error()
+                                        : "rejected by " + comment.decidedBy()));
+        };
     }
 
     /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
@@ -125,7 +218,7 @@ public class TriageService {
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
-            error = Objects.requireNonNullElse(e.getMessage(), e.toString());
+            error = reason(e);
         }
         finishOrLeave(action, error, note);
     }
@@ -173,6 +266,15 @@ public class TriageService {
                 .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no action " + id));
     }
 
+    private UnmatchedMention findMention(long id) {
+        return triage.mention(pipelineId, id)
+                .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no unmatched mention " + id));
+    }
+
+    private static String reason(RuntimeException e) {
+        return Objects.requireNonNullElse(e.getMessage(), e.toString());
+    }
+
     /** The proposal as it was announced, which is what the audit trail describes. */
     private ActionProposed proposal(TriagedAction action) {
         return ActionProposed.builder()
@@ -198,7 +300,9 @@ public class TriageService {
         public enum Why {
             UNKNOWN,
             NOT_TOGETHER,
-            NOT_CONFIGURED
+            CONFLICT,
+            NOT_CONFIGURED,
+            TRACKER_FAILED
         }
 
         private final Why why;

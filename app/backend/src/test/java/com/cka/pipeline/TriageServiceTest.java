@@ -1,5 +1,6 @@
 package com.cka.pipeline;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -22,28 +23,37 @@ import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
+import com.cka.core.Mention;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.core.WorkItem;
+import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
+import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -53,7 +63,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /** A person's clicks, on a real database and a tracker that does as it is told. */
 @SpringBootTest(properties = "cka.provider.eventbus=none")
-@DisplayName("What a person accepts is done once, and the list says how it went (T15)")
+@DisplayName("What a person accepts or links is done once, and the list says how it went (T15, T23)")
 class TriageServiceTest {
 
     @Autowired
@@ -78,12 +88,14 @@ class TriageServiceTest {
 
     @BeforeEach
     void aMeetingWithNothingProposed() {
-        List.of("meeting", "action", "audit_entry", "sqlite_sequence")
+        List.of("meeting", "action", "unmatched_mention", "audit_entry", "sqlite_sequence")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         store = new TriageStore(jdbc, Clock.systemUTC());
         store.addNote("default", chain, notes());
         triage = service(entries, tracker);
         when(tracker.close(any())).thenReturn(true);
+        when(tracker.candidatePool())
+                .thenReturn(List.of(ticket("149", false), ticket("150", false), ticket("7", true)));
     }
 
     @Test
@@ -366,6 +378,329 @@ class TriageServiceTest {
         assertThat(service(entries, null).reject(List.of(1L), "Sam"))
                 .extracting(TriagedAction::state)
                 .containsExactly(ActionState.REJECTED);
+    }
+
+    @Test
+    @DisplayName("Linking a mention posts what accepting a comment would, and the chain says who linked it")
+    void aLinkPostsTheComment() {
+        find("the old payments ticket");
+
+        assertThat(triage.link(1, "149", "Sam"))
+                .extracting(UnmatchedMention::state, UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
+                .containsExactly("LINKED", "149", "Sam");
+
+        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "the old payments ticket"));
+        assertThat(triage.actions(null, 10))
+                .extracting(TriagedAction::type, TriagedAction::state, TriagedAction::decidedBy)
+                .containsExactly(tuple(ActionType.COMMENT, ActionState.APPLIED, "Sam"));
+        assertThat(entries.chain(chain))
+                .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
+                .containsExactly(
+                        tuple(AuditStep.MENTION_LINKED, "Sam", "Linked to 149: \"the old payments ticket\""),
+                        tuple(AuditStep.ACTION_APPLIED, null, "Applied COMMENT on 149"));
+        assertThat(entries.chain(chain)).allSatisfy(entry -> {
+            assertThat(entry.confidence()).isEqualTo(0.64);
+            assertThat(entry.threshold()).isEqualTo(0.6);
+            assertThat(entry.producedBy()).isEqualTo(scorer());
+        });
+    }
+
+    @Test
+    @DisplayName("A linked comment is evidence about neither the trust score nor the comment line")
+    void aLinkedCommentIsNoEvidenceAboutTheLine() {
+        find("the old payments ticket");
+
+        triage.link(1, "149", "Sam");
+
+        assertThat(entries.decisions("default", ActionType.COMMENT, Instant.EPOCH))
+                .isEmpty();
+        // Calibration leaves out a comment that had reached its line, because the line never held it back.
+        assertThat(triage.actions(null, 10))
+                .singleElement()
+                .satisfies(action -> assertThat(action.confidence()).isGreaterThanOrEqualTo(action.threshold()));
+        assertThat(jdbc.queryForObject("SELECT decided_in_bulk FROM action", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    @Timeout(20)
+    @DisplayName("Two clicks at once link once and post once, and the second does not wait for the tracker")
+    void twoLinksPostOnce() throws Exception {
+        find("the old payments ticket");
+        var posting = new CountDownLatch(1);
+        var secondAnswered = new CountDownLatch(1);
+        doAnswer(_ -> {
+                    posting.countDown();
+                    secondAnswered.await();
+                    return null;
+                })
+                .when(tracker)
+                .comment(any(), any());
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = clicks.submit(() -> triage.link(1, "149", "Sam"));
+            posting.await();
+            try {
+                assertThat(triage.link(1, "150", "Priya"))
+                        .extracting(UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
+                        .containsExactly("149", "Sam");
+            } finally {
+                secondAnswered.countDown();
+            }
+            first.get();
+        }
+
+        verify(tracker, times(1)).comment(any(), any());
+        assertThat(steps()).containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED);
+    }
+
+    @Test
+    @DisplayName("Links and dismissals racing decide once")
+    void aRaceResolvesOnce() throws Exception {
+        find("the old payments ticket");
+        // Every link has read the mention as open before any click saves.
+        var allLooking = new CyclicBarrier(11);
+        when(tracker.candidatePool()).thenAnswer(_ -> {
+            allLooking.await(10, SECONDS);
+            return List.of(ticket("149", false), ticket("150", false));
+        });
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var click = 0; click < 10; click++) {
+                var ticket = click % 2 == 0 ? "149" : "150";
+                clicks.submit(() -> triage.link(1, ticket, "Sam"));
+            }
+            clicks.submit(() -> {
+                allLooking.await(10, SECONDS);
+                return triage.dismiss(1, "Priya");
+            });
+        }
+
+        var linked = mention().state().equals("LINKED");
+        verify(tracker, times(linked ? 1 : 0)).comment(any(), any());
+        assertThat(steps())
+                .containsExactly(
+                        linked
+                                ? new AuditStep[] {AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED}
+                                : new AuditStep[] {AuditStep.MENTION_DISMISSED});
+    }
+
+    @Test
+    @DisplayName("A dismissed mention stays dismissed: linking it or hearing the meeting again changes nothing")
+    void aDismissalIsFinal() {
+        find("the old payments ticket");
+
+        assertThat(service(entries, null).dismiss(1, "Sam"))
+                .extracting(UnmatchedMention::state, UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
+                .containsExactly("DISMISSED", null, "Sam");
+        find("the old payments ticket");
+
+        assertThat(triage.link(1, "149", "Priya")).isEqualTo(mention());
+        assertThat(triage.dismiss(1, "Priya")).isEqualTo(mention());
+        assertThat(mention())
+                .extracting(UnmatchedMention::state, UnmatchedMention::decidedBy)
+                .containsExactly("DISMISSED", "Sam");
+        verify(tracker, never()).comment(any(), any());
+        assertThat(entries.chain(chain))
+                .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
+                .containsExactly(tuple(
+                        AuditStep.MENTION_DISMISSED, "Sam", "Dismissed as no ticket: \"the old payments ticket\""));
+    }
+
+    @Test
+    @DisplayName("A linked mention cannot be dismissed afterwards")
+    void aLinkIsFinal() {
+        find("the old payments ticket");
+        triage.link(1, "149", "Sam");
+
+        assertThat(triage.dismiss(1, "Priya"))
+                .extracting(UnmatchedMention::state, UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
+                .containsExactly("LINKED", "149", "Sam");
+        assertThat(steps()).containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED);
+    }
+
+    @Test
+    @DisplayName("When the comment cannot be posted the mention is linked, and the comment is a failure that says why")
+    void aFailedLinkIsAFailedAction() {
+        find("the old payments ticket");
+        doThrow(new IllegalStateException("GitHub answered 500")).when(tracker).comment(any(), any());
+
+        assertThat(triage.link(1, "149", "Sam").state()).isEqualTo("LINKED");
+
+        assertThat(triage.actions(null, 10))
+                .extracting(TriagedAction::state, TriagedAction::error)
+                .containsExactly(tuple(ActionState.FAILED, "GitHub answered 500"));
+        assertThat(steps()).containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_FAILED);
+    }
+
+    @Test
+    @DisplayName("CKA stopping while it posts a linked comment leaves a failure, and repeats nothing")
+    void aCrashWhileLinkingIsNotRepeated() {
+        find("the old payments ticket");
+        doThrow(new Error("killed")).when(tracker).comment(any(), any());
+        assertThatThrownBy(() -> triage.link(1, "149", "Sam")).hasMessage("killed");
+
+        triage.failInterrupted();
+        triage.link(1, "149", "Sam");
+
+        assertThat(states()).containsExactly(ActionState.FAILED);
+        verify(tracker, times(1)).comment(any(), any());
+    }
+
+    @ParameterizedTest
+    @DisplayName("Only an open ticket on the configured tracker's own list can be linked, by its exact number")
+    @ValueSource(strings = {"151", "7", "other/shop#149", "https://github.com/other/shop/issues/149", " 149", "0149"})
+    void onlyAListedTicketCanBeLinked(String ticket) {
+        find("the old payments ticket");
+
+        assertThatThrownBy(() -> triage.link(1, ticket, "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessage(ticket.equals("7") ? "Ticket 7 has been closed" : "There is no ticket " + ticket);
+
+        assertNothingLinked();
+    }
+
+    @Test
+    @DisplayName("A tracker that cannot be read leaves the mention open, and the refusal says why")
+    void anUnreadableTrackerLinksNothing() {
+        find("the old payments ticket");
+        when(tracker.candidatePool()).thenThrow(new IllegalStateException("GitHub answered 401"));
+
+        assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessage("Could not look for the ticket: GitHub answered 401");
+
+        assertNothingLinked();
+    }
+
+    @Test
+    @DisplayName("A second mention of the same ticket is linked without a second comment")
+    void theMeetingCommentsOnceOnATicket() {
+        find("the old payments ticket");
+        find("that payments thing");
+
+        triage.link(1, "149", "Sam");
+        assertThat(triage.link(2, "149", "Sam").state()).isEqualTo("LINKED");
+
+        verify(tracker, times(1)).comment(any(), any());
+        assertThat(states()).containsExactly(ActionState.APPLIED);
+        assertThat(steps())
+                .containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED, AuditStep.MENTION_LINKED);
+    }
+
+    @ParameterizedTest
+    @DisplayName("A comment on that ticket that waits, failed or was rejected is not overridden: the link is refused")
+    @EnumSource(
+            value = ActionState.class,
+            names = {"PENDING", "REJECTED", "FAILED"})
+    void aLinkNeverOverridesTheMeetingsComment(ActionState state) {
+        find("the old payments ticket");
+        propose(ActionType.COMMENT, "149");
+        jdbc.update("UPDATE action SET state = ?, decided_by = 'Priya', error = 'GitHub answered 500'", state.name());
+
+        assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessage("This meeting's comment on 149 "
+                        + switch (state) {
+                            case PENDING -> "is waiting for a decision. Decide that first";
+                            case REJECTED -> "was rejected by Priya";
+                            default -> "was not posted: GitHub answered 500";
+                        });
+
+        assertThat(states()).containsExactly(state);
+        assertThat(mention().state()).isEqualTo("OPEN");
+        assertThat(steps()).isEmpty();
+        verify(tracker, never()).comment(any(), any());
+    }
+
+    @Test
+    @DisplayName("A pending close of the same ticket does not stand in a link's way")
+    void aCloseIsNotTheMeetingsComment() {
+        find("the old payments ticket");
+        propose(ActionType.CLOSE, "149");
+
+        triage.link(1, "149", "Sam");
+
+        assertThat(states()).containsExactly(ActionState.APPLIED, ActionState.PENDING);
+        verify(tracker, never()).close(any());
+    }
+
+    @Test
+    @DisplayName("A mention that is unknown, or another pipeline's, is refused")
+    void anUnknownMentionIsRefused() {
+        store.addUnmatched("team-b", chain, mentioned("theirs"), 0.6);
+
+        for (var id : List.of(1L, 99L)) {
+            assertThatThrownBy(() -> triage.link(id, "149", "Sam")).hasMessage("There is no unmatched mention " + id);
+            assertThatThrownBy(() -> triage.dismiss(id, "Sam")).hasMessage("There is no unmatched mention " + id);
+        }
+
+        assertThat(store.unmatched("team-b"))
+                .extracting(UnmatchedMention::state)
+                .containsExactly("OPEN");
+        verify(tracker, never()).comment(any(), any());
+    }
+
+    @Test
+    @DisplayName("A link or a dismissal that cannot be recorded is not made")
+    void aResolutionAndItsEntryAreSavedTogether() {
+        find("the old payments ticket");
+        var failing = mock(AuditStore.class);
+        doThrow(new IllegalStateException("disk full")).when(failing).record(any());
+        var unrecorded = service(failing, tracker);
+
+        assertThatThrownBy(() -> unrecorded.link(1, "149", "Sam")).hasMessage("disk full");
+        assertThatThrownBy(() -> unrecorded.dismiss(1, "Sam")).hasMessage("disk full");
+
+        assertNothingLinked();
+    }
+
+    @Test
+    @DisplayName("Linking needs a tracker, and neither linking nor dismissing happens without an audit store")
+    void withoutAProviderTheMentionStaysOpen() {
+        find("the old payments ticket");
+
+        assertThatThrownBy(() -> service(entries, null).link(1, "149", "Sam"))
+                .hasMessageContaining("CKA_PROVIDER_WORKITEM");
+        assertThatThrownBy(() -> service(null, tracker).link(1, "149", "Sam"))
+                .hasMessageContaining("CKA_PROVIDER_AUDIT");
+        assertThatThrownBy(() -> service(null, tracker).dismiss(1, "Sam")).hasMessageContaining("CKA_PROVIDER_AUDIT");
+
+        assertNothingLinked();
+    }
+
+    private void assertNothingLinked() {
+        assertThat(mention().state()).isEqualTo("OPEN");
+        assertThat(states()).isEmpty();
+        assertThat(steps()).isEmpty();
+        verify(tracker, never()).comment(any(), any());
+    }
+
+    private void find(String excerpt) {
+        store.addUnmatched("default", chain, mentioned(excerpt), 0.6);
+    }
+
+    private static Mention mentioned(String excerpt) {
+        return Mention.builder()
+                .excerpt(excerpt)
+                .confidence(0.64)
+                .scoredBy(scorer())
+                .build();
+    }
+
+    private UnmatchedMention mention() {
+        return store.mention("default", 1).orElseThrow();
+    }
+
+    private static WorkItem ticket(String id, boolean closed) {
+        return WorkItem.builder()
+                .id(id)
+                .title("Ticket " + id)
+                .url("https://github.example/issues/" + id)
+                .type(WorkItemType.OTHER)
+                .providerTypeName("Issue")
+                .closed(closed)
+                .build();
     }
 
     private TriageService service(AuditStore audit, WorkItemProvider workItems) {

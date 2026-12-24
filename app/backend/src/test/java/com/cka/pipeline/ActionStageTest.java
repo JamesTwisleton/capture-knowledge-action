@@ -238,7 +238,7 @@ class ActionStageTest {
                 .confidence(score)
                 .scoredBy(MODEL)
                 .build();
-        verify(triage, times(recorded ? 1 : 0)).addUnmatched("team-b", CHAIN, kept);
+        verify(triage, times(recorded ? 1 : 0)).addUnmatched("team-b", CHAIN, kept, 0.5);
         assertThat(bus.published()).hasSize(1);
     }
 

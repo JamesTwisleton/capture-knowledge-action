@@ -1,6 +1,7 @@
 package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.Action;
@@ -10,10 +11,12 @@ import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
+import com.cka.core.Mention;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.pipeline.TriageService;
+import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -29,6 +32,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -51,10 +56,12 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.workitem.github.repository=acme/shop",
             "cka.workitem.github.token=synthetic"
         })
-@DisplayName("An accepted proposal reaches GitHub once, whatever goes wrong (T15)")
+@DisplayName("What a person accepts or links reaches GitHub once, whatever goes wrong (T15, T23)")
 class AcceptOnGitHubTest {
 
     private static final UUID INTERRUPTED = ChainId.next();
+    private static final Provenance SCORER =
+            Provenance.builder().provider("anthropic").model("claude-sonnet-5").build();
     private static FakeGitHub github;
 
     /** What the list said, and what GitHub had been asked, when the web server came up. */
@@ -176,13 +183,97 @@ class AcceptOnGitHubTest {
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
     }
 
+    @Test
+    @DisplayName("Ten clicks at once link one mention and post one comment, the one accepting would have posted")
+    void linksAtOncePostOnce() {
+        github.addIssue(1, "Flaky test");
+        var id = findMention();
+
+        try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var click = 0; click < 10; click++) {
+                clicks.submit(() -> triage.link(id, "1", "Sam"));
+            }
+        }
+
+        var linked = github.comments.get("1");
+        assertThat(linked).hasSize(1);
+        var mention = store.mention("default", id).orElseThrow();
+        assertThat(audit.chain(mention.chainId()))
+                .extracting(AuditEntry::step)
+                .containsExactly(AuditStep.MENTION_LINKED, AuditStep.ACTION_APPLIED);
+
+        // The meeting has its comment, so accepting the same words adds none, which only its marker can tell.
+        triage.accept(List.of(propose(ActionType.COMMENT)), "Sam");
+        assertThat(github.comments.get("1")).isEqualTo(linked);
+        github.comments.clear();
+        triage.accept(List.of(propose(ActionType.COMMENT)), "Sam");
+        assertThat(github.comments.get("1"))
+                .hasSize(1)
+                .allSatisfy(accepted -> assertThat(withoutChain(accepted)).isEqualTo(withoutChain(linked.getFirst())));
+    }
+
+    @ParameterizedTest
+    @DisplayName(
+            "Nothing outside the configured repository's open issues can be linked, and GitHub is asked for no change")
+    @ValueSource(
+            strings = {
+                "other/shop#1",
+                "https://github.com/other/shop/issues/1",
+                "../../other/shop/issues/1",
+                "2",
+                "3",
+                "4"
+            })
+    void onlyTheRepositorysOpenIssues(String ticket) {
+        github.addIssue(1, "Flaky test");
+        github.issues.add(Map.of("number", 2, "title", "A pull request", "pull_request", Map.of("url", "x")));
+        github.issues.add(Map.of("number", 3, "title", "Finished", "state", "closed"));
+        var id = findMention();
+
+        assertThatThrownBy(() -> triage.link(id, ticket, "Sam")).isInstanceOf(Refused.class);
+
+        assertThat(store.mention("default", id).orElseThrow().state()).isEqualTo("OPEN");
+        assertThat(github.requests).isNotEmpty().allMatch(request -> request.startsWith("GET /repos/acme/shop/"));
+    }
+
+    private static String withoutChain(String comment) {
+        return comment.replaceAll("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "CHAIN");
+    }
+
+    private long findMention() {
+        var chain = aMeeting();
+        store.addUnmatched(
+                "default",
+                chain,
+                Mention.builder()
+                        .excerpt("about 1")
+                        .confidence(0.64)
+                        .scoredBy(SCORER)
+                        .build(),
+                0.5);
+        return store.unmatched("default").getFirst().id();
+    }
+
     /** One proposal about issue 1, in a chain of its own, always from the same meeting. */
     private long propose(ActionType type) {
+        store.addAction(
+                "default",
+                aMeeting(),
+                Action.builder()
+                        .type(type)
+                        .workItemId("1")
+                        .excerpt("about 1")
+                        .confidence(0.7)
+                        .threshold(0.9)
+                        .decidedBy(SCORER)
+                        .build(),
+                ActionState.PENDING,
+                null);
+        return store.actions("default", null, 1).getFirst().id();
+    }
+
+    private UUID aMeeting() {
         var chain = ChainId.next();
-        var scorer = Provenance.builder()
-                .provider("anthropic")
-                .model("claude-sonnet-5")
-                .build();
         store.addNote(
                 "default",
                 chain,
@@ -199,24 +290,11 @@ class AcceptOnGitHubTest {
                                 .build())
                         .summary(Summary.builder()
                                 .text("Hello.")
-                                .producedBy(scorer)
+                                .producedBy(SCORER)
                                 .promptVersion(1)
                                 .build())
                         .build());
-        store.addAction(
-                "default",
-                chain,
-                Action.builder()
-                        .type(type)
-                        .workItemId("1")
-                        .excerpt("about 1")
-                        .confidence(0.7)
-                        .threshold(0.9)
-                        .decidedBy(scorer)
-                        .build(),
-                ActionState.PENDING,
-                null);
-        return store.actions("default", null, 1).getFirst().id();
+        return chain;
     }
 
     @TestConfiguration

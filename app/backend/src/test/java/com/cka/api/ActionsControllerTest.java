@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.cka.core.Action;
 import com.cka.core.ActionType;
 import com.cka.core.ChainId;
+import com.cka.core.Mention;
 import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -50,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"cka.provider.eventbus=none", "cka.user-name=Sam", "cka.api.allowed-origin=http://localhost:3000"
         })
-@DisplayName("Proposals can be listed, accepted and rejected over HTTP")
+@DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
     private static final JsonMapper JSON = new JsonMapper();
@@ -78,9 +81,18 @@ class ActionsControllerTest {
 
     @BeforeEach
     void twoCloses() {
-        List.of("action", "sqlite_sequence").forEach(table -> jdbc.update("DELETE FROM " + table));
+        List.of("action", "unmatched_mention", "sqlite_sequence").forEach(table -> jdbc.update("DELETE FROM " + table));
         propose("142");
         propose("143");
+        store.addUnmatched(
+                "default",
+                ChainId.next(),
+                Mention.builder()
+                        .excerpt("the old payments ticket")
+                        .confidence(0.64)
+                        .scoredBy(scorer())
+                        .build(),
+                0.5);
         when(tracker.close(any())).thenReturn(true);
     }
 
@@ -128,7 +140,7 @@ class ActionsControllerTest {
     @Test
     @DisplayName("With no name configured nothing can be decided, and the refusal says what to set")
     void withoutANameNothingIsDecided() {
-        var nameless = new ActionsController(triage, " ");
+        var nameless = new ActionsController(triage, new DecidingPerson(" "));
         var one = new ActionsController.Decision(List.of(1L));
 
         for (ThrowingCallable decision :
@@ -155,10 +167,11 @@ class ActionsControllerTest {
         var none = new StaticListableBeanFactory().getBeanProvider(WorkItemProvider.class);
         assertThat(new WorkItemsController(none).list()).isEmpty();
 
-        var controller = new ActionsController(new TriageService("default", store, null, null, null, null), "Sam");
+        var controller = new ActionsController(
+                new TriageService("default", store, null, null, null, null), new DecidingPerson("Sam"));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L))));
-        assertThat(controller.refused(refused).getStatus()).isEqualTo(503);
+        assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);
     }
 
     @Test
@@ -200,6 +213,116 @@ class ActionsControllerTest {
     }
 
     @Test
+    @DisplayName("Linking answers with the mention as it now stands, under the installation's name, whatever is sent")
+    void links() throws Exception {
+        when(tracker.candidatePool())
+                .thenReturn(List.of(ticket(example("work-items.json").get(1), false)));
+        var ticket = example("link-request.json").get("workItemId").asString();
+
+        var response =
+                send(post("/api/unmatched-mentions/1/link?person=Mallory&decidedBy=Mallory", """
+                        {"workItemId":"%s","person":"Mallory","decidedBy":"Mallory","repository":"other/shop"}""".formatted(ticket))
+                        .header("X-Forwarded-User", "Mallory")
+                        .header("Origin", "http://localhost:3000"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
+        var mention = JSON.readTree(response.body());
+        assertThat(mention.propertyNames())
+                .containsExactlyElementsOf(
+                        example("unmatched-mentions.json").get(0).propertyNames());
+        assertThat(mention.get("state").asString()).isEqualTo("LINKED");
+        assertThat(mention.get("workItemId").asString()).isEqualTo(ticket);
+        assertThat(mention.get("decidedBy").asString()).isEqualTo("Sam");
+        assertThat(jdbc.queryForObject("SELECT decided_by FROM action WHERE type = 'COMMENT'", String.class))
+                .isEqualTo("Sam");
+    }
+
+    @Test
+    @DisplayName("Dismissing answers with the mention as it now stands, under the installation's name")
+    void dismisses() throws Exception {
+        var response = send(post("/api/unmatched-mentions/1/dismiss?person=Mallory", "{\"decidedBy\":\"Mallory\"}"));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body())
+                .contains("\"state\":\"DISMISSED\"", "\"decidedBy\":\"Sam\"")
+                .doesNotContain("Mallory");
+    }
+
+    @ParameterizedTest
+    @DisplayName("Each refusal has its own status, and the mention stays open")
+    @CsvSource(
+            quoteCharacter = '`',
+            value = {
+                "99/link, {\"workItemId\":\"128\"}, 404",
+                "99/dismiss, {}, 404",
+                "1/link, {\"workItemId\":\"999\"}, 404",
+                "1/link, {\"workItemId\":\"149\"}, 409",
+                "1/link, {\"workItemId\":\" \"}, 400",
+                "1/link, {}, 400"
+            })
+    void refusesAMention(String path, String body, int status) throws Exception {
+        var tickets = example("work-items.json");
+        when(tracker.candidatePool()).thenReturn(List.of(ticket(tickets.get(0), true), ticket(tickets.get(1), false)));
+
+        var response = send(post("/api/unmatched-mentions/" + path, body));
+
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
+        assertMentionIsOpen();
+    }
+
+    @Test
+    @DisplayName("Linking while the tracker cannot be read is a 502 with its reason")
+    void linkingWithAnUnreadableTracker() throws Exception {
+        when(tracker.candidatePool()).thenThrow(new IllegalStateException("GitHub answered 401"));
+
+        var response = send(post("/api/unmatched-mentions/1/link", "{\"workItemId\":\"128\"}"));
+
+        assertThat(response.statusCode()).isEqualTo(502);
+        assertThat(JSON.readTree(response.body()).get("detail").asString()).contains("GitHub answered 401");
+        assertMentionIsOpen();
+    }
+
+    @ParameterizedTest
+    @DisplayName("A form on another website can neither link nor dismiss")
+    @CsvSource({
+        "link, text/plain",
+        "link, application/x-www-form-urlencoded",
+        "dismiss, text/plain",
+        "dismiss, application/x-www-form-urlencoded",
+        "dismiss, "
+    })
+    void aFormResolvesNothing(String path, String type) throws Exception {
+        var form = HttpRequest.newBuilder(at("/api/unmatched-mentions/1/" + path))
+                .POST(HttpRequest.BodyPublishers.ofString("{\"workItemId\":\"128\"}"));
+        if (type != null) {
+            form.header("Content-Type", type);
+        }
+
+        assertThat(send(form).statusCode()).isEqualTo(415);
+        assertMentionIsOpen();
+    }
+
+    @Test
+    @DisplayName("With no name configured no mention is linked or dismissed")
+    void withoutANameNoMentionIsResolved() {
+        var nameless = new UnmatchedMentionsController(triage, new DecidingPerson(" "));
+
+        for (ThrowingCallable decision : List.<ThrowingCallable>of(
+                () -> nameless.link(1, new UnmatchedMentionsController.Link("128")), () -> nameless.dismiss(1))) {
+            assertThatThrownBy(decision).hasMessageContaining("503").hasMessageContaining("CKA_USER_NAME");
+        }
+        assertMentionIsOpen();
+    }
+
+    private void assertMentionIsOpen() {
+        assertThat(jdbc.queryForObject("SELECT state FROM unmatched_mention", String.class))
+                .isEqualTo("OPEN");
+        verify(tracker, never()).comment(any(), any());
+    }
+
+    @Test
     @DisplayName("Open tickets come with their title and address, and closed ones are left out")
     void listsTheOpenTickets() throws Exception {
         var expected = example("work-items.json");
@@ -234,13 +357,17 @@ class ActionsControllerTest {
                         .excerpt("close it")
                         .confidence(0.93)
                         .threshold(0.9)
-                        .decidedBy(Provenance.builder()
-                                .provider("anthropic")
-                                .model("claude-sonnet-5")
-                                .build())
+                        .decidedBy(scorer())
                         .build(),
                 ActionState.PENDING,
                 null);
+    }
+
+    private static Provenance scorer() {
+        return Provenance.builder()
+                .provider("anthropic")
+                .model("claude-sonnet-5")
+                .build();
     }
 
     private static WorkItem ticket(JsonNode as, boolean closed) {

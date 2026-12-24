@@ -6,6 +6,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
+import com.cka.core.Provenance;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -84,16 +85,19 @@ public class TriageStore {
                 error);
     }
 
-    public void addUnmatched(String pipelineId, UUID chainId, Mention mention) {
+    /** @param threshold the mention floor its confidence was compared with */
+    public void addUnmatched(String pipelineId, UUID chainId, Mention mention, double threshold) {
         jdbc.update(
                 """
-                INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, provider, model, found_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, threshold, provider,
+                    model, found_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT DO NOTHING""",
                 pipelineId,
                 chainId.toString(),
                 mention.excerpt(),
                 mention.confidence(),
+                threshold,
                 mention.scoredBy().provider(),
                 mention.scoredBy().model(),
                 now());
@@ -116,6 +120,45 @@ public class TriageStore {
                         inBulk ? 1 : 0,
                         pipelineId,
                         actionId)
+                > 0;
+    }
+
+    /**
+     * Records what a person said an unmatched mention was, if nobody has yet.
+     *
+     * @param state      {@link UnmatchedMention#LINKED} or {@link UnmatchedMention#DISMISSED}
+     * @param workItemId the ticket it is linked to, or {@code null} when dismissed
+     * @return whether this call decided it
+     */
+    public boolean resolve(String pipelineId, long mentionId, String state, String workItemId, String person) {
+        return jdbc.update("""
+                        UPDATE unmatched_mention SET state = ?, work_item_id = ?, decided_by = ?, decided_at = ?
+                        WHERE pipeline_id = ? AND id = ? AND state = 'OPEN'""", state, workItemId, person, now(), pipelineId, mentionId) > 0;
+    }
+
+    /**
+     * Adds the comment a person asked for by linking a mention: already accepted, so it was never a proposal.
+     *
+     * @return whether it was added. If not, this meeting already has a comment for that ticket, in any state
+     */
+    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, String person) {
+        return jdbc.update(
+                        """
+                        INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
+                            provider, model, created_at, state, decided_by, decided_at, decided_in_bulk)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, 0)
+                        ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
+                        pipelineId,
+                        mention.chainId().toString(),
+                        workItemId,
+                        mention.excerpt(),
+                        mention.confidence(),
+                        mention.threshold(),
+                        mention.scoredBy().provider(),
+                        mention.scoredBy().model(),
+                        now(),
+                        person,
+                        now())
                 > 0;
     }
 
@@ -197,6 +240,14 @@ public class TriageStore {
                 .findFirst();
     }
 
+    /** This meeting's comment on a ticket, whatever its state. */
+    public Optional<TriagedAction> comment(String pipelineId, UUID chainId, String workItemId) {
+        return jdbc.query("""
+                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                        WHERE a.pipeline_id = ? AND a.chain_id = ? AND a.work_item_id = ? AND a.type = 'COMMENT'""", TriageStore::toAction, pipelineId, chainId.toString(), workItemId).stream()
+                .findFirst();
+    }
+
     private static TriagedAction toAction(ResultSet row, int n) throws SQLException {
         var decidedBy = row.getString("decided_by");
         return new TriagedAction(
@@ -219,21 +270,31 @@ public class TriageStore {
 
     /** Newest first. */
     public List<UnmatchedMention> unmatched(String pipelineId) {
-        return jdbc.query(
-                """
+        return jdbc.query("""
                 SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
-                WHERE u.pipeline_id = ? ORDER BY u.id DESC""",
-                (row, n) -> new UnmatchedMention(
-                        row.getLong("id"),
-                        UUID.fromString(row.getString("chain_id")),
-                        row.getString("title"),
-                        row.getString("excerpt"),
-                        row.getDouble("confidence"),
-                        Instant.ofEpochMilli(row.getLong("found_at")),
-                        row.getString("state"),
-                        row.getString("work_item_id"),
-                        row.getString("decided_by")),
-                pipelineId);
+                WHERE u.pipeline_id = ? ORDER BY u.id DESC""", TriageStore::toMention, pipelineId);
+    }
+
+    public Optional<UnmatchedMention> mention(String pipelineId, long mentionId) {
+        return jdbc.query("""
+                        SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
+                        WHERE u.pipeline_id = ? AND u.id = ?""", TriageStore::toMention, pipelineId, mentionId).stream()
+                .findFirst();
+    }
+
+    private static UnmatchedMention toMention(ResultSet row, int n) throws SQLException {
+        return new UnmatchedMention(
+                row.getLong("id"),
+                UUID.fromString(row.getString("chain_id")),
+                row.getString("title"),
+                row.getString("excerpt"),
+                row.getDouble("confidence"),
+                Instant.ofEpochMilli(row.getLong("found_at")),
+                row.getString("state"),
+                row.getString("work_item_id"),
+                row.getString("decided_by"),
+                new Provenance(row.getString("provider"), row.getString("model")),
+                row.getDouble("threshold"));
     }
 
     private long now() {
