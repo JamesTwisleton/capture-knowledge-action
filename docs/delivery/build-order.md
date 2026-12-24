@@ -16,7 +16,7 @@ without tests.
 | T22 | Meeting script and the 40 demo issues | Nothing. In review: [PR 44](https://github.com/JamesTwisleton/capture-knowledge-action/pull/44) | see PR |
 | **T30 part 1** | A pipeline ID on every event and stored row ([brief](briefs/T30.md)) | T08 part 1, and its own decisions. In review: [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) | 300 |
 | T15 A | Stored proposals, and the API contract | T30 part 1. In review: [PR 62](https://github.com/JamesTwisleton/capture-knowledge-action/pull/62) | 450 |
-| T15 B | Accepting and rejecting; the one service that applies an action | T15 A, T13 | 400 |
+| T15 B | Accepting and rejecting; the one service that applies an action | T15 A, T13. In review: [PR 66](https://github.com/JamesTwisleton/capture-knowledge-action/pull/66) | 400 |
 | T15 C | Activity, notes, status | T15 A | 400 |
 | T15 D | Prompts endpoint | T30's decision on prompts. In review: [PR 63](https://github.com/JamesTwisleton/capture-knowledge-action/pull/63) | 120 |
 | T19-1 | Guard, seed and repair the demo issues | T13. Settle T22's issue list before seeding. In review: [PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50) | 500 |
@@ -52,14 +52,13 @@ without tests.
 - Whichever of [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) and [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) merges second adds the production images to the scan, and gives the
   backend one the cached downloads.
 - [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) must pin its `setup-node` action once [PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55) has merged.
-- [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) (T30 part 1) merges after PRs 47, 53 and 52. T15 A stacks on it and takes migration V8.
 - [PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/46) (sign-in) merges before [PR 56](https://github.com/JamesTwisleton/capture-knowledge-action/pull/56) (production images). Without it, anyone who can
   open the production address can read meeting titles.
 - The `Host` check ([PR 65](https://github.com/JamesTwisleton/capture-knowledge-action/pull/65)), a small T26 PR stacked on [PR 45](https://github.com/JamesTwisleton/capture-knowledge-action/pull/45), merges before T15 B. Without it, a hostile website could
   reach the accept and reject endpoints through DNS rebinding.
 - [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61) and [PR 62](https://github.com/JamesTwisleton/capture-knowledge-action/pull/62): whichever merges second gives `TriageRecorder`'s listener a permanent name, or the code
   won't compile. Both come after [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60).
-- The pipeline PRs merge in the order 47, 53, 52, 60, then [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61). [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) refuses an event with no pipeline ID, so
+- The pipeline PRs merge in one line: 47, 53, 52, 60, [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61), 62, then 66. Migrations V5 to V8 follow it. [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) refuses an event with no pipeline ID, so
   with 61 first, meetings waiting during the upgrade would be set aside as failed.
 - T26 PR 3 comes soon: RabbitMQ's management page still takes the default password, so a hostile website could
   read transcripts through DNS rebinding.
