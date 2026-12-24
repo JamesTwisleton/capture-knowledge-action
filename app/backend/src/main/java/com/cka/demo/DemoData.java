@@ -2,6 +2,7 @@ package com.cka.demo;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -86,6 +87,17 @@ final class DemoData {
         return Integer.valueOf(DATABASE_MARK).equals(jdbc.queryForObject("PRAGMA application_id", Integer.class));
     }
 
+    /** Read from the file's header, so that a database can be refused before it is opened. */
+    static boolean isMarkedDatabase(Path file) throws IOException {
+        if (!Files.isRegularFile(file)) {
+            return false;
+        }
+        try (var in = Files.newInputStream(file)) {
+            var header = in.readNBytes(72);
+            return header.length == 72 && ByteBuffer.wrap(header).getInt(68) == DATABASE_MARK;
+        }
+    }
+
     private static boolean isEmpty(JdbcOperations jdbc) {
         return jdbc.queryForList(TABLES, String.class).stream().allMatch(table -> hasNone(jdbc, "FROM " + table))
                 && hasNone(jdbc, ADDED_PROMPTS)
@@ -145,12 +157,12 @@ final class DemoData {
         }
     }
 
-    private static class DeleteNotes extends SimpleFileVisitor<Path> {
+    private class DeleteNotes extends SimpleFileVisitor<Path> {
 
         /** Such as Obsidian's settings. */
         @Override
         public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
-            return isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            return isHidden(folder) && !folder.equals(vault) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
         }
 
         @Override

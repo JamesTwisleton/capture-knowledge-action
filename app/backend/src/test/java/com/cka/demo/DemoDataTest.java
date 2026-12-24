@@ -48,99 +48,120 @@ class DemoDataTest {
 
     /** Each has one thing wrong, and would reach real data if that one thing were allowed. */
     static Stream<Arguments> mistakes() {
-        return Stream.of(
-                mistake(
-                        "DB_PATH is the real database",
-                        "not both directly inside",
-                        f -> new Setup(f.data().resolve("db/cka.db"), f.vault().toString())),
-                mistake(
-                        "VAULT_PATH is the real vault",
-                        "not both directly inside",
-                        f -> new Setup(f.database(), f.data().resolve("vault").toString())),
-                mistake(
-                        "VAULT_PATH climbs out of data/demo",
-                        "not both directly inside",
-                        f -> new Setup(f.database(), f.data() + "/demo/../vault")),
-                mistake(
-                        "VAULT_PATH is a relative path to the real vault",
-                        "not both directly inside",
-                        f -> new Setup(
-                                f.database(),
-                                Path.of("")
-                                        .toAbsolutePath()
-                                        .relativize(f.data().resolve("vault"))
-                                        .toString())),
-                mistake(
-                        "VAULT_PATH is the secrets",
-                        "not both directly inside",
-                        f -> new Setup(f.database(), f.data().resolve("secrets").toString())),
-                mistake(
-                        "VAULT_PATH is all of data",
-                        "not both directly inside",
-                        f -> new Setup(f.database(), f.data().toString())),
-                mistake(
-                        "VAULT_PATH is data/demo itself",
-                        "not both directly inside",
-                        f -> new Setup(f.database(), f.data() + "/demo")),
-                mistake("the demo's database is a link to the real one", "not both directly inside", f -> {
-                    Files.createSymbolicLink(f.database(), f.data().resolve("db/cka.db"));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("the demo's vault is a link to the real one", "not both directly inside", f -> {
-                    Files.createSymbolicLink(f.vault(), f.data().resolve("vault"));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("the demo's vault is a link to the secrets", "not both directly inside", f -> {
-                    Files.createSymbolicLink(f.vault(), Path.of("../secrets"));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                // CKA's vault removes ".." before it follows links, so it writes to the real one. The system does not,
-                // and would end up in data/demo/vault.
-                mistake("the vault's path means the demo's only to the system", "not both directly inside", f -> {
-                    Files.createDirectories(f.data().resolve("demo/deep/er"));
-                    Files.createSymbolicLink(
-                            f.data().resolve("demo/link"), f.data().resolve("demo/deep/er"));
-                    return new Setup(f.database(), f.data() + "/demo/link/../../vault");
-                }),
-                mistake("the vault is another demo's", "not both directly inside", f -> {
-                    var other = Files.createDirectories(f.data().resolve("copy/data/demo/vault"));
-                    return new Setup(f.database(), other.toString());
-                }),
-                mistake("data/demo is a link to the folder of the real ones", "not both directly inside", f -> {
-                    Files.delete(f.data().resolve("demo"));
-                    Files.createSymbolicLink(f.data().resolve("demo"), f.data().resolve("db"));
-                    Files.move(f.data().resolve("vault"), f.data().resolve("db/vault"));
-                    Files.createDirectory(f.data().resolve("vault"));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("the vault's mark is a link to a real note", "the vault holds files", f -> {
-                    Files.createDirectory(f.vault());
-                    Files.createSymbolicLink(
-                            f.vault().resolve(DemoData.VAULT_MARK),
-                            f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("a real database with nothing but a prompt of its own", "the database holds data", f -> {
-                    realDatabaseWith(
-                            f, "INSERT INTO prompt (content_type, version, instructions) VALUES ('Retro', 1, 'x')");
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("a real database with nothing but a line that was moved", "the database holds data", f -> {
-                    realDatabaseWith(f, "UPDATE action_threshold SET mention = 0.7");
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                // Two more that no path can show: the same thing Docker does when the wrong folder is mounted.
-                mistake("the demo's database is the real one under a second name", "the database holds data", f -> {
-                    Files.createLink(f.database(), f.data().resolve("db/cka.db"));
-                    return new Setup(f.database(), f.vault().toString());
-                }),
-                mistake("the demo's vault holds the real notes", "the vault holds files", f -> {
-                    Files.createDirectory(f.vault());
-                    Files.createLink(
-                            f.vault().resolve(DemoFolders.REAL_NOTE),
-                            f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
-                    return new Setup(f.database(), f.vault().toString());
-                }));
+        var hardlyUsed = Stream.of(
+                        "INSERT INTO prompt (content_type, version, instructions) VALUES ('Retro', 1, 'x')",
+                        "INSERT INTO prompt (content_type, version, instructions) VALUES ('General', 2, 'x')",
+                        "INSERT INTO action_threshold (pipeline_id, mention, mention_floor, close)"
+                                + " VALUES ('other', 0.9, 0.5, 0.9)",
+                        "UPDATE action_threshold SET mention = 0.7",
+                        "UPDATE action_threshold SET mention_floor = 0.4",
+                        "UPDATE action_threshold SET close = 0.8",
+                        "UPDATE action_threshold SET mention_moved_at = 1",
+                        "UPDATE action_threshold SET mention_floor_moved_at = 1")
+                .map(change ->
+                        mistake("a real database where only this was done: " + change, "the database holds data", f -> {
+                            realDatabaseWith(f, change);
+                            return new Setup(f.database(), f.vault().toString());
+                        }));
+        return Stream.concat(
+                hardlyUsed,
+                Stream.of(
+                        mistake(
+                                "DB_PATH is the real database",
+                                "not both directly inside",
+                                f -> new Setup(
+                                        f.data().resolve("db/cka.db"), f.vault().toString())),
+                        mistake(
+                                "VAULT_PATH is the real vault",
+                                "not both directly inside",
+                                f -> new Setup(
+                                        f.database(), f.data().resolve("vault").toString())),
+                        mistake(
+                                "VAULT_PATH climbs out of data/demo",
+                                "not both directly inside",
+                                f -> new Setup(f.database(), f.data() + "/demo/../vault")),
+                        mistake(
+                                "VAULT_PATH is a relative path to the real vault",
+                                "not both directly inside",
+                                f -> new Setup(
+                                        f.database(),
+                                        Path.of("")
+                                                .toAbsolutePath()
+                                                .relativize(f.data().resolve("vault"))
+                                                .toString())),
+                        mistake(
+                                "VAULT_PATH is the secrets",
+                                "not both directly inside",
+                                f -> new Setup(
+                                        f.database(),
+                                        f.data().resolve("secrets").toString())),
+                        mistake(
+                                "VAULT_PATH is all of data",
+                                "not both directly inside",
+                                f -> new Setup(f.database(), f.data().toString())),
+                        mistake(
+                                "VAULT_PATH is data/demo itself",
+                                "not both directly inside",
+                                f -> new Setup(f.database(), f.data() + "/demo")),
+                        mistake("the demo's database is a link to the real one", "not both directly inside", f -> {
+                            Files.createSymbolicLink(f.database(), f.data().resolve("db/cka.db"));
+                            return new Setup(f.database(), f.vault().toString());
+                        }),
+                        mistake("the demo's vault is a link to the real one", "not both directly inside", f -> {
+                            Files.createSymbolicLink(f.vault(), f.data().resolve("vault"));
+                            return new Setup(f.database(), f.vault().toString());
+                        }),
+                        mistake("the demo's vault is a link to the secrets", "not both directly inside", f -> {
+                            Files.createSymbolicLink(f.vault(), Path.of("../secrets"));
+                            return new Setup(f.database(), f.vault().toString());
+                        }),
+                        // CKA's vault removes ".." before it follows links, so it writes to the real one. The system
+                        // does not,
+                        // and would end up in data/demo/vault.
+                        mistake(
+                                "the vault's path means the demo's only to the system",
+                                "not both directly inside",
+                                f -> {
+                                    Files.createDirectories(f.data().resolve("demo/deep/er"));
+                                    Files.createSymbolicLink(
+                                            f.data().resolve("demo/link"),
+                                            f.data().resolve("demo/deep/er"));
+                                    return new Setup(f.database(), f.data() + "/demo/link/../../vault");
+                                }),
+                        mistake("the vault is another demo's", "not both directly inside", f -> {
+                            var other = Files.createDirectories(f.data().resolve("copy/data/demo/vault"));
+                            return new Setup(f.database(), other.toString());
+                        }),
+                        mistake("data/demo is a link to the folder of the real ones", "not both directly inside", f -> {
+                            Files.delete(f.data().resolve("demo"));
+                            Files.createSymbolicLink(
+                                    f.data().resolve("demo"), f.data().resolve("db"));
+                            Files.move(f.data().resolve("vault"), f.data().resolve("db/vault"));
+                            Files.createDirectory(f.data().resolve("vault"));
+                            return new Setup(f.database(), f.vault().toString());
+                        }),
+                        mistake("the vault's mark is a link to a real note", "the vault holds files", f -> {
+                            Files.createDirectory(f.vault());
+                            Files.createSymbolicLink(
+                                    f.vault().resolve(DemoData.VAULT_MARK),
+                                    f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
+                            return new Setup(f.database(), f.vault().toString());
+                        }),
+                        // Two more that no path can show: the same thing Docker does when the wrong folder is mounted.
+                        mistake(
+                                "the demo's database is the real one under a second name",
+                                "the database holds data",
+                                f -> {
+                                    Files.createLink(f.database(), f.data().resolve("db/cka.db"));
+                                    return new Setup(f.database(), f.vault().toString());
+                                }),
+                        mistake("the demo's vault holds the real notes", "the vault holds files", f -> {
+                            Files.createDirectory(f.vault());
+                            Files.createLink(
+                                    f.vault().resolve(DemoFolders.REAL_NOTE),
+                                    f.data().resolve("vault").resolve(DemoFolders.REAL_NOTE));
+                            return new Setup(f.database(), f.vault().toString());
+                        })));
     }
 
     /** Started and hardly used, and then in the demo's place. */
@@ -259,14 +280,22 @@ class DemoDataTest {
     }
 
     @Test
+    @DisplayName("A vault whose own name starts with a dot is emptied too")
+    void emptiesAHiddenVault() throws IOException {
+        var vault = Files.createDirectory(folders.data().resolve("demo/.vault"));
+        Files.createFile(vault.resolve(DemoData.VAULT_MARK));
+        var note = Files.createFile(vault.resolve("Note.md"));
+
+        wipe(open(folders.database()), vault.toString());
+
+        assertThat(note).doesNotExist();
+    }
+
+    @Test
     @DisplayName("Relative paths to the demo's own database and vault mean those")
     void understandsARelativePath() throws IOException {
-        var here = Path.of("").toAbsolutePath();
-
-        assertThat(DemoData.inOneDemoFolder(
-                        here.relativize(folders.database()).toString(),
-                        here.relativize(folders.vault()).toString()))
-                .isEqualTo(folders.vault());
+        assertThat(DemoData.inOneDemoFolder("target/data/demo/cka.db", "target/data/demo/vault"))
+                .isEqualTo(Path.of("target").toRealPath().resolve("data/demo/vault"));
     }
 
     @Test

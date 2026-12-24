@@ -50,7 +50,7 @@ case "$(env_value SPRING_PROFILES_ACTIVE)" in
   *production*) echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1 ;;
 esac
 case "$(env_value CKA_DEMO_MODE)" in
-  [Tt][Rr][Uu][Ee]) echo "These checks look for CKA's files in data/db and data/vault, which demo mode in .env does not use."; exit 1 ;;
+  *[Tt][Rr][Uu][Ee]*) echo "These checks look for CKA's files in data/db and data/vault, which demo mode in .env does not use."; exit 1 ;;
 esac
 # The local account's password, looked for where the backend does and in the same order: its secret
 # file, then the environment, then .env. With none, one is made up for this run, which Compose passes on.

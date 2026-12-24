@@ -162,17 +162,31 @@ class DemoWiringTest {
         var mountedElsewhere = Files.createDirectory(directory.resolve("mounted"));
         Files.createFile(mountedElsewhere.resolve(DemoData.VAULT_MARK));
 
-        assertThatThrownBy(() -> start(folders.database(), realVault))
-                .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+        Files.createDirectory(folders.vault());
+        var databaseElsewhere = directory.resolve("mounted.db");
+        var jdbc = DemoFolders.open(databaseElsewhere);
+        jdbc.execute("PRAGMA application_id = " + DemoData.DATABASE_MARK);
+        DemoFolders.close(jdbc);
+        // SQLite follows the link before it applies "..", so this is in data/demo.
+        var throughALink = Files.createSymbolicLink(directory.resolve("deep"), folders.vault())
+                .resolve("../cka.db");
+        for (var database : List.of(folders.database(), throughALink, databaseElsewhere)) {
+            assertThatThrownBy(() -> start(database, realVault))
+                    .as(database.toString())
+                    .hasStackTraceContaining("CKA_DEMO_MODE is not true, but DB_PATH leads to");
+        }
+        var leadsNowhereYet = Files.createSymbolicLink(directory.resolve("new.db"), folders.database());
+        assertThatThrownBy(() -> start(leadsNowhereYet, realVault)).hasStackTraceContaining("NoSuchFileException");
         for (var vault : List.of(
                 folders.vault(),
                 folders.vault().resolve("Work"),
                 folders.data().resolve("vault/../demo/vault"),
                 link.resolve("vault"),
-                mountedElsewhere)) {
+                mountedElsewhere,
+                mountedElsewhere.resolve("Work"))) {
             assertThatThrownBy(() -> start(realDatabase, vault))
                     .as(vault.toString())
-                    .hasStackTraceContaining("CKA_DEMO_MODE is not true, but");
+                    .hasStackTraceContaining("CKA_DEMO_MODE is not true, but VAULT_PATH leads to");
         }
 
         assertThat(folders.database()).doesNotExist();

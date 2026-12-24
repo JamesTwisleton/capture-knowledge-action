@@ -1,17 +1,16 @@
 package com.cka.demo;
 
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Objects;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Stops CKA starting in demo mode with real data, or out of demo mode with the demo's. In the second case
- * real work would collect where the next reset deletes it.
+ * Stops CKA starting in demo mode with paths that are not the demo's, or out of demo mode with the demo's data.
+ * In the second case real work would collect where the next reset deletes it.
  */
 @Configuration
 class DemoStart {
@@ -33,22 +32,28 @@ class DemoStart {
                                 + " /data/demo/cka.db and /data/demo/vault. Nothing was opened.",
                         e);
             }
-        } else if (isDemos(database) || isDemos(vault)) {
-            throw new IllegalStateException("CKA_DEMO_MODE is not true, but DB_PATH or VAULT_PATH is the demo's, and a"
-                    + " reset would delete your work. For real work set them to /data/db/cka.db and /data/vault."
-                    + " Nothing was opened.");
+        } else {
+            refuseTheDemos("DB_PATH", Path.of(database).toAbsolutePath());
+            try {
+                refuseTheDemos("VAULT_PATH", Path.of(vault).toAbsolutePath().normalize());
+            } catch (NoSuchFileException e) {
+                // A link to a disk that is not plugged in, for example. The vault says so on the status page.
+            }
         }
         return _ -> {};
     }
 
-    /** Anywhere below the demo's folder counts, and so does a demo vault that Docker mounted somewhere else. */
-    private static boolean isDemos(String setting) {
-        try {
-            var real = DemoData.real(Path.of(setting).toAbsolutePath().normalize());
-            var below = Stream.iterate(real, Objects::nonNull, Path::getParent);
-            return DemoData.isMarked(real) || below.anyMatch(folder -> folder.endsWith(DemoData.DEMO));
-        } catch (IOException e) {
-            return false; // A link that leads nowhere, such as to a disk that is not plugged in.
+    /** The marks show the demo's data even where Docker has mounted it somewhere else. */
+    private static void refuseTheDemos(String setting, Path path) throws IOException {
+        for (var at = DemoData.real(path); at != null; at = at.getParent()) {
+            if (at.endsWith(DemoData.DEMO) || DemoData.isMarked(at) || DemoData.isMarkedDatabase(at)) {
+                throw new IllegalStateException(
+                        "CKA_DEMO_MODE is not true, but " + setting + " leads to the demo's data"
+                                + " at " + at
+                                + ", where a reset would delete your work. Nothing was opened. In Docker the paths"
+                                + " for real work are /data/db/cka.db and /data/vault. If that is a vault of your own, delete the"
+                                + " file \"" + DemoData.VAULT_MARK + "\" from it.");
+            }
         }
     }
 }

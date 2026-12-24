@@ -330,7 +330,7 @@ public class RabbitEventBus implements EventBus {
         }
     }
 
-    /** Whether an event is waiting or being handled. One the broker is just handing over can be missed. */
+    /** Whether an event is waiting or being handled. One that is just being published or handed over can be missed. */
     public boolean isBusy() {
         // The queues first: an event leaves its queue before it is counted here.
         return names.stream()
