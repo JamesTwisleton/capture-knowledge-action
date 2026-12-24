@@ -40,8 +40,8 @@ public record CalibrationSuggestion(
                         + "later if this was wrong.";
             case RAISE_FLOOR ->
                 "Every decision counted here agreed, but that can be luck, and each new decision is another chance "
-                        + "for a lucky run. Nobody will see mentions below the new floor, so if this is wrong, real "
-                        + "tickets are missed without a sign.";
+                        + "for a lucky run. Nobody will see mentions below the new floor, and a spoken request to "
+                        + "close one of those tickets is not proposed either. If this is wrong, there is no sign.";
             case CHANGE_MODEL ->
                 "This says that tickets are being missed, not that another model would find them. It can also be luck: "
                         + "in simulations where only half of these mentions were real tickets, up to 2 teams in 3 still "

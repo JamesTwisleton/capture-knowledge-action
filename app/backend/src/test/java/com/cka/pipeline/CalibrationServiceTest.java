@@ -140,7 +140,8 @@ class CalibrationServiceTest {
             assertThat(suggestion)
                     .extracting(CalibrationSuggestion::kind, CalibrationSuggestion::from, CalibrationSuggestion::to)
                     .containsExactly(Kind.RAISE_FLOOR, 0.5, 0.6);
-            assertThat(suggestion.caution()).contains("luck", "Nobody will see mentions below the new floor");
+            assertThat(suggestion.caution())
+                    .contains("luck", "Nobody will see mentions below the new floor", "request to close");
         });
     }
 
