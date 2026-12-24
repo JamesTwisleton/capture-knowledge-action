@@ -42,13 +42,28 @@ public class Browser {
         return send(to(path));
     }
 
-    public HttpResponse<String> post(String path, String json) {
-        return change("POST", path, json);
+    public HttpResponse<String> post(String path, String json, String... headers) {
+        return change("POST", path, json, headers);
     }
 
-    public HttpResponse<String> change(String method, String path, String json) {
-        return send(
-                to(path).header("X-CSRF-TOKEN", csrfToken).method(method, HttpRequest.BodyPublishers.ofString(json)));
+    /** @param headers a name, its value, the next name, and so on */
+    public HttpResponse<String> change(String method, String path, String json, String... headers) {
+        var request =
+                to(path).header("X-CSRF-TOKEN", csrfToken).method(method, HttpRequest.BodyPublishers.ofString(json));
+        return send(headers.length == 0 ? request : request.headers(headers));
+    }
+
+    /**
+     * What a plain form could send, but with the token too, so that what refuses it is the endpoint.
+     *
+     * @param contentType null to leave it out
+     */
+    public HttpResponse<String> postForm(String path, String contentType, String body) {
+        var form = HttpRequest.newBuilder(backend.resolve(path)).header("X-CSRF-TOKEN", csrfToken);
+        if (contentType != null) {
+            form.header("Content-Type", contentType);
+        }
+        return send(form.POST(HttpRequest.BodyPublishers.ofString(body)));
     }
 
     /** For a request a test wants to shape itself, such as a forged one. */

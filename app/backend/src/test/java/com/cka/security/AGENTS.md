@@ -5,7 +5,7 @@ Tests for [`main/.../security`](../../../../../main/java/com/cka/security/AGENTS
 | Class | Covers |
 |---|---|
 | `EveryEndpointTest` | Reads the endpoints from the running application and calls each one anonymously |
-| `IdentityProviderSignInTest` | The whole OpenID Connect flow, roles, unverified addresses, forged requests |
+| `IdentityProviderSignInTest` | The whole OpenID Connect flow, the role each endpoint needs, unverified addresses, forged requests |
 | `StartTest` | Which configurations refuse to start, the local account, and sessions ending with a restart |
 
 - **`FakeIdentityProvider` proves CKA's side only.** It cannot show which claims Google or Okta send.

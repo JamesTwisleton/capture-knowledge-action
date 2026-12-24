@@ -13,8 +13,9 @@ work; this package configures it.
 ## Adding an endpoint
 
 **It is refused to everybody until you list it in `SecurityConfiguration`** with the lowest role that
-should reach it. Reading is `VIEWER`, deciding is `APPROVER`, settings are `ADMINISTRATOR`. Forget, and
-an administrator gets a 403 too. Name the path exactly: a pattern such as `/api/**` would open the
+should reach it: `VIEWER` reads what came of meetings; `APPROVER` accepts, rejects and retries; settings, and
+anything nobody has decided yet, are `ADMINISTRATOR`. Forget, and an administrator gets a 403 too. Add it
+to `IdentityProviderSignInTest`'s table as well, which fails until you do. Name the path exactly: a pattern such as `/api/**` would open the
 next endpoint without anybody deciding to.
 
 ## Asking who is signed in

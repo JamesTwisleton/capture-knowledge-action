@@ -83,6 +83,7 @@ class SqlAuditStoreTest {
     void anEntryRecordedAgainstAChainIsReadBackFromIt() {
         var chainId = ChainId.next();
         var captured = AuditEntry.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .step(AuditStep.CONTENT_CAPTURED)
                 .recordedAt(RECORDED_AT)
@@ -104,6 +105,7 @@ class SqlAuditStoreTest {
         // five of the fields T14 added at once, so equality here is the whole of 9.3 at once.
         var chainId = ChainId.next();
         var rejected = AuditEntry.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .step(AuditStep.ACTION_REJECTED)
                 .recordedAt(RECORDED_AT)
@@ -111,6 +113,7 @@ class SqlAuditStoreTest {
                 .actionType(ActionType.CLOSE)
                 .producedBy(JEV)
                 .confidence(0.81)
+                .threshold(0.9)
                 .decider(Decider.human("james"))
                 .promptVersion(3)
                 .build();
@@ -133,6 +136,7 @@ class SqlAuditStoreTest {
             assertThat(entry.actionType()).isNull();
             assertThat(entry.producedBy()).isNull();
             assertThat(entry.confidence()).isNull();
+            assertThat(entry.threshold()).isNull();
             assertThat(entry.promptVersion()).isNull();
         });
     }
@@ -208,7 +212,7 @@ class SqlAuditStoreTest {
         audit.record(accepted);
         audit.record(rejected);
 
-        assertThat(audit.decisions(ActionType.CLOSE, window)).containsExactly(rejected, accepted);
+        assertThat(audit.decisions("default", ActionType.CLOSE, window)).containsExactly(rejected, accepted);
     }
 
     @Test
@@ -224,7 +228,7 @@ class SqlAuditStoreTest {
         audit.record(earlier);
         audit.record(later);
 
-        assertThat(audit.decisions(ActionType.CLOSE, window)).containsExactly(later, earlier);
+        assertThat(audit.decisions("default", ActionType.CLOSE, window)).containsExactly(later, earlier);
     }
 
     @Test
@@ -237,7 +241,40 @@ class SqlAuditStoreTest {
         audit.record(comment);
         audit.record(decision(AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, window.plusSeconds(60)));
 
-        assertThat(audit.decisions(ActionType.COMMENT, window)).containsExactly(comment);
+        assertThat(audit.decisions("default", ActionType.COMMENT, window)).containsExactly(comment);
+    }
+
+    @Test
+    @DisplayName("One pipeline's decisions are not counted as another's")
+    void onePipelinesDecisionsAreNotCountedAsAnothers() {
+        var window = Instant.parse("2036-01-01T00:00:00Z");
+        var ours = decision(AuditStep.ACTION_ACCEPTED, ActionType.CLOSE, window).toBuilder()
+                .pipelineId("team-a")
+                .build();
+        var theirs = decision(AuditStep.ACTION_REJECTED, ActionType.CLOSE, window).toBuilder()
+                .pipelineId("team-b")
+                .build();
+        audit.record(ours);
+        audit.record(theirs);
+
+        assertThat(audit.decisions("team-a", ActionType.CLOSE, window)).containsExactly(ours);
+        assertThat(audit.decisions("team-b", ActionType.CLOSE, window)).containsExactly(theirs);
+    }
+
+    @Test
+    @DisplayName("The decision history is read and sorted from its index, pipeline first")
+    void theDecisionHistoryIsReadFromItsIndex() {
+        var plan = jdbc.queryForList("""
+                EXPLAIN QUERY PLAN SELECT * FROM audit_entry
+                WHERE pipeline_id = 'default' AND action_type = 'CLOSE'
+                  AND step IN ('ACTION_ACCEPTED', 'ACTION_REJECTED') AND recorded_at >= 0
+                ORDER BY recorded_at DESC, id DESC""");
+
+        assertThat(plan)
+                .singleElement()
+                .extracting(row -> row.get("detail"))
+                .asString()
+                .contains("idx_audit_entry_decision (pipeline_id=? AND action_type=? AND recorded_at>?)");
     }
 
     @Test
@@ -250,7 +287,7 @@ class SqlAuditStoreTest {
         audit.record(decision(AuditStep.ACTION_REJECTED, ActionType.CLOSE, window.minusMillis(1)));
         audit.record(inside);
 
-        assertThat(audit.decisions(ActionType.CLOSE, window)).containsExactly(inside);
+        assertThat(audit.decisions("default", ActionType.CLOSE, window)).containsExactly(inside);
     }
 
     @Test
@@ -263,7 +300,7 @@ class SqlAuditStoreTest {
                 .decider(Decider.system())
                 .build());
 
-        assertThat(audit.decisions(ActionType.CLOSE, window)).isEmpty();
+        assertThat(audit.decisions("default", ActionType.CLOSE, window)).isEmpty();
     }
 
     @Test
@@ -315,11 +352,12 @@ class SqlAuditStoreTest {
         var health = audit.checkHealth();
 
         assertThat(health.up()).isTrue();
-        assertThat(health.detail()).contains("cka.db");
+        assertThat(health.detail()).isEqualTo("connected to sqlite");
     }
 
     private static AuditEntry entry(UUID chainId, AuditStep step, String detail) {
         return AuditEntry.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .step(step)
                 .recordedAt(RECORDED_AT)
@@ -331,6 +369,7 @@ class SqlAuditStoreTest {
     /** A human's accept or reject in triage, which is what the decision history is made of. */
     private static AuditEntry decision(AuditStep step, ActionType type, Instant at) {
         return AuditEntry.builder()
+                .pipelineId("default")
                 .chainId(ChainId.next())
                 .step(step)
                 .recordedAt(at.truncatedTo(ChronoUnit.MILLIS))

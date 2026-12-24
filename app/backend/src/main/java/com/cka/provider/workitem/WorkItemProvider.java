@@ -10,10 +10,27 @@ import java.util.List;
  */
 public interface WorkItemProvider extends Provider {
 
-    /** The work items mention detection classifies against (PRD 7.5). */
+    /** Ends the message of a failure after which the change may still have been made. */
+    String MAY_BE_DONE = "may have been done, so check the ticket";
+
+    /**
+     * The work items mention detection classifies against (PRD 7.5), and the closed ones, which are
+     * known but not scored.
+     */
     List<WorkItem> candidatePool();
 
-    void comment(String workItemId, String text);
+    /**
+     * Comments on an item, formatted as the tracker needs, and does nothing if the item already
+     * has a comment about the same meeting. Otherwise it fails if the item has been closed.
+     */
+    void comment(String workItemId, MeetingComment comment);
 
-    void close(String workItemId);
+    /**
+     * Closes an item, and leaves one that is already closed alone.
+     *
+     * @param retry whether this was tried before. Then it fails on an item somebody has reopened, because
+     *              the first try may have closed it and that person disagreed
+     * @return whether this call closed it
+     */
+    boolean close(String workItemId, boolean retry);
 }

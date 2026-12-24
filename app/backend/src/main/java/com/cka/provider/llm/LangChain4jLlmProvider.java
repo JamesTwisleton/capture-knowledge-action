@@ -8,6 +8,7 @@ import com.cka.provider.prompt.PromptStore;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -53,8 +54,15 @@ public class LangChain4jLlmProvider implements LlmProvider {
     @Override
     public Summary summarise(CapturedContent content) {
         var prompt = prompts.current(content.contentType());
-        var response =
-                chat.chat(List.of(SystemMessage.from(prompt.instructions()), UserMessage.from(asOneDocument(content))));
+        ChatResponse response;
+        try {
+            response = chat.chat(
+                    List.of(SystemMessage.from(prompt.instructions()), UserMessage.from(asOneDocument(content))));
+        } catch (RuntimeException e) {
+            // People see this message (T17), and the vendor's own can repeat what it was sent.
+            throw new IllegalStateException(
+                    "The LLM could not be asked: " + e.getClass().getSimpleName(), e);
+        }
 
         return Summary.builder()
                 .text(response.aiMessage().text())
@@ -67,15 +75,8 @@ public class LangChain4jLlmProvider implements LlmProvider {
      * A real call, for the same reason the SQL layer's check runs {@code SELECT 1} rather than
      * opening a connection: the failure this exists to catch is a key that is present and
      * revoked, which looks perfectly healthy until something uses it. The shortest prompt there
-     * is, because the front end polls this.
-     *
-     * <p><strong>Known cost, unresolved:</strong> this shares the model's configured timeout,
-     * which is set for summarising a 40-minute transcript — so an unresponsive vendor can block
-     * a status check for {@code cka.llm.timeout-seconds}. A status view must not hang for three
-     * minutes. Fixing it needs a second {@code ChatModel} built with a short timeout, since
-     * LangChain4j sets timeouts per client rather than per request, and that is two beans for a
-     * consumer that does not exist until T15 exposes provider status. Decide it there, with the
-     * polling interval in hand. The per-poll token cost is real but negligible by comparison.
+     * is, because each one is paid for. It shares the timeout set for summarising, so it can hang for
+     * several times {@code cka.llm.timeout-seconds}: {@code ProviderChecks} is what keeps anybody from waiting.
      */
     @Override
     public ProviderHealth checkHealth() {
@@ -83,8 +84,13 @@ public class LangChain4jLlmProvider implements LlmProvider {
             chat.chat("ping");
             return ProviderHealth.up("reached " + vendor());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach " + vendor() + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach " + vendor(), e);
         }
+    }
+
+    @Override
+    public boolean checkIsPaid() {
+        return true;
     }
 
     /**

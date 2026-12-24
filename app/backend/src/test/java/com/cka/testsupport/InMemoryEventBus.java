@@ -5,6 +5,7 @@ import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -24,7 +25,7 @@ public class InMemoryEventBus implements EventBus {
     }
 
     private final List<Subscription<?>> subscriptions = new ArrayList<>();
-    private final List<PipelineEvent> published = new ArrayList<>();
+    private final List<PipelineEvent> published = new CopyOnWriteArrayList<>();
 
     @Override
     public void publish(PipelineEvent event) {
@@ -33,8 +34,9 @@ public class InMemoryEventBus implements EventBus {
         List.copyOf(subscriptions).forEach(subscription -> subscription.deliver(event));
     }
 
+    /** The name means nothing here: this bus does not outlive the test. */
     @Override
-    public <E extends PipelineEvent> void subscribe(Class<E> type, Consumer<? super E> handler) {
+    public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
         subscriptions.add(new Subscription<>(type, handler));
     }
 

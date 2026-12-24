@@ -26,14 +26,24 @@ server:
         same-site: lax
 
 # Connection settings come from the environment, with defaults that work for a developer
-# running the broker on their own machine. Compose sets EVENT_BUS_HOST to the service name
-# and passes RABBITMQ_USER/RABBITMQ_PASS through from app/.env.
+# on this machine, except the broker's password. Compose sets EVENT_BUS_HOST to the service name.
 spring:
+  # Secrets. Each file in a folder under this one sets the property it is named after, and wins over
+  # the value in this file. So a variable below, set or left blank in an old app/.env, does no harm.
+  config:
+    import: optional:configtree:${CKA_SECRETS_FOLDER:/run/secrets}/*/
+
   rabbitmq:
     host: ${EVENT_BUS_HOST:localhost}
     port: ${EVENT_BUS_PORT:5672}
-    username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASS:guest}
+    # In Compose both come from files the broker writes: see scripts/start-broker.sh.
+    username: ${RABBITMQ_USER:cka}
+    password: ${RABBITMQ_PASS:}
+    # RabbitEventBus.publish waits for the broker to confirm each event, and fails without this.
+    publisher-confirm-type: correlated
+    # A publish to a silent broker may need a new channel first, and opening one waits ten minutes
+    # by default, so without this only the first such publish kept to its limit.
+    channel-rpc-timeout: 10s
 
   # SQLite is a file, so "where is the database" is a path rather than a host and a port.
   #
@@ -62,6 +72,9 @@ spring:
   mvc:
     servlet:
       load-on-startup: 1
+    # Spring answers a request it refuses with the reason, as application/problem+json.
+    problemdetails:
+      enabled: true
 
   # Colour even though the container's output is a pipe rather than a terminal. Boot detects
   # ANSI support from the console it is attached to and finds none, so without this the colour
@@ -107,10 +120,18 @@ management:
     db:
       enabled: false
 
+# Its only error, at every start, is that Tomcat has no default host. That is deliberate:
+# see AllowedHostsConfiguration.
+logging.level.org.apache.catalina.mapper.MapperListener: "off"
+
 # Which implementation satisfies each provider interface. One key per capability, matching
 # the convention in provider/AGENTS.md, so a new implementation is selected by configuration
 # rather than by editing the core. Override any of them with CKA_PROVIDER_<CAPABILITY>.
 cka:
+  # The names CKA answers to besides localhost, 127.0.0.1 and [::1], separated by commas. A
+  # request for any other is refused: see AllowedHostsConfiguration.
+  allowed-hosts: ${CKA_ALLOWED_HOSTS:}
+
   provider:
     eventbus: rabbitmq
     audit: sql
@@ -120,12 +141,18 @@ cka:
     # fresh clone, and selecting it without them stops the backend starting.
     capture: none
     prompt: sql
-    # T12, and the one capability that ships switched *off*. Every other provider here can
-    # satisfy itself from the stack alone; this one needs a credential nobody has on a fresh
+    # T12. Ships switched *off*. A provider that can satisfy itself from the stack alone ships
+    # selected; this one needs a credential nobody has on a fresh
     # clone, and selecting it without one is a startup failure rather than a degraded service.
     # So `docker compose up` works immediately, and `CKA_PROVIDER_LLM=langchain4j` in app/.env
-    # turns summarising on once LLM_API_KEY is set — which is what T20's ./setup.sh will write.
+    # turns summarising on once data/secrets/cka.llm.api-key exists — which is what T20's ./setup.sh will write.
     llm: none
+    # T13. Off by default for the same reason: it needs a token and a repository.
+    workitem: none
+    # T08. Who answers the yes/no questions behind each decision: `langchain4j` asks the model
+    # above, so it needs that provider on too, and `jev` asks TypeSafe's Jev. Off by default for the
+    # same reason.
+    decision: none
 
   # Who may use CKA (T26). Comma-separated email addresses, compared with the address the identity
   # provider says it has verified. Nobody is listed by default, so nobody has access by default.
@@ -196,6 +223,39 @@ cka:
     max-tokens: ${LLM_MAX_TOKENS:8192}
     # A 40-minute transcript is not a quick call; the SDK default is far shorter than this.
     timeout-seconds: ${LLM_TIMEOUT_SECONDS:180}
+
+  # The one GitHub repository whose issues CKA reads, comments on and closes (T13).
+  workitem:
+    github:
+      api-url: https://api.github.com
+      repository: ${GITHUB_ISSUES_REPOSITORY:}
+      token: ${GITHUB_ISSUES_TOKEN:}
+
+  # What an automatic comment says. Off, it gives the meeting, date and link. On, it also quotes
+  # what was said, to everyone who can read the ticket.
+  comment:
+    include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
+
+  decision:
+    # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
+    # Blank leaves state changes off: tickets are still commented on.
+    trigger-phrase: ${CKA_TRIGGER_PHRASE:}
+    # The most comments one meeting can post without a person. The rest go to triage.
+    max-automatic-comments: ${CKA_MAX_AUTOMATIC_COMMENTS:10}
+
+  calibration:
+    # How many decisions must agree before CKA suggests moving a mention line (T23). It never moves one.
+    minimum-decisions: ${CKA_CALIBRATION_MINIMUM_DECISIONS:36}
+
+  # TypeSafe's Jev, which only answers yes/no questions (T08).
+  jev:
+    url: https://api.typesafe.ai
+    api-key: ${TYPESAFE_API_KEY:}
+    # A version and not `jev-latest`, which moves: a threshold is tuned for the version it was
+    # measured on.
+    model: ${JEV_MODEL:jev-1.16.0}
+    # For one attempt, of three at most. It normally answers in under a second.
+    timeout-seconds: ${JEV_TIMEOUT_SECONDS:10}
 
 ---
 # An organisation's deployment: SPRING_PROFILES_ACTIVE=production. SecurityConfiguration also

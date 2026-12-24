@@ -1,0 +1,8 @@
+[
+  {
+    "type": "CLOSE",
+    "windowDays": 30,
+    "accepted": 11,
+    "rejected": 0
+  }
+]
