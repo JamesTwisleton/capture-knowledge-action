@@ -26,7 +26,7 @@ public class TriageRecorder {
     private final EventBus bus;
 
     public void start() {
-        bus.subscribe(PipelineEvent.class, this::record);
+        bus.subscribe("triage", PipelineEvent.class, this::record);
     }
 
     /**

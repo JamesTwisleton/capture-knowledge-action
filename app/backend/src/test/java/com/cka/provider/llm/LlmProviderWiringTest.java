@@ -15,6 +15,8 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +26,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
@@ -55,6 +59,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @Import(LlmProviderWiringTest.AnEventBusThatNeedsNoBroker.class)
 @DisplayName("Selecting the LangChain4j provider wires it and the Summarise stage")
 class LlmProviderWiringTest {
+
+    /** Its own: starting CKA on the developer's changes what is in it. */
+    @DynamicPropertySource
+    static void ownDatabase(DynamicPropertyRegistry registry) throws IOException {
+        var database = Files.createTempDirectory("cka-llm-wiring").resolve("cka.db");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
+    }
 
     @Autowired
     private LlmProvider llm;
@@ -110,7 +121,7 @@ class LlmProviderWiringTest {
                         .build());
 
         var summarised = new ArrayList<ContentSummarised>();
-        bus.subscribe(ContentSummarised.class, summarised::add);
+        bus.subscribe("test", ContentSummarised.class, summarised::add);
         bus.publish(ContentCaptured.builder()
                 .pipelineId("default")
                 .chainId(UUID.randomUUID())

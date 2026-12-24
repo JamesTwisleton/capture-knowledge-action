@@ -11,6 +11,22 @@ Open, as of 23 December 2026:
 - **[PR 50](https://github.com/JamesTwisleton/capture-knowledge-action/pull/50), demo reset:** an added check that the repository is named `cka-demo` or starts with
   `cka-demo-`.
 
+New on 23 December 2026. None of these holds up a builder yet:
+
+- **Automatic closing ([PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57)):** with the switch on, nobody approves a close, so should it need more
+  than 50%? *Suggested: the same line as automatic comments, 90% to start.*
+- **One line or two ([PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57)):** if the 50% floor rises, does the line for closing rise with it?
+  *Suggested: yes, one line.*
+- **Comments held back by the limit of 10 ([PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58)):** do people's decisions on them count towards
+  suggestions? *Suggested: no, as built.*
+- **Evidence for a suggestion ([PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58)):** are ten decisions next to the new line enough? Because CKA looks
+  again after every decision, the 36 protects less than the T23 brief says. *Suggested: keep ten while a
+  person approves every move.*
+- **The minimum of 36 ([PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57)):** does it apply to suggesting another provider too? *Suggested: yes.*
+- **GitHub settings ([PR 55](https://github.com/JamesTwisleton/capture-knowledge-action/pull/55)):** Dependabot alerts, required scan jobs and pinned actions. *Suggested: all
+  three, once PR 55 is on `main`.*
+- The smaller points are listed in [PR 57](https://github.com/JamesTwisleton/capture-knowledge-action/pull/57) and [PR 58](https://github.com/JamesTwisleton/capture-knowledge-action/pull/58).
+
 Every other answer is recorded in its [brief](briefs/).
 
 Decided by James on 23 December 2026:

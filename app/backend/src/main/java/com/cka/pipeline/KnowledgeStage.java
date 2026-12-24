@@ -20,7 +20,7 @@ public class KnowledgeStage {
     private final EventBus bus;
 
     public void start() {
-        bus.subscribe(ContentSummarised.class, summarised -> {
+        bus.subscribe("knowledge", ContentSummarised.class, summarised -> {
             var page = knowledge.store(summarised.pipelineId(), summarised.content(), summarised.summary());
             // Where it landed, because that is the one thing a person goes and opens.
             log.info("Stored \"{}\" [chain {}]", page.id(), summarised.chainId());
