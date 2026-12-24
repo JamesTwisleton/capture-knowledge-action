@@ -4,7 +4,8 @@ Pages ask through `api.ts` and never call `fetch` themselves, so what every call
 
 - `usePolled(path)` asks every 3 seconds, and stops while the tab is hidden. Only the newest request counts. It keeps
   the last good answer when a request fails.
-- Every call sends the session's cookie, and a change sends the session's token too (T26). When
+- Every call sends the session's cookie, and a change sends the session's token too (T26). It is not sent if
+  somebody else has signed in since the page last asked, because it would carry their name. When
   somebody else is here, or nobody, `ForOnePerson` in `app/sign-in.tsx` starts the page again, so that nothing the last
   person was reading stays.
 - `useMe()` is who is signed in, learnt from `/api/me` before the first answer is given to a page. `useMayDecide()` is
