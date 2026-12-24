@@ -3,6 +3,7 @@ package com.cka.provider.audit;
 import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
+import com.cka.core.Decider;
 import com.cka.persistence.DatabaseHealth;
 import com.cka.provider.ProviderHealth;
 import java.time.Instant;
@@ -53,6 +54,7 @@ public class SqlAuditStore implements AuditStore {
                         pipelineId, type, AuditStep.humanDecisions(), since.toEpochMilli())
                 .stream()
                 .map(AuditEntryRow::toEntry)
+                .filter(decision -> decision.decider().kind() == Decider.Kind.HUMAN)
                 .toList();
     }
 

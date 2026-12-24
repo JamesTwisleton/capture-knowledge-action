@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param error        what went wrong, when it failed
  * @param whyNotSwitch why no other provider can do a failed one instead, or {@code null} if it has not failed.
  *                     The ticket is in one tracker, so none ever can
- * @param decidedBy    who decided, or {@code null} if nobody has or CKA acted by itself
+ * @param decidedBy    who decided, in words, or {@code null} if nobody has or CKA acted by itself
  */
 public record TriagedAction(
         long id,

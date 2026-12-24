@@ -157,7 +157,7 @@ class AuditTrailTest {
                 .content(REFINEMENT)
                 .build());
         audit.mentionUnmatched(PROPOSAL, unmatchedMention(), 0.5);
-        audit.accepted(PROPOSAL, "james");
+        audit.accepted(PROPOSAL, Decider.human("james"));
 
         assertThat(recorded).extracting(AuditEntry::recordedAt).containsOnly(NOW);
         assertThat(recorded).extracting(AuditEntry::decider).doesNotContainNull();
@@ -242,7 +242,7 @@ class AuditTrailTest {
     @Test
     @DisplayName("A human accepting in triage is recorded against them, by action type")
     void aHumanAcceptingInTriageIsRecordedAgainstThem() {
-        audit.accepted(PROPOSAL, "james");
+        audit.accepted(PROPOSAL, Decider.human("james"));
 
         assertThat(recorded.getFirst())
                 .extracting(
@@ -260,7 +260,7 @@ class AuditTrailTest {
     void aHumanRejectingInTriageIsRecordedJustAsFullyAsAnAccept() {
         // PRD 9.2 computes trust from both, so a reject that was dropped — or recorded without
         // its action type — would quietly bias the score upwards.
-        audit.rejected(PROPOSAL, "james");
+        audit.rejected(PROPOSAL, Decider.human("james"));
 
         assertThat(recorded.getFirst())
                 .extracting(AuditEntry::step, AuditEntry::actionType, AuditEntry::decider, AuditEntry::confidence)
