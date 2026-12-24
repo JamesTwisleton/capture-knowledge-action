@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -36,16 +37,18 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private static final int MAX_REASON = 300;
 
     private final String repository;
+    private final String repositoryUrl;
     private final String issuesUrl;
     private final GitHubIssueMapper mapper;
     private final RestClient github;
 
-    GitHubWorkItemProvider(String apiUrl, String repository, String token) {
+    public GitHubWorkItemProvider(String apiUrl, String repository, String token) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
         this.repository = repository;
-        this.issuesUrl = apiUrl + "/repos/" + repository + "/issues";
+        this.repositoryUrl = apiUrl + "/repos/" + repository;
+        this.issuesUrl = repositoryUrl + "/issues";
         this.mapper = new GitHubIssueMapper(issuesUrl + "/");
         var http = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
@@ -164,6 +167,44 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         } catch (Exception e) {
             return ProviderHealth.down("cannot read issues in " + repository, e);
         }
+    }
+
+    /** The one repository this can reach, as owner/name. */
+    public String repository() {
+        return repository;
+    }
+
+    /** What GitHub says about the repository itself, for the demo's reset (T19). */
+    public <T> T details(Class<T> type) {
+        return read("read the repository", repositoryUrl, type).getBody();
+    }
+
+    /** Every page of a list, for the demo's reset (T19). */
+    public <T> List<T> list(String doing, String path, Class<T[]> type) {
+        return everyPage(doing, repositoryUrl + path, type);
+    }
+
+    /** Only {@code com.cka.demo} may call this and the two below, because it checks the repository first. */
+    public <T> T createIssue(Object fields, Class<T> answer) {
+        return send("create an issue", HttpMethod.POST, "/issues", fields, answer);
+    }
+
+    public <T> T updateIssue(int number, Object fields, Class<T> answer) {
+        return send("update issue " + number, HttpMethod.PATCH, "/issues/" + number, fields, answer);
+    }
+
+    public void deleteComment(long id) {
+        send("delete comment " + id, HttpMethod.DELETE, "/issues/comments/" + id, null, Void.class);
+    }
+
+    private <T> T send(String doing, HttpMethod method, String path, Object body, Class<T> answer) {
+        return attempt(doing, () -> {
+            var request = github.method(method).uri(URI.create(repositoryUrl + path));
+            if (body != null) {
+                request.body(body);
+            }
+            return request.retrieve().body(answer);
+        });
     }
 
     /**

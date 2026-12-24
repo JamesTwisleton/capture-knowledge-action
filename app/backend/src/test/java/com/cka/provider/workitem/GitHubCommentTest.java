@@ -85,6 +85,17 @@ class GitHubCommentTest {
                 .isFalse();
     }
 
+    /** What T19's reset may delete. */
+    @Test
+    @DisplayName("Whatever the meeting, a comment CKA wrote is CKA's, and a reply that quotes one is not")
+    void knowsItsOwnFromAReply() {
+        var text = GitHubComment.text(comment("Sprint Refinement", "we said this"));
+
+        assertThat(GitHubComment.isCkas(text)).isTrue();
+        assertThat(GitHubComment.isCkas("> " + text.replace("\n", "\n> "))).isFalse();
+        assertThat(GitHubComment.isCkas("from a person")).isFalse();
+    }
+
     static MeetingComment comment(String meeting, String excerpt) {
         return MeetingComment.builder()
                 .chainId(CHAIN)
