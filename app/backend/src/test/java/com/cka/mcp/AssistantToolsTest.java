@@ -118,7 +118,8 @@ class AssistantToolsTest {
     @DisplayName("A meeting with no note is listed with when it was captured, and named if it is known to have failed")
     void listFailures() {
         captured.remember("Sprint 14 refinement");
-        doReturn(Set.of("Sprint 14 refinement")).when(failed).unfinishedMeetings();
+        // Announcing a note can fail after it is written, and that meeting is not missing.
+        doReturn(Set.of("Sprint 14 refinement", "Has a note")).when(failed).unfinishedMeetings();
         var capturedAt = captured.unstored().getFirst().capturedAt();
 
         assertThat(call("list_failures", Map.of()).structuredContent())

@@ -5,18 +5,22 @@
 Three containers on one network: a Spring Boot **backend**, a Next.js **frontend**, and RabbitMQ
 as the **event bus**. Everything runnable lives in `app/`, so that is where you work from.
 
+Once, make the settings file and choose a password for CKA. Type it at the second command and press Enter:
+
 ```bash
-cd app
-cp .env.example .env     # once
-docker compose up -d     # every time
+cd app && cp .env.example .env
+(umask 077; f=data/secrets/cka.access.local-password; read -rs v && rm -f $f && printf %s "$v" > $f)
 ```
 
-Before the first start, choose a password for CKA and store it as
-[`cka.access.local-password`](#secrets). Without one the stack runs, but nobody can sign in.
+Then, every time:
+
+```bash
+docker compose up -d
+```
 
 Then <http://localhost:3000>. It should say the backend is connected and offer **Sign in**: the user
-name is `local`. If it says unreachable, the
-backend is still booting — Maven resolves dependencies on first run.
+name is `local`. If **Sign in** opens a blank page, there is no password yet. If the page says
+unreachable, the backend is still booting — Maven resolves dependencies on first run.
 
 | | Host port | Set by | What |
 |---|---|---|---|
@@ -110,8 +114,8 @@ listed under its `environment:`, so no credential reaches it.
 ### Secrets
 
 Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
-and only the backend's container can see it. To add or replace one, run this from `app/`, paste the value
-and press Enter. Nothing appears as you paste.
+and only the backend's container can see it. To add or replace one, run this from `app/` with that
+setting's name after `data/secrets/`, paste the value and press Enter. Nothing appears as you paste.
 
 ```bash
 (umask 077; f=data/secrets/cka.llm.api-key; read -rs v && rm -f $f && printf %s "$v" > $f)
@@ -125,7 +129,7 @@ over that line, so once it is in place, delete the line. The file does **not** w
 spelled like the setting itself, such as `CKA_LLM_API_KEY` or
 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET`: Spring prefers those, even blank, so never
 use them. On Linux, if your account's UID is not 1000, run
-`sudo chown 1000 data/secrets/cka.*`, or the backend cannot read the files.
+`sudo chown 1000 data/secrets/*`, or the backend cannot read the files.
 
 ### RabbitMQ's password
 

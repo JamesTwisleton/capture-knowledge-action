@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
  */
 public class Browser {
 
-    public static final String FRONT_END = "http://localhost:3000";
+    /** Not the default, port 3000, so that code which ignores the setting fails. */
+    public static final String FRONT_END = "http://localhost:3999";
 
     private final CookieManager cookies = new CookieManager();
     private final HttpClient client =

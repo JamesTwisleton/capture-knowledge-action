@@ -33,8 +33,8 @@ Roles ([PR 46](https://github.com/JamesTwisleton/capture-knowledge-action/pull/4
 
 - Only an administrator may dismiss anything, link a mention to a ticket, or see the list of open tickets. Should an
   approver? *Suggested: yes. It is the same kind of judgement as accept and reject.*
-- Only an administrator may send a meeting to the other decision provider, or read the prompts, thresholds and
-  suggestions. *Suggested: keep. They are settings.*
+- Only an administrator may send a meeting to the other decision provider, or read the prompts, thresholds,
+  suggestions and migration history. *Suggested: keep. They are settings.*
 - Every viewer sees the status page, with the vault's folder, the Drive folder, the repository and the broker's address. *Suggested:
   keep. The page is the first one everybody opens.*
 - Decisions now carry an email address, which every viewer can see. *Suggested: keep.*

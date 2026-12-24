@@ -29,8 +29,9 @@ class AssistantTools {
             name = "list_failures",
             description = "Lists meetings CKA captured but has not seen a note for, with when each was captured, and"
                     + " which of them are known to have failed. Another recent one may still be being summarised;"
-                    + " another old one probably failed, or summarising was switched off. Use it when somebody asks why a meeting is missing. It does not cover a meeting whose note was"
-                    + " written and which failed later, so an empty list does not mean that nothing went wrong.",
+                    + " another old one probably failed, or summarising was switched off. Use it when somebody asks"
+                    + " why a meeting is missing. It does not cover a meeting whose note was written, and which"
+                    + " failed later or had its note deleted, so an empty list does not mean that nothing went wrong.",
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(
@@ -39,9 +40,16 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Failures listFailures() {
-        return answer(() -> new Failures(
-                captured.unstored(),
-                failed.unfinishedMeetings().stream().sorted().toList()));
+        return answer(() -> {
+            var unstored = captured.unstored();
+            var failing = failed.unfinishedMeetings();
+            return new Failures(
+                    unstored,
+                    unstored.stream()
+                            .map(UnstoredCapture::title)
+                            .filter(failing::contains)
+                            .toList());
+        });
     }
 
     @McpTool(
