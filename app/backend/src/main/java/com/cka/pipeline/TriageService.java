@@ -80,7 +80,7 @@ public class TriageService {
      * Links an unmatched mention to the ticket it meant, and posts the comment there that CKA would have
      * posted had it known. Whatever goes wrong with that shows on the comment, as for any accepted one.
      *
-     * <p>A meeting gets one comment on a ticket. If it is already posted, linking adds none.
+     * <p>A meeting gets one comment on a ticket. If one is posted, or being posted, linking adds none.
      *
      * @return the mention as it now stands, unchanged if somebody had already resolved it
      */

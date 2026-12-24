@@ -5,8 +5,8 @@ import java.util.Set;
 /**
  * The steps of the action decision chain (PRD 7.8) that an {@link AuditEntry} can record.
  * One per pipeline event, and one each for what has no event because no <em>stage</em> is waiting on
- * it: what judging a meeting found and did not act on, and a human's accept or reject in triage,
- * which is the final approval and not a request to anyone else (PRD 9.1).
+ * it: what judging a meeting found and did not act on, and what a human decided in triage, which is
+ * final and not a request to anyone else (PRD 9.1).
  *
  * <p>Not the whole chain as the PRD now describes it. A human changing an action threshold is itself
  * an audited decision (PRD 9.2), and its step arrives with the code that writes it, in T23's third part.
@@ -52,7 +52,7 @@ public enum AuditStep {
      * decides <em>where a threshold sits</em> and reads a human's verdict on mention detection.
      * They are both "human decisions", which is the trap — adding a linked unmatched mention here
      * would move a trust score on evidence about something else entirely, and nothing would fail.
-     * Calibration reads those from the triage tables instead.
+     * Those verdicts are kept in the triage tables, for calibration to read.
      */
     public static Set<AuditStep> humanDecisions() {
         return HUMAN_DECISIONS;

@@ -42,11 +42,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -414,7 +416,7 @@ class TriageServiceTest {
 
         assertThat(entries.decisions("default", ActionType.COMMENT, Instant.EPOCH))
                 .isEmpty();
-        // Calibration leaves out a comment that had reached its line, because the line never held it back.
+        // A comment below its threshold was held back by the line. Calibration (T23, part 3) reads only those.
         assertThat(triage.actions(null, 10))
                 .singleElement()
                 .satisfies(action -> assertThat(action.confidence()).isGreaterThanOrEqualTo(action.threshold()));
@@ -465,15 +467,20 @@ class TriageServiceTest {
             return List.of(ticket("149", false), ticket("150", false));
         });
 
+        var answers = new ArrayList<Future<UnmatchedMention>>();
         try (var clicks = Executors.newVirtualThreadPerTaskExecutor()) {
             for (var click = 0; click < 10; click++) {
                 var ticket = click % 2 == 0 ? "149" : "150";
-                clicks.submit(() -> triage.link(1, ticket, "Sam"));
+                answers.add(clicks.submit(() -> triage.link(1, ticket, "Sam")));
             }
-            clicks.submit(() -> {
+            answers.add(clicks.submit(() -> {
                 allLooking.await(10, SECONDS);
                 return triage.dismiss(1, "Priya");
-            });
+            }));
+        }
+
+        for (var answer : answers) {
+            assertThat(answer.get()).as("what every click is told").isEqualTo(mention());
         }
 
         var linked = mention().state().equals("LINKED");
