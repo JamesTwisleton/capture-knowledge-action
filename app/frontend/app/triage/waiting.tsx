@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
-import { type Action, request } from '../../lib/api';
+import { type Action, NoAccess, request, useMayDecide } from '../../lib/api';
 import { outcome } from './outcome';
 import type { Tickets } from '../../lib/use-tickets';
 
@@ -48,6 +48,7 @@ export function Waiting({
     if (failed) learn(failed);
   }, [failed]);
 
+  const mayDecide = useMayDecide();
   const { decide, sending, failure, dismiss, clear } = useDecision(learn, refresh);
 
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);
@@ -71,11 +72,16 @@ export function Waiting({
   return (
     <>
       <div className="accept-all">
-        <button className="btn good" onClick={() => decide('accept', comments, acceptAll)} disabled={!comments.length}>
-          {acceptAll}
-        </button>
+        {mayDecide && (
+          <button className="btn good" onClick={() => decide('accept', comments, acceptAll)} disabled={!comments.length}>
+            {acceptAll}
+          </button>
+        )}
         <span className={`two-lines ${old ? 'problem' : 'muted'}`}>
-          {old ?? 'Closing a ticket is never included. Each one needs its own answer.'}
+          {old ??
+            (mayDecide
+              ? 'Closing a ticket is never included. Each one needs its own answer.'
+              : 'You can read these. Only an approver can accept or reject them.')}
         </span>
       </div>
 
@@ -92,7 +98,7 @@ export function Waiting({
         return (
           <ProposalCard key={card.id} action={card} tickets={tickets} waited>
             <div className="p-actions">
-              {open.includes(card) && (
+              {mayDecide && open.includes(card) && (
                 <>
                   <button className="btn good" onClick={press('accept')} aria-label={`Accept: ${what}`}>
                     {card.type === 'CLOSE' ? 'Accept: close' : 'Accept: comment'}
@@ -114,7 +120,7 @@ export function Waiting({
       <div role="alert" className="over-the-page" style={{ opacity: showing ? 1 : 0 }}>
         {problem && (
           <>
-            {problem.text} If it was carried out after all, its buttons will go.
+            {problem.text}
             <button className="btn" onClick={dismiss}>
               Dismiss
             </button>
@@ -139,7 +145,10 @@ function useDecision(learn: (news: Action[]) => void, refresh: () => void) {
       // A change may be answered with nothing. Then the lists say what became of it.
       learn((await request<Action[] | undefined>(`/api/actions/${answer}`, { ids }, ids.length * NO_ANSWER_MS_EACH)) ?? []);
     } catch (e) {
-      setFailure({ problem: { ids, text: `“${label}” failed. ${(e as Error).message}` } });
+      const text = `“${label}” failed. ${(e as Error).message}`;
+      // Refused because of who is asking, nothing was done. After anything else, nobody knows yet.
+      const unsure = e instanceof NoAccess ? '' : ' If it was carried out after all, its buttons will go.';
+      setFailure({ problem: { ids, text: text + unsure } });
     }
     setSending((sending) => sending.filter((id) => !ids.includes(id)));
     refresh(); // After a failure too: it may have been done.

@@ -187,6 +187,7 @@ test('a retry with no answer fails after 10 seconds, and trying again clears the
   const button = page.getByRole('button', { name: 'Try again: Stand-up' });
   await button.click();
   await expect(button).toBeDisabled();
+  await settle(page); // It asks who is signed in first.
   await page.clock.runFor(10_000);
   await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('Cannot connect to the back end.');
   await button.click();
@@ -377,7 +378,7 @@ test('nothing is wider than the screen, and a finger can hit the button', async 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'xxx' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const button = await page.getByRole('button').boundingBox();
+  const button = await page.getByRole('button', { name: 'Try again' }).boundingBox();
   if (isMobile) expect(button?.height).toBeGreaterThanOrEqual(44);
 });
 
@@ -393,6 +394,8 @@ test('a stuck meeting can be tried again from the keyboard', async ({ page, isMo
   await expect(page.getByRole('link', { name: 'Status' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Triage' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(button).toBeFocused();
   await expect(button).toHaveCSS('outline-style', 'solid');

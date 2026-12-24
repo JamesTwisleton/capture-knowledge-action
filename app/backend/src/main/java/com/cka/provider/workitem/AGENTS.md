@@ -27,15 +27,17 @@ call this package.
   epic links).
 - **One method per operation** (PRD 10), so a team can override how comments are posted without
   replacing the provider. A new operation is a new method, alongside the `ActionType` it performs.
-- **Failures surface as `ActionFailed`, not as swallowed exceptions** — T17 builds retry,
-  switch-provider and dismiss on top of that.
+- **Failures are thrown, never swallowed**, and end with `MAY_BE_DONE` if the change may still have been made. A
+  person then retries or dismisses the action (T17), so both operations must be safe to repeat.
 - **One comment per meeting and issue, and every provider keeps that promise.** `comment` does
   nothing if the issue already has one about the meeting. The meeting is matched, not the chain:
   a retry or a recapture starts a new chain. So a meeting that mentions an issue in three passages
   gets one comment, and the caller chooses which excerpt.
 - **The title identifies the meeting**, as it does in capture. The marker holds its hash, and the
   chain ID beside it is for finding what CKA wrote, never for matching.
-- **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it.
+- **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. On
+  a retry it also refuses a reopened one: the first try may have closed it, and somebody disagreed. That rule
+  compares no times, because this computer's clock and GitHub's can be minutes apart.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
 - **Take a `MeetingComment` from `CommentPolicy`, not from its builder**, or the excerpt setting is

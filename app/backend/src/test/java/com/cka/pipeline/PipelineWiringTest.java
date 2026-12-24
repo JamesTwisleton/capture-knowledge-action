@@ -26,6 +26,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
@@ -164,8 +165,8 @@ class PipelineWiringTest {
         // event before the stage reacting to it publishes the next one.
         new AuditTrail(audit, bus, clock()).start();
         new CaptureStage("team-b", listener, bus).start();
-        new SummariseStage(llm, bus).start();
-        new KnowledgeStage(knowledge, bus).start();
+        new SummariseStage(_ -> providers(), bus).start();
+        new KnowledgeStage(_ -> providers(), bus).start();
         actionStage().start();
 
         // CaptureStage registered a consumer with the listener; a real one would call it on
@@ -231,12 +232,15 @@ class PipelineWiringTest {
         return Clock.fixed(Instant.parse("2026-10-07T09:15:00Z"), ZoneOffset.UTC);
     }
 
+    private ProviderSet providers() {
+        return new ProviderSet(llm, knowledge, decision, workItems);
+    }
+
     private ActionStage actionStage() {
         return new ActionStage(
-                decision,
-                workItems,
+                _ -> providers(),
                 new CommentPolicy(false),
-                () -> Thresholds.builder()
+                _ -> Thresholds.builder()
                         .mention(0.9)
                         .mentionFloor(0.5)
                         .close(0.9)

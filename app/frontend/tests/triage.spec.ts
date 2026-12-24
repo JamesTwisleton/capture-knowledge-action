@@ -18,7 +18,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 const section = (page: Page, name: string) => page.getByRole('region', { name });
-const waiting = (page: Page) => section(page, 'Waiting for you');
+const signedInAs = (page: Page, role: string) =>
+  page.route(`${BACK_END}/api/me`, (route) =>
+    route.fulfill({ json: { name: 'pat@example.com', role, csrfToken: 'token' } }),
+  );
+const waiting = (page: Page) => section(page, 'Waiting for an answer');
 const card = (page: Page, name: string) => waiting(page).getByRole('article', { name });
 const settle = (page: Page) => page.waitForTimeout(200);
 
@@ -672,4 +676,34 @@ test('proposals can be answered one after another from the keyboard', async ({ p
   await page.keyboard.press('Enter');
   await expect(card(page, 'Comment on ticket 151').getByRole('status')).toHaveText(/^Rejected/);
   expect(state.sent).toEqual([{ answer: 'accept', ids: [1] }, { answer: 'reject', ids: [3] }]);
+});
+
+test('a viewer reads every card, has no button, and is told who has', async ({ page }) => {
+  await backEnd(page, [COMMENT, CLOSE]);
+  await signedInAs(page, 'VIEWER');
+  await page.goto('/triage');
+  await expect(waiting(page)).toContainText('You can read these. Only an approver can accept or reject them.');
+  await expect(waiting(page).getByRole('article')).toHaveCount(2);
+  await expect(waiting(page).getByRole('button')).toHaveCount(0);
+});
+
+test('an approver has every button, and is told why the titles are missing', async ({ page }) => {
+  await backEnd(page, [COMMENT, CLOSE]);
+  await signedInAs(page, 'APPROVER');
+  await page.route(TICKETS, (route) => route.fulfill({ status: 403, body: '' }));
+  await page.goto('/triage');
+  await expect(card(page, 'Close ticket 142')).toContainText('Your access does not include ticket titles.');
+  await expect(waiting(page).getByRole('button')).toHaveCount(5);
+});
+
+test('an answer refused because of who gave it was not carried out, and the page does not wonder', async ({ page }) => {
+  await backEnd(page, [COMMENT]);
+  await page.route(`${ACTIONS}/accept`, (route) =>
+    route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 403, body: '' }),
+  );
+  await page.goto('/triage');
+  await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
+  await expect(waiting(page).getByRole('alert')).toHaveText(
+    '“Accept: comment on 149, from Sprint 14 refinement” failed. Your access does not allow this. Ask your CKA administrator.Dismiss',
+  );
 });

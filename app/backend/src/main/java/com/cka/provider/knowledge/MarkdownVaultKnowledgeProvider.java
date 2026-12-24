@@ -13,6 +13,7 @@ import java.nio.file.FileSystemLoopException;
 import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
@@ -27,15 +28,13 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -53,14 +52,12 @@ import org.yaml.snakeyaml.resolver.Resolver;
  * so the vault opens in it, in any text editor, and directly in an LLM's context window. That is
  * the PRD's reason for choosing a folder of files over a database (7.3).
  *
- * <p>Only the title and the pipeline are read back, to notice a deleted note
- * ({@link #storedTitles}). Mention detection works from the {@code Knowledge} that
+ * <p>CKA itself uses only the title and the pipeline it wrote, to notice a deleted note
+ * ({@link #storedTitles}); {@link #read} hands the rest to a person. Mention detection works from the {@code Knowledge} that
  * {@code KnowledgeStage} puts on the bus, so the rest of the format serves people and Obsidian,
  * and is safe to change.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "knowledge", havingValue = "markdown-vault")
 public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /**
@@ -143,7 +140,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     /** Injected rather than {@code Instant.now()}, as {@code AuditTrail}'s is, so a test can pin it. */
     private final Clock clock;
 
-    public MarkdownVaultKnowledgeProvider(@Value("${cka.vault.path}") String vaultPath, Clock clock) {
+    public MarkdownVaultKnowledgeProvider(String vaultPath, Clock clock) {
         this.vault = Path.of(vaultPath).toAbsolutePath().normalize();
         this.clock = clock;
     }
@@ -274,6 +271,33 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     /**
+     * Links are resolved before the check, so one that leads out of the vault is refused, and so is a
+     * page ID with {@code ..} in it. {@link #storedTitles} does follow such a link: it gives away
+     * no more than whether a title exists.
+     */
+    @Override
+    public Optional<String> read(String pipelineId, String pageId, String title) {
+        try {
+            var note = vault.resolve(pageId).toRealPath();
+            if (!note.startsWith(vault.toRealPath()) || !title.equals(titleOf(note, pipelineId))) {
+                return Optional.empty();
+            }
+            var lines = new String(Files.readAllBytes(note), StandardCharsets.UTF_8)
+                    .lines()
+                    .toList();
+            return Optional.of(lines.stream()
+                    .skip(frontMatterEnd(lines) + 1)
+                    .dropWhile(String::isBlank)
+                    .collect(Collectors.joining("\n", "", "\n")));
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
+        } catch (IOException | InvalidPathException | YAMLException e) {
+            log.warn("Could not read the note {}: {}", pageId, e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    /**
      * The front matter's {@code title}, or {@code null} for a note with no front matter or no
      * title in it — somebody's own note — or for another pipeline's. Read as YAML rather than
      * matched as a line, because Obsidian rewrites the front matter whenever a property is edited
@@ -291,13 +315,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         if (lines.isEmpty() || !lines.getFirst().strip().equals("---")) {
             return null;
         }
-        var end = -1;
-        for (int i = 1; i < lines.size(); i++) {
-            if (lines.get(i).strip().equals("---")) {
-                end = i;
-                break;
-            }
-        }
+        var end = frontMatterEnd(lines);
         if (end < 0) {
             return null;
         }
@@ -308,6 +326,16 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
             return String.valueOf(properties.get("title"));
         }
         return null;
+    }
+
+    /** The line that closes the front matter, or -1. */
+    private static int frontMatterEnd(List<String> lines) {
+        for (int i = 1; i < lines.size(); i++) {
+            if (lines.get(i).strip().equals("---")) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** Blank, or not text, counts as missing: clearing a value in Obsidian leaves its name behind. */
@@ -327,18 +355,23 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * deployment, and they are exactly the two it cannot see.
      *
      * <p>The probe is named with a leading dot, which Obsidian ignores, and deleted in a
-     * {@code finally} — the vault is somebody's own folder, and the front end polls this.
+     * {@code finally} — the vault is somebody's own folder, and this runs every minute.
+     *
+     * <p>A missing vault is reported and never created. An empty one in its place would read as every
+     * note having been deleted, and those meetings would be paid for again.
      */
     @Override
     public ProviderHealth checkHealth() {
         Path probe = null;
         try {
-            Files.createDirectories(vault);
+            if (Files.notExists(vault)) {
+                return ProviderHealth.down("there is no vault at " + vault + ". The first note creates it");
+            }
             probe = Files.createTempFile(vault, ".cka-health-", ".tmp");
             Files.writeString(probe, "ok");
             return ProviderHealth.up("vault writable at " + vault);
         } catch (Exception e) {
-            return ProviderHealth.down("cannot write to the vault at " + vault + ": " + e.getMessage());
+            return ProviderHealth.down("cannot write to the vault at " + vault, e);
         } finally {
             if (probe != null) {
                 try {

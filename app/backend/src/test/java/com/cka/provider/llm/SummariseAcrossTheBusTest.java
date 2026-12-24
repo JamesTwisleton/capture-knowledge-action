@@ -12,6 +12,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.SummariseStage;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.testsupport.InMemoryEventBus;
@@ -63,7 +64,7 @@ class SummariseAcrossTheBusTest {
                         .modelName("claude-sonnet-5")
                         .build());
 
-        new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
+        startTheStage(bus);
 
         var chainId = UUID.randomUUID();
         var content = CapturedContent.builder()
@@ -121,7 +122,7 @@ class SummariseAcrossTheBusTest {
 
         var published = new ArrayList<ContentSummarised>();
         bus.subscribe("test", ContentSummarised.class, published::add);
-        new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
+        startTheStage(bus);
 
         bus.publish(ContentCaptured.builder()
                 .pipelineId("default")
@@ -136,5 +137,10 @@ class SummariseAcrossTheBusTest {
 
         assertThat(published).hasSize(1);
         assertThat(published.getFirst().summary().promptVersion()).isEqualTo(1);
+    }
+
+    private void startTheStage(InMemoryEventBus bus) {
+        var llm = new LangChain4jLlmProvider(chat, prompts);
+        new SummariseStage(_ -> new ProviderSet(llm, null, null, null), bus).start();
     }
 }

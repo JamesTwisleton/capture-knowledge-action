@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { request, type Ticket } from './api';
+import { NoAccess, request, type Ticket } from './api';
 
 const AGAIN_AFTER_MS = 60_000;
 
@@ -25,7 +25,9 @@ export function useTickets(ids: string[]) {
         setBusy(false);
       },
       (e: Error) => {
-        setProblem(e.message);
+        setProblem(
+          e instanceof NoAccess ? 'Your access does not include ticket titles.' : `Its title could not be read. ${e.message}`,
+        );
         setTimeout(() => setBusy(false), AGAIN_AFTER_MS);
       },
     );
@@ -36,7 +38,7 @@ export function useTickets(ids: string[]) {
     /** What to say when `find` has nothing. */
     missing: (id: string) => {
       if (lookedFor.includes(id)) return 'Not among the open tickets.';
-      return problem ? `Its title could not be read. ${problem}` : 'Reading its title…';
+      return problem ?? 'Reading its title…';
     },
   };
 }

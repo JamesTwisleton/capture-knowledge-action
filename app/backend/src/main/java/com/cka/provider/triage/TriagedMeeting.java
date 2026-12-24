@@ -20,6 +20,6 @@ public record TriagedMeeting(
         STORED
     }
 
-    /** An action that was accepted and is being applied is in none of these. */
+    /** An action that is being applied, or whose failure was dismissed, is in none of these. */
     public record Counts(int pending, int applied, int failed, int rejected) {}
 }

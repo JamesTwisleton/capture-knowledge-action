@@ -3,12 +3,13 @@
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
+#                                               (store a password first, to sign in to it)
 #
 # Each criterion is its own file under scripts/tests/, named to match — find out why
 # one failed by opening one short file, not searching one long one. Once the stack is
 # healthy most of them don't depend on each other, so they run in three phases (read-only
 # checks together, then the two that force a recompile — see run_phase below for why
-# those are split — then t04 alone, because it stops the backend): the checks were never
+# those are split — then the rest one at a time): the checks were never
 # what made this slow, the cold Docker build and Maven resolve were.
 #
 # New to bash? scripts/tests/lib.sh's header comment explains the idioms shared with
@@ -43,6 +44,20 @@ all_healthy() { for s in $SERVICES; do healthy "$s" || return 1; done; }
 
 # Compose needs a .env; it is gitignored, so CI starts from the committed template.
 [ -f .env ] || cp .env.example .env
+
+env_value() { sed -n "s/^$1=//p" .env | tail -1; }
+case "$(env_value SPRING_PROFILES_ACTIVE)" in
+  *production*) echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1 ;;
+esac
+# The local account's password, looked for where the backend does and in the same order: its secret
+# file, then the environment, then .env. With none, one is made up for this run, which Compose passes on.
+password_file=data/secrets/cka.access.local-password
+if [ -f $password_file ]; then
+  CKA_LOCAL_PASSWORD=$(cat $password_file 2>/dev/null) && [ -n "$CKA_LOCAL_PASSWORD" ] \
+    || { echo "$password_file is empty, or you may not read it, so these checks cannot sign in."; exit 1; }
+fi
+CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(env_value CKA_LOCAL_PASSWORD)}"
+export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 
 # Both containers run as UID 1000, matching a real developer's usual host UID — but CI
 # checks the repo out as the runner's own account, which isn't UID 1000 and leaves the
@@ -182,10 +197,14 @@ run_phase scripts/tests/t01_environment.test.sh scripts/tests/t01_debugger.test.
 # They don't touch each other's files or services, so they still run together.
 run_phase scripts/tests/t01_hot_reload_backend.test.sh scripts/tests/t03_hot_reload_frontend.test.sh
 
-# Phase 3: destructive, and therefore alone and last. t04 stops the backend container to
+# Phase 3: one at a time. t04 stops the backend container to
 # prove the page goes red, which would fail every other check in the suite if it ran
 # alongside them. It restores the backend on its way out, including on failure, so a
 # KEEP_UP=1 run still leaves a working stack behind.
+#
+# t26 goes just before it, on its own: it drives a browser, and Chrome beside phase 2's compilers
+# is the contention that phase exists to avoid.
+run_phase scripts/tests/t26_sign_in.test.sh
 run_phase scripts/tests/t04_connectivity.test.sh
 
 # After t04, because it restarts the broker.

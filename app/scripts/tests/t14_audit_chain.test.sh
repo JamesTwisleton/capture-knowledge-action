@@ -22,7 +22,7 @@ DB_FILE="data/db/$(basename "${DB_PATH:-/data/db/cka.db}")"
 
 # Asked of the running backend through Boot's own Flyway endpoint, the same way t10 asks: it
 # reports what this application applied, rather than what the repository happens to contain.
-REPORT=$(curl -fsS -m 5 "http://localhost:${BACKEND_PORT:-8080}/actuator/flyway" || true)
+REPORT=$(signed_in_get /actuator/flyway || true)
 
 echo "$REPORT" | grep -q '"script":"V2__audit_entry_decision_chain.sql"' \
   && pass "Flyway applied V2__audit_entry_decision_chain.sql in this environment" \

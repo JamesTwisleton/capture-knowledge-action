@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,7 +41,9 @@ import com.cka.core.event.ActionFailed;
 import com.cka.core.event.ActionProposed;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
@@ -107,10 +110,9 @@ class ActionStageTest {
         var audit = new AuditTrail(store, bus, Clock.systemUTC());
         audit.start();
         new ActionStage(
-                        decision,
-                        workItems,
+                        _ -> new ProviderSet(null, null, decision, workItems),
                         new CommentPolicy(true),
-                        () -> thresholds,
+                        _ -> thresholds,
                         maxAutomaticComments,
                         judgingLimit,
                         new TriggerPhrase("for the rubber duck"),
@@ -183,6 +185,28 @@ class ActionStageTest {
         assertThat(actions(ActionProposed.class))
                 .extracting(Action::confidence, Action::excerpt)
                 .containsExactly(tuple(0.8, second));
+    }
+
+    @Test
+    @DisplayName("A line moved while a meeting is being judged is used from the next meeting on")
+    void aMovedLineIsUsedFromTheNextMeeting() {
+        pool = List.of(ticket("142"));
+        when(decision.scoreMentions("Tom: the login bug.", pool)).thenAnswer(_ -> {
+            thresholds = Thresholds.builder()
+                    .mention(0.7)
+                    .mentionFloor(0.5)
+                    .close(0.85)
+                    .build();
+            return answer(Map.of("142", 0.8), 0);
+        });
+
+        store("Tom: the login bug.");
+        store("Tom: the login bug.");
+
+        assertThat(audited)
+                .filteredOn(entry -> entry.actionType() == ActionType.COMMENT)
+                .extracting(AuditEntry::step, AuditEntry::confidence, AuditEntry::threshold)
+                .containsExactly(tuple(AuditStep.ACTION_PROPOSED, 0.8, 0.9), tuple(AuditStep.ACTION_APPLIED, 0.8, 0.7));
     }
 
     @Test
@@ -403,7 +427,7 @@ class ActionStageTest {
                         .threshold(0.85)
                         .decidedBy(MODEL)
                         .build());
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), anyBoolean());
     }
 
     @Test
@@ -497,7 +521,7 @@ class ActionStageTest {
         verify(decision, never()).requestedChange(any(), any());
         assertThat(requestsNotProposed()).isEmpty();
         assertThat(actions(ActionProposed.class)).isEmpty();
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), anyBoolean());
     }
 
     @Test
@@ -547,7 +571,9 @@ class ActionStageTest {
         wireTheStageAlone();
         var transcript = said.equals("two passages") ? "a".repeat(Transcript.PASSAGE_LENGTH) + "\n" + said : said;
 
-        assertThatThrownBy(() -> store(transcript)).hasMessageContaining("took over 0 minutes");
+        assertThatThrownBy(() -> store(transcript))
+                .hasMessageContaining("took over 0 minutes")
+                .isInstanceOf(DecisionFailedException.class); // so another provider is offered (T17)
 
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).never()).requestedChange(any(), any());
@@ -617,6 +643,20 @@ class ActionStageTest {
                 .satisfiesExactly(
                         invented -> assertThat(invented).contains("scored 1 tickets it was not asked about"),
                         missing -> assertThat(missing).contains("156"));
+    }
+
+    @Test
+    @DisplayName("Why the judging failed is still said when the audit trail cannot be written (T17)")
+    void theReasonSurvivesABrokenAuditTrail() {
+        when(decision.scoreMentions(any(), any())).thenThrow(new IllegalStateException("Jev answered 503"));
+        wireTheStageAlone();
+        doThrow(new IllegalStateException("the database is locked"))
+                .when(store)
+                .record(argThat(entry -> entry != null && entry.step() == AuditStep.JUDGING_FAILED));
+
+        assertThatThrownBy(() -> store("Tom: 142."))
+                .isInstanceOf(DecisionFailedException.class)
+                .hasMessage("Jev answered 503");
     }
 
     @ParameterizedTest

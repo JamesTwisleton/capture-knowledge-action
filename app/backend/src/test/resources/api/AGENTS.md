@@ -13,6 +13,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `unstored.json`, `unstored-retry-request.json` | `GET /api/captures/unstored`, `POST …/retry` | T09, exists |
 | `actions.json` | `GET /api/actions`, and the reply to a decision | T15 B |
 | `decide-request.json` | `POST /api/actions/accept`, `POST /api/actions/reject` | T15 B |
+| `actions.json`, one item of it | The reply to `POST /api/actions/{id}/retry` and `…/dismiss`, which take `{}` | T17 |
+| `failed-steps.json` | `GET /api/failed-steps`. One item of it is the reply to `POST …/{id}/retry`, `…/switch` and `…/dismiss`, which take `{}` | T17 |
 | `work-items.json` | `GET /api/work-items` | T15 B |
 | `unmatched-mentions.json` | `GET /api/unmatched-mentions`. One item of it is the reply to a link or a dismissal | T15 C, T23 |
 | `link-request.json` | `POST /api/unmatched-mentions/{id}/link`. `…/dismiss` takes `{}` | T23 |
@@ -20,24 +22,45 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| `not-found.json` | Every refused request, as `application/problem+json` | T15 B |
+| No file | `GET /api/me`: `name`, `role` (null if nobody listed them) and `csrfToken` | T26 |
+| `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
-- **The files tell one story**: two meetings, and seven actions covering every state a person sees.
+- **The files tell one story**: two meetings, and seven actions in every state but two.
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
-  down, so that it shows all three states.
+  down, so that it shows all three states. `failed-steps.json` is a later moment too: judging the stand-up has
+  failed, and a third meeting's note could not be written.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
-- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED` or `FAILED`. No example shows
-  `ACCEPTED`: a person said yes and the ticket system has not answered yet, usually for about a second.
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. Two have no
+  example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
+  count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
+- **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
+  "Retry all" is one request for each failure on the screen.
+- **A failed step is about a whole meeting**, or one entry in a list or the audit chain, and never about one ticket.
+  Its `step` is `summarise`, `knowledge` (writing the note), `action` (judging), `audit` or `triage` (listing). Its
+  `state` is `FAILED` or `RETRYING` in the list, and in a reply also `DONE` or `DISMISSED`.
+- **A retry of a step is answered at once, as `RETRYING`**, because judging can take 25 minutes. Read the list
+  again: the step is gone if it worked, and `FAILED` with the new reason if not.
+- **"Switch provider" is `switchTo` or `whyNotSwitch`**, never both: the provider to offer, or the reason to show
+  beside a grey button. On an action, `whyNotSwitch` is set when it is `FAILED`; no other tracker has the ticket.
+- **`chainId` and `meetingTitle` are null on a failed step CKA cannot read.** It can only be dismissed.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
+- **Moving a line names one line and `from`, where the person saw it.** If the line has moved since, or would
+  cross or meet the other, the answer is a 409 and nothing moves. `close` cannot be moved.
+- **To apply a suggestion, send its `to` and `from` back exactly as they came**: `to` as `mention` for
+  `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
+- **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
-- **An error has this body when the request is refused**: a 4xx, or a 502 or 503 with a reason. A 500 is
+- **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with
+  Boot's own JSON.
+- **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is
   Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
 - Everything is invented. Never paste in a real meeting, ticket or link.

@@ -25,6 +25,8 @@ check before assuming it still is).
 - **Check before you build** — read the existing source before implementing a ticket; an earlier
   one may already have covered part of it.
 - Every acceptance criterion gets a test that runs in CI.
+- **Every call goes through `lib/api.ts`**, which sends the session's cookie, and with a change its token (T26). It
+  asks `/api/me` just before each change, because one sent after the session has ended gets a 403, not a 401.
 
 ## Layout
 

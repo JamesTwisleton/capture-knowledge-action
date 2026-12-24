@@ -27,7 +27,7 @@ export default function TriagePage() {
       <p className="lede">What CKA wants to do to a ticket and needs an answer for, and what became of the rest.</p>
 
       {/* Once there are cards, "cannot connect" goes in a place kept for it. A line above would push the buttons down. */}
-      <Section title="Waiting for you" polled={{ ...waiting, problem: waiting.data ? undefined : waiting.problem }}>
+      <Section title="Waiting for an answer" polled={{ ...waiting, problem: waiting.data ? undefined : waiting.problem }}>
         {(actions) => (
           <Waiting
             waiting={actions}

@@ -2,13 +2,14 @@
 
 Spring wiring that is about *which* implementation and *when* it starts, not about how any one
 of them works. Vendor-specific beans stay beside their provider — `RabbitEventBusConfiguration`
-in `provider/eventbus`, `AnthropicChatModelConfiguration` in `provider/llm` — because that is a
+in `provider/eventbus`, `LangChain4jConfiguration` in `provider/llm` — because that is a
 detail of one implementation, while this package is the composition of the whole.
 
 | | |
 |---|---|
+| `ProvidersConfiguration` | Builds the one pipeline's providers by the names in the settings (T25) |
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
-| `TriageConfiguration` | Builds the triage service, and fails what the last stop interrupted before the web server starts |
+| `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 | `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |

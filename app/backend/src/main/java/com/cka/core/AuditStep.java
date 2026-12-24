@@ -7,9 +7,6 @@ import java.util.Set;
  * One per pipeline event, and one each for what has no event because no <em>stage</em> is waiting on
  * it: what judging a meeting found and did not act on, and what a human decided in triage, which is
  * final and not a request to anyone else (PRD 9.1).
- *
- * <p>Not the whole chain as the PRD now describes it. A human changing an action threshold is itself
- * an audited decision (PRD 9.2), and its step arrives with the code that writes it, in T23's third part.
  */
 public enum AuditStep {
     CONTENT_CAPTURED,
@@ -24,6 +21,10 @@ public enum AuditStep {
     MENTIONS_IGNORED,
     /** The decision or work item provider failed, so nothing in the meeting was judged. */
     JUDGING_FAILED,
+    /** A person had a step that failed for the whole meeting tried again, or sent to another provider. */
+    STEP_RETRIED,
+    /** A person gave such a step up. */
+    STEP_DISMISSED,
     /** Somebody used the trigger phrase about a ticket, and nothing was proposed. */
     REQUEST_NOT_PROPOSED,
     /** One per meeting: how many comments passed the threshold and wait for a person anyway. */
@@ -31,8 +32,14 @@ public enum AuditStep {
     ACTION_PROPOSED,
     ACTION_ACCEPTED,
     ACTION_REJECTED,
+    /** A person had a failed action tried again. How that went is the next step. */
+    ACTION_RETRIED,
+    /** A person gave a failed action up. */
+    ACTION_DISMISSED,
     ACTION_APPLIED,
-    ACTION_FAILED;
+    ACTION_FAILED,
+    /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
+    THRESHOLD_CHANGED;
 
     /**
      * Static, not an instance member: initialised after the constants, which is what lets it
@@ -44,7 +51,7 @@ public enum AuditStep {
      * The steps a human decides <em>about an action</em>, and so the ones the trust ramp counts
      * (PRD 9.2) and the front end shows as accept/reject history. An action CKA applied by itself
      * is {@link #ACTION_APPLIED} and is deliberately not one of these: it is not evidence of what
-     * a person thinks of that action type.
+     * a person thinks of that action type. Nor is a retry or a dismissal, which answers a failure.
      *
      * <p><strong>Do not widen this set with mention decisions.</strong> PRD 9.2 now describes two
      * kinds of learning from two different sets of decisions: the trust score, which decides

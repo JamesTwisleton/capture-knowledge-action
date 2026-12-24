@@ -1,11 +1,13 @@
 # `lib/` — talking to the back end
 
 Pages ask through `api.ts` and never call `fetch` themselves, so what every call needs has one place to go.
-**Sign-in (T26) needs changes here**, among them dropping the last answer when somebody is signed out. The
-[walkthrough](../../../docs/delivery/walkthroughs/T16-A.md#merging-with-sign-in-pr-46) lists them.
 
 - `usePolled(path)` asks every 3 seconds, and stops while the tab is hidden. Only the newest request counts. It keeps
   the last good answer when a request fails.
+- Every call sends the session's cookie, and a change sends the session's token too (T26). After a 401 or 403 the last
+  answer is dropped, so that a signed-out person leaves nothing on the screen.
+- `useMe()` is who is signed in, learnt from `/api/me` before the first answer is given to a page. `useMayDecide()` is
+  whether to show them the buttons that change something.
 - `request(path, body)` sends a change, as a POST. What it throws has a message to show: the back end's own `detail`
   when there is one.
 - A call that gets no answer in 10 seconds has failed. A change may still have been made, so refresh after a
