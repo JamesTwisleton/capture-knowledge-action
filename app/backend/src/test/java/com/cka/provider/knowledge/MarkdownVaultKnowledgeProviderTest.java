@@ -1,18 +1,23 @@
 package com.cka.provider.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -84,8 +89,130 @@ class MarkdownVaultKnowledgeProviderTest {
         assertThat(noteAt(page.id()))
                 .contains("- #142 — agreed done, to be closed.")
                 .contains("Priya: #142 is merged and verified, so it can be closed.")
-                .contains("## Summary")
-                .contains("## Transcript");
+                .contains("\n# Summary\n")
+                .contains("\n# Transcript\n");
+    }
+
+    @Test
+    @DisplayName("A stored note's title reads back exactly as it was written")
+    void aStoredTitleReadsBackExactly() throws IOException {
+        // The reconciler compares these against the capture record character for character, so
+        // a title that does not survive render's quoting reads as a deleted note.
+        var awkward = "Planning: \"Q4\" \\ backlog";
+        provider().store(content(awkward), SUMMARY);
+        Files.writeString(vault.resolve("My own note.md"), "No front matter here.");
+
+        assertThat(provider().storedTitles().titles()).containsExactly(awkward);
+    }
+
+    @Test
+    @DisplayName("A note Obsidian has edited, or that was filed into a folder, is still found")
+    void aNoteObsidianEditedOrFiledIsStillFound() throws IOException {
+        // Editing any property in Obsidian's panel rewrites the front matter, title unquoted, and
+        // filing a note into a folder moves it. Missing either would read as a deleted note, and
+        // the meeting would be summarised again.
+        Files.createDirectories(vault.resolve("Refinements"));
+        Files.writeString(
+                vault.resolve("Refinements/Edited.md"), "---\ntitle: Sprint Refinement\ntags:\n  - q4\n---\n\nBody.");
+        Files.createDirectories(vault.resolve(".trash"));
+        Files.writeString(vault.resolve(".trash/Gone.md"), "---\ntitle: \"Retro\"\n---\n");
+
+        assertThat(provider().storedTitles().titles()).containsExactly("Sprint Refinement");
+    }
+
+    @Test
+    @DisplayName("A note whose front matter cannot be read makes the answer incomplete, not empty")
+    void unreadableFrontMatterMakesTheAnswerIncomplete() throws IOException {
+        // Somebody's own note, opening with a rule. It must not hide the notes beside it.
+        Files.writeString(vault.resolve("Mine.md"), "---\nAgenda: items: x\n---\n");
+        provider().store(content("Retro"), SUMMARY);
+
+        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+    }
+
+    @Test
+    @DisplayName("A title Obsidian left unquoted is read as written, not as a time or a date")
+    void anUnquotedTitleIsReadAsWritten() throws IOException {
+        Files.writeString(vault.resolve("a.md"), "---\ntitle: 1:1\n---\n");
+        Files.writeString(vault.resolve("b.md"), "---\ntitle: 2026-11-08\n---\n");
+
+        assertThat(provider().storedTitles())
+                .isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("1:1", "2026-11-08"), true));
+    }
+
+    @Test
+    @DisplayName("A note filed into a folder that is a link is still found")
+    void aNoteFiledIntoALinkedFolderIsFound(@TempDir Path elsewhere) throws IOException {
+        Files.writeString(elsewhere.resolve("Filed.md"), "---\ntitle: Retro\n---\n");
+        Files.createSymbolicLink(vault.resolve("Archive"), elsewhere);
+
+        assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+    }
+
+    @Test
+    @DisplayName("A linked folder that is out of reach makes the answer incomplete, not empty")
+    void aLinkThatLeadsNowhereMakesTheAnswerIncomplete() throws IOException {
+        Files.createSymbolicLink(vault.resolve("Archive"), vault.resolve("unmounted"));
+
+        assertThat(provider().storedTitles().complete()).isFalse();
+    }
+
+    @Test
+    @DisplayName("A vault that is a link leading nowhere is an error, not an empty vault")
+    void aVaultThatLeadsNowhereIsAnError() throws IOException {
+        var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("unmounted"));
+        var provider = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
+
+        assertThatThrownBy(provider::storedTitles).isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
+    @DisplayName("A link back to a folder already being read does not stop the check")
+    void aLinkLoopDoesNotMakeTheAnswerIncomplete() throws IOException {
+        Files.createSymbolicLink(vault.resolve("Loop"), vault);
+
+        assertThat(provider().storedTitles().complete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A vault reached through a link is read like any other")
+    void aVaultReachedThroughALinkIsRead() throws IOException {
+        Files.createDirectories(vault.resolve("real"));
+        var link = Files.createSymbolicLink(vault.resolve("link"), vault.resolve("real"));
+        var linked = new MarkdownVaultKnowledgeProvider(link.toString(), CLOCK);
+        linked.store(content("Retro"), SUMMARY);
+
+        assertThat(linked.storedTitles().titles()).containsExactly("Retro");
+    }
+
+    @Test
+    @DisplayName("A folder that cannot be opened makes the answer incomplete, unless it is a hidden one")
+    void aFolderThatCannotBeOpenedMakesTheAnswerIncomplete() throws IOException {
+        provider().store(content("Retro"), SUMMARY);
+        var hidden = Files.createDirectories(vault.resolve(".locked"));
+        var shown = Files.createDirectories(vault.resolve("locked"));
+        // Root opens anything, as in a container; there is nothing to see there.
+        assumeFalse("root".equals(System.getProperty("user.name")));
+        try {
+            Files.setPosixFilePermissions(hidden, Set.of());
+            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), true));
+
+            Files.setPosixFilePermissions(shown, Set.of());
+            assertThat(provider().storedTitles()).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of("Retro"), false));
+        } finally {
+            Files.setPosixFilePermissions(hidden, PosixFilePermissions.fromString("rwx------"));
+            Files.setPosixFilePermissions(shown, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    @DisplayName("A vault that is not there throws rather than reporting no notes")
+    void aMissingVaultThrows() {
+        // "No notes" would have the reconciler forget every meeting and re-summarise the folder.
+        var missing =
+                new MarkdownVaultKnowledgeProvider(vault.resolve("not-mounted").toString(), CLOCK);
+
+        assertThatThrownBy(missing::storedTitles).isInstanceOf(UncheckedIOException.class);
     }
 
     @Test
@@ -118,7 +245,90 @@ class MarkdownVaultKnowledgeProviderTest {
                 .store(content("Sprint Refinement 2026-10-07"), SUMMARY)
                 .id());
 
-        assertThat(note).contains("[[Sprint Refinement]]");
+        assertThat(note).contains("Capture type: [[Sprint Refinement]]");
+    }
+
+    @Test
+    @DisplayName("An undetermined type says so, and is not a wiki link")
+    void anUndeterminedTypeSaysSo() throws IOException {
+        // [[Unknown]] would give Obsidian a page collecting every note CKA could not identify,
+        // which is a worse thing to have than no page. The line says which prompt ran instead.
+        var undetermined = CapturedContent.builder()
+                .sourceUri("https://drive.google.test/x")
+                .title("Copy of Meeting started 2026/06/27 21:43 BST")
+                .contentType(CapturedContent.UNKNOWN_CONTENT_TYPE)
+                .transcript("Priya: hello.")
+                .build();
+
+        var note = noteAt(provider().store(undetermined, SUMMARY).id());
+
+        assertThat(note).contains("Capture type: unknown, used default summary prompt");
+        assertThat(note).doesNotContain("[[Unknown]]");
+    }
+
+    @Test
+    @DisplayName("The note says who summarised it, not only the front matter")
+    void theNoteSaysWhoSummarisedIt() throws IOException {
+        // The front matter is Obsidian's property panel and the search index; this is for the
+        // person reading the page, who should not have to open a drawer to learn which model
+        // wrote what they are reading.
+        var note =
+                noteAt(provider().store(content("Sprint Refinement"), SUMMARY).id());
+
+        assertThat(note).contains("Summarised by anthropic/claude-sonnet-5, prompt v3");
+    }
+
+    @Test
+    @DisplayName("A summary's own headings are pushed below the section heading above them")
+    void aSummarysOwnHeadingsArePushedBelow() throws IOException {
+        // An LLM writes whatever heading levels it likes, and in practice starts at "#". Left
+        // alone, its first heading renders *larger* than the "Summary" heading above it and the
+        // page reads as three documents pasted together.
+        var withHeadings = Summary.builder()
+                .text("# Meeting Summary\n\n## What was decided\n\n- A thing.\n\n### Detail\n\nMore.")
+                .producedBy(SUMMARY.producedBy())
+                .promptVersion(1)
+                .build();
+
+        var note = noteAt(
+                provider().store(content("Sprint Refinement"), withHeadings).id());
+
+        assertThat(note).contains("\n# Summary\n");
+        assertThat(note).contains("\n## Meeting Summary\n");
+        assertThat(note).contains("\n### What was decided\n");
+        assertThat(note).contains("\n#### Detail\n");
+        // The model's structure survives the shift; only its depth changes.
+        assertThat(note).doesNotContain("\n# Meeting Summary");
+    }
+
+    @Test
+    @DisplayName("A comment inside a code block in a summary is not mistaken for a heading")
+    void aCommentInACodeBlockIsNotAHeading() throws IOException {
+        var withCode = Summary.builder()
+                .text("# Decisions\n\n```bash\n# install deps\nnpm ci\n```")
+                .producedBy(SUMMARY.producedBy())
+                .promptVersion(1)
+                .build();
+
+        var note =
+                noteAt(provider().store(content("Sprint Refinement"), withCode).id());
+
+        assertThat(note).contains("## Decisions").contains("\n# install deps\n");
+    }
+
+    @Test
+    @DisplayName("A summary that already starts below the section heading is left alone")
+    void aSummaryThatAlreadyStartsBelowIsLeftAlone() throws IOException {
+        var alreadyDeep = Summary.builder()
+                .text("## Decisions\n\n- A thing.")
+                .producedBy(SUMMARY.producedBy())
+                .promptVersion(1)
+                .build();
+
+        var note = noteAt(
+                provider().store(content("Sprint Refinement"), alreadyDeep).id());
+
+        assertThat(note).contains("## Decisions").doesNotContain("### Decisions");
     }
 
     @Test
