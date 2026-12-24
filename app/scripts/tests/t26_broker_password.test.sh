@@ -30,7 +30,8 @@ password=$(broker cat /run/broker/spring.rabbitmq.password)
 [ "${#password}" -ge 30 ] || fail "the broker's password has only ${#password} characters"
 shown=""
 look() { # a command whose output must not contain the password, which grep must not get as an argument
-  "$@" 2>&1 | grep -F -f <(printf '%s' "$password") >/dev/null && shown="$shown, $1 $2 $3" || true
+  local output; output=$("$@" 2>&1) || fail "could not look in: $1 $2 $3"
+  ! grep -F -f <(printf '%s' "$password") >/dev/null <<<"$output" || shown="$shown, $1 $2 $3"
 }
 look docker inspect $(docker compose ps -aq)
 look docker compose logs
@@ -51,18 +52,18 @@ docker compose exec -T backend cat "/run/secrets/cka/$name" </dev/null >/dev/nul
   || fail "the backend cannot read app/secrets"
 rm -f "secrets/$name"
 
-# An installation from before this change, where guest has its default password.
-broker rabbitmqctl -q change_password guest guest
+# An older installation: guest has its default password, and cka is not what the file says.
+broker rabbitmqctl -q add_user guest guest >/dev/null 2>&1 || broker rabbitmqctl -q change_password guest guest
 broker rabbitmqctl -q set_user_tags guest administrator
-[ "$(as_guest)" = 200 ] || fail "guest was not given its old password back, so the next check proves nothing"
-
+broker rabbitmqctl -q change_password cka something-else
 echo "  restarting the broker…"
 docker compose restart event-bus >/dev/null 2>&1
 wait_for 120 backend_signed_in \
-  && pass "after an upgrade, the backend signs in again" \
+  && pass "after an upgrade, the backend signs in" \
   || fail "after an upgrade, the backend cannot sign in"
-[ "$(as_guest)" = 401 ] \
-  && pass "after an upgrade, the default password no longer works" \
+broker rabbitmqctl -q authenticate_user guest guest >/dev/null 2>&1 && [ "$(as_guest)" = 401 ] \
+  && pass "after an upgrade, the default password is refused even though it is right" \
   || fail "after an upgrade, RabbitMQ answers guest:guest with $(as_guest), not 401"
+broker rabbitmqctl -q delete_user guest
 
 exit $(( FAILURES > 0 ))

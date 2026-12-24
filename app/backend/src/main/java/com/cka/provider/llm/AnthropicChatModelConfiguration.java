@@ -53,7 +53,8 @@ class AnthropicChatModelConfiguration {
                     + "CKA_PROVIDER_LLM=none to start the stack without an LLM provider at all.");
         }
         return AnthropicChatModel.builder()
-                .apiKey(apiKey)
+                // A stray line ending would make the HTTP client refuse the key, and print it.
+                .apiKey(apiKey.strip())
                 .modelName(environment.getProperty("cka.llm.model", "claude-sonnet-5"))
                 .maxTokens(environment.getProperty("cka.llm.max-tokens", Integer.class, 8192))
                 .timeout(Duration.ofSeconds(environment.getProperty("cka.llm.timeout-seconds", Long.class, 180L)))

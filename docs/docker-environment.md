@@ -93,15 +93,16 @@ Enter. Nothing appears as you paste.
 (umask 077; read -rs v && printf %s "$v" > secrets/cka.llm.api-key)
 ```
 
-Then `docker compose restart backend`. A file wins over a value in `.env`. Keys already in `.env` still
-work, but `docker inspect` shows them; delete the line once the file is in place. On Linux your account
-must have UID 1000, or the backend cannot read the files.
+Then `docker compose restart backend`. A key already in `.env`, such as `LLM_API_KEY`, still works, but
+`docker inspect` shows it. The file wins over that line, so once it is in place delete the line and run
+`docker compose up -d`. On Linux your account must have UID 1000, or the backend cannot read the files.
 
 ### RabbitMQ's password
 
 There is nothing to set. The broker makes a password at its first start and keeps it in a Docker
 volume that only it and the backend mount. It applies the password at every start, so an older
-installation moves to it too. The default account, `guest`, can no longer sign in. `RABBITMQ_USER`, `RABBITMQ_PASS` and `EVENT_BUS_MGMT_PORT` in an older `.env` do nothing now.
+installation moves to it too. The default account, `guest`, is refused. `RABBITMQ_USER`,
+`RABBITMQ_PASS` and `EVENT_BUS_MGMT_PORT` in an older `.env` do nothing now.
 
 RabbitMQ's management page is not published, because CKA does not need it. To look at it, create
 `app/docker-compose.override.yml`, which Compose picks up and Git ignores, and run

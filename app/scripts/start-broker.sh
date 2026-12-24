@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts RabbitMQ with a password nobody chose. Runs in the event-bus container, not by you.
 #
-# RabbitMQ's own setting for a password counts only when its data is first created, so an existing
-# installation would keep its old one. Definitions are applied at every start instead.
+# RabbitMQ's own setting for a password counts only when its data is first created, so it could not
+# replace the one an older installation has. Definitions are applied at every start instead.
 set -euo pipefail
 umask 077
 
@@ -15,15 +15,18 @@ fi
 echo cka >"$secrets/spring.rabbitmq.username"
 chmod 444 "$secrets"/* # the backend runs as another user
 
-# Earlier versions created "guest" with the password "guest". An empty hash means it cannot sign in.
 cat >/etc/rabbitmq/cka.json <<JSON
 {"users": [
-   {"name": "cka", "password": "$(cat "$password")", "tags": "administrator"},
-   {"name": "guest", "password_hash": "", "tags": ""}],
+   {"name": "cka", "password": "$(cat "$password")", "tags": "administrator"}],
  "vhosts": [{"name": "/"}],
  "permissions": [{"user": "cka", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"}]}
 JSON
-echo 'load_definitions = /etc/rabbitmq/cka.json' >/etc/rabbitmq/conf.d/90-cka.conf
+# An older installation still has "guest" with the password "guest". RabbitMQ normally accepts it only
+# from its own machine, which here is this container. The Docker image turns that off.
+cat >/etc/rabbitmq/conf.d/90-cka.conf <<CONF
+load_definitions = /etc/rabbitmq/cka.json
+loopback_users.guest = true
+CONF
 chown rabbitmq /etc/rabbitmq/cka.json /etc/rabbitmq/conf.d/90-cka.conf
 
 exec docker-entrypoint.sh rabbitmq-server
