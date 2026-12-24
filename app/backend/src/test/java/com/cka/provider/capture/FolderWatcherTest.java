@@ -155,6 +155,16 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A meeting is still in the folder after it is handed on, and other files are not meetings (T19)")
+    void namesTheMeetingsInTheFolder() {
+        aMeetingCalled("Planning");
+        folder.put("Shopping list", "");
+        watcher.pollOnce(captured::add);
+
+        assertThat(watcher.titles()).containsExactly("Planning");
+    }
+
+    @Test
     @DisplayName("The content type is the meeting's own name, so an unknown one gets the fallback prompt")
     void theContentTypeIsTheMeetingName() {
         // PRD 7.6 keys prompts by content type and PromptStore already falls back to General for
