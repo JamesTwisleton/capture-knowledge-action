@@ -53,13 +53,17 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * T08's acceptance criterion: a fake {@code KnowledgeStored} event with stubbed tickets produces a
@@ -67,6 +71,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * whatever the model says.
  */
 @DisplayName("The gates between stored knowledge and an action (T08)")
+@ExtendWith(OutputCaptureExtension.class)
 class ActionStageTest {
 
     private static final Provenance MODEL =
@@ -108,6 +113,13 @@ class ActionStageTest {
                         bus,
                         audit)
                 .start();
+    }
+
+    @AfterEach
+    void everythingStaysInThePipelineItCameFromAndNoLogLineShowsIt(CapturedOutput output) {
+        assertThat(output).doesNotContain("team-b");
+        assertThat(bus.published()).allMatch(event -> event.pipelineId().equals("team-b"));
+        assertThat(audited).allMatch(entry -> entry.pipelineId().equals("team-b"));
     }
 
     // --- Check 1: mention
@@ -606,6 +618,7 @@ class ActionStageTest {
 
     private void store(String transcript) {
         bus.publish(KnowledgeStored.builder()
+                .pipelineId("team-b")
                 .chainId(CHAIN)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()

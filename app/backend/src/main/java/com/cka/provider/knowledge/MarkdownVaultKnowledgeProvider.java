@@ -53,9 +53,10 @@ import org.yaml.snakeyaml.resolver.Resolver;
  * so the vault opens in it, in any text editor, and directly in an LLM's context window. That is
  * the PRD's reason for choosing a folder of files over a database (7.3).
  *
- * <p>Only the title is read back, to notice a deleted note ({@link #storedTitles}). Mention
- * detection works from the {@code Knowledge} that {@code KnowledgeStage} puts on the bus, so the
- * rest of the format serves people and Obsidian, and is safe to change.
+ * <p>Only the title and the pipeline are read back, to notice a deleted note
+ * ({@link #storedTitles}). Mention detection works from the {@code Knowledge} that
+ * {@code KnowledgeStage} puts on the bus, so the rest of the format serves people and Obsidian,
+ * and is safe to change.
  */
 @Slf4j
 @Component
@@ -119,6 +120,15 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 protected void addImplicitResolvers() {}
             });
 
+    /**
+     * Whose a note with no pipeline is: every note written before the ID existed is the first
+     * pipeline's, as V7 says of the rows from that time.
+     */
+    private static final String PIPELINE_BEFORE_IDS = "default";
+
+    /** Prefixed, because a person's own {@code pipeline} property would make the note seem deleted. */
+    private static final String PIPELINE_PROPERTY = "cka-pipeline";
+
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
 
@@ -139,13 +149,13 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     @Override
-    public PageReference store(CapturedContent content, Summary summary) {
+    public PageReference store(String pipelineId, CapturedContent content, Summary summary) {
         Path note = null;
         Path partial = null;
         try {
             Files.createDirectories(vault);
             note = claimFilename(filenameFor(content.title()));
-            partial = writeToTempFile(render(content, summary));
+            partial = writeToTempFile(render(pipelineId, content, summary));
             // ATOMIC_MOVE alone: every other option is ignored when it is present, and on every
             // filesystem this runs on it replaces the target — which is the empty file claimed
             // above, never somebody else's note.
@@ -199,7 +209,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * count, and one odd note of somebody's own does not hide every other.
      */
     @Override
-    public StoredTitles storedTitles() {
+    public StoredTitles storedTitles(String pipelineId) {
         var titles = new HashSet<String>();
         var unreadable = new HashSet<Path>();
         try {
@@ -221,7 +231,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                             }
                             if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
                                 try {
-                                    var title = titleOf(file);
+                                    var title = titleOf(file, pipelineId);
                                     if (title != null) {
                                         titles.add(title);
                                     }
@@ -265,14 +275,14 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
 
     /**
      * The front matter's {@code title}, or {@code null} for a note with no front matter or no
-     * title in it — somebody's own note. Read as YAML rather than matched as a line, because
-     * Obsidian rewrites the front matter whenever a property is edited in its panel, and it
-     * writes a plain title unquoted.
+     * title in it — somebody's own note — or for another pipeline's. Read as YAML rather than
+     * matched as a line, because Obsidian rewrites the front matter whenever a property is edited
+     * in its panel, and it writes a plain title unquoted.
      *
      * <p>Decoded leniently: the scan stops at a byte count, which can fall inside a character,
      * and a stray byte further down a transcript has nothing to do with the title.
      */
-    private String titleOf(Path note) throws IOException {
+    private String titleOf(Path note, String pipelineId) throws IOException {
         String head;
         try (var in = Files.newInputStream(note)) {
             head = new String(in.readNBytes(FRONT_MATTER_SCAN_BYTES), StandardCharsets.UTF_8).replace("\uFEFF", "");
@@ -292,10 +302,19 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
             return null;
         }
         Object frontMatter = AS_TEXT.get().load(String.join("\n", lines.subList(1, end)));
-        if (frontMatter instanceof Map<?, ?> properties && properties.get("title") != null) {
+        if (frontMatter instanceof Map<?, ?> properties
+                && properties.get("title") != null
+                && pipelineId.equals(pipelineOf(properties))) {
             return String.valueOf(properties.get("title"));
         }
         return null;
+    }
+
+    /** Blank, or not text, counts as missing: clearing a value in Obsidian leaves its name behind. */
+    private static String pipelineOf(Map<?, ?> properties) {
+        return properties.get(PIPELINE_PROPERTY) instanceof String pipeline && !pipeline.isBlank()
+                ? pipeline
+                : PIPELINE_BEFORE_IDS;
     }
 
     /**
@@ -375,7 +394,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * top of a file; then the summary, which is what a person came for; then the transcript it
      * was made from.
      */
-    private String render(CapturedContent content, Summary summary) {
+    private String render(String pipelineId, CapturedContent content, Summary summary) {
         var sb = new StringBuilder();
         sb.append("---\n")
                 .append("content-type: ")
@@ -393,6 +412,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 .append('\n')
                 .append("prompt-version: ")
                 .append(summary.promptVersion())
+                .append('\n')
+                .append(PIPELINE_PROPERTY + ": ")
+                .append(yaml(pipelineId))
                 .append('\n')
                 .append("---\n\n");
 

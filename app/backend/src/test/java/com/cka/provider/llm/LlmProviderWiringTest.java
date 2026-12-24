@@ -123,6 +123,7 @@ class LlmProviderWiringTest {
         var summarised = new ArrayList<ContentSummarised>();
         bus.subscribe(ContentSummarised.class, summarised::add);
         bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://drive.google.com/file/refinement")

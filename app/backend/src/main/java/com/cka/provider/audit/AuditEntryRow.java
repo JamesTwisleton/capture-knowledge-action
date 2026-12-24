@@ -23,6 +23,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * decided" or "everything James rejected" an ordinary query, and the conversion is a line each.
  *
  * @param id          the ordering column, assigned by the database; {@code null} before insert
+ * @param pipelineId  the pipeline the chain belongs to
  * @param chainId     the chain's UUID as text, because SQLite has no UUID type and the driver
  *                    cannot bind one — converting at this boundary keeps that fact out of the core
  * @param step        mapped to its name by Spring Data's default enum handling
@@ -41,6 +42,7 @@ import org.springframework.data.relational.core.mapping.Table;
 @Table("audit_entry")
 record AuditEntryRow(
         @Id Long id,
+        String pipelineId,
         String chainId,
         AuditStep step,
         long recordedAt,
@@ -58,6 +60,7 @@ record AuditEntryRow(
     static AuditEntryRow of(AuditEntry entry) {
         return new AuditEntryRow(
                 null,
+                entry.pipelineId(),
                 entry.chainId().toString(),
                 entry.step(),
                 entry.recordedAt().toEpochMilli(),
@@ -74,6 +77,7 @@ record AuditEntryRow(
 
     AuditEntry toEntry() {
         return AuditEntry.builder()
+                .pipelineId(pipelineId)
                 .chainId(UUID.fromString(chainId))
                 .step(step)
                 .recordedAt(Instant.ofEpochMilli(recordedAt))

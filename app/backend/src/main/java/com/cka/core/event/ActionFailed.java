@@ -12,6 +12,7 @@ import lombok.NonNull;
  */
 @Builder
 public record ActionFailed(
+        @NonNull String pipelineId,
         @NonNull UUID chainId,
         @NonNull Action action,
         @NonNull String error) implements PipelineEvent {}

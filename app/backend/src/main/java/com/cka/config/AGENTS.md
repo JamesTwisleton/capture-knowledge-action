@@ -8,11 +8,14 @@ detail of one implementation, while this package is the composition of the whole
 | | |
 |---|---|
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
+| `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 | `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 
 ## Conventions specific to this package
 
+- **The running pipeline's ID is `PipelineConfiguration.PIPELINE_ID`.** The application's own messages
+  do not mention it while there is one pipeline.
 - **Stages are constructed here, not annotated there.** `com.cka.pipeline` classes carry no
   Spring annotations at all, which is what lets `PipelineWiringTest` assemble the entire chain
   from mocks with no container. Adding `@Component` to a stage would take that away for nothing.

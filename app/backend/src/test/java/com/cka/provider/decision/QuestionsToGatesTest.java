@@ -213,6 +213,7 @@ class QuestionsToGatesTest {
 
     private static KnowledgeStored stored(UUID chain, String transcript) {
         return KnowledgeStored.builder()
+                .pipelineId("default")
                 .chainId(chain)
                 .knowledge(Knowledge.builder()
                         .page(PageReference.builder()

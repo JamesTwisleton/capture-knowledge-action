@@ -75,6 +75,7 @@ class UnstoredCapturesControllerTest {
         assertThat(response.body()).contains("\"title\":\"Sprint Review 2026-11-08\"");
         // An ISO instant, not epoch milliseconds: the front end shows it to a person.
         assertThat(response.body()).containsPattern("\"capturedAt\":\"\\d{4}-\\d{2}-\\d{2}T");
+        assertThat(response.body()).doesNotContain("pipeline");
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3000");
     }
 

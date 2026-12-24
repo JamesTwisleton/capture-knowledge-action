@@ -33,7 +33,7 @@ healthy backend \
 # RabbitEventBusConfiguration's class mapper reads to decide which event this is — a payload
 # without it is rejected by the consumer rather than silently mis-handled.
 PAYLOAD=$(cat <<JSON
-{"chainId":"11111111-2222-3333-4444-555555555555",
+{"pipelineId":"default","chainId":"11111111-2222-3333-4444-555555555555",
  "content":{"sourceUri":"https://example.test/acceptance","title":"${TITLE}",
             "contentType":"Sprint Refinement","transcript":"The acceptance check said this.",
             "platformSummary":"The platform summarised it."},

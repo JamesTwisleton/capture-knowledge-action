@@ -16,6 +16,8 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 
 ## Conventions specific to this package
 
+- **An event carries its pipeline's ID, and a stage copies it to what it publishes** (T30). Never
+  write one in a stage: a constant would file one pipeline's work under another.
 - **Framework-free, like `core`.** Stages are plain classes with constructor injection
   (`@RequiredArgsConstructor`) and a `start()` that subscribes. Spring wiring lives in
   `com.cka.config` once there are real providers to wire — see
@@ -61,6 +63,8 @@ caller builds and hands to the store. `ActionStage` calls five of them; T15's en
 - **It stays a bus sink for everything that *is* an event**, which is most of the chain. That is
   what keeps it invisible to the stages: none of them knows the chain is being written, and the
   one that calls it does so for a step the bus cannot carry.
+- **Its methods take the event being handled**, not a chain ID, so an entry cannot name one
+  pipeline's chain and another pipeline.
 - **It takes a `Clock`.** Every entry is stamped by the service, not by the database, so a test
   can pin a whole chain to one instant — and the trust window has a column it can trust.
 

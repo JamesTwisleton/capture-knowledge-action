@@ -75,7 +75,7 @@ class PipelineConfigurationTest {
                 .promptVersion(1)
                 .build();
         when(llm.summarise(any())).thenReturn(summary);
-        when(vault.store(any(), any()))
+        when(vault.store(any(), any(), any()))
                 .thenReturn(PageReference.builder().id("a").location("b").build());
 
         when(thresholds.current("default"))
@@ -92,7 +92,7 @@ class PipelineConfigurationTest {
                         .build());
 
         started(true, _ -> {
-            verify(vault).store(RETRO, summary);
+            verify(vault).store("default", RETRO, summary);
             verify(decision).scoreMentions(RETRO.transcript(), List.of());
         });
     }
@@ -132,7 +132,7 @@ class PipelineConfigurationTest {
     private void aDeletedNote() {
         when(captured.allTitles()).thenReturn(Set.of("Deleted", "Stored"));
         when(captured.confirmedStored()).thenReturn(Set.of("Deleted"));
-        when(vault.storedTitles()).thenReturn(new StoredTitles(Set.of("Stored"), true));
+        when(vault.storedTitles("default")).thenReturn(new StoredTitles(Set.of("Stored"), true));
     }
 
     private void started(boolean recapture, Consumer<ConfigurableApplicationContext> check) {

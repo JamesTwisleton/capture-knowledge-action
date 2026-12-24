@@ -73,7 +73,11 @@ class SummariseAcrossTheBusTest {
                 .transcript("Priya: #142 is merged and verified, so it can be closed.")
                 .platformSummary("The team agreed #142 is done.")
                 .build();
-        bus.publish(ContentCaptured.builder().chainId(chainId).content(content).build());
+        bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
+                .chainId(chainId)
+                .content(content)
+                .build());
 
         // Filtered by type rather than indexed. published.get(1) would pass only because this
         // subscriber was registered before the stage was — and InMemoryEventBus delivers in
@@ -120,6 +124,7 @@ class SummariseAcrossTheBusTest {
         new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
 
         bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://example.test/notes")
