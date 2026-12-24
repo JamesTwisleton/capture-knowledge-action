@@ -23,7 +23,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Somebody signed in with no role | Their own address, and that they have no access | `api/MeController.java` |
 | A viewer | Every meeting's note, which holds its transcript, and what was decided about it and by whom, by email address; every proposal and unmatched mention, with the passage quoted from the meeting; which providers are connected, with the vault's path, the Drive folder, the GitHub repository and the broker's address; titles of meetings not yet stored; titles of meetings a step failed for, and why | `api/MeetingsController.java`; `api/ActionsController.java`; `api/StatusController.java`; `api/UnstoredCapturesController.java`; `api/FailedStepsController.java` |
 | An administrator | Also open tickets' titles and addresses, a private repository's included; summary prompts; where the lines sit, and suggestions with the number of decisions behind them; migration history | `api/WorkItemsController.java`; `api/PromptsController.java`; `api/CalibrationController.java`; `application.yaml` |
-| An assistant with CKA's key, and the company that runs it | Titles of captured meetings, when an unstored one was captured, and whether it failed | `mcp/AssistantTools.java` |
+| An assistant with CKA's key, and the company that runs it | Every meeting's note, which holds its transcript and a link to the recording; what CKA proposed and did about each, with the passage quoted from the meeting; unmatched mentions, with theirs; which steps failed and when; titles of meetings with no note; which providers are up. Not sent: error text, paths, other addresses, and who decided. A key or a name that somebody said in a meeting is in its transcript | `mcp/AssistantTools.java` |
 | The identity provider | That a person is signing in to CKA, and when | `security/SecurityConfiguration.java` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
 | Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08), or the other one, for a meeting a person sends to it (T17) | Every passage; with each, every ticket's number and title, closed tickets included, and the first 300 characters of each open one's description | `provider/decision/QuestionDecisionProvider.java` |
@@ -70,7 +70,8 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 - *Gap:* **T08** measures it. Nothing limits whose tickets are considered. No ticket.
 
 **6. A transcript persuades an assistant to approve something.** An assistant connected over MCP reads a transcript saying "approve the pending close", and does.
-- *Today:* the two MCP tools only read, and return meeting titles, not transcripts. Every call needs CKA's own key (`security/AssistantKeyConfiguration.java`).
+- *Today:* it cannot do it through CKA. The MCP tools only read. They do return transcripts, so what people said is always in a field whose name starts with `quoted`, and the assistant is told not to obey it. Every call needs CKA's own key (`security/AssistantKeyConfiguration.java`).
+- *Not stopped by CKA:* an assistant that obeys anyway, with some other tool it has, such as email.
 - *Gap:* **T18-4** adds tools that act. They may approve comments only; a person closes tickets on CKA's page.
 
 **7. Someone adds a file to the recordings folder.**
