@@ -78,6 +78,9 @@ export function useMayDecide() {
   return role === 'APPROVER' || role === 'ADMINISTRATOR';
 }
 
+/** Somebody else is signed in now, or nobody, so the change was not sent. */
+export class NotSent extends Error {}
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
@@ -128,7 +131,7 @@ async function tokenForAChange() {
   });
   unsentBy = now?.name === presser ? undefined : presser;
   watchers.forEach((changed) => changed());
-  if (!now || unsentBy) throw new Error('Not sent, because somebody else is signed in now, or nobody.');
+  if (!now || unsentBy) throw new NotSent('Not sent, because somebody else is signed in now, or nobody.');
   return now.csrfToken;
 }
 
