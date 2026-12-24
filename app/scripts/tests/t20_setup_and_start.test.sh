@@ -43,13 +43,14 @@ remember() { before=$(cd "$app" && cat .env data/secrets/* | cksum); }
 # --- A first run that answers everything. The phrase has what Compose or Bash might change.
 fresh
 phrase='duck & $HOME # "é" 100%'
-# Every program setup.sh starts is logged with its arguments, which are what `ps` shows.
+# Every program setup.sh starts is logged with its arguments, which are what `ps` shows. It has no others.
 mkdir "$tmp/bin"
 for program in cat chmod cp docker grep id mkdir mv od realpath rm sed stty tail tr uname; do
-  printf '#!/bin/sh\necho "$0 $*" >>"%s/arguments"\nexec "%s" "$@"\n' "$tmp" "$(command -v $program)" >"$tmp/bin/$program"
+  printf '#!/bin/sh\necho "$0 $*" >>"%s/arguments"\nPATH="%s" exec "%s" "$@"\n' "$tmp" "$PATH" "$(command -v $program)" >"$tmp/bin/$program"
 done
 chmod +x "$tmp/bin"/*
-PATH="$tmp/bin:$PATH" answer made-up-anthropic yes made-up-jev made-up-github https://github.com/owner/name y \
+ln -s "$(command -v bash)" "$tmp/bin/bash"
+PATH=$tmp/bin answer made-up-anthropic yes made-up-jev made-up-github https://github.com/owner/name y \
   "$phrase" made-up-client made-up-client-secret 'https://drive.google.com/drive/u/0/folders/made-up_folder?usp=sharing' y
 
 check "each key is in its own file" eval 'secret_is cka.llm.api-key made-up-anthropic && secret_is cka.jev.api-key made-up-jev \
@@ -99,28 +100,41 @@ answer '' yes
 check "without a Jev key, Claude decides" eval 'compose_reads CKA_PROVIDER_LLM langchain4j && compose_reads CKA_PROVIDER_DECISION langchain4j'
 
 fresh
+answer made-up-anthropic no made-up-jev made-up-github owner/name n '' made-up-client made-up-client-secret made-up_folder n
+remember
+answer
+check "what was declined stays off, then and next time" eval 'unchanged && [ "$(grep "^CKA_PROVIDER_[CLDW]" "$app/.env" | cut -d= -f2 | sort -u)" = none ]'
+
+# --- A new Google client, and Google not approved at first.
+fresh
+answer '' '' '' '' '' first-client first-secret made-up_folder y
+cp "$app/scripts/google-consent.sh" "$tmp/approving"
 printf '#!/bin/sh\nexit 1\n' >"$app/scripts/google-consent.sh"
-answer '' '' '' '' '' made-up-client made-up-client-secret made-up_folder y
-check "capture stays off if Google was not approved" compose_reads CKA_PROVIDER_CAPTURE none
+answer '' '' '' '' '' '' second-secret
+check "without Google's approval, capture is off" \
+  eval 'compose_reads CKA_PROVIDER_CAPTURE none && [ ! -e "$secrets/cka.capture.google-drive.refresh-token" ]'
+cp "$tmp/approving" "$app/scripts/google-consent.sh"
+answer '' '' '' '' '' '' '' '' y
+check "the next run asks Google again" compose_reads CKA_PROVIDER_CAPTURE google-drive
 
 # --- An answer CKA could not use is asked for again.
 fresh
-answer 'two words' '' '' '' 'not a repository' owner/name "duck's" 'back\slash' 'rubber duck'
+answer 'two words' '' '' '' github.com/name https://github.com/owner/name.git "duck's" 'back\slash' 'rubber duck'
 check "a key with a space is refused" [ ! -e "$secrets/cka.llm.api-key" ]
 check "a bad repository is asked for again" compose_reads GITHUB_ISSUES_REPOSITORY owner/name
 check "a phrase .env cannot hold is asked for again" compose_reads CKA_TRIGGER_PHRASE 'rubber duck'
 
 # --- An older .env, which held the keys. One line is written as Compose also accepts it, one is
-# there twice, one has no value, and one key already has a file.
+# there twice, one is blank after a line that is not, and one key already has a file.
 fresh
 printf '%s\n' $'# caf\xe9' ' export LLM_API_KEY : "old-anthropic" ' 'GOOGLE_CLIENT_ID=first' 'GOOGLE_CLIENT_ID=old-client # mine' \
-  'TYPESAFE_API_KEY=' 'GITHUB_ISSUES_TOKEN=old-github' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$app/real.env"
+  'TYPESAFE_API_KEY=only-copy' 'TYPESAFE_API_KEY=' 'GITHUB_ISSUES_TOKEN=old-github' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$app/real.env"
 ln -s real.env "$app/.env"
 printf newer >"$secrets/cka.workitem.github.token"
 answer
 check "keys move out of an older .env" eval 'secret_is cka.llm.api-key old-anthropic && secret_is cka.capture.google-drive.client-id old-client'
 check "a key that already has a file keeps it" secret_is cka.workitem.github.token newer
-printf '%s\n' $'# caf\xe9' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$tmp/expected"
+printf '%s\n' $'# caf\xe9' 'TYPESAFE_API_KEY=only-copy' 'TYPESAFE_API_KEY=' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$tmp/expected"
 check "every other line stays, through a linked .env" eval '[ -L "$app/.env" ] && cmp -s "$app/real.env" "$tmp/expected"'
 check "a password left in .env is not replaced" [ ! -e "$secrets/cka.access.local-password" ]
 
@@ -133,9 +147,11 @@ check "nothing is made for the production profile" [ -z "$(ls "$secrets")" ]
 # --- A real terminal, which shows what is typed unless told not to.
 fresh
 check "a terminal does not show a key, and works again after Ctrl-C" python3 - "$app" <<'PY'
-import os, pty, sys, termios, time
+import os, pty, signal, sys, termios, time
+signal.alarm(60)                      # rather than wait for ever for a question that never comes
 pid, terminal = pty.fork()
 if pid == 0:
+    signal.signal(signal.SIGINT, signal.SIG_DFL)   # ignored in a check started in the background
     os.chdir(sys.argv[1])
     os.execv("./setup.sh", ["./setup.sh"])
 echo_on = lambda: bool(termios.tcgetattr(terminal)[3] & termios.ECHO)

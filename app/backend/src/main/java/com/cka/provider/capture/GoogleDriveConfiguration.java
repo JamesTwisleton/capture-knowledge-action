@@ -59,9 +59,8 @@ class GoogleDriveConfiguration {
     private String required(Environment environment, String property, String variable) {
         var value = environment.getProperty(property);
         if (value == null || value.isBlank()) {
-            throw new IllegalStateException("No Google Drive credential: set " + variable + " in app/.env ("
-                    + property + "). Run app/scripts/google-consent.sh once to obtain a refresh token, or set "
-                    + "CKA_PROVIDER_CAPTURE=none to start the stack without capture.");
+            throw new IllegalStateException("No Google Drive credential: run app/setup.sh, or set " + property + " or "
+                    + variable + ". CKA_PROVIDER_CAPTURE=none starts the stack without capture.");
         }
         return value;
     }

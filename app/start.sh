@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Builds and starts CKA, waits until it is ready, and says where it is and what is still off. Run
-# ./setup.sh first. If CKA is already running, this restarts the backend, which signs everybody out.
+# setup.sh first. If CKA is already running, this restarts the backend, which signs everybody out.
 set -euo pipefail
 cd "$(dirname "$0")"   # app/
 
-[ -f .env ] || { echo "Run ./setup.sh first."; exit 1; }
+[ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
 # Left to Docker, on Linux these would belong to root, and CKA could not write to them.
 mkdir -p data/db data/vault
 
 docker compose build
 docker compose stop backend   # because it reads the keys only when it starts
 docker compose up -d --wait \
-  || { echo "CKA did not start. The reason is near the end of: docker compose logs backend"; exit 1; }
+  || { echo "CKA did not start. The reason is above, or near the end of: docker logs cka-backend"; exit 1; }
 
 echo
 echo "CKA is running at http://localhost:$(docker compose port frontend 3000 | sed 's/.*://')"
@@ -20,11 +20,11 @@ echo "CKA is running at http://localhost:$(docker compose port frontend 3000 | s
 
 # off VARIABLE WHAT FILE...: says so if it is off, and whether any key that would do is stored.
 off() {
-  local value why="no key for it is stored" file
+  local value why="no key for it is in app/data/secrets" file
   value=$(docker compose exec -T backend printenv "$1" </dev/null || true)
   [[ $value =~ ^([Nn][Oo][Nn][Ee])?$ ]] || return 0
   for file in "${@:3}"; do [ ! -s "data/secrets/$file" ] || why="$1 is none in app/.env"; done
-  echo "Off: $2, because $why. ./setup.sh can switch it on."
+  echo "Off: $2, because $why. ./app/setup.sh can switch it on."
 }
 off CKA_PROVIDER_CAPTURE "capturing meetings" cka.capture.google-drive.refresh-token
 off CKA_PROVIDER_LLM "summaries" cka.llm.api-key

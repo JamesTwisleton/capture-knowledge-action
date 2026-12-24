@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."   # app/
 
-[ -f .env ] || { echo "Run ./setup.sh first."; exit 1; }
+[ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
 
 # Google sends the browser back to this port. Any will do: a Desktop-app OAuth client accepts every
 # loopback port. Docker stops with an error if this one is taken; run the script again.

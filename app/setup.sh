@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Asks for the keys CKA needs and stores them. Then ./start.sh starts CKA. Needs only Docker.
+# Asks for the keys CKA needs and stores them. Then start.sh starts CKA. Needs only Docker.
 #
 # Each key goes in a file of its own in data/secrets, and is never shown. Other settings go in .env.
 # Run it again to add or replace something: Enter keeps what is there. Each answer is saved at once,
@@ -85,6 +85,7 @@ ask_setting() {
     printf '%s (%s): ' "$2" "${now:-nothing yet}, Enter to keep"
     read -r value || true
     [ -n "$value" ] || return 0
+    value=${value%/} value=${value%.git}   # as in an address copied from GitHub
     [[ $value =~ $3 ]] && break
     echo "  That is not in the form CKA needs. Try again."
   done
@@ -93,8 +94,9 @@ ask_setting() {
 
 yes() {
   local answer
-  printf '%s [Y/n]: ' "$1"
-  read -r answer && [[ $answer =~ ^([Yy]([Ee][Ss])?)?$ ]]
+  printf '%s [y/N]: ' "$1"
+  read -r answer || true
+  [[ $answer =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 
 # Asked once a run, and only when something that sends meetings away is about to be switched on.
@@ -110,25 +112,28 @@ TXT
     printf '  Type yes to agree: '
     read -r agreed || true
     agreed=${agreed:-no}
-    [ "$agreed" = yes ] || echo "  Left switched off."
   fi
-  [ "$agreed" = yes ]
+  [ "$agreed" = yes ] || { echo "  Left switched off."; return 1; }
 }
 
 # --- Keys that an older .env holds, where `docker inspect` shows them.
 
 while read -r name file; do
   value=$(setting "$name")
-  if [ -n "$value" ] && have "$file"; then
+  if ! grep -Eq "$(line "$name")" "$env"; then
+    continue
+  elif have "$file"; then
     echo "Removed $name from .env. CKA was already using data/secrets/$file instead."
+  elif [ -z "$value" ]; then
+    continue
   elif [[ $value =~ [^A-Za-z0-9_./+=:~@%,-] ]]; then
     echo "$name stays in .env, because it has unusual characters. It still works."
     continue
-  elif [ -n "$value" ]; then
+  else
     store "$file" "$value"
     echo "Moved $name from .env to data/secrets/$file."
   fi
-  ! grep -Eq "$(line "$name")" "$env" || edit_env "/$(line "$name")/d"
+  edit_env "/$(line "$name")/d"
 done <<'KEYS'
 LLM_API_KEY cka.llm.api-key
 TYPESAFE_API_KEY cka.jev.api-key
@@ -182,10 +187,10 @@ cat <<'TXT'
 TXT
 ask_key cka.workitem.github.token "GitHub token" || true
 ask_setting GITHUB_ISSUES_REPOSITORY "Repository, as owner/name" \
-  '^(https://github\.com/)?([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/?$'
+  '^(https://github\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+)$'
 repository=$(setting GITHUB_ISSUES_REPOSITORY)
 if off CKA_PROVIDER_WORKITEM && have cka.workitem.github.token && [ -n "$repository" ] \
-  && yes "Let CKA read the issues in $repository, and comment on those a meeting discussed?"; then
+  && yes "Let CKA read the issues in $repository, comment on those a meeting discussed, and close one when you approve it?"; then
   set_setting CKA_PROVIDER_WORKITEM github
 fi
 
@@ -207,21 +212,25 @@ cat <<'TXT'
   - under Clients, make one of the type "Desktop app". It has the ID and secret
   The folder is Meet's, "Google Meet". Open it in Drive and copy the address.
 TXT
-consent=
 google=cka.capture.google-drive
-ask_key $google.client-id "Client ID" && consent=needed
-ask_key $google.client-secret "Client secret" && consent=needed
+# Google's permission belongs to one client, so with another it is asked for again. Until then capture
+# stays off, because the backend does not start with it on and no permission.
+disconnect() {
+  off CKA_PROVIDER_CAPTURE || set_setting CKA_PROVIDER_CAPTURE none
+  rm -f data/secrets/$google.refresh-token
+}
+if ask_key $google.client-id "Client ID"; then disconnect; fi
+if ask_key $google.client-secret "Client secret"; then disconnect; fi
 ask_setting GOOGLE_DRIVE_FOLDER_ID "Folder's address" \
   '^(https://drive\.google\.com/.*/folders/)?([A-Za-z0-9_-]+)([/?].*)?$'
-have $google.refresh-token || consent=needed
-if [ -n "$consent" ] && have $google.client-id && have $google.client-secret; then
+if ! have $google.refresh-token && have $google.client-id && have $google.client-secret; then
   echo "Connecting to Google. The first time takes a few minutes."
-  scripts/google-consent.sh && consent= || echo "Google is not connected. To try again, run this again."
+  scripts/google-consent.sh || echo "Google is not connected. To try again, run this again."
 fi
-if off CKA_PROVIDER_CAPTURE && [ -z "$consent" ] && [ -n "$(setting GOOGLE_DRIVE_FOLDER_ID)" ] \
+if off CKA_PROVIDER_CAPTURE && have $google.refresh-token && [ -n "$(setting GOOGLE_DRIVE_FOLDER_ID)" ] \
   && yes "Let CKA read the meetings in that folder?"; then
   set_setting CKA_PROVIDER_CAPTURE google-drive
 fi
 
 echo
-echo "Saved. To start CKA, or to apply what you changed, run ./start.sh"
+echo "Saved. To start CKA, or to apply what you changed, run ./app/start.sh"
