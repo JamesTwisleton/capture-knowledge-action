@@ -7,7 +7,7 @@ import { useKept } from '../../lib/use-kept';
 
 const LINK = 'POST /api/unmatched-mentions/{id}/link';
 
-export function Unmatched({ mentions, refresh }: { mentions: Mention[]; refresh: () => Promise<unknown> }) {
+export function Unmatched({ mentions, refresh }: { mentions: Mention[]; refresh: () => void }) {
   const kept = useKept(mentions, ({ id }) => id);
   const tickets = useOpenTickets();
   if (!kept.length) return <p className="muted">None.</p>;
@@ -22,7 +22,7 @@ export function Unmatched({ mentions, refresh }: { mentions: Mention[]; refresh:
 }
 
 function Card({
-  mention: { id, meetingTitle, excerpt, confidence, foundAt },
+  mention,
   gone,
   tickets,
   refresh,
@@ -30,15 +30,18 @@ function Card({
   mention: Mention;
   gone: boolean;
   tickets: ReturnType<typeof useOpenTickets>;
-  refresh: () => Promise<unknown>;
+  refresh: () => void;
 }) {
+  const { id, meetingTitle, excerpt, confidence, foundAt } = mention;
   const [ticket, setTicket] = useState('');
   const may = useMay();
   const from = meetingTitle ?? 'a meeting CKA could not record';
-  const say = ({ state, workItemId, decidedBy }: Mention) =>
-    state === 'LINKED'
-      ? `Linked to ticket ${workItemId} by ${decidedBy}. The comment is under “Done and rejected”, or under “Failed” with the reason.`
-      : state === 'DISMISSED' && `Dismissed by ${decidedBy}.`;
+  const say = ({ state, workItemId, decidedBy }: Mention) => ({
+    text:
+      state === 'LINKED'
+        ? `Linked to ticket ${workItemId} by ${decidedBy}. The comment is under “Done and rejected”, or under “Failed” with the reason.`
+        : `Dismissed by ${decidedBy}.`,
+  });
 
   const choices: Choice<Mention>[] = [
     {
@@ -69,7 +72,7 @@ function Card({
       <p className="p-meta">
         From {from}. Found <Age at={foundAt} />.
       </p>
-      <Answers id={id} of={`from ${from}`} choices={choices} became={gone && 'This has been answered.'} refresh={refresh}>
+      <Answers id={id} thing={mention} of={`from ${from}`} choices={choices} became={gone && 'This has been answered.'} refresh={refresh}>
         {may(LINK) && may('GET /api/work-items') && (
           <div className="choose">
             {tickets.open ? (

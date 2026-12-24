@@ -14,7 +14,7 @@ export function Suggestions() {
   );
 }
 
-function List({ suggestions, refresh }: { suggestions: Suggestion[]; refresh: () => Promise<unknown> }) {
+function List({ suggestions, refresh }: { suggestions: Suggestion[]; refresh: () => void }) {
   const id = ({ kind, from, to }: Suggestion) => `${kind} ${from} ${to}`;
   const kept = useKept(suggestions, id);
   if (!kept.length) return <p className="muted">None. CKA suggests something once enough of your decisions agree.</p>;
@@ -29,6 +29,7 @@ function List({ suggestions, refresh }: { suggestions: Suggestion[]; refresh: ()
         <p>{gone ? 'CKA no longer suggests this.' : 'This is done in CKA’s settings, and not here.'}</p>
       ) : (
         <Answers
+          thing={thing}
           of={wording(thing).title}
           choices={[move(thing)]}
           became={gone && 'CKA no longer suggests this.'}
@@ -69,13 +70,13 @@ function move({ kind, from, to }: Suggestion): Choice<unknown> {
         label: `Change threshold to ${then}`,
         means: `from the next meeting, CKA posts a comment by itself when it is at least ${then} sure. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
         body: { mention: to, from },
-        say: () => `CKA comments by itself from ${then} now.`,
+        say: () => ({ text: `CKA comments by itself from ${then} now.` }),
       }
     : {
         ask,
         label: `Change floor to ${then}`,
         means: `from the next meeting, nobody is shown what CKA is less than ${then} sure of. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
         body: { mentionFloor: to, from },
-        say: () => `CKA ignores everything below ${then} now.`,
+        say: () => ({ text: `CKA ignores everything below ${then} now.` }),
       };
 }

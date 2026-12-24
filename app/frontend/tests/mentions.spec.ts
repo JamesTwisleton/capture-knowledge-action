@@ -212,10 +212,12 @@ test('somebody who may not see suggestions, or answer mentions, is offered neith
     await expect(section(page, 'Suggestions')).toHaveCount(0);
   }
   // Linking needs the list of tickets too. If the back end allows only one of the two, there is nothing to choose from.
-  await signedInAs(page, 'APPROVER', undefined, ['POST /api/unmatched-mentions/{id}/link']);
-  await open(page, '/triage');
-  await expect(card(page)).toBeVisible();
-  await expect(card(page).getByRole('button')).toHaveCount(0);
+  for (const only of ['POST /api/unmatched-mentions/{id}/link', 'GET /api/work-items']) {
+    await signedInAs(page, 'APPROVER', undefined, [only]);
+    await open(page, '/triage');
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).getByRole('button')).toHaveCount(0);
+  }
 });
 
 test('nothing in a passage, title or caution runs, or is wider than the screen', async ({ page, isMobile }) => {

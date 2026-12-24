@@ -22,7 +22,7 @@ export default function TriagePage() {
   const listed = [waiting, failed].every(({ data, problem }) => data || problem);
   const shown = listed ? [...(waiting.data ?? []), ...(failed.data ?? [])] : [];
   const tickets = useTickets(shown.map((action) => action.workItemId));
-  const refresh = () => Promise.all([waiting, failed, newest].map((list) => list.refresh()));
+  const refresh = () => [waiting, failed, newest].forEach((list) => list.refresh());
 
   return (
     <>
@@ -49,7 +49,15 @@ export default function TriagePage() {
 
       <Section title="Unmatched mentions" polled={mentions}>
         {/* A link makes a comment, which is in the other lists. */}
-        {(list) => <Unmatched mentions={list} refresh={() => Promise.all([mentions.refresh(), refresh()])} />}
+        {(list) => (
+          <Unmatched
+            mentions={list}
+            refresh={() => {
+              mentions.refresh();
+              refresh();
+            }}
+          />
+        )}
       </Section>
 
       {may('GET /api/suggestions') && <Suggestions />}
