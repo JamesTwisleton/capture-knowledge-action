@@ -90,7 +90,7 @@ and only the backend's container can see it. To add or replace one, run this fro
 and press Enter. Nothing appears as you paste.
 
 ```bash
-(umask 077; read -rs v && printf %s "$v" > data/secrets/cka.llm.api-key)
+(umask 077; f=data/secrets/cka.llm.api-key; read -rs v && rm -f $f && printf %s "$v" > $f)
 ```
 
 Then `docker compose restart backend`. Summarising also needs `CKA_PROVIDER_LLM=langchain4j` in `.env`;
@@ -111,8 +111,8 @@ installation moves to it too. The default account, `guest`, is refused. `RABBITM
 docker compose exec event-bus cat /run/broker/spring.rabbitmq.password
 ```
 
-You need it only to run the backend outside Docker, as the variable `RABBITMQ_PASS`, or to open
-RabbitMQ's management page.
+You need it only to open RabbitMQ's management page or to run the backend outside Docker. There, the
+backend does not see these files: give it `RABBITMQ_PASS`, and `LLM_API_KEY` if it is to summarise.
 
 That page is not published, because CKA does not need it. To publish it for yourself, create
 `app/docker-compose.override.yml`, which Compose picks up and Git ignores, and run

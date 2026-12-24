@@ -42,7 +42,7 @@ look docker compose top
 
 # This file alone, because somebody may have published it for themselves in an override.
 configured=$(docker compose -f docker-compose.yml config)
-! grep 15672 >/dev/null <<<"$configured" \
+! grep 'target: 15672' >/dev/null <<<"$configured" \
   && pass "RabbitMQ's management page is not published" \
   || fail "RabbitMQ's management page is published"
 
