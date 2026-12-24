@@ -28,7 +28,7 @@ never run in production, and much of what is described here waits in unmerged pu
 
 | | CKA | note1 | Tactiq | Jira with Loom and Rovo |
 |---|---|---|---|---|
-| **Does a person approve first?** | **Closing: always. Comments: not always.** At 90% or above, up to 10 a meeting post by themselves; set the limit to 0 and they all wait. From 50% to 90%, a person decides. Below 50%, CKA does nothing | [Your choice](https://note1.ai/integrations/github): suggest every match, or link strong ones automatically. New issues are created automatically unless you turn that off | [Yes, always](https://tactiq.io/tickets) | [Yes](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/), for each suggestion, or "Accept all" |
+| **Does a person approve first?** | **Closing: always. Comments: not always.** At 90% or above, up to 10 a meeting post by themselves; set the limit to 0 and they all wait. From 50% to 90%, a person decides, or an AI assistant if you connect one. Below 50%, CKA does nothing | [Your choice](https://note1.ai/integrations/github): suggest every match, or link strong ones automatically. New issues are created automatically unless you turn that off | [Yes, always](https://tactiq.io/tickets) | [Yes](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/), for each suggestion, or "Accept all" |
 | **Can a comment be traced to the words?** | In CKA, yes. **On the ticket, only partly:** a comment names the meeting and a note's file path, which others cannot open. Quoting is off by default. A close leaves no reason on the ticket | [Yes, on the ticket](https://note1.ai/integrations/github): quote, speaker and a link to the meeting | A ticket it creates is [linked to the meeting](https://tactiq.io/tickets). Quote: not stated | Not stated. Suggestions come from the transcript |
 | **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With the shared laptop password, everyone is recorded as "local" | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
 | **Published accuracy?** | **None. Not measured yet** | Not stated | Not stated | No figure. Atlassian says [quality may vary](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) |
@@ -122,6 +122,7 @@ are already written and tested.
 - **It does not fully explain what CKA left alone.** Below 50% it keeps only a count and the closest ticket.
 - **CKA does not check who spoke.** Anyone in the meeting can say the phrase; the person approving is the check.
 - **Demand.** This repository has no example of a team that needed this record and lacked it.
+- **A connected assistant could be misled** by words said in a meeting into approving a comment. It cannot close a ticket.
 - **A person may approve without reading.** No test can rule that out.
 
 ## What a vendor could copy quickly
@@ -201,11 +202,11 @@ without the phrase, the number and a person, and stored evidence. In n8n you cou
 
 **3. How often is it wrong?**
 We don't know yet. It has been tested with stand-in models, not measured with real ones. Until it is, set automatic comments
-to 0, so that a person approves every comment CKA proposes. Tickets it wrongly ignores would still go unseen.
+to 0 and connect no assistant, so that a person approves every comment CKA proposes. Tickets it wrongly ignores would still go unseen.
 
 **4. Does a person approve every change?**
 Every close, yes. Every comment, no: by default CKA posts the ones it scores at 90% or above, up to 10 a meeting. One
-setting makes all of them wait. A person can also accept all the waiting comments with one click, but closes only one at a
+setting makes all of them wait. An AI assistant connected to CKA can approve comments too, but never a close. A person can accept all the waiting comments with one click, but closes only one at a
 time.
 
 **5. Who has asked for this, and could an auditor rely on it?**
