@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import com.cka.core.CapturedContent;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import com.cka.provider.ProviderHealth;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -542,10 +543,8 @@ class MarkdownVaultKnowledgeProviderTest {
     void theHealthCheckDoesNotCreateTheVault() {
         var missing = vault.resolve("unmounted");
 
-        assertThat(new MarkdownVaultKnowledgeProvider(missing.toString(), CLOCK)
-                        .checkHealth()
-                        .up())
-                .isFalse();
+        assertThat(new MarkdownVaultKnowledgeProvider(missing.toString(), CLOCK).checkHealth())
+                .isEqualTo(ProviderHealth.down("there is no vault at " + missing + ". The first note creates it"));
         assertThat(missing).doesNotExist();
     }
 

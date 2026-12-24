@@ -68,7 +68,7 @@ public class LangChain4jLlmProvider implements LlmProvider {
      * opening a connection: the failure this exists to catch is a key that is present and
      * revoked, which looks perfectly healthy until something uses it. The shortest prompt there
      * is, because each one is paid for. It shares the timeout set for summarising, so it can hang for
-     * {@code cka.llm.timeout-seconds}: {@code ProviderChecks} is what keeps anybody from waiting.
+     * several times {@code cka.llm.timeout-seconds}: {@code ProviderChecks} is what keeps anybody from waiting.
      */
     @Override
     public ProviderHealth checkHealth() {

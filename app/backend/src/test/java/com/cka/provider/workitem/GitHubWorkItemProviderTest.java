@@ -371,6 +371,10 @@ class GitHubWorkItemProviderTest {
         // The status and not GitHub's words, because the browser is sent this.
         assertThat(provider.checkHealth())
                 .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub answered 401"));
+
+        github.close();
+        assertThat(provider.checkHealth())
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub did not answer"));
     }
 
     private static MeetingComment commentAbout(String meeting) {

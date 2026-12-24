@@ -28,7 +28,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Checks every provider on a timer and remembers the answers, so that asking for them never waits
+ * Checks the providers the page shows on a timer and remembers the answers, so that asking for them never waits
  * for a provider and never costs anything, however often the page asks.
  */
 @Component
@@ -74,8 +74,10 @@ public class ProviderChecks {
         this(
                 clock,
                 LIMIT,
-                Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory()),
-                Thread.ofVirtual()::start);
+                Executors.newSingleThreadScheduledExecutor(
+                        Thread.ofPlatform().daemon().factory()),
+                // Not virtual: a hung disk would block the few real threads those share, this timer's too.
+                task -> Thread.ofPlatform().daemon().start(task));
         add("capture", capture.getIfAvailable());
         add("knowledge", knowledge.getIfAvailable());
         add("llm", llm.getIfAvailable());

@@ -27,7 +27,6 @@ import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
 import com.cka.pipeline.TriggerPhrase;
-import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
@@ -93,10 +92,6 @@ class QuestionsToGatesTest {
 
     @MockitoBean
     private WorkItemProvider workItems;
-
-    /** Checking the model would be one more call to it, and these tests count them. */
-    @MockitoBean
-    private ProviderChecks checks;
 
     @DynamicPropertySource
     static void localServices(DynamicPropertyRegistry registry) throws IOException {

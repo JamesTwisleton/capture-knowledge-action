@@ -10,9 +10,11 @@ import static org.mockito.Mockito.when;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderChecks.State;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.llm.LlmProvider;
 import java.io.IOException;
 import java.net.URI;
@@ -81,6 +83,20 @@ class StatusControllerTest {
         }
 
         @Bean
+        EventBus workingBus() {
+            var bus = mock(EventBus.class);
+            when(bus.checkHealth()).thenReturn(ProviderHealth.up("the bus"));
+            return bus;
+        }
+
+        @Bean
+        ContentListener workingCapture() {
+            var capture = mock(ContentListener.class);
+            when(capture.checkHealth()).thenReturn(ProviderHealth.up("the folder"));
+            return capture;
+        }
+
+        @Bean
         DecisionProvider paidDecisions() {
             var decisions = mock(DecisionProvider.class);
             when(decisions.checkIsPaid()).thenReturn(true);
@@ -99,15 +115,24 @@ class StatusControllerTest {
         await().atMost(Duration.ofSeconds(8))
                 .untilAsserted(() -> assertThat(ask().body())
                         .contains("\"capability\":\"llm\",\"state\":\"DOWN\",\"detail\":\"No answer in 5 seconds\""));
-        assertThat(ask().body())
-                .contains("\"capability\":\"knowledge\",\"state\":\"UP\"")
-                .contains(
-                        "\"capability\":\"decision\",\"state\":\"DOWN\",\"detail\":\"Not checked yet\",\"checkedAt\":null")
-                .contains("\"capability\":\"workitem\",\"state\":\"OFF\"")
-                .contains("\"capability\":\"capture\",\"state\":\"OFF\"")
-                .contains("\"capability\":\"audit\",\"state\":\"UP\"")
-                .contains("\"polling\":null")
-                .doesNotContain("pipeline");
+        var reply = json.readTree(ask().body());
+        assertThat(reply.path("providers").valueStream())
+                .extracting(it -> it.path("capability").asString() + " "
+                        + it.path("state").asString())
+                .containsExactly(
+                        "capture UP",
+                        "knowledge UP",
+                        "llm DOWN",
+                        "decision DOWN",
+                        "workitem OFF",
+                        "eventbus UP",
+                        "audit UP");
+        assertThat(reply.at("/providers/0/detail").asString()).isEqualTo("the folder");
+        assertThat(reply.at("/providers/3/detail").asString()).isEqualTo("Not checked yet");
+        assertThat(reply.at("/providers/3/checkedAt").isNull()).isTrue();
+        assertThat(reply.at("/providers/5/detail").asString()).isEqualTo("the bus");
+        assertThat(reply.path("polling").isNull()).isTrue();
+        assertThat(ask().body()).doesNotContain("pipeline");
         assertThat(ask().headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:3999");
         assertThat(CALLS).hasValue(1);
         verify(decisions, never()).checkHealth();
