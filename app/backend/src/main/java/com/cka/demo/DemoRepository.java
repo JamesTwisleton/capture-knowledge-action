@@ -3,7 +3,6 @@ package com.cka.demo;
 import com.cka.provider.workitem.GitHubComment;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +28,6 @@ final class DemoRepository {
 
     private static final String NAME = "cka-demo";
 
-    private static final String SQLITE = "jdbc:sqlite:";
-
     private final GitHubWorkItemProvider github;
     private final long pauseAfterWriteMillis;
 
@@ -38,14 +35,7 @@ final class DemoRepository {
     private final List<Issue> issues;
 
     static DemoRepository afterEveryCheck(
-            GitHubWorkItemProvider github,
-            long pauseAfterWriteMillis,
-            String requestedRepository,
-            String databaseUrl,
-            String vault) {
-        require(
-                isDemoData(databaseUrl, vault),
-                "the database and the vault are not both directly inside data/demo, so they may be the real ones");
+            GitHubWorkItemProvider github, long pauseAfterWriteMillis, String requestedRepository) {
         require(
                 github.repository().equals(requestedRepository),
                 "the request does not name " + github.repository() + ", the repository CKA is set up for");
@@ -77,19 +67,6 @@ final class DemoRepository {
         return new DemoRepository(github, pauseAfterWriteMillis, issues);
     }
 
-    /** T19 keeps the demo's data in {@code data/demo}, on the host and in the container alike. */
-    private static boolean isDemoData(String databaseUrl, String vault) {
-        if (!databaseUrl.startsWith(SQLITE)) {
-            return false;
-        }
-        var directory = directoryOf(databaseUrl.substring(SQLITE.length()));
-        return directory.endsWith(Path.of("data", "demo")) && directory.equals(directoryOf(vault));
-    }
-
-    private static Path directoryOf(String path) {
-        return Path.of(path).toAbsolutePath().normalize().getParent();
-    }
-
     private static void require(boolean passed, String reason) {
         if (!passed) {
             throw new IllegalStateException("Demo reset refused, and nothing was changed: " + reason + ".");
@@ -105,8 +82,13 @@ final class DemoRepository {
                         + SeedIssue.marker(issue.number()) + ". If not, seed a new, empty repository instead";
     }
 
+    void reset() {
+        SeedIssue.all().forEach(this::restore);
+        deleteCkasComments();
+    }
+
     /** Creates the issue if it is not there yet, then corrects whatever differs from the seed file. */
-    void restore(SeedIssue seed) {
+    private void restore(SeedIssue seed) {
         var issue = seed.number() <= issues.size() ? issues.get(seed.number() - 1) : create(seed);
         if (issue.matches(seed)) {
             return;
@@ -131,7 +113,7 @@ final class DemoRepository {
         return created;
     }
 
-    void deleteCkasComments() {
+    private void deleteCkasComments() {
         github.list("list the comments", "/issues/comments?per_page=100", Comment[].class).stream()
                 .filter(comment -> comment.body() != null && GitHubComment.isCkas(comment.body()))
                 .forEach(comment -> write(() -> {

@@ -278,6 +278,10 @@
                         <cka.provider.workitem>none</cka.provider.workitem>
                         <cka.vault.path>${project.build.directory}/test-vault</cka.vault.path>
                     </systemPropertyVariables>
+                    <!-- Off even where app/.env turns it on, as it can inside the container (T19). -->
+                    <environmentVariables>
+                        <CKA_DEMO_MODE>false</CKA_DEMO_MODE>
+                    </environmentVariables>
                     <!-- Report each test by its @DisplayName instead of its method identifier, so
                          a CI failure reads as the sentence describing what broke rather than as
                          aMentionMatchingNoCandidateIsAuditedAndNeverProposed. Surefire needs

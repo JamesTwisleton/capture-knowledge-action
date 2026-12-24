@@ -49,6 +49,9 @@ env_value() { sed -n "s/^$1=//p" .env | tail -1; }
 case "$(env_value SPRING_PROFILES_ACTIVE)" in
   *production*) echo "These checks sign in as the local account, which the production profile in .env refuses."; exit 1 ;;
 esac
+case "$(env_value CKA_DEMO_MODE)" in
+  *[Tt][Rr][Uu][Ee]*) echo "These checks look for CKA's files in data/db and data/vault, which demo mode in .env does not use."; exit 1 ;;
+esac
 # The local account's password, looked for where the backend does and in the same order: its secret
 # file, then the environment, then .env. With none, one is made up for this run, which Compose passes on.
 password_file=data/secrets/cka.access.local-password
@@ -77,8 +80,8 @@ export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 # bind-mount source itself at `up` time and owns it as root, which the UID-1000 container then
 # cannot write to. The backend dies during Flyway's migration with SQLITE_CANTOPEN, never
 # becomes healthy, and every check after it fails naming something other than the real cause.
-mkdir -p data/db data/vault
-chmod -R o+rwX backend frontend data/db data/vault # not data/secrets
+mkdir -p data/db data/vault data/demo
+chmod -R o+rwX backend frontend data/db data/vault data/demo # not data/secrets
 
 echo "Building and starting the stack…"
 # Try up to three times: 1, then 2, then 3.

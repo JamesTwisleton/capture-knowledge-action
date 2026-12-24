@@ -14,8 +14,8 @@ docker compose version >/dev/null 2>&1 || { echo "This needs Docker Compose, ver
 [ "$(uname)" != Linux ] || [ "$(id -u)" = 1000 ] \
   || echo "On Linux, CKA works only for account number 1000 so far, and yours is $(id -u)."
 
-# Left to Docker, on Linux the last two would belong to root, and CKA could not write to them.
-mkdir -p data/secrets data/db data/vault
+# Left to Docker, on Linux the last three would belong to root, and CKA could not write to them.
+mkdir -p data/secrets data/db data/vault data/demo
 [ -f .env ] || cp .env.example .env
 env=$(realpath .env)   # the file itself, where .env is a link
 chmod 600 "$env"

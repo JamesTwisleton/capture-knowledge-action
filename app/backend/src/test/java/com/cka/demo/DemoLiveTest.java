@@ -12,8 +12,8 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.RestClient;
 
 /**
- * Seeds or resets a real repository, which uses up its issue numbers for good. Until T19's button
- * exists this is also how the demo repository gets its issues. Skipped unless both variables are
+ * Seeds or resets a real repository, which uses up its issue numbers for good. It is how to
+ * rehearse on another repository, without starting CKA. Skipped unless both variables are
  * set; the steps are in {@code docs/delivery/walkthroughs/T19.md}.
  */
 @DisplayName("Against a real repository (opt-in)")
@@ -28,13 +28,9 @@ class DemoLiveTest {
     void putsTheIssuesInTheirStartingState() {
         var token = System.getenv("CKA_LIVE_DEMO_TOKEN");
         var repository = System.getenv("CKA_LIVE_DEMO_REPOSITORY");
-        // The checks on demo mode, the paths and the request are met by construction here.
-        // Nothing opens the database or the vault.
-        new DemoReset(
-                        DemoResetTest.using(new GitHubWorkItemProvider(API, repository, token)),
-                        "jdbc:sqlite:../data/demo/cka.db",
-                        "../data/demo/vault")
-                .reset(repository);
+        // Only the GitHub half, so there is no database or vault to check.
+        DemoRepository.afterEveryCheck(new GitHubWorkItemProvider(API, repository, token), 1000, repository)
+                .reset();
 
         // Read without the code under test, so it is not marking its own work.
         List<Map<String, Object>> issues = RestClient.create(API)
