@@ -304,11 +304,11 @@ public class TriageStore {
                 decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
     }
 
-    /** Newest first. */
+    /** The open ones first, so that the limit never hides one behind those dealt with; then newest first. */
     public List<UnmatchedMention> unmatched(String pipelineId, int limit) {
         return jdbc.query("""
                 SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
-                WHERE u.pipeline_id = ? ORDER BY u.id DESC LIMIT ?""", TriageStore::toMention, pipelineId, limit);
+                WHERE u.pipeline_id = ? ORDER BY u.state = 'OPEN' DESC, u.id DESC LIMIT ?""", TriageStore::toMention, pipelineId, limit);
     }
 
     public Optional<UnmatchedMention> mention(String pipelineId, long mentionId) {

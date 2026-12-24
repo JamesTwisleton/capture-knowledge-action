@@ -145,6 +145,13 @@ class MeetingsControllerTest {
         assertThat(chainIds("/api/meetings?limit=1000")).hasSize(200);
         assertThat(chainIds("/api/meetings?limit=-1")).hasSize(1);
         assertThat(chainIds("/api/unmatched-mentions")).hasSize(200);
+
+        jdbc.update("UPDATE unmatched_mention SET state = 'DISMISSED' WHERE excerpt <> 'passage 0'");
+        assertThat(json.readTree(get("/api/unmatched-mentions").body())
+                        .at("/0/excerpt")
+                        .asString())
+                .as("the oldest, and the only one still open")
+                .isEqualTo("passage 0");
     }
 
     @Test
