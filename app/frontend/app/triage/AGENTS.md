@@ -5,7 +5,8 @@ What waits for a person, what failed, how often people agreed to a close, and wh
 - **`waiting.tsx` keeps every card in its place** until somebody leaves the page, answered or not, and adds new
   ones underneath. Lists elsewhere may move; one with buttons that change tickets may not. So on these
   cards a title and an outcome have two lines each, always, and a problem is shown over the page, not in it.
-  That message takes the taps on it, because there may be a button underneath.
+  That message takes the taps on it, and for a second after it goes, because there may be a button underneath.
+  "Cannot connect" has a place kept for it beside "Accept 9 comments".
 - **"Accept 9 comments" never includes a close**, and sends only the numbers that are on the screen. The back end
   refuses a mixture as well.
 - **What the back end last said decides what a card shows.** A failed request proves nothing, because the answer

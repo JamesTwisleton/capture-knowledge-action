@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Action } from '../lib/api';
 
 const BACK_END = 'http://localhost:8180';
@@ -337,9 +337,11 @@ test('titles are asked for once, and again only for a ticket not seen before', a
 test('a card can still be answered when titles cannot be read', async ({ page }) => {
   // Not `unroute`: just after one, WebKit under Playwright can lose a request.
   let broken = true;
-  await page.route(TICKETS, (route) =>
-    broken ? route.fulfill({ status: 502, json: { detail: 'GitHub answered 502' } }) : route.continue(),
-  );
+  let asked = 0;
+  await page.route(TICKETS, (route) => {
+    asked++;
+    return broken ? route.fulfill({ status: 502, json: { detail: 'GitHub answered 502' } }) : route.continue();
+  });
   await page.goto('/triage');
   const comment = card(page, 'Comment on ticket 149');
   await expect(comment).toContainText('Its title could not be read. GitHub answered 502');
@@ -347,7 +349,10 @@ test('a card can still be answered when titles cannot be read', async ({ page })
 
   broken = false;
   await settle(page);
-  await page.clock.runFor(60_000);
+  await page.clock.runFor(59_000);
+  await settle(page);
+  expect(asked).toBe(1);
+  await page.clock.runFor(1_000);
   await expect(comment.getByRole('link')).toBeVisible();
 });
 
@@ -360,7 +365,7 @@ test('one that somebody else answered cannot be answered here', async ({ page })
   await afterAsking(page, () => expect(card(page, 'Close ticket 142').getByRole('status')).toHaveText(/^Rejected by Kim/, soon));
   await expect(card(page, 'Close ticket 142').getByRole('button')).toHaveCount(0);
   // Not among the newest 100 either, so how it went is not known here.
-  await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText('This has been answered already.');
+  await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(/^This has been answered\./);
   await expect(page.getByRole('button', { name: 'Accept 0 comments' })).toBeDisabled();
 });
 
@@ -374,7 +379,7 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(waiting(page).getByRole('alert')).toHaveText(
-    '“Accept: comment on 149, from Sprint 14 refinement” failed. Set CKA_USER_NAME in app/.env If it was carried out after all, its card will say so.Dismiss',
+    '“Accept: comment on 149, from Sprint 14 refinement” failed. Set CKA_USER_NAME in app/.env If it was carried out after all, its buttons will go.Dismiss',
   );
   await comment.getByRole('button', { name: 'Accept' }).click();
   await settle(page);
@@ -388,40 +393,62 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   };
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText('Sending your answer…');
-  await expect(waiting(page).getByRole('alert')).toBeEmpty();
+  await expect(waiting(page).getByRole('alert')).toHaveCSS('opacity', '0');
   answer.open();
   await expect(comment.getByRole('status')).toHaveText(/^Comment posted/);
+  await page.clock.runFor(1_000);
   await expect(waiting(page).getByRole('alert')).toBeEmpty();
 });
 
-test('a message is over the page: tapping it presses nothing underneath', async ({ page }) => {
-  const many = Array.from({ length: 12 }, (_, i) => ({ ...CLOSE, id: 60 - i, workItemId: String(60 - i) }));
-  const state = await backEnd(page, many);
-  await page.route(`${ACTIONS}/accept`, (route) =>
-    route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({ status: 503, json: { detail: 'No.' } }),
-  );
-  await page.goto('/triage');
-  await page.getByRole('button', { name: 'Accept: close 49' }).click();
-  await page.getByRole('button', { name: 'Accept: close 50' }).click();
-  const message = waiting(page).getByRole('alert');
-  await expect(message).toContainText('close 50');
-  await expect(message).not.toContainText('close 49');
-  await page.unroute(`${ACTIONS}/accept`);
+for (const how of ['dismissed', 'settled elsewhere']) {
+  test(`a tap meant for a message presses nothing underneath, even just after it is ${how}`, async ({ page }) => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...CLOSE, id: 60 - i, workItemId: String(60 - i) }));
+    const state = await backEnd(page, many);
+    let broken = true;
+    await page.route(`${ACTIONS}/accept`, (route) =>
+      broken && route.request().method() !== 'OPTIONS'
+        ? route.fulfill({ status: 503, json: { detail: 'No.' } })
+        : route.fallback(),
+    );
+    await page.goto('/triage');
+    await page.getByRole('button', { name: 'Accept: close 49' }).click();
+    await page.getByRole('button', { name: 'Accept: close 50' }).click();
+    const message = waiting(page).getByRole('alert');
+    await expect(message).toContainText('close 50');
+    await expect(message).not.toContainText('close 49');
+    broken = false;
 
-  const box = (await message.boundingBox())!;
-  const [x, y] = [box.x + 30, box.y + 20];
-  const middle = async () => {
-    const button = await page.getByRole('button', { name: 'Accept: close 57' }).boundingBox();
-    return button!.y + button!.height / 2;
-  };
-  await page.evaluate((by) => window.scrollBy(0, by), (await middle()) - y);
-  expect(Math.abs((await middle()) - y)).toBeLessThan(5);
-  await page.mouse.click(Math.max(x, 60), y);
-  await message.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(message).toBeEmpty();
-  await settle(page);
-  expect(state.sent).toEqual([]);
-});
+    // Scroll until another ticket's button is exactly under "Dismiss".
+    const middle = async (button: Locator) => {
+      const { x, y, width, height } = (await button.boundingBox())!;
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    const dismiss = message.getByRole('button', { name: 'Dismiss' });
+    const target = await middle(dismiss);
+    const under = page.getByRole('button', { name: 'Accept: close 57' });
+    await page.evaluate((by) => window.scrollBy(0, by), (await middle(under)).y - target.y);
+    const covered = (await under.boundingBox())!;
+    const x = Math.max(target.x, covered.x + 5);
+    expect(Math.abs((await middle(under)).y - target.y)).toBeLessThan(5);
+
+    if (how === 'dismissed') await page.mouse.click(x, target.y);
+    else {
+      await settle(page);
+      state.actions = state.actions.map((action) => (action.id === 50 ? { ...action, state: 'REJECTED' } : action));
+      await page.clock.runFor(3_000);
+    }
+    await expect(message).toHaveCSS('opacity', '0');
+    await page.clock.runFor(900);
+    await page.mouse.click(x, target.y);
+    await settle(page);
+    expect(state.sent).toEqual([]);
+
+    await page.clock.runFor(1_000);
+    await expect(message).toBeEmpty();
+    await page.mouse.click(x, target.y);
+    await expect.poll(() => state.sent.map(({ ids }) => ids)).toEqual([[57]]);
+  });
+}
 
 test('a reply with nothing in it is no problem', async ({ page }) => {
   const state = await backEnd(page, [COMMENT]);
@@ -446,7 +473,7 @@ test('an answer that was carried out but whose reply was lost shows as done', as
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText('Comment posted. Accepted by Sam.');
-  await expect(waiting(page).getByRole('alert')).toBeEmpty();
+  await expect(waiting(page).getByRole('alert')).toHaveCSS('opacity', '0');
 });
 
 const hundred = (action: Action) => Array.from({ length: 100 }, (_, i) => ({ ...action, id: 200 - i }));
@@ -511,9 +538,9 @@ test('the rest are listed with what became of them', async ({ page }) => {
   await page.goto('/triage');
   const rows = section(page, 'Done and rejected').getByRole('listitem');
   await expect(rows).toHaveText([
-    'Ticket 142Comment posted. CKA did it by itself.23 minutes ago',
     'Ticket 133Comment posted. Accepted by Sam.4 minutes ago',
     'Ticket 151Rejected by Sam. Nothing was done to the ticket.4 minutes ago',
+    'Ticket 142Comment posted. CKA did it by itself.23 minutes ago',
   ]);
 });
 
@@ -532,7 +559,7 @@ test('the track record shows its evidence, and offers no switch', async ({ page 
 });
 
 test('a long passage is shortened until asked for', async ({ page }) => {
-  const excerpt = `${'Tom: it is slow.\n'.repeat(30)}Priya: do not close it.`;
+  const excerpt = `${'Tom: it is slow.\n'.repeat(40)}Priya: do not close it.`;
   await backEnd(page, [{ ...COMMENT, excerpt }]);
   await page.goto('/triage');
   const passage = waiting(page).getByRole('blockquote');
@@ -540,8 +567,6 @@ test('a long passage is shortened until asked for', async ({ page }) => {
   await expect(passage).not.toContainText('Priya');
   await passage.getByRole('button', { name: 'Show more' }).click();
   await expect(passage).toContainText('Priya: do not close it.');
-  await passage.getByRole('button', { name: 'Show less' }).click();
-  await expect(passage).not.toContainText('Priya');
 });
 
 test('words from a meeting, a model or a ticket are shown, never run', async ({ page }) => {
@@ -570,13 +595,26 @@ test('words from a meeting, a model or a ticket are shown, never run', async ({ 
   await expect(page.locator('main img, main b')).toHaveCount(0);
 });
 
-test('when the back end stops, the cards stay and it says so', async ({ page }) => {
+test('when the back end stops, the cards stay where they are and it says so', async ({ page }) => {
   await page.goto('/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
+  const button = page.getByRole('button', { name: 'Accept: close 142' });
+  await expect(card(page, 'Close ticket 142')).toContainText('Not among');
+  // At many widths, because the two messages wrap at different ones.
+  const places = async () => {
+    const tops = [];
+    for (let width = 340; width <= 820; width += 20) {
+      await page.setViewportSize({ width, height: 800 });
+      tops.push(await button.evaluate((element) => element.getBoundingClientRect().top + window.scrollY));
+    }
+    return tops;
+  };
+  const before = await places();
   await settle(page);
   await page.route(`${BACK_END}/**`, (route) => route.abort());
   await afterAsking(page, () => expect(waiting(page)).toContainText('Cannot connect to the back end. This is the last answer it gave.', soon));
-  await expect(card(page, 'Comment on ticket 149')).toBeVisible();
+  await expect(page.locator('[data-connection-state=disconnected]')).toBeVisible();
+  expect(await places()).toEqual(before);
 });
 
 test('leaving the page stops its questions, even if an answer comes back afterwards', async ({ page }) => {

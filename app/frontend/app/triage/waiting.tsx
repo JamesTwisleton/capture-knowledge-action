@@ -6,6 +6,8 @@ import type { Tickets } from '../../lib/use-tickets';
 
 /** Several are accepted in one request, and the ticket system is asked about each in turn. */
 const NO_ANSWER_MS_EACH = 60_000;
+/** Longer than the gap in a double tap. */
+const COVER_MS = 1_000;
 
 /**
  * The proposals nobody has answered. A card keeps its place until you leave the page, and new ones go
@@ -13,12 +15,15 @@ const NO_ANSWER_MS_EACH = 60_000;
  */
 export function Waiting({
   waiting,
+  notRead,
   newest,
   failed,
   tickets,
   refresh,
 }: {
   waiting: Action[];
+  /** Why `waiting` is old, if it is. */
+  notRead?: string;
   newest?: Action[];
   failed?: Action[];
   tickets: Tickets;
@@ -43,21 +48,35 @@ export function Waiting({
     if (failed) learn(failed);
   }, [failed]);
 
-  const { decide, sending, problem, dismiss } = useDecision(learn, refresh);
+  const { decide, sending, failure, dismiss, clear } = useDecision(learn, refresh);
 
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);
   const open = cards.filter((card) => stillWaits(card) && !sending.includes(card.id));
   const comments = open.filter(({ type }) => type === 'COMMENT').map(({ id }) => id);
   const acceptAll = `Accept ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`;
 
-  if (!cards.length) return <p className="muted">Nothing is waiting.</p>;
+  const old = notRead && `${notRead} This is the last answer it gave.`;
+
+  const { problem } = failure;
+  const showing = !!problem && !failure.dismissed && open.some(({ id }) => problem.ids.includes(id));
+  // It goes a second after it stops showing, and takes the taps until then: one meant for it must not press the
+  // button that it covered.
+  useEffect(() => {
+    if (!problem || showing) return;
+    const timer = setTimeout(clear, COVER_MS);
+    return () => clearTimeout(timer);
+  }, [problem, showing]);
+
+  if (!cards.length) return <p className="muted">{old ?? 'Nothing is waiting.'}</p>;
   return (
     <>
       <div className="accept-all">
         <button className="btn good" onClick={() => decide('accept', comments, acceptAll)} disabled={!comments.length}>
           {acceptAll}
         </button>
-        <span className="muted small">Closing a ticket is never included. Each one needs its own answer.</span>
+        <span className={`two-lines ${old ? 'problem' : 'muted'}`}>
+          {old ?? 'Closing a ticket is never included. Each one needs its own answer.'}
+        </span>
       </div>
 
       {cards.map((card) => {
@@ -85,17 +104,17 @@ export function Waiting({
               )}
               <p role="status" tabIndex={-1} className="two-lines">
                 {onItsWay && 'Sending your answer…'}
-                {!stillWaits(card) && !onItsWay && (outcome(card) || 'This has been answered already.')}
+                {!stillWaits(card) && !onItsWay && (outcome(card) || 'This has been answered. If its result does not show here, check the ticket.')}
               </p>
             </div>
           </ProposalCard>
         );
       })}
 
-      <div role="alert" className="over-the-page">
-        {problem && open.some(({ id }) => problem.ids.includes(id)) && (
+      <div role="alert" className="over-the-page" style={{ opacity: showing ? 1 : 0 }}>
+        {problem && (
           <>
-            {problem.text} If it was carried out after all, its card will say so.
+            {problem.text} If it was carried out after all, its buttons will go.
             <button className="btn" onClick={dismiss}>
               Dismiss
             </button>
@@ -109,8 +128,9 @@ export function Waiting({
 /** Sends answers, and keeps which are on their way and the latest that failed. */
 function useDecision(learn: (news: Action[]) => void, refresh: () => void) {
   const [sending, setSending] = useState<number[]>([]);
-  const [problem, setProblem] = useState<{ ids: number[]; text: string }>();
-  const dismiss = () => setProblem(undefined);
+  const [failure, setFailure] = useState<{ problem?: { ids: number[]; text: string }; dismissed?: boolean }>({});
+  const dismiss = () => setFailure(({ problem }) => ({ problem, dismissed: true }));
+  const clear = () => setFailure({});
 
   const decide = async (answer: 'accept' | 'reject', ids: number[], label: string) => {
     setSending((sending) => [...sending, ...ids]);
@@ -119,10 +139,10 @@ function useDecision(learn: (news: Action[]) => void, refresh: () => void) {
       // A change may be answered with nothing. Then the lists say what became of it.
       learn((await request<Action[] | undefined>(`/api/actions/${answer}`, { ids }, ids.length * NO_ANSWER_MS_EACH)) ?? []);
     } catch (e) {
-      setProblem({ ids, text: `“${label}” failed. ${(e as Error).message}` });
+      setFailure({ problem: { ids, text: `“${label}” failed. ${(e as Error).message}` } });
     }
     setSending((sending) => sending.filter((id) => !ids.includes(id)));
     refresh(); // After a failure too: it may have been done.
   };
-  return { decide, sending, problem, dismiss };
+  return { decide, sending, failure, dismiss, clear };
 }

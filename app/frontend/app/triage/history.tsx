@@ -5,7 +5,10 @@ import { outcome } from './outcome';
 import type { Tickets } from '../../lib/use-tickets';
 
 export function History({ actions, tickets }: { actions: Action[]; tickets: Tickets }) {
-  const settled = actions.filter(({ state }) => state !== 'PENDING' && state !== 'FAILED');
+  const when = ({ decidedAt, createdAt }: Action) => decidedAt ?? createdAt;
+  const settled = actions
+    .filter(({ state }) => state !== 'PENDING' && state !== 'FAILED')
+    .sort((a, b) => Date.parse(when(b)) - Date.parse(when(a)));
   if (!settled.length) return <p className="muted">None.</p>;
   return (
     <ul className="history">
@@ -17,7 +20,7 @@ export function History({ actions, tickets }: { actions: Action[]; tickets: Tick
             {ticket && <TicketTitle ticket={ticket} />}
             <span>{outcome(action)}</span>
             <span className="muted small">
-              <Age at={action.decidedAt ?? action.createdAt} />
+              <Age at={when(action)} />
             </span>
           </li>
         );

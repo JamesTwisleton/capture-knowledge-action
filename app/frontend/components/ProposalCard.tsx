@@ -3,7 +3,8 @@ import type { Tickets } from '../lib/use-tickets';
 import type { Action, Ticket } from '../lib/api';
 import { Age } from './Age';
 
-const LONG_PASSAGE = 300;
+const LONG_PASSAGE = 600;
+const SHOWN = 300;
 
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 
@@ -57,13 +58,14 @@ export function TicketTitle({ ticket: { title, url } }: { ticket: Ticket }) {
 
 function Passage({ text }: { text: string }) {
   const [all, setAll] = useState(false);
-  const long = text.length > LONG_PASSAGE;
+  const short = !all && text.length > LONG_PASSAGE;
   return (
     <blockquote>
-      {long && !all ? `${text.slice(0, LONG_PASSAGE)}…` : text}
-      {long && (
-        <button className="btn" onClick={() => setAll(!all)} aria-expanded={all}>
-          {all ? 'Show less' : 'Show more'}
+      {short ? `${text.slice(0, SHOWN)}…` : text}
+      {/* No "Show less": it would pull the buttons below up, under a finger that taps twice. */}
+      {short && (
+        <button className="btn" onClick={() => setAll(true)}>
+          Show more
         </button>
       )}
     </blockquote>

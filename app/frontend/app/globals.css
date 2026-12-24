@@ -51,7 +51,16 @@ a { color: var(--blue); }
 .wordmark { font-weight: 700; font-size: 16px; white-space: nowrap; }
 .wordmark .dot { color: var(--ink-muted); padding: 0 3px; }
 .wordmark .words { color: var(--ink-muted); font-weight: 500; font-size: 13px; }
-.connection { margin-left: auto; font-size: 13.5px; font-weight: 600; }
+/* Cut short rather than wrapped, so that losing the connection does not push the page down. */
+.connection {
+  flex: 1 1 110px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
 .connection::before { content: "● "; }
 
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -198,6 +207,7 @@ h3 { font-size: 15.5px; }
 .over-the-page .btn { display: block; margin-top: 10px; background: var(--surface); }
 
 .accept-all { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
+.accept-all .two-lines { flex: 1 1 240px; min-height: 2lh; margin: 0; font-size: 13px; }
 
 .history { list-style: none; }
 .history li {
