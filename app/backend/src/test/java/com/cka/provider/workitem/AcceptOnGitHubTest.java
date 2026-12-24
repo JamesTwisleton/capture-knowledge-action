@@ -248,7 +248,7 @@ class AcceptOnGitHubTest {
                         .scoredBy(SCORER)
                         .build(),
                 0.5);
-        return store.unmatched("default").getFirst().id();
+        return store.unmatched("default", 50).getFirst().id();
     }
 
     /** One proposal about issue 1, in a chain of its own, always from the same meeting. */

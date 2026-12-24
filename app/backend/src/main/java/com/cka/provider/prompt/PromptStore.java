@@ -27,4 +27,7 @@ public interface PromptStore extends Provider {
 
     /** Every version of one content type's prompt, newest first. Empty if it has none. */
     List<Prompt> versions(String contentType);
+
+    /** Every version of every prompt, by content type and then newest first. */
+    List<Prompt> all();
 }

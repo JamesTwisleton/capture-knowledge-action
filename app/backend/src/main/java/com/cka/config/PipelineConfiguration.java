@@ -42,10 +42,10 @@ import org.springframework.context.event.ContextClosedEvent;
  */
 @Slf4j
 @Configuration
-class PipelineConfiguration {
+public class PipelineConfiguration {
 
     /** The only pipeline there is. T30 part 2 replaces this. */
-    static final String PIPELINE_ID = "default";
+    public static final String PIPELINE_ID = "default";
 
     /** Inside RabbitMQ's 30 minutes, which it checks once a minute, leaving a few to post comments. */
     private static final Duration JUDGING_LIMIT = Duration.ofMinutes(25);
