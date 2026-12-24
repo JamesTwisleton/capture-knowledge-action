@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -83,7 +84,7 @@ class ActionsControllerTest {
 
     @BeforeEach
     void twoCloses() {
-        List.of("action", "unmatched_mention", "meeting", "sqlite_sequence")
+        List.of("action", "unmatched_mention", "meeting", "audit_entry", "sqlite_sequence")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         propose("142");
         propose("143");
@@ -100,7 +101,7 @@ class ActionsControllerTest {
                         .scoredBy(scorer())
                         .build(),
                 0.5);
-        when(tracker.close(any())).thenReturn(true);
+        when(tracker.close(any(), anyBoolean())).thenReturn(true);
     }
 
     @Test
@@ -127,8 +128,65 @@ class ActionsControllerTest {
         var action = JSON.readTree(response.body()).get(0);
         assertThat(action.get("state").asString()).isEqualTo("APPLIED");
         assertThat(action.get("decidedBy").asString()).isEqualTo("Sam");
-        verify(tracker).close("142");
+        verify(tracker).close(eq("142"), anyBoolean());
         assertThat(ids(send(get("/api/actions?state=PENDING")))).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("A failed action is retried or dismissed under the installation's name, and the list can show each")
+    void retriesAndDismisses() throws Exception {
+        when(tracker.close(any(), anyBoolean()))
+                .thenThrow(new IllegalStateException("Bad credentials"))
+                .thenThrow(new IllegalStateException("Bad credentials"))
+                .thenReturn(true);
+        triage.accept(List.of(1L), "Sam");
+        triage.accept(List.of(2L), "Sam");
+        assertThat(ids(send(get("/api/actions?state=FAILED")))).containsExactly(2, 1);
+
+        var retried = send(post("/api/actions/1/retry", "{\"person\":\"Mallory\"}"));
+        var dismissed = send(post("/api/actions/2/dismiss", "{\"person\":\"Mallory\"}"));
+
+        assertThat(retried.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(retried.body()).get("state").asString()).isEqualTo("APPLIED");
+        assertThat(JSON.readTree(dismissed.body()).get("state").asString()).isEqualTo("DISMISSED");
+        assertThat(JSON.readTree(dismissed.body()).propertyNames())
+                .containsExactlyElementsOf(example("actions.json").get(0).propertyNames());
+        assertThat(ids(send(get("/api/actions?state=DISMISSED")))).containsExactly(2);
+        assertThat(jdbc.queryForList(
+                        "SELECT decider_name FROM audit_entry WHERE step IN ('ACTION_RETRIED', 'ACTION_DISMISSED')",
+                        String.class))
+                .containsExactly("Sam", "Sam");
+
+        for (var path : List.of("/api/actions/99/retry", "/api/actions/99/dismiss")) {
+            assertThat(send(post(path, "{}")).statusCode()).isEqualTo(404);
+        }
+    }
+
+    @ParameterizedTest
+    @DisplayName("Neither a form on another website nor a nameless installation can retry or dismiss")
+    @ValueSource(strings = {"retry", "dismiss"})
+    void nobodyElseRetriesOrDismisses(String path) throws Exception {
+        jdbc.update("UPDATE action SET state = 'FAILED', error = 'Bad credentials'");
+        for (var type : List.of("text/plain", "application/x-www-form-urlencoded")) {
+            var form = HttpRequest.newBuilder(at("/api/actions/1/" + path))
+                    .header("Content-Type", type)
+                    .POST(HttpRequest.BodyPublishers.ofString("{}"));
+            assertThat(send(form).statusCode()).isEqualTo(415);
+        }
+        assertThat(send(HttpRequest.newBuilder(at("/api/actions/1/" + path)).POST(HttpRequest.BodyPublishers.noBody()))
+                        .statusCode())
+                .isEqualTo(415);
+        var nameless = new ActionsController(triage, new DecidingPerson(" "));
+        assertThatThrownBy(() -> {
+                    if (path.equals("retry")) {
+                        nameless.retry(1);
+                    } else {
+                        nameless.dismiss(1);
+                    }
+                })
+                .hasMessageContaining("CKA_USER_NAME");
+
+        assertThat(ids(send(get("/api/actions?state=FAILED")))).containsExactly(2, 1);
     }
 
     @Test

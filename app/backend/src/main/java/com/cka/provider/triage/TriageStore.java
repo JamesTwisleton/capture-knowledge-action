@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  * <p>An event may arrive twice or late, and a meeting cut off by a restart is judged again, perhaps with
  * another answer (T27). So the row that is already there wins, except that an applied action
  * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. A person's
- * decision is only ever moved on by {@link #finish}, and of two clicks on one proposal
- * {@link #decide} lets one succeed.
+ * decision is only ever moved on by {@link #finish}, {@link #retry} and {@link #dismiss}, and of two
+ * clicks on one action each of them, like {@link #decide}, lets one succeed.
  */
 @Component
 @RequiredArgsConstructor
@@ -185,6 +185,27 @@ public class TriageStore {
                 > 0;
     }
 
+    /**
+     * Puts a failed action back to {@code ACCEPTED}, to be carried out again. Who decided on it stays as it
+     * was: a retry is not a second approval.
+     *
+     * @return whether this call did. If not, it had not failed, or somebody already had
+     */
+    public boolean retry(String pipelineId, long actionId) {
+        return jdbc.update("""
+                        UPDATE action SET state = 'ACCEPTED', error = NULL
+                        WHERE pipeline_id = ? AND id = ? AND state = 'FAILED'""", pipelineId, actionId) > 0;
+    }
+
+    /** Gives a failed action up, keeping its error. @return as for {@link #retry} */
+    public boolean dismiss(String pipelineId, long actionId) {
+        return jdbc.update(
+                        "UPDATE action SET state = 'DISMISSED' WHERE pipeline_id = ? AND id = ? AND state = 'FAILED'",
+                        pipelineId,
+                        actionId)
+                > 0;
+    }
+
     /** Where this meeting's notes are, or empty if CKA could not record it. */
     public Optional<String> pageLocation(UUID chainId) {
         return jdbc
@@ -194,7 +215,32 @@ public class TriageStore {
                 .findFirst();
     }
 
-    /** Newest first. */
+    /** Where a meeting's note is, and what it must be about. */
+    public record Page(String id, String title) {}
+
+    /**
+     * Empty if there is no such meeting, its note is not written yet, or a later one was written in its
+     * place: a note that was deleted leaves its name free for the next with that title.
+     */
+    public Optional<Page> page(String pipelineId, UUID chainId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT m.page_id, m.title FROM meeting m
+                        WHERE m.pipeline_id = ? AND m.chain_id = ? AND m.page_id IS NOT NULL
+                            AND NOT EXISTS (SELECT 1 FROM meeting later
+                                WHERE later.page_id = m.page_id AND later.chain_id > m.chain_id)""",
+                        (row, n) -> new Page(row.getString("page_id"), row.getString("title")),
+                        pipelineId,
+                        chainId.toString())
+                .stream()
+                .findFirst();
+    }
+
+    /**
+     * Newest first. A meeting captured again has a new chain, so an attempt that never got its note is
+     * left out once there is a later one: it would look stuck for ever.
+     */
     public List<TriagedMeeting> meetings(String pipelineId, int limit) {
         return jdbc.query(
                 """
@@ -205,7 +251,11 @@ public class TriageStore {
                     (SELECT COUNT(*) FROM action a WHERE a.chain_id = m.chain_id AND a.state = 'REJECTED') AS rejected,
                     (SELECT COUNT(*) FROM unmatched_mention u WHERE u.chain_id = m.chain_id AND u.state = 'OPEN')
                         AS unmatched
-                FROM meeting m WHERE m.pipeline_id = ? ORDER BY m.chain_id DESC LIMIT ?""",
+                FROM meeting m WHERE m.pipeline_id = ?
+                    AND (m.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM meeting later
+                        WHERE later.pipeline_id = m.pipeline_id AND later.title = m.title
+                            AND later.chain_id > m.chain_id))
+                ORDER BY m.chain_id DESC LIMIT ?""",
                 (row, n) -> {
                     var chainId = UUID.fromString(row.getString("chain_id"));
                     return new TriagedMeeting(
@@ -275,11 +325,11 @@ public class TriageStore {
                 decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")));
     }
 
-    /** Newest first. */
-    public List<UnmatchedMention> unmatched(String pipelineId) {
+    /** The open ones first, so that the limit never hides one behind those dealt with; then newest first. */
+    public List<UnmatchedMention> unmatched(String pipelineId, int limit) {
         return jdbc.query("""
                 SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
-                WHERE u.pipeline_id = ? ORDER BY u.id DESC""", TriageStore::toMention, pipelineId);
+                WHERE u.pipeline_id = ? ORDER BY u.state = 'OPEN' DESC, u.id DESC LIMIT ?""", TriageStore::toMention, pipelineId, limit);
     }
 
     public Optional<UnmatchedMention> mention(String pipelineId, long mentionId) {

@@ -2,6 +2,9 @@ package com.cka.provider.eventbus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -37,6 +40,7 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.ChannelCallback;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -342,6 +346,16 @@ class RabbitEventBusTest {
         assertThat(own.checkHealth().up()).isFalse();
         assertThat(own.checkHealth().detail()).contains("1 of 2 subscribers");
         own.stopListening();
+    }
+
+    @Test
+    @DisplayName("When the broker cannot be asked, what the failure says is not passed on")
+    void aBrokerErrorIsNotQuoted() {
+        var refused = mock(RabbitTemplate.class);
+        when(refused.execute(any(ChannelCallback.class))).thenThrow(new AmqpException("refused cka:s3cret"));
+        var own = new RabbitEventBus(refused, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents);
+
+        assertThat(own.checkHealth().detail()).startsWith("cannot reach ").endsWith(": AmqpException");
     }
 
     @Test

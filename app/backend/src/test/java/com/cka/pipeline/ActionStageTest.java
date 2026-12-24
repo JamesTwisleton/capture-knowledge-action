@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -183,6 +184,28 @@ class ActionStageTest {
         assertThat(actions(ActionProposed.class))
                 .extracting(Action::confidence, Action::excerpt)
                 .containsExactly(tuple(0.8, second));
+    }
+
+    @Test
+    @DisplayName("A line moved while a meeting is being judged is used from the next meeting on")
+    void aMovedLineIsUsedFromTheNextMeeting() {
+        pool = List.of(ticket("142"));
+        when(decision.scoreMentions("Tom: the login bug.", pool)).thenAnswer(_ -> {
+            thresholds = Thresholds.builder()
+                    .mention(0.7)
+                    .mentionFloor(0.5)
+                    .close(0.85)
+                    .build();
+            return answer(Map.of("142", 0.8), 0);
+        });
+
+        store("Tom: the login bug.");
+        store("Tom: the login bug.");
+
+        assertThat(audited)
+                .filteredOn(entry -> entry.actionType() == ActionType.COMMENT)
+                .extracting(AuditEntry::step, AuditEntry::confidence, AuditEntry::threshold)
+                .containsExactly(tuple(AuditStep.ACTION_PROPOSED, 0.8, 0.9), tuple(AuditStep.ACTION_APPLIED, 0.8, 0.7));
     }
 
     @Test
@@ -403,7 +426,7 @@ class ActionStageTest {
                         .threshold(0.85)
                         .decidedBy(MODEL)
                         .build());
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), anyBoolean());
     }
 
     @Test
@@ -497,7 +520,7 @@ class ActionStageTest {
         verify(decision, never()).requestedChange(any(), any());
         assertThat(requestsNotProposed()).isEmpty();
         assertThat(actions(ActionProposed.class)).isEmpty();
-        verify(workItems, never()).close(any());
+        verify(workItems, never()).close(any(), anyBoolean());
     }
 
     @Test
