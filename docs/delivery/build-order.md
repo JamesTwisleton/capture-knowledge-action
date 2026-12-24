@@ -60,8 +60,8 @@ without tests.
   won't compile. Both come after [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60).
 - The pipeline PRs merge in one line: 47, 53, 52, 60, [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61), 62, then 66. Migrations V5 to V8 follow it. [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60) refuses an event with no pipeline ID, so
   with 61 first, meetings waiting during the upgrade would be set aside as failed.
-- T26 PR 3 comes soon: RabbitMQ's management page still takes the default password, so a hostile website could
-  read transcripts through DNS rebinding.
+- PRs [45](https://github.com/JamesTwisleton/capture-knowledge-action/pull/45), [65](https://github.com/JamesTwisleton/capture-knowledge-action/pull/65) and [72](https://github.com/JamesTwisleton/capture-knowledge-action/pull/72) (T26) merge straight after [PR 41](https://github.com/JamesTwisleton/capture-knowledge-action/pull/41), so that CKA is
+  never run without them.
 - T25-1 waits for T15 A and T27 PR 2, because all three change how the pipeline is wired.
 - T17-1 and T23-2 edit the same files. Run them one after the other.
 - Put each operation in a service class, not the controller: MCP and the setup page call the same methods.
