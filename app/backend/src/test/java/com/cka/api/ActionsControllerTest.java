@@ -20,6 +20,7 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -56,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"cka.provider.eventbus=none", "cka.user-name=Sam", "cka.api.allowed-origin=http://localhost:3000"
         })
+@MockitoBean(types = ProviderChecks.class) // Its timer calls the mocks below while they are being set up.
 @DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
