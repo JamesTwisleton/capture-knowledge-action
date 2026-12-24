@@ -10,7 +10,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, audit table | SQLite file in `data/db` | File permissions only |
-| Whole transcripts, in transit | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml`) |
+| Whole transcripts, in transit. Once stages use T27's durable queues, on disk until handled, and for 14 days if they fail, even if the meeting is deleted meanwhile | RabbitMQ messages | A password that defaults to `guest` (`docker-compose.yml`) |
 | Google, LLM, GitHub and broker credentials | `app/.env`, then container environment variables | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
@@ -75,7 +75,7 @@ As of 22 December 2026, commit `635f8c9`; the parts about tickets are updated fo
 
 **9. A dependency or build tool is compromised.**
 - *Stops some of it:* npm versions are locked, and `.env` is not in images.
-- *Gaps:* **T27**. No automated scanning. A third-party CI action with permission to write check results is pinned to a movable tag (`.github/workflows/ci.yml`). RabbitMQ is on the 3.x line, whose [community support ended in September 2024](https://www.rabbitmq.com/release-information).
+- *Gaps:* **T27**. No automated scanning. A third-party CI action with permission to write check results is pinned to a movable tag (`.github/workflows/ci.yml`).
 
 ## Failures a reviewer will ask about
 
