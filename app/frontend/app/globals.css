@@ -165,11 +165,11 @@ h3 { font-size: 15.5px; }
 .conf .fill { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
 .conf .val { font-variant-numeric: tabular-nums; font-size: 12.5px; width: 34px; text-align: right; }
 
-.proposal { border-left: 4px solid var(--orange); }
-.proposal.accepted { border-left-color: var(--good); }
-.proposal.rejected { border-left-color: var(--critical); }
+.proposal { border-left: 4px solid var(--blue); }
+.proposal.close { border-left-color: var(--orange); }
 .proposal .p-head, .proposal .p-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.proposal .p-title { font-weight: 650; }
+/* As tall with buttons as with the answer that replaces them, so that the cards below stay where they are. */
+.proposal .p-actions { min-height: 48px; }
 .proposal .p-meta { color: var(--ink-muted); font-size: 12.5px; margin-bottom: 10px; }
 .proposal blockquote {
   border-left: 2px solid var(--hairline);
@@ -178,6 +178,20 @@ h3 { font-size: 15.5px; }
   color: var(--ink-2);
   font-size: 13.5px;
   font-style: italic;
+  white-space: pre-line;
+}
+.proposal blockquote .btn { display: block; margin-top: 8px; font-style: normal; }
+
+.accept-all { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
+
+.history { list-style: none; }
+.history li {
+  display: flex;
+  gap: 4px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
 }
 
 .suggestion {

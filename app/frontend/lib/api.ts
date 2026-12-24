@@ -24,13 +24,38 @@ export type Status = {
 
 export type UnstoredCapture = { title: string; capturedAt: string };
 
+/** Something CKA proposed or did to a ticket. */
+export type Action = {
+  id: number;
+  /** Null when CKA could not record the meeting. */
+  meetingTitle: string | null;
+  type: 'COMMENT' | 'CLOSE';
+  workItemId: string;
+  excerpt: string;
+  confidence: number;
+  threshold: number;
+  provider: string;
+  model: string;
+  createdAt: string;
+  /** ACCEPTED is being carried out now. DISMISSED comes with PR 71. */
+  state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
+  error: string | null;
+  /** Null when nobody has decided, or when CKA acted by itself. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+};
+
+export type Ticket = { id: string; title: string; url: string };
+
+export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
   let response: Response;
   let text: string;
   try {
     response = await fetch(API_URL + path, {
-      signal: AbortSignal.timeout(NO_ANSWER_MS),
+      signal: AbortSignal.timeout(noAnswerMs),
       ...(body !== undefined && {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

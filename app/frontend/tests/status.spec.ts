@@ -392,6 +392,8 @@ test('a stuck meeting can be tried again from the keyboard', async ({ page, isMo
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Status' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Triage' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(button).toBeFocused();
   await expect(button).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('Enter');
