@@ -67,10 +67,11 @@ for expected in CKA_PROVIDER_LLM=langchain4j CKA_PROVIDER_DECISION=jev CKA_PROVI
   check "Compose reads $expected" compose_reads "${expected%%=*}" "${expected#*=}"
 done
 check "Bash reads the same phrase" bash_reads CKA_TRIGGER_PHRASE "$phrase"
-made=$(cat "$secrets"/cka.access.* "$secrets"/cka.mcp.*)
-check "no key is shown" not grep -Fq -e made-up-a -e made-up-j -e made-up-g -e made-up-cl -e "$made" "$app/shown"
+keys=(-e made-up-a -e made-up-j -e made-up-g -e made-up-cl -e "$(cat "$secrets"/cka.access.*)" -e "$(cat "$secrets"/cka.mcp.*)")
+check "the warning says what is sent, and to whom" eval 'grep -q "your tickets.* titles, and the descriptions" "$app/shown" && grep -q "to Anthropic, and to TypeSafe" "$app/shown"'
+check "no key is shown" not grep -Fq "${keys[@]}" "$app/shown"
 check "no key is on a command line" \
-  eval 'grep -q "sed.*owner/name" "$tmp/arguments" && ! grep -Fq -e made-up-a -e made-up-j -e made-up-g -e made-up-cl -e "$made" "$tmp/arguments"'
+  eval 'grep -q "sed.*owner/name" "$tmp/arguments" && ! grep -Fq "${keys[@]}" "$tmp/arguments"'
 check "no key is in .env" not grep -q made-up-[ajgc] "$app/.env"
 check "no key file is one that .env.example leaves out" \
   [ -z "$(for file in "$secrets"/*; do grep -q "data/secrets/${file##*/}" .env.example || echo "$file"; done)" ]
@@ -79,7 +80,8 @@ check "no key file is one that CKA does not read" \
 check "no setting is one that .env.example leaves out" \
   [ "$(cut -d= -f1 "$app/.env" | grep '^[A-Z]')" = "$(cut -d= -f1 .env.example | grep '^[A-Z]')" ]
 
-# --- Again.
+# --- Again, with a blank line from an older .env.
+echo GOOGLE_CLIENT_ID= >>"$app/.env"
 remember
 chmod 644 "$app/.env"
 answer '' '' '' '' '' '' '' ''
@@ -99,7 +101,7 @@ answer made-up-anthropic no '' made-up-github '' y made-up-client made-up-client
 check "without a yes, nothing is sent to Anthropic" eval 'compose_reads CKA_PROVIDER_LLM none && compose_reads CKA_PROVIDER_DECISION none'
 check "GitHub stays off without a repository" compose_reads CKA_PROVIDER_WORKITEM none
 check "capture stays off without a folder" compose_reads CKA_PROVIDER_CAPTURE none
-answer '' yes
+answer '' Yes
 check "without a Jev key, Claude decides" eval 'compose_reads CKA_PROVIDER_LLM langchain4j && compose_reads CKA_PROVIDER_DECISION langchain4j'
 echo CKA_PROVIDER_DECISION=none >>"$app/.env"
 answer
@@ -110,7 +112,7 @@ answer made-up-anthropic no made-up-jev made-up-github owner/name n '' made-up-c
 remember
 answer
 check "what was declined stays off, then and next time" eval 'unchanged && [ "$(grep "^CKA_PROVIDER_[CLDW]" "$app/.env" | cut -d= -f2 | sort -u)" = none ]'
-check "a key that is not used is pointed out" grep -q "stored but not used" "$app/shown"
+check "a key that is not used is pointed out" grep -q "stored, but Claude decides" "$app/shown"
 answer '' yes
 check "a stored Jev key can still be switched on" compose_reads CKA_PROVIDER_DECISION jev
 

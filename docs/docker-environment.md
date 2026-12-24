@@ -113,8 +113,8 @@ listed under its `environment:`, so no credential reaches it.
 ### Secrets
 
 Each secret is a file in `app/data/secrets/`, named after the setting it holds. Git ignores the folder,
-and only the backend's container can see it. `./setup.sh` writes them, and `./start.sh` applies them. If
-Google stops accepting CKA, run `./scripts/google-consent.sh` and then `./start.sh`. To store one that `setup.sh` does not
+and only the backend's container can see it. `./app/setup.sh` writes them, and `./app/start.sh` applies them. If
+Google stops accepting CKA, run `./app/scripts/google-consent.sh` and then `./app/start.sh`. To store one that `setup.sh` does not
 ask for, run this from `app/` with its name after `data/secrets/`, paste the value and press Enter:
 
 ```bash

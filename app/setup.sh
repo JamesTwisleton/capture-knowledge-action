@@ -107,27 +107,25 @@ agree() {
   if [ -z "$agreed" ]; then
     cat <<'TXT'
 
-  READ THIS FIRST. CKA will send what is said in your meetings, with the names of whoever said it, and
-  your open tickets' titles and descriptions to Anthropic, and to TypeSafe if you gave its key. Make
-  sure your organisation allows that.
+  READ THIS FIRST. CKA will send what is said in your meetings, with the names of whoever said it,
+  your tickets' titles, and the descriptions of the open ones, to Anthropic, and to TypeSafe if you
+  gave its key. Make sure your organisation allows that.
 TXT
     printf '  Type yes to agree: '
     read -r agreed || true
     agreed=${agreed:-no}
   fi
-  [ "$agreed" = yes ] || { echo "  Left switched off."; return 1; }
+  [[ $agreed =~ ^[Yy][Ee][Ss]$ ]] || { echo "  Nothing more was switched on."; return 1; }
 }
 
 # --- Keys that an older .env holds, where `docker inspect` shows them.
 
 while read -r name file; do
   value=$(setting "$name")
-  if ! grep -Eq "$(line "$name")" "$env"; then
+  if [ -z "$value" ]; then
     continue
   elif have "$file"; then
     echo "Removed $name from .env. CKA was already using data/secrets/$file instead."
-  elif [ -z "$value" ]; then
-    continue
   elif [[ $value =~ [^A-Za-z0-9_./+=:~@%,-] ]]; then
     echo "$name stays in .env, because it has unusual characters. It still works."
     continue
@@ -181,7 +179,7 @@ elif off CKA_PROVIDER_DECISION && ! off CKA_PROVIDER_LLM && agree; then
   set_setting CKA_PROVIDER_DECISION langchain4j
 fi
 if have cka.jev.api-key && [ "$(setting CKA_PROVIDER_DECISION)" != jev ]; then
-  echo "  Your TypeSafe key is stored but not used. To use it, run this again and type it again."
+  echo "  Your TypeSafe key is stored, but Claude decides. For Jev, run this again and type the key again."
 fi
 
 cat <<'TXT'
