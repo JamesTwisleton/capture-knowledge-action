@@ -39,7 +39,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 ## Attacks
 
 **1. Someone on the same machine takes the credentials.**
-- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:44`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
+- *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:49`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
 - *Stops some of it:* Compose publishes these ports to this computer only, so nobody else on the network can reach them.
 - *Gap:* anyone with an account on the machine can. T27's production image has no debugger.
 
