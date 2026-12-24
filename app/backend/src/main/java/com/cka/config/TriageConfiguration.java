@@ -4,9 +4,11 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.Calibration;
 import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.Meetings;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.triage.TriageStore;
@@ -60,6 +62,17 @@ class TriageConfiguration {
                 transaction,
                 Executors.newSingleThreadExecutor(
                         Thread.ofPlatform().name("retry").daemon().factory()));
+    }
+
+    @Bean
+    Meetings meetings(
+            TriageStore triage,
+            PipelineProviders providers,
+            ObjectProvider<AuditStore> auditStore,
+            CapturedItems captured,
+            FailedSteps failed) {
+        return new Meetings(
+                PipelineConfiguration.PIPELINE_ID, triage, providers, auditStore.getIfAvailable(), captured, failed);
     }
 
     @Bean

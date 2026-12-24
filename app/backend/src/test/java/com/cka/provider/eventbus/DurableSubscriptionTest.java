@@ -614,6 +614,10 @@ class DurableSubscriptionTest {
         backend.publish(aCapture());
         next();
         await().until(() -> failedEvents.open("default").size() == 1);
+        // The audit trail and triage hear it too. Locked out part-way, they would fail and be listed as well.
+        await().until(() -> jdbc.queryForObject("""
+                        SELECT count(*) FROM started_event JOIN failed_event USING (message_id)
+                        WHERE started_event.subscriber IN ('audit', 'triage') AND finished = 1""", Integer.class) == 2);
         // As if the database could not be written when it failed.
         jdbc.update("DELETE FROM failed_event");
         var reader = new FailedQueueReader(amqpAdmin, connectionFactory, failedEvents);
