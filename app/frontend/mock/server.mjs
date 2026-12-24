@@ -32,7 +32,7 @@ createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, 'http://mock');
   // As the real one does, it lets only the front end's address read its answers.
   response.setHeader('Access-Control-Allow-Origin', process.env.FRONT_END ?? 'http://localhost:3100');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN');
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN, X-Person-Active');
   response.setHeader('Access-Control-Allow-Credentials', 'true');
   if (request.method === 'OPTIONS') return response.writeHead(204).end();
 
@@ -40,7 +40,8 @@ createServer(async (request, response) => {
   if (pathname === '/actuator/health') return response.end('{"status":"UP"}');
   if (pathname === '/api/me') {
     const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
-    return response.end(JSON.stringify({ name: `${name}@example.com`, role: 'ADMINISTRATOR', csrfToken: 'mock-token' }));
+    const me = { name: `${name}@example.com`, role: 'ADMINISTRATOR', csrfToken: 'mock-token' };
+    return response.end(JSON.stringify({ ...me, secondsLeft: 1800, endsBecause: 'IDLE' }));
   }
   const answer = ANSWERS[`${request.method} ${pathname}`] ?? 404;
   if (typeof answer === 'number') return response.writeHead(answer).end();

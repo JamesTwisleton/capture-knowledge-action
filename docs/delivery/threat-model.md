@@ -51,7 +51,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 **3. An anonymous caller uses the API.**
 - *How:* read a transcript, accept a proposal, which comments on a ticket or closes it, change a prompt or move a line (`api/`). Each is a request to port 8080.
 - *Stops it today:* every endpoint is refused unless it is listed for the caller's role (`security/SecurityConfiguration.java`). One test calls each anonymously, and another as each role. Another website cannot act through a signed-in browser, and the `Host` check stops one that makes its own name point at this computer.
-- *Gaps, no ticket:* nothing slows down password guessing against the laptop account, and a person removed at the identity provider keeps a session they are using until CKA restarts.
+- *Gaps, no ticket:* nothing slows down password guessing against the laptop account, and a person removed at the identity provider keeps a session they are using for up to 12 hours, or until CKA restarts.
 
 **3a. Somebody with access goes further than they should.**
 - *How:* a viewer tries to accept a proposal; an approver tries to move a line, so that CKA comments by itself from a low score; anybody signs a decision with another person's name.

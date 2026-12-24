@@ -80,7 +80,13 @@ export type Me = {
   /** Null for somebody whom no administrator has given access. */
   role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
   csrfToken: string;
+  /** Until the back end signs them out, if they do nothing more. */
+  secondsLeft: number;
+  endsBecause: Limit;
 };
+
+/** Nobody touched the page for 30 minutes, or it is 12 hours since they signed in. */
+export type Limit = 'IDLE' | 'LONGEST';
 
 // Undefined until the back end has said, and null when nobody is signed in.
 let me: Me | null | undefined;
@@ -88,9 +94,21 @@ let me: Me | null | undefined;
 let person = 0;
 /** Whose last change was not sent, because by then somebody else was signed in, or nobody. */
 let unsentBy: string | undefined;
+/** Why nobody is signed in now, when somebody was. */
+let ended: Limit | 'UNKNOWN' | undefined;
 const watchers = new Set<() => void>();
 
-function learn(now: Me | null) {
+/** Whether the person has touched the page since the back end was last told. */
+let touched = false;
+if (typeof window !== 'undefined') {
+  for (const touch of ['pointerdown', 'click', 'keydown', 'wheel', 'touchmove']) {
+    window.addEventListener(touch, () => (touched = true), { capture: true, passive: true });
+  }
+}
+
+function learn(now: Me | null, because?: Limit) {
+  if (now) ended = undefined;
+  else ended = because ?? (me ? 'UNKNOWN' : ended);
   if (me !== undefined && (now?.name !== me?.name || now?.role !== me?.role)) person++;
   me = now;
   watchers.forEach((changed) => changed());
@@ -122,6 +140,13 @@ export const useUnsentBy = () =>
     () => undefined,
   );
 
+export const useEnded = () =>
+  useSyncExternalStore(
+    watch,
+    () => ended,
+    () => undefined,
+  );
+
 /** Whether to show the buttons that accept, reject and try again. */
 export function useMayDecide() {
   const role = useMe()?.role;
@@ -137,6 +162,9 @@ export class NotSent extends NoAccess {}
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
+  // The back end signs out somebody who does nothing. Pages ask by themselves, so it has to be told who did.
+  const active = touched;
+  touched = false;
   let response: Response;
   let text: string;
   try {
@@ -144,21 +172,22 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
       signal: AbortSignal.timeout(noAnswerMs),
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
-      ...(csrf && {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
-        body: JSON.stringify(body),
-      }),
+      headers: {
+        ...(active && { 'X-Person-Active': 'true' }),
+        ...(csrf && { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }),
+      },
+      ...(csrf && { method: 'POST', body: JSON.stringify(body) }),
     });
     text = await response.text();
   } catch {
+    touched ||= active;
     // A stopped back end, one that hangs, and one whose CORS headers block the read all look the
     // same from here, so this claims no more than it knows.
     throw new Error('Cannot connect to the back end.');
   }
   const answer = parse(text);
   if (response.status === 401) {
-    learn(null);
+    learn(null, answer?.endedBecause);
     throw new NoAccess('Sign in to see this.');
   }
   if (path === '/api/me' && response.ok) learn(answer);

@@ -230,3 +230,132 @@ test('signing out says that it is under way', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
 });
+
+for (const [because, words] of [
+  ['IDLE', 'nobody used this page for 30 minutes'],
+  ['LONGEST', 'a sign-in lasts 12 hours at most'],
+  [undefined, 'Somebody may have signed out in another window'],
+] as const) {
+  test(`the page says why somebody was signed out: ${words}`, async ({ page }) => {
+    const reason = page.getByRole('main').getByRole('alert');
+    await signedInAs(page, 'APPROVER');
+    await page.goto('/');
+    await expect(tryAgain(page)).toBeVisible();
+    await settle(page);
+    await page.route(`${BACK_END}/api/**`, (route) => route.fulfill({ status: 401, json: { endedBecause: because } }));
+    await page.clock.runFor(3_000);
+    await expect(reason).toContainText(words);
+    // Everything asked from now on is refused too, and must not change the reason.
+    await page.clock.runFor(9_000);
+    await settle(page);
+    await expect(reason).toContainText(words);
+
+    await page.unroute(`${BACK_END}/api/**`);
+    await page.clock.runFor(3_000);
+    await expect(tryAgain(page)).toBeVisible();
+    await expect(reason).toHaveCount(0);
+  });
+}
+
+const saysActive = (request: { headers(): Record<string, string> }) => 'x-person-active' in request.headers();
+
+test('the back end is told when somebody touches the page, and not when the page refreshes itself', async ({ page }) => {
+  const told: string[] = [];
+  page.on('request', (request) => saysActive(request) && told.push(request.url()));
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await page.clock.runFor(9_000);
+  await settle(page);
+  expect(told).toEqual([]);
+
+  await page.keyboard.press('Shift');
+  await page.clock.runFor(3_000);
+  await expect.poll(() => told.length).toBe(1);
+  await page.clock.runFor(9_000);
+  await settle(page);
+  expect(told).toHaveLength(1);
+});
+
+test('a touch that the back end did not hear of is told again', async ({ page }) => {
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await settle(page);
+  await page.route(`${BACK_END}/**`, (route) => route.abort());
+  await page.keyboard.press('Shift');
+  await page.clock.runFor(3_000);
+  await expect(page.locator('[data-connection-state=disconnected]')).toBeVisible();
+  await settle(page);
+
+  await page.unroute(`${BACK_END}/**`);
+  const told = page.waitForRequest(saysActive);
+  await page.clock.runFor(3_000);
+  await told;
+});
+
+const endsSoon = (page: Page, endsBecause: string, secondsLeft: number) =>
+  page.route(ME, (route) =>
+    route.fulfill({ json: { name: 'pat@example.com', role: 'APPROVER', csrfToken: 't', secondsLeft, endsBecause } }),
+  );
+
+test('somebody who has done nothing is warned first, and one press keeps them signed in', async ({ page }) => {
+  await endsSoon(page, 'IDLE', 301);
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await expect(who(page)).toContainText('pat@example.com (approver)');
+  await settle(page);
+  const place = await tryAgain(page).boundingBox();
+  await endsSoon(page, 'IDLE', 300);
+  await page.clock.runFor(3_000);
+  await expect(who(page).getByRole('alert')).toHaveText('Not used lately. Signing out in 5 minutes.');
+  // One that moved could be pressed by mistake.
+  expect(await tryAgain(page).boundingBox()).toEqual(place);
+
+  await settle(page);
+  await endsSoon(page, 'IDLE', 1800);
+  const told = page.waitForRequest(saysActive);
+  // The clock is stopped, so only the press can ask.
+  await page.getByRole('button', { name: 'Stay signed in' }).click();
+  await told;
+  await expect(who(page).getByRole('alert')).toHaveCount(0);
+});
+
+/** Signing in at the back end, which always returns to the first page. */
+const signInPage = (page: Page) =>
+  page.route(`${BACK_END}/login`, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<a href="http://localhost:3100/">Now signed in</a>' }),
+  );
+const triage = (page: Page) => page.getByRole('heading', { name: 'Triage', level: 1 });
+
+test('somebody near 12 hours can sign in again before it, and comes back to the page they were on', async ({ page }) => {
+  await signInPage(page);
+  await endsSoon(page, 'LONGEST', 50);
+  await page.goto('/triage');
+  await expect(who(page).getByRole('alert')).toHaveText('12 hours are up. Signing out in 1 minute.');
+  await page.getByRole('link', { name: 'Sign in again' }).click();
+  await page.getByRole('link', { name: 'Now signed in' }).click();
+  await expect(triage(page)).toBeVisible();
+
+  // Once only.
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await settle(page);
+  await expect(page).toHaveURL('/');
+});
+
+test('somebody signed out comes back to the page they were on, unless they went elsewhere first', async ({ page }) => {
+  await signInPage(page);
+  await refuse(page, 401);
+  await page.goto('/triage');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.goto('/triage');
+  await expect(triage(page)).toBeVisible();
+  await settle(page);
+  await page.goto('/');
+  await settle(page);
+  await expect(page).toHaveURL('/');
+
+  await page.goto('/triage');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.getByRole('link', { name: 'Now signed in' }).click();
+  await expect(page).toHaveURL('/triage');
+});

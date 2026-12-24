@@ -63,6 +63,8 @@ a { color: var(--blue); }
 }
 /* Its own row, so that a long address does not squeeze the rest. */
 .who { display: flex; gap: 4px 12px; align-items: center; flex-basis: 100%; justify-content: flex-end; color: var(--ink-2); font-size: 13px; }
+.who .ending { color: var(--warning); }
+.who a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .connection::before { content: "● "; }
 
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }

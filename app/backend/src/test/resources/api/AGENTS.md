@@ -22,7 +22,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| No file | `GET /api/me`: `name`, `role` (null if nobody listed them) and `csrfToken` | T26 |
+| No file | `GET /api/me`: `name`, `role` (null if nobody listed them), `csrfToken`, `secondsLeft` until they are signed out if they do nothing, and `endsBecause`, `IDLE` or `LONGEST` | T26 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions in every state but two.
@@ -58,7 +58,9 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
-- **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with
+- **Send `X-Person-Active: true` when somebody has touched the page since the last request.** Without it a sign-in
+  ends after 30 minutes.
+- **Signed out, a read is a 401**, empty, or `{"endedBecause":"IDLE"}` or `"LONGEST"` when a time limit did it. Without the role, or for any change when signed out, it is a 403 with
   Boot's own JSON.
 - **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is
   Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.

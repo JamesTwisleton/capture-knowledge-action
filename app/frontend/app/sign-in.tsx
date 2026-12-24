@@ -1,13 +1,49 @@
 'use client';
 
-import { Fragment, type ReactNode, useState } from 'react';
-import { API_URL, type Me, NotSent, request, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
+import { useRouter } from 'next/navigation';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { API_URL, type Me, NotSent, request, useEnded, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
+
+const WARN_SECONDS = 5 * 60;
+const COME_BACK_TO = 'cka.comeBackTo';
+
+const WHY_ENDED = {
+  IDLE: 'You were signed out because nobody used this page for 30 minutes.',
+  LONGEST: 'You were signed out because a sign-in lasts 12 hours at most.',
+  UNKNOWN: 'You are no longer signed in. Somebody may have signed out in another window, or CKA may have restarted.',
+};
+
+/** Signing in ends on the first page, whichever this is, so this remembers where to go from there. */
+function SignInLink({ children, className }: { children: ReactNode; className?: string }) {
+  const remember = () => sessionStorage.setItem(COME_BACK_TO, location.pathname + location.search);
+  return (
+    <a className={className} href={`${API_URL}/login`} onClick={remember}>
+      {children}
+    </a>
+  );
+}
+
+function useComeBack() {
+  const router = useRouter();
+  useEffect(() => {
+    const page = sessionStorage.getItem(COME_BACK_TO);
+    sessionStorage.removeItem(COME_BACK_TO);
+    // Anywhere but the first page, they came another way.
+    if (page && location.pathname === '/') router.replace(page);
+  }, [router]);
+}
 
 /** Starts the page again when somebody else is here, so that nothing the last person was reading stays. */
 export function ForOnePerson({ children }: { children: ReactNode }) {
   const unsentBy = useUnsentBy();
+  const ended = useEnded();
   return (
     <>
+      {ended && (
+        <p role="alert" className="problem">
+          {WHY_ENDED[ended]} Sign in to come back to this page.
+        </p>
+      )}
       {unsentBy && (
         <p role="alert" className="problem">
           The last button {unsentBy} pressed did nothing, because they were no longer signed in.
@@ -20,7 +56,8 @@ export function ForOnePerson({ children }: { children: ReactNode }) {
 
 /** Who is signed in. Signing in happens on the back end's own page, which returns the browser here afterwards. */
 export function SignIn() {
-  usePolled<Me>('/api/me'); // Another tab or window may have signed out, or signed somebody else in.
+  useComeBack();
+  const { refresh } = usePolled<Me>('/api/me'); // Another tab or window may have signed out, or signed somebody else in.
   const me = useMe();
   const [leaving, setLeaving] = useState(false);
 
@@ -40,15 +77,34 @@ export function SignIn() {
   if (me === null) {
     return (
       <p className="who" data-signed-in-as="">
-        <a href={`${API_URL}/login`}>Sign in</a>
+        <SignInLink>Sign in</SignInLink>
       </p>
     );
   }
+  // In the place of their name, so that it neither covers a button nor pushes one down.
+  const ending = me.secondsLeft <= WARN_SECONDS;
+  const minutes = Math.max(1, Math.ceil(me.secondsLeft / 60));
   return (
     <p className="who" data-signed-in-as={me.name}>
-      <span>
-        {me.name} {me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}
-      </span>
+      {ending ? (
+        <>
+          <span role="alert" className="ending">
+            {me.endsBecause === 'IDLE' ? 'Not used lately.' : '12 hours are up.'} Signing out in {minutes}{' '}
+            {minutes === 1 ? 'minute' : 'minutes'}.
+          </span>
+          {me.endsBecause === 'IDLE' ? (
+            <button className="btn" onClick={refresh}>
+              Stay signed in
+            </button>
+          ) : (
+            <SignInLink className="btn">Sign in again</SignInLink>
+          )}
+        </>
+      ) : (
+        <span>
+          {me.name} {me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}
+        </span>
+      )}
       <button className="btn" onClick={signOut} disabled={leaving}>
         {leaving ? 'Signing out…' : 'Sign out'}
       </button>

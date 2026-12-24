@@ -36,7 +36,8 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
 - **Show a button only to somebody who may use it.** Ask `useMayDecide()`, and say who can when it is false. The back
   end refuses the rest whatever the page shows, so this is a kindness and not the protection.
 - Signing in happens on the back end's own page, so no password passes through here. `sign-in.tsx` shows who is signed
-  in. `t26_sign_in.test.sh` reads its `data-signed-in-as` attribute, and presses the first link or button inside it.
+  in, warns them 5 minutes before they are signed out, and brings them back to the same page. **What somebody has typed
+  is not kept**, so a page with a form has to keep it itself, for the same person only. `t26_sign_in.test.sh` reads its `data-signed-in-as` attribute, and presses the first link or button inside it.
 
 ## Two couplings that are easy to break by accident
 
