@@ -3,5 +3,6 @@
 - `Section` — a titled part of a page, given what `usePolled` returned. It shows "Loading…", or the problem
   above the last good answer, so its content only ever handles data.
 - `Age` — "5 minutes ago". Use it for every time that says how fresh something is.
+- `MeetingList` — the newest meetings and their progress. It asks for its own data.
 
 A part that one page uses lives beside that page.

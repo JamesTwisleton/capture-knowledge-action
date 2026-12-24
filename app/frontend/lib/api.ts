@@ -24,6 +24,31 @@ export type Status = {
 
 export type UnstoredCapture = { title: string; capturedAt: string };
 
+export type Meeting = {
+  chainId: string;
+  title: string;
+  contentType: string;
+  capturedAt: string;
+  state: 'SUMMARISING' | 'STORED';
+  actions: { pending: number; applied: number; failed: number; rejected: number };
+  unmatched: number;
+};
+
+export type Note = { title: string; markdown: string };
+
+export type Step = {
+  step: string;
+  recordedAt: string;
+  detail: string;
+  provider: string | null;
+  model: string | null;
+  confidence: number | null;
+  threshold: number | null;
+  /** Null when CKA did it by itself. */
+  decidedBy: string | null;
+  promptVersion: number | null;
+};
+
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
 export async function request<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;

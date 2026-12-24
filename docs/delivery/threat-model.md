@@ -66,7 +66,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, `Host` check and RabbitMQ
 **7. Someone adds a file to the recordings folder.**
 - *How:* any file with the right name ending is treated as a meeting (`provider/capture/FolderWatcher.java`).
 - *Stops it today:* a title cannot escape the vault folder (`MarkdownVaultKnowledgeProvider.java`), note properties are parsed safely, and SQL values are bound as parameters (`provider/capture/SqlCapturedItems.java`).
-- *Gaps:* no spending cap (**T27**). No ticket: no file size limit (`GoogleDriveRecordingFolder.java`), and note text is stored as raw Markdown (`MarkdownVaultKnowledgeProvider.java`), so a viewer that loads remote images could contact an attacker's server.
+- *Gaps:* no spending cap (**T27**). No ticket: no file size limit (`GoogleDriveRecordingFolder.java`), and note text is stored as raw Markdown (`MarkdownVaultKnowledgeProvider.java`), so a viewer that loads remote images could contact an attacker's server. CKA's own page loads none (`frontend/app/meetings/[chainId]/note-text.tsx`); Obsidian does.
 
 **8. The Google token is stolen.**
 - *How far it reaches:* everything that account can read in Drive, not one folder. The permission is `drive.readonly` (`provider/capture/GoogleConsent.java`), and the folder limit is only in CKA's own query (`GoogleDriveRecordingFolder.java`).

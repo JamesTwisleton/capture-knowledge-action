@@ -1,6 +1,7 @@
 'use client';
 
 import { Age } from '../components/Age';
+import { MeetingList } from '../components/MeetingList';
 import { Section } from '../components/Section';
 import { type Status, type UnstoredCapture, usePolled } from '../lib/api';
 import { Providers } from './providers';
@@ -37,6 +38,8 @@ export default function StatusPage() {
       <Section title="Connections" polled={status}>
         {({ providers }) => <Providers providers={providers} />}
       </Section>
+
+      <MeetingList />
     </>
   );
 }
