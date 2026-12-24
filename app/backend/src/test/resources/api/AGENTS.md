@@ -23,6 +23,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
+| `delete-meeting-request.json`, `delete-meeting-reply.json` | `POST /api/deleted-meetings` | Beyond scope |
+| `deleted-meetings.json` | `GET /api/deleted-meetings` | Beyond scope |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions in every state but two.
@@ -54,6 +56,9 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **To apply a suggestion, send its `to` and `from` back exactly as they came**: `to` as `mention` for
   `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
 - **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
+- **Before deleting a meeting, show its title and what CKA cannot delete, and ask.** It cannot be undone. `notesNotRead`
+  names files CKA could not read, so a person has to look at them. `cameBackAs` is a deleted meeting's title if CKA
+  holds it again.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** Somebody may
   have retried it. It is words to show, not an address to match: what an assistant decided says "an assistant for"

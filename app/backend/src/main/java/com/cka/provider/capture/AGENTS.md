@@ -80,3 +80,5 @@ is a `RecordingFolder` implementation and nothing else.
 - **`scheduleWithFixedDelay`, not `scheduleAtFixedRate`.** The delay runs from the end of the
   previous poll, so a slow folder spaces its own polls out instead of queueing a backlog the
   executor then runs back to back. One thread, so two polls never walk the folder at once.
+- **A deleted meeting counts as captured**, although `captured_item` has no row for it: `deleted_meeting` holds a
+  fingerprint of its title. A new recording with the same title is never captured either, until its files are renamed.

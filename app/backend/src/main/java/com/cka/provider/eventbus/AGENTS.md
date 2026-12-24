@@ -102,3 +102,5 @@ tests only, in [`com.cka.testsupport`](../../../../../../test/java/com/cka/tests
   false`, so a broker hiccup cannot fail the healthcheck that Compose and T04 read as "is the
   backend up". Bus reachability is `checkHealth()` instead; the reasoning behind that split is in
   [`../AGENTS.md`](../AGENTS.md).
+- **A step of a deleted meeting is not kept when it fails.** `FailedEvents.add` checks in the same statement, because
+  the copy may still be in `cka.failed` when the meeting is deleted.

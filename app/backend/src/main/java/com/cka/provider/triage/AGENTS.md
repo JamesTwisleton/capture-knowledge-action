@@ -31,3 +31,7 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
   path. Part C reads the note by the first, and an accepted comment needs the second. The second is null
   if the meeting's own row could not be written: accepting must then fail with a reason, not a 500.
 - **A meeting's note is the latest one announced**, because a repeated step writes the note again.
+- **`DeletedMeetings` knows every table that holds a meeting's words.** A new table that does goes there, and
+  `MeetingDeletionTest.everyTableIsKnown` fails until somebody has decided.
+- **Each deletion is also in a file** (`cka.deleted-meetings.file`), outside the database and the vault and never in
+  their backup. A restored database does not know what was deleted after it was saved, and the file does.

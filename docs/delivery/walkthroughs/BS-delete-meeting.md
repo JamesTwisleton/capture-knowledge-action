@@ -45,3 +45,56 @@ capture the meeting again, and copies stay in the database. Now an administrator
 private ("Dismissing …"). The list then shows only when it was captured and deleted, and by whom. Built that way.
 
 **Say it in your own words to merge:** why the fingerprints are kept outside the database.
+
+# The walkthrough
+
+## In what order it happens
+
+1. The request is refused unless the title is exact, the confirmation is there, and nothing is working on the meeting.
+2. In one database transaction: its rows go, the words in its audit steps are replaced, and one audit step says who
+   deleted it.
+3. Before that transaction ends, its fingerprint is written to `app/data/deleted/meetings.tsv`.
+4. Its notes are deleted. They go last, because the database can take a change back and a deleted file cannot.
+5. SQLite writes its file again, without the deleted text.
+
+If any of it fails, the answer says so, and sending the request again finishes it.
+
+A **fingerprint** is a SHA-256 of the title. CKA can check whether a title was deleted, but cannot read the title back.
+Somebody who guesses the title can check the guess, so it is not a secret.
+
+## How it stays deleted
+
+| It could come back from | What stops it |
+|---|---|
+| Its files in Drive | The folder watcher counts a deleted title as captured |
+| A message still waiting in RabbitMQ | It is checked before any step sees it, and thrown away |
+| A failed step set aside in RabbitMQ | It is not added to the list, so nobody can retry it |
+| A restored backup | Nothing. The next start warns, and the list shows its title until it is deleted again |
+
+## Reading order
+
+1. `V22__deleted_meeting.sql`, then `DeletedMeetings.delete`.
+2. `MeetingDeletion`: `delete`, then `guarding`.
+3. `AuditTrail.withoutWords`, for what is left of each step.
+4. `MeetingDeletionTest.noneOfItsWordsIsLeft`, which reads every file on the disk.
+
+## Still weak
+
+- **Nothing on this line proves that an audit chain was not tampered with**, so "still verifies" means what the tests
+  check: every step is there, in order, with its time, person, score and model. If signatures are added later, a
+  deletion has to sign the changed steps again.
+- **A transcript waiting for a provider that is switched off stays in RabbitMQ** until that provider is on again.
+- **A new meeting with a deleted title is never captured.** Rename its files first.
+- **The logs keep the title**, and so does whoever has a copy of the vault.
+- **Deleted is not shredded.** The disk may keep old blocks until they are used again.
+- **Only the vault that is set up now is searched**, and only notes CKA wrote. A person's own note that quotes the
+  meeting stays.
+- **The production setup (PR 56) and the restore script (PR 68) are not on this line.** The first needs the new folder
+  mounted, or a restored backup is not noticed there.
+- **The suggestions on where the lines sit forget what people decided about this meeting.**
+
+## Check yourself
+
+1. Why is a meeting deleted by its title, and not by its chain?
+2. What happens if a transcript arrives from RabbitMQ a second after the deletion?
+3. You restore last night's backup. What does CKA know, and what does it leave to you?

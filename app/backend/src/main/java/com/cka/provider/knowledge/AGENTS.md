@@ -82,3 +82,6 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   breaks in a deployment — while catching only the read-only mount. The probe is a dot-prefixed
   temp file, which Obsidian ignores, deleted in a `finally` because the vault is somebody's own
   folder and this runs every minute.
+- **`delete` looks where `storedTitles` does not**: in hidden folders, because Obsidian moves a deleted note to
+  `.trash`, and at notes left half written by a crash. It deletes only a file with `summarised-by`, which CKA writes
+  on every note, because a person's own note may have the same title.

@@ -43,3 +43,5 @@ and the record to everything PRD 9.3 requires and added the decision history.
   `provider`/`model`, `Decider` to `decider_kind`/`decider_name`. Not for the sake of normalising:
   it is what makes "everything this model decided" and "everything James rejected" ordinary
   queries rather than string matches.
+- **An entry is changed in one case only: its meeting is deleted.** `rewriteDetails` replaces `detail` and nothing else,
+  so the chain keeps every step, its order, time, person, score and model.
