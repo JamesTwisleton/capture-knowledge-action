@@ -15,12 +15,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -31,8 +28,6 @@ import org.springframework.web.client.RestClientException;
  * that is a person's choice.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "workitem", havingValue = "github")
 public class GitHubWorkItemProvider implements WorkItemProvider {
 
     private static final Pattern NEXT_PAGE = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
@@ -45,10 +40,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final GitHubIssueMapper mapper;
     private final RestClient github;
 
-    GitHubWorkItemProvider(
-            @Value("${cka.workitem.github.api-url}") String apiUrl,
-            @Value("${cka.workitem.github.repository}") String repository,
-            @Value("${cka.workitem.github.token}") String token) {
+    GitHubWorkItemProvider(String apiUrl, String repository, String token) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");

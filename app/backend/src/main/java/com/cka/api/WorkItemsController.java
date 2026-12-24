@@ -1,10 +1,10 @@
 package com.cka.api;
 
+import com.cka.config.PipelineConfiguration;
 import com.cka.core.WorkItem;
-import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.provider.PipelineProviders;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,12 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class WorkItemsController {
 
-    private final ObjectProvider<WorkItemProvider> workItems;
+    private final PipelineProviders providers;
 
     /** Empty when no tracker is configured. */
     @GetMapping
     List<Ticket> list() {
-        var tracker = workItems.getIfAvailable();
+        var tracker = providers.current(PipelineConfiguration.PIPELINE_ID).workItems();
         if (tracker == null) {
             return List.of();
         }

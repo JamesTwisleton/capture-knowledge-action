@@ -1,7 +1,6 @@
 package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -10,14 +9,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.CapturedContent;
-import com.cka.core.ChainId;
 import com.cka.core.MentionScores;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.Thresholds;
-import com.cka.core.event.ContentCaptured;
 import com.cka.pipeline.FailedSteps;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
@@ -103,21 +102,6 @@ class PipelineConfigurationTest {
     }
 
     @Test
-    @DisplayName("An event from a pipeline that does not exist fails, and is not handled as this one's")
-    void anotherPipelinesEventIsRefused() {
-        started(false, context -> {
-            var bus = context.getBean(EventBus.class);
-            assertThatThrownBy(() -> bus.publish(ContentCaptured.builder()
-                            .pipelineId("team-b")
-                            .chainId(ChainId.next())
-                            .content(RETRO)
-                            .build()))
-                    .hasMessage("There is no pipeline called team-b");
-            verify(llm, never()).summarise(any());
-        });
-    }
-
-    @Test
     @DisplayName("A deleted note is captured again when that is switched on")
     void aDeletedNoteIsCapturedAgainWhenSwitchedOn() {
         aDeletedNote();
@@ -168,10 +152,9 @@ class PipelineConfigurationTest {
                 .withBean(EventBus.class, InMemoryEventBus::new)
                 .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)
-                .withBean(LlmProvider.class, () -> llm)
-                .withBean(KnowledgeProvider.class, () -> vault)
-                .withBean(DecisionProvider.class, () -> decision)
-                .withBean(WorkItemProvider.class, () -> mock(WorkItemProvider.class))
+                .withBean(
+                        PipelineProviders.class,
+                        () -> _ -> new ProviderSet(llm, vault, decision, mock(WorkItemProvider.class)))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)

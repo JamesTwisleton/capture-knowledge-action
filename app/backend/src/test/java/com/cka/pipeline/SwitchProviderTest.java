@@ -29,6 +29,7 @@ import com.cka.provider.decision.questions.QuestionProvider;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
@@ -42,13 +43,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = "cka.provider.eventbus=none")
+@SpringBootTest(properties = {"cka.provider.eventbus=none", "cka.provider.decision=test", "cka.provider.workitem=test"})
+@Import(TestProviders.class)
 @DisplayName("A meeting one decision provider could not judge is judged by the other, as CKA wires them (T17)")
 class SwitchProviderTest {
 

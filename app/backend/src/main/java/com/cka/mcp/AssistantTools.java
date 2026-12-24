@@ -2,9 +2,10 @@ package com.cka.mcp;
 
 import com.cka.config.PipelineConfiguration;
 import com.cka.pipeline.FailedSteps;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -12,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** What somebody's own assistant can ask CKA (T18). The descriptions are how it picks a tool. */
@@ -23,7 +23,7 @@ class AssistantTools {
 
     private final CapturedItems captured;
     private final FailedSteps failed;
-    private final ObjectProvider<KnowledgeProvider> knowledge;
+    private final PipelineProviders providers;
 
     @McpTool(
             name = "list_failures",
@@ -77,7 +77,9 @@ class AssistantTools {
                 // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
                 return new Notes(List.of(), true);
             }
-            var stored = knowledge.getObject().storedTitles(PipelineConfiguration.PIPELINE_ID);
+            var knowledge = ProviderSet.required(
+                    providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
+            var stored = knowledge.storedTitles(PipelineConfiguration.PIPELINE_ID);
             return new Notes(
                     stored.titles().stream()
                             .filter(meetings::contains)

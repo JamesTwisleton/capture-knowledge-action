@@ -25,7 +25,9 @@ import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.core.event.ActionApplied;
 import com.cka.core.event.ContentCaptured;
+import com.cka.provider.Provider;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.UnknownProvider;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -191,6 +193,32 @@ class ProvidersPerEventTest {
         pipelines.put("team-a", next);
         capture("team-a", "All there");
         usedOnlyFor(next, "team-a", "All there");
+    }
+
+    @Test
+    @DisplayName("A meeting whose step names an unknown provider fails, saying why, and the next one is handled")
+    void anUnknownProviderFailsOneMeeting() {
+        var all = providers("all");
+        for (var set : List.of(
+                new ProviderSet(unknown(LlmProvider.class), all.knowledge(), all.decision(), all.workItems()),
+                new ProviderSet(all.llm(), unknown(KnowledgeProvider.class), all.decision(), all.workItems()),
+                new ProviderSet(all.llm(), all.knowledge(), unknown(DecisionProvider.class), all.workItems()),
+                new ProviderSet(all.llm(), all.knowledge(), all.decision(), unknown(WorkItemProvider.class)))) {
+            pipelines.put("team-a", set);
+            assertThatThrownBy(() -> capture("team-a", "Misspelt")).hasMessageContaining("no such provider");
+        }
+        assertThat(audited)
+                .hasSize(2)
+                .allSatisfy(entry -> assertThat(entry.detail()).contains("no such provider"));
+
+        var next = providers("next");
+        pipelines.put("team-a", next);
+        capture("team-a", "Corrected");
+        usedOnlyFor(next, "team-a", "Corrected");
+    }
+
+    private static <P extends Provider> P unknown(Class<P> type) {
+        return UnknownProvider.of(type, "no such provider");
     }
 
     private ProviderSet current(String pipelineId) {

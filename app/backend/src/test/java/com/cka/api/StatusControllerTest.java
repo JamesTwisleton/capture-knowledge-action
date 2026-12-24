@@ -17,6 +17,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -34,6 +35,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -43,9 +45,13 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.llm=test",
+            "cka.provider.decision=test",
+            "cka.provider.workitem=misspelt",
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(TestProviders.class)
 @DisplayName("Provider status is answered at once, and asking for it costs nothing")
 class StatusControllerTest {
 
@@ -134,12 +140,13 @@ class StatusControllerTest {
                         "knowledge UP",
                         "llm DOWN",
                         "decision DOWN",
-                        "workitem OFF",
+                        "workitem DOWN",
                         "eventbus UP",
                         "audit UP");
         assertThat(reply.at("/providers/0/detail").asString()).isEqualTo("the folder");
         assertThat(reply.at("/providers/3/detail").asString()).isEqualTo("Not checked yet");
         assertThat(reply.at("/providers/3/checkedAt").isNull()).isTrue();
+        assertThat(reply.at("/providers/4/detail").asString()).startsWith("CKA_PROVIDER_WORKITEM names a provider");
         assertThat(reply.at("/providers/5/detail").asString()).isEqualTo("the bus");
         assertThat(reply.path("polling").isNull()).isTrue();
         assertThat(ask().body()).doesNotContain("pipeline");

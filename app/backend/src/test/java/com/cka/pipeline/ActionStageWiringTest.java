@@ -29,6 +29,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
@@ -58,14 +59,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
             "cka.provider.eventbus=none",
             "cka.provider.capture=none",
             "cka.provider.llm=none",
-            "cka.provider.decision=none",
+            "cka.provider.decision=test",
+            "cka.provider.workitem=test",
             "cka.provider.knowledge=none",
             "cka.provider.audit=sql",
             "cka.decision.trigger-phrase=for the rubber duck",
             "CKA_MAX_AUTOMATIC_COMMENTS=2"
         })
-@Import(ActionStageWiringTest.AnEventBusThatNeedsNoBroker.class)
-@MockitoBean(types = ProviderChecks.class) // Its timer calls the mocks below while they are being set up.
+@Import({ActionStageWiringTest.AnEventBusThatNeedsNoBroker.class, TestProviders.class})
 @DisplayName(
         "With a decision and a work item provider, the Action stage, the audit trail and the triage recorder start (T08, T15)")
 class ActionStageWiringTest {
@@ -87,6 +88,10 @@ class ActionStageWiringTest {
 
     @MockitoBean
     private WorkItemProvider workItems;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {

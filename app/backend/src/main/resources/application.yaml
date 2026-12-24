@@ -232,9 +232,7 @@ cka:
 
   # How the LLM provider reaches a model (T12).
   llm:
-    # Which LangChain4j binding talks to the model, and the default lives here rather than in
-    # the annotation that reads it: one place says what CKA talks to by default, and a second
-    # binding declares its own name instead of racing this one to back off — see provider/llm.
+    # Which vendor's model is asked. Anthropic is the only one so far: see provider/llm.
     vendor: ${LLM_VENDOR:anthropic}
     api-key: ${LLM_API_KEY:}
     # Recorded against every summary for the audit trail, so changing it changes attribution.

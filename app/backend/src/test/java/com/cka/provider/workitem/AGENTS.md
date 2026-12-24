@@ -13,7 +13,7 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 | `GitHubWorkItemProviderTest` | the provider over real HTTP, against `FakeGitHub` |
 | `GitHubIssueMapperTest` | the same contract, kept by the GitHub mapper |
 | `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |
-| `WorkItemWiringTest` | what the real `application.yaml` selects, and that it leaves the excerpt out |
+| `WorkItemWiringTest` | GitHub's address and the excerpt setting in the real `application.yaml`, and two GitHubs at once |
 | `AcceptOnGitHubTest` | the whole application: an accepted proposal or a linked mention reaches `FakeGitHub` once, and a stop is recovered at startup |
 | `GitHubLiveTest` | a real repository; skipped unless its variables are set. Never `cka-demo`, whose numbers are reserved |
 

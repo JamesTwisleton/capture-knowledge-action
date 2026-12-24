@@ -1,11 +1,12 @@
 # `com.cka.testsupport` — shared test fixtures
 
-Six classes, and only six. Everything else a test needs from a provider is a Mockito mock
+Seven classes, and only seven. Everything else a test needs from a provider is a Mockito mock
 declared in the test itself.
 
 | Class | Why it is a class and not a mock |
 |---|---|
 | `InMemoryEventBus` | It has real behaviour to get right — deliver each event to the subscribers whose type matches, including subtypes. Stubbing that would mean writing the implementation in mocks. The PRD lists in-memory as an event bus implementation "for tests" (8.1), so this is a real implementation that happens to be test-scoped, not a stand-in. |
+| `TestProviders` | Providers are built by name, so a mock in the context is not used by itself. This makes the name `test` choose it. |
 | `Ticket` | A stand-in for a tracker's native work item, deliberately not shaped like `WorkItem` so a mapper has real converting to do. |
 | `TicketMapper` | A mocked mapper is vacuous: stubbing `toWorkItem` to return a `WorkItem` asserts nothing, because the mapping *is* the thing under test. One real mapper over `Ticket` is what makes `WorkItemMapper` testable before T13 ships a real one. |
 | `Browser` | Every HTTP test needs a session cookie and the forged-request token, and signing in is several redirects. |

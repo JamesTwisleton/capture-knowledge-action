@@ -14,16 +14,12 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
-import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedQueueReader;
-import com.cka.provider.knowledge.KnowledgeProvider;
-import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
-import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -71,40 +67,7 @@ public class PipelineConfiguration {
     private int maxAutomaticComments;
 
     /**
-     * The one pipeline's providers: the beans the settings chose, which stay until CKA stops. T25-3 lets
-     * them change.
-     */
-    @Bean
-    PipelineProviders pipelineProviders(
-            ObjectProvider<LlmProvider> llm,
-            ObjectProvider<KnowledgeProvider> knowledge,
-            ObjectProvider<DecisionProvider> decision,
-            ObjectProvider<WorkItemProvider> workItems) {
-        var chosen = new ProviderSet(
-                llm.getIfAvailable(),
-                knowledge.getIfAvailable(),
-                decision.getIfAvailable(),
-                workItems.getIfAvailable());
-        return pipelineId -> {
-            if (!pipelineId.equals(PIPELINE_ID)) {
-                throw new IllegalStateException("There is no pipeline called " + pipelineId);
-            }
-            return chosen;
-        };
-    }
-
-    /**
-     * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared
-     * as beans conditional on their providers.
-     *
-     * <p>The obvious shape — a {@code @Bean} carrying {@code @ConditionalOnBean(LlmProvider.class)}
-     * — is quietly unreliable. {@code @ConditionalOnBean} is evaluated while configuration classes
-     * are processed, so its answer depends on whether the bean it asks about has been registered
-     * yet; Spring's own documentation limits it to auto-configuration for exactly that reason.
-     * Both this class and the providers are found by scanning, so "is there an LLM provider?"
-     * would be answered in whatever order the scan happens to produce. Asking once every bean
-     * definition exists gets one answer instead, whether from an {@link ObjectProvider} or a
-     * plain {@code Optional} parameter.
+     * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared as beans.
      *
      * <p>Nothing to start is a supported way to run: with {@code CKA_PROVIDER_LLM=none} the
      * capture and knowledge halves still work, and the log says why summarising is off rather

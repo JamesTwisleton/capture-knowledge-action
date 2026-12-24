@@ -27,6 +27,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.Browser;
 import com.cka.testsupport.SignedInAsPat;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -38,7 +39,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -54,11 +54,11 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.workitem=test",
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
-@Import(SignedInAsPat.class)
-@MockitoBean(types = ProviderChecks.class) // Its timer calls the mocks below while they are being set up.
+@Import({TestProviders.class, SignedInAsPat.class})
 @DisplayName("Proposals can be listed and decided over HTTP, and unmatched mentions linked and dismissed")
 class ActionsControllerTest {
 
@@ -85,6 +85,10 @@ class ActionsControllerTest {
 
     @MockitoBean
     private WorkItemProvider tracker;
+
+    /** Its timer would call the mocks while a test is setting them up, which Mockito cannot take. */
+    @MockitoBean
+    private ProviderChecks healthChecks;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
@@ -206,11 +210,10 @@ class ActionsControllerTest {
     @Test
     @DisplayName("Without a tracker there are no tickets to list, and accepting is a 503")
     void withoutATracker() {
-        var none = new StaticListableBeanFactory().getBeanProvider(WorkItemProvider.class);
-        assertThat(new WorkItemsController(none).list()).isEmpty();
+        var none = new ProviderSet(null, null, null, null);
+        assertThat(new WorkItemsController(_ -> none).list()).isEmpty();
 
-        var controller = new ActionsController(
-                new TriageService("default", store, null, _ -> new ProviderSet(null, null, null, null), null, null));
+        var controller = new ActionsController(new TriageService("default", store, null, _ -> none, null, null));
         var refused = catchThrowableOfType(
                 Refused.class, () -> controller.accept(new ActionsController.Decision(List.of(1L)), () -> PAT));
         assertThat(new RefusedDecisions().refused(refused).getStatus()).isEqualTo(503);
