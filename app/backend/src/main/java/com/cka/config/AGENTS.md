@@ -10,6 +10,7 @@ detail of one implementation, while this package is the composition of the whole
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
+| `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 
 ## Conventions specific to this package
 
