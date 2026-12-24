@@ -239,7 +239,9 @@ public class TriageService {
                     Refused.Why.CONFLICT,
                     "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
                             + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
-                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this");
+                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this",
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before. Tell the user, who decides "
+                            + "what becomes of this");
         }
     }
 
@@ -287,7 +289,10 @@ public class TriageService {
                     Refused.Why.CONFLICT,
                     "This meeting already has a comment on ticket " + workItemId
                             + " of the tracker CKA used before, and"
-                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this");
+                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this",
+                    "This meeting already has a comment on ticket " + workItemId
+                            + " of the tracker CKA used before, so CKA cannot link this. Tell the user, who decides"
+                            + " what becomes of it");
         }
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
@@ -451,7 +456,7 @@ public class TriageService {
         private final Why why;
         private final String forAssistants;
 
-        /** @param message without an error's own words or a person's name, because an assistant is sent it too */
+        /** @param message without an error's words, a name, or a task for a person: an assistant is sent it too */
         Refused(Why why, String message) {
             this(why, message, message);
         }
