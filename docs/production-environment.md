@@ -67,12 +67,75 @@ encrypted disk, for Docker's own folder too: a waiting event can hold a whole tr
 **If it says a bind source path does not exist,** step 2 was missed. It refuses because Docker would
 create the folder as root and CKA could not write to it.
 
+## Backups
+
+```bash
+./app/scripts/backup.sh /mnt/backups/cka
+```
+
+This copies the notes and the database into one file, `cka-<date and time in UTC>.tar.gz`, and deletes
+files 14 days old. It pauses the back end while it copies, usually for a few seconds, and nothing being
+processed is lost. For every night, add a line like this to the `crontab -e` of an account that can use
+Docker:
+
+```
+0 2 * * * /opt/cka/app/scripts/backup.sh /mnt/backups/cka
+```
+
+- **Where it lives.** In the folder you name, or `app/data/backups`. Use another disk or machine: a copy
+  beside the original is lost with it.
+- **Who can read it.** The account that made it, and root. **It holds every transcript and is not
+  encrypted**, so keep it on an encrypted disk, and give any place you copy it to the same protection.
+- **What is not in it.** `.env`, so no key or password; certificates; and events still waiting. Keep
+  `.env` somewhere safe yourself, for example in a password manager: CKA cannot start without it.
+- **Deleting a meeting.** It is gone from the backups 14 days later. That is true only here: copies made
+  elsewhere need the same limit. Old backups are deleted only after a new one succeeds.
+- **When it fails** it exits with an error and nothing else tells you, so make sure somebody reads cron's
+  mail. If the machine kills it part-way, the back end can stay paused; the next run says how to continue it.
+
+## Restoring
+
+1. Have the code of the same version as the backup, or a later one, and its `.env`.
+2. If the old stack is still there, remove its containers and its queue, and move its folders aside. Delete
+   them once you are happy: they hold transcripts too.
+
+   ```bash
+   docker compose -f docker-compose.production.yml down --volumes
+   ```
+
+3. Make new, empty folders, as in step 2 of [starting it](#starting-it).
+4. Restore. It refuses a damaged file, a folder that holds anything and a stack that still exists, and
+   changes nothing when it refuses. If the folders end up with the wrong owner, it names them and stops.
+
+   ```bash
+   ./app/scripts/restore.sh /mnt/backups/cka/cka-20270101T020000Z.tar.gz
+   ```
+
+5. CKA is now running **with capture off**. Look at the notes. Then start it as in
+   [starting it](#starting-it), which turns capture on again.
+
+**Before turning capture on:** CKA does not remember meetings captured after the backup. It will capture them
+again, pay for their summaries again, and comment on their work items again. To avoid that, move their files out
+of the watched folder first.
+
+## Going back to an older version
+
+Run `backup.sh` before every update. An update can change the database in a way the older version cannot use: with
+[PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60), the older version starts but
+captures nothing. The only way back is to check out the older version and [restore](#restoring) the backup made
+before the update. Notes and decisions made since are lost from CKA, so go back soon or not at all. That
+backup, too, is deleted after 14 days.
+
 ## Checking it still works
 
 ```bash
 ./app/scripts/verify-production.sh
 ```
 
-From the repository root, on a laptop rather than the server: it needs Chrome and Python. It builds the images and runs them as a separate project with its own folder and ports, so it can run
-beside a development stack. It takes about two minutes, and CI runs it on every
-push.
+```bash
+./app/scripts/verify-backup.sh
+```
+
+From the repository root, on a laptop rather than the server: the first needs Chrome, both need Python. They
+build the images and run them as separate projects with their own data and ports, so they can run beside a
+development stack. Each takes about two minutes, and CI runs both on every push.

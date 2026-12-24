@@ -88,9 +88,10 @@ jobs:
       - run: ./app/scripts/verify-acceptance.sh
 
   production:
-    name: Production images (T27)
+    name: Production images, backup and restore (T27)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: ./app/scripts/verify-production.sh
+      - run: ./app/scripts/verify-backup.sh
