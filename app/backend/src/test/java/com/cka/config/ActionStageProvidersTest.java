@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.pipeline.FailedSteps;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
@@ -95,6 +96,7 @@ class ActionStageProvidersTest {
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
+                .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC);
     }
 }

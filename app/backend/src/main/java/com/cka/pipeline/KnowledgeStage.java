@@ -27,15 +27,17 @@ public class KnowledgeStage {
             var page = knowledge.store(summarised.pipelineId(), summarised.content(), summarised.summary());
             // Where it landed, because that is the one thing a person goes and opens.
             log.info("Stored \"{}\" [chain {}]", page.id(), summarised.chainId());
-            bus.publish(KnowledgeStored.builder()
-                    .pipelineId(summarised.pipelineId())
-                    .chainId(summarised.chainId())
-                    .knowledge(Knowledge.builder()
-                            .page(page)
-                            .content(summarised.content())
-                            .summary(summarised.summary())
-                            .build())
-                    .build());
+            EventBus.handOver(
+                    bus,
+                    KnowledgeStored.builder()
+                            .pipelineId(summarised.pipelineId())
+                            .chainId(summarised.chainId())
+                            .knowledge(Knowledge.builder()
+                                    .page(page)
+                                    .content(summarised.content())
+                                    .summary(summarised.summary())
+                                    .build())
+                            .build());
         });
     }
 }

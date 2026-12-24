@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import dev.langchain4j.exception.AuthenticationException;
+import dev.langchain4j.exception.InvalidRequestException;
 import dev.langchain4j.exception.RateLimitException;
 import dev.langchain4j.model.chat.ChatModel;
 import org.assertj.core.util.Throwables;
@@ -41,12 +42,13 @@ class LangChain4jConfigurationTest {
         var vendor = mock(ChatModel.class);
         var tooMany = new RateLimitException("slow down");
         when(vendor.chat("hello"))
-                .thenThrow(new AuthenticationException("refused", new IllegalStateException("bad key " + KEY)))
+                .thenThrow(new InvalidRequestException("refused", new IllegalStateException("bad key " + KEY)))
                 .thenThrow(tooMany);
         var model = LangChain4jConfiguration.withoutRepeating(KEY, vendor);
 
         assertThatThrownBy(() -> model.chat("hello"))
-                .hasMessageContaining("AuthenticationException")
+                .isInstanceOf(AuthenticationException.class)
+                .hasMessageContaining("InvalidRequestException")
                 .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain(KEY));
         assertThatThrownBy(() -> model.chat("hello")).isSameAs(tooMany);
     }

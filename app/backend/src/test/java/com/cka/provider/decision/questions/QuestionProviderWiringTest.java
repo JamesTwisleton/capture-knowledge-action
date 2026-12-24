@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
@@ -23,6 +25,35 @@ class QuestionProviderWiringTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withInitializer(it -> it.getEnvironment().getPropertySources().remove("systemEnvironment"))
             .withInitializer(new ConfigDataApplicationContextInitializer());
+
+    @ParameterizedTest
+    @DisplayName("The other one is found when it is set up too, and otherwise a person is told what it needs (T17)")
+    @CsvSource({
+        "langchain4j, langchain4j, a-key, jev,",
+        "langchain4j, langchain4j, '',    ,            Jev needs TYPESAFE_API_KEY",
+        "Jev,         langchain4j, a-key, langchain4j,",
+        "jev,         none,        a-key, ,            The LLM needs CKA_PROVIDER_LLM"
+    })
+    void theOtherOne(String selected, String llm, String jevKey, String name, String needs) {
+        context.withPropertyValues(
+                        "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "TYPESAFE_API_KEY=" + jevKey)
+                .run(it -> {
+                    var other = new OtherQuestionProvider(it.getEnvironment(), _ -> mock(ChatModel.class)).find();
+
+                    assertThat(other.name()).isEqualTo(name);
+                    if (needs == null) {
+                        assertThat(other.whyNot()).isNull();
+                        assertThat(other.provider())
+                                .extracting("questions")
+                                .isInstanceOf(
+                                        name.equals("jev") ? JevQuestionProvider.class : LlmQuestionProvider.class);
+                    } else {
+                        assertThat(other)
+                                .isEqualTo(new OtherQuestionProvider.Other(
+                                        null, null, "No other decision provider is set up. " + needs));
+                    }
+                });
+    }
 
     @Test
     @DisplayName("Jev as shipped is TypeSafe's own server, and one version, not a name that moves")

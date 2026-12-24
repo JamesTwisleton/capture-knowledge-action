@@ -2,6 +2,7 @@ package com.cka.provider.llm;
 
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.prompt.PromptStore;
+import dev.langchain4j.exception.AuthenticationException;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.ChatModel;
 import java.io.PrintWriter;
@@ -74,7 +75,8 @@ class LangChain4jConfiguration {
                         var everything = new StringWriter();
                         error.printStackTrace(new PrintWriter(everything));
                         if (everything.toString().contains(key)) {
-                            throw new IllegalStateException("The model refused, and its answer repeated the key: "
+                            // This type, because its name is what a person sees when a summary fails.
+                            throw new AuthenticationException("The answer repeated the key, so it is not shown: "
                                     + error.getClass().getSimpleName());
                         }
                         throw error;

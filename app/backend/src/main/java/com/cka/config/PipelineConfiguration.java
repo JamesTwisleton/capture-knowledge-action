@@ -3,6 +3,7 @@ package com.cka.config;
 import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
+import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.KnowledgeStage;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
@@ -14,7 +15,9 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.SqlThresholds;
+import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
+import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import java.time.Clock;
@@ -89,15 +92,19 @@ public class PipelineConfiguration {
             CommentPolicy comments,
             TriageStore triageStore,
             Clock clock,
+            FailedSteps failedSteps,
+            ObjectProvider<OtherQuestionProvider> other,
+            ObjectProvider<FailedQueueReader> failedQueue,
             ObjectProvider<EventBus> eventBus) {
         return ready -> {
-            var bus = eventBus.getIfAvailable();
-            if (bus == null) {
+            var realBus = eventBus.getIfAvailable();
+            if (realBus == null) {
                 // Said once rather than per stage: with no bus nothing can start, and repeating
                 // that for each stage adds nothing a reader does not already have.
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
+            var bus = failedSteps.remembering(realBus);
             // Before every stage, so that it is listening when they publish.
             var auditing = auditStore.getIfAvailable();
             var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
@@ -114,7 +121,8 @@ public class PipelineConfiguration {
             // independent of the others: a vault with no capture configured stores whatever
             // reaches the bus, which is how half a pipeline can be run on its own.
             var atStart = providers.current(PIPELINE_ID);
-            startActions(providers, atStart, audit, triage, comments, thresholds, bus);
+            startActions(
+                    providers, atStart, audit, triage, comments, thresholds, bus, failedSteps, other.getIfAvailable());
             start(
                     "Knowledge",
                     atStart.knowledge(),
@@ -127,6 +135,8 @@ public class PipelineConfiguration {
                     listener,
                     "cka.provider.capture",
                     () -> new CaptureStage(PIPELINE_ID, listener, bus).start());
+
+            failedQueue.ifAvailable(FailedQueueReader::start);
 
             // Needs both halves, and is off if either is absent: there is nothing to reconcile
             // without something that captures and something that stores.
@@ -177,7 +187,9 @@ public class PipelineConfiguration {
             TriageRecorder triage,
             CommentPolicy comments,
             SqlThresholds thresholds,
-            EventBus bus) {
+            EventBus bus,
+            FailedSteps failedSteps,
+            OtherQuestionProvider other) {
         var missing = new ArrayList<String>();
         if (atStart.decision() == null) {
             missing.add("cka.provider.decision");
@@ -193,17 +205,20 @@ public class PipelineConfiguration {
             return;
         }
         var phrase = new TriggerPhrase(triggerPhrase);
-        new ActionStage(
-                        providers,
-                        comments,
-                        thresholds::current,
-                        maxAutomaticComments,
-                        JUDGING_LIMIT,
-                        phrase,
-                        bus,
-                        audit,
-                        triage)
-                .start();
+        var stage = new ActionStage(
+                providers,
+                comments,
+                thresholds::current,
+                maxAutomaticComments,
+                JUDGING_LIMIT,
+                phrase,
+                bus,
+                audit,
+                triage);
+        stage.start();
+        if (other != null) {
+            failedSteps.judgeInstead(other.find(), stage::handleWith);
+        }
         log.info("Action stage listening");
         if (!phrase.isSet()) {
             log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");

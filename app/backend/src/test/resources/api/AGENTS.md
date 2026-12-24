@@ -14,6 +14,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `actions.json` | `GET /api/actions`, and the reply to a decision | T15 B |
 | `decide-request.json` | `POST /api/actions/accept`, `POST /api/actions/reject` | T15 B |
 | `actions.json`, one item of it | The reply to `POST /api/actions/{id}/retry` and `…/dismiss`, which take `{}` | T17 |
+| `failed-steps.json` | `GET /api/failed-steps`. One item of it is the reply to `POST …/{id}/retry`, `…/switch` and `…/dismiss`, which take `{}` | T17 |
 | `work-items.json` | `GET /api/work-items` | T15 B |
 | `unmatched-mentions.json` | `GET /api/unmatched-mentions`. One item of it is the reply to a link or a dismissal | T15 C, T23 |
 | `link-request.json` | `POST /api/unmatched-mentions/{id}/link`. `…/dismiss` takes `{}` | T23 |
@@ -27,7 +28,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   Identifiers, titles and times agree across files, so a page can follow one to the next. `chain.json`
   is shortened to one of its meeting's actions.
   `status.json` is a later moment, when somebody has switched the decision provider off and GitHub is
-  down, so that it shows all three states.
+  down, so that it shows all three states. `failed-steps.json` is a later moment too: judging the stand-up has
+  failed, and a third meeting's note could not be written.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
 - **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. Two have no
@@ -36,6 +38,14 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
   that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
   "Retry all" is one request for each failure on the screen.
+- **A failed step is about a whole meeting**, or one entry in a list or the audit chain, and never about one ticket.
+  Its `step` is `summarise`, `knowledge` (writing the note), `action` (judging), `audit` or `triage` (listing). Its
+  `state` is `FAILED` or `RETRYING` in the list, and in a reply also `DONE` or `DISMISSED`.
+- **A retry of a step is answered at once, as `RETRYING`**, because judging can take 25 minutes. Read the list
+  again: the step is gone if it worked, and `FAILED` with the new reason if not.
+- **"Switch provider" is `switchTo` or `whyNotSwitch`**, never both: the provider to offer, or the reason to show
+  beside a grey button. On an action, `whyNotSwitch` is set when it is `FAILED`; no other tracker has the ticket.
+- **`chainId` and `meetingTitle` are null on a failed step CKA cannot read.** It can only be dismissed.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
 - **Moving a line names one line and `from`, where the person saw it.** If the line has moved since, or would
