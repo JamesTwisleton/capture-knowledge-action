@@ -322,7 +322,8 @@ public class TriageService {
         });
     }
 
-    private TriagedAction find(long id) {
+    /** One action, whatever its state. */
+    public TriagedAction find(long id) {
         return triage.action(pipelineId, id)
                 .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no action " + id));
     }
