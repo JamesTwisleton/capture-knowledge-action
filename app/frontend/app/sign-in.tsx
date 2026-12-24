@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, type ReactNode, useState } from 'react';
-import { API_URL, type Me, request, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
+import { API_URL, type Me, NotSent, request, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
 
 /** Starts the page again when somebody else is here, so that nothing the last person was reading stays. */
 export function ForOnePerson({ children }: { children: ReactNode }) {
@@ -26,7 +26,12 @@ export function SignIn() {
 
   const signOut = async () => {
     setLeaving(true);
-    await request('/logout', {}).catch(() => {});
+    try {
+      await request('/logout', {});
+    } catch (e) {
+      // The page has started again by now, and says so. Loading it would lose the message.
+      if (e instanceof NotSent) return setLeaving(false);
+    }
     // Leaves nothing that they were reading, and asks who is signed in now rather than assuming that it worked.
     window.location.reload();
   };
