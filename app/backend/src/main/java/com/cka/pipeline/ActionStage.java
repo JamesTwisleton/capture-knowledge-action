@@ -356,6 +356,11 @@ public class ActionStage {
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }
         } catch (RuntimeException e) {
+            if (Thread.currentThread().isInterrupted()) {
+                // CKA is stopping, and the comment may have been posted. The bus gives the meeting out
+                // again, which finds the comment if it is there.
+                throw e;
+            }
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), stored.chainId(), e);
             return ActionFailed.builder()
                     .pipelineId(stored.pipelineId())
