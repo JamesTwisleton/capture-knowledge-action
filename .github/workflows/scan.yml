@@ -1,8 +1,9 @@
 name: Scan
 
-# Fails on a critical vulnerability that has a fix. On a schedule as well as on each PR, because most
-# are published about code that has not changed. GitHub runs the schedule from the default branch only.
-# Twice a week, because GitHub deletes a cache unused for seven days and this scan needs Maven's.
+# Fails on a critical vulnerability that has a fix, or a high one in the front end's packages. On a
+# schedule as well as on each PR, because most are published about code that has not changed. GitHub
+# runs the schedule from the default branch only. Twice a week, because GitHub deletes a cache unused
+# for seven days and this scan needs Maven's.
 
 on:
   pull_request:
@@ -44,6 +45,15 @@ jobs:
         with:
           path: .
           severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+          config: .github/grype.yaml
+      # Stricter, because this list is short enough to keep clear of high ones too.
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        if: always()
+        with:
+          path: app/frontend
+          severity-cutoff: high
           only-fixed: true
           output-format: table
           config: .github/grype.yaml
