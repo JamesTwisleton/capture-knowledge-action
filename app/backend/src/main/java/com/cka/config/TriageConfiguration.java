@@ -1,18 +1,23 @@
 package com.cka.config;
 
 import com.cka.pipeline.AuditTrail;
+import com.cka.pipeline.Calibration;
+import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** Deciding needs no event bus, so the service is a bean and not one of the pipeline's stages. */
+/** Deciding needs no event bus, so these services are beans and not stages of the pipeline. */
 @Configuration
 class TriageConfiguration {
 
@@ -28,14 +33,36 @@ class TriageConfiguration {
             CommentPolicy comments,
             Clock clock,
             TransactionOperations transaction) {
-        var auditing = auditStore.getIfAvailable();
         return new TriageService(
                 PipelineConfiguration.PIPELINE_ID,
                 triage,
-                // Never started, so it needs no bus: it only writes the entries a decision needs.
-                auditing == null ? null : new AuditTrail(auditing, null, clock),
+                auditTrail(auditStore, clock),
                 workItems.getIfAvailable(),
                 comments,
                 transaction);
+    }
+
+    @Bean
+    CalibrationService calibrationService(
+            @Value("${cka.calibration.minimum-decisions}") int minimumDecisions,
+            SqlThresholds thresholds,
+            Verdicts verdicts,
+            ObjectProvider<AuditStore> auditStore,
+            Clock clock,
+            TransactionOperations transaction) {
+        return new CalibrationService(
+                PipelineConfiguration.PIPELINE_ID,
+                new Calibration(minimumDecisions, Calibration.DEFAULT_WINDOW),
+                thresholds,
+                verdicts,
+                auditTrail(auditStore, clock),
+                clock,
+                transaction);
+    }
+
+    /** Never started, so it needs no bus: it only writes the entries a decision needs. */
+    private static AuditTrail auditTrail(ObjectProvider<AuditStore> auditStore, Clock clock) {
+        var store = auditStore.getIfAvailable();
+        return store == null ? null : new AuditTrail(store, null, clock);
     }
 }

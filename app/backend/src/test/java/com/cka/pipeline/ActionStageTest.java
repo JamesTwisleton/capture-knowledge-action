@@ -187,6 +187,28 @@ class ActionStageTest {
     }
 
     @Test
+    @DisplayName("A line moved while a meeting is being judged is used from the next meeting on")
+    void aMovedLineIsUsedFromTheNextMeeting() {
+        pool = List.of(ticket("142"));
+        when(decision.scoreMentions("Tom: the login bug.", pool)).thenAnswer(_ -> {
+            thresholds = Thresholds.builder()
+                    .mention(0.7)
+                    .mentionFloor(0.5)
+                    .close(0.85)
+                    .build();
+            return answer(Map.of("142", 0.8), 0);
+        });
+
+        store("Tom: the login bug.");
+        store("Tom: the login bug.");
+
+        assertThat(audited)
+                .filteredOn(entry -> entry.actionType() == ActionType.COMMENT)
+                .extracting(AuditEntry::step, AuditEntry::confidence, AuditEntry::threshold)
+                .containsExactly(tuple(AuditStep.ACTION_PROPOSED, 0.8, 0.9), tuple(AuditStep.ACTION_APPLIED, 0.8, 0.7));
+    }
+
+    @Test
     @DisplayName("The threshold is read on every run, and recorded with the score through to the audit chain")
     void theThresholdIsReadOnEveryRunAndRecorded() {
         pool = List.of(ticket("142"));

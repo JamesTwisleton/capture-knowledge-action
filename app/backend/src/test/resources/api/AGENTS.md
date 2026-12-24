@@ -38,6 +38,11 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   "Retry all" is one request for each failure on the screen.
 - **The reply to a link does not say how the comment went.** That is an action like any other: read
   `GET /api/actions`. The mention is `LINKED` either way.
+- **Moving a line names one line and `from`, where the person saw it.** If the line has moved since, or would
+  cross or meet the other, the answer is a 409 and nothing moves. `close` cannot be moved.
+- **To apply a suggestion, send its `to` and `from` back exactly as they came**: `to` as `mention` for
+  `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
+- **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA did it by itself.**
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting

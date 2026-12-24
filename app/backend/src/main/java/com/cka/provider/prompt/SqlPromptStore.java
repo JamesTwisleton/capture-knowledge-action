@@ -34,13 +34,12 @@ public class SqlPromptStore implements PromptStore {
     }
 
     /**
-     * The next version is read and then written, which on another database would be a race. Here
-     * it cannot silently be one: {@code UNIQUE (content_type, version)} turns a collision into a
-     * failed write rather than a lost edit, and SQLite takes a single write lock on the whole
-     * file, so the second writer queues behind the first instead of racing it.
+     * The next version is read and then written, so one save at a time: two together, as a double
+     * click sends, would both pick the same number. Another process could still do that, and
+     * {@code UNIQUE (content_type, version)} makes it a failed write rather than a lost edit.
      */
     @Override
-    public Prompt save(String contentType, String instructions) {
+    public synchronized Prompt save(String contentType, String instructions) {
         var next = newest(contentType).map(current -> current.version() + 1).orElse(1);
         var written = Prompt.builder()
                 .contentType(contentType)
@@ -54,6 +53,13 @@ public class SqlPromptStore implements PromptStore {
     @Override
     public List<Prompt> versions(String contentType) {
         return prompts.findByContentTypeOrderByVersionDesc(contentType).stream()
+                .map(PromptRow::toPrompt)
+                .toList();
+    }
+
+    @Override
+    public List<Prompt> all() {
+        return prompts.findAllByOrderByContentTypeAscVersionDesc().stream()
                 .map(PromptRow::toPrompt)
                 .toList();
     }

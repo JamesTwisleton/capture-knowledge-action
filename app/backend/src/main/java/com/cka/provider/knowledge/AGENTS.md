@@ -19,7 +19,10 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   written them.
 - **`PageReference.location` is what a person clicks** in the stored knowledge view (T16) — make
   it something that opens, not an internal key.
-- **One thing reads the page back: `storedTitles`, for its front matter's `title` and `cka-pipeline`.** A
+- **`read` hands a page to a person, and trusts nothing about where it is.** It refuses a page that is
+  outside the vault once links are resolved, or that is about another meeting now. A hard link to an
+  outside file cannot be told apart from a note.
+- **CKA itself uses only the front matter's `title` and `cka-pipeline`, in `storedTitles`.** A
   page with no pipeline is the first one's, because every page written before T30 is. The
   reconciler compares that against the capture record, so a note whose title cannot be read back
   exactly is a note it treats as deleted. Everything else about the page serves people and their
@@ -78,4 +81,4 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   `VAULT_PATH` pointing at a regular file and `true` for a full filesystem — the two ways this
   breaks in a deployment — while catching only the read-only mount. The probe is a dot-prefixed
   temp file, which Obsidian ignores, deleted in a `finally` because the vault is somebody's own
-  folder and the front end polls this.
+  folder and this runs every minute.

@@ -23,7 +23,10 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 - **Interfaces are named by capability; implementations by vendor.** `KnowledgeProvider` lives in
   `knowledge`; `MarkdownVaultKnowledgeProvider` goes next to it.
 - **Every provider interface extends `Provider`**, whose `checkHealth()` is the connection check
-  the PRD makes mandatory (7.2, 10). It reports, it does not throw.
+  the PRD makes mandatory (7.2, 10). It reports, it does not throw, and **its detail is shown in a
+  browser**: never put an exception's message in it, because a vendor's may quote the key.
+- **Only `ProviderChecks` calls it**, on a timer. A free check runs every minute. One whose
+  `checkIsPaid()` is true runs an hour after it passed, or five minutes after it failed or CKA started.
 - **Method shapes are a plain, deterministic API**, taking and returning `core` types. Not shaped
   around MCP tool schemas (T18 wraps this API later), and not around any one vendor's SDK.
 - **Providers never touch the bus.** They are called by a [`pipeline`](../pipeline/AGENTS.md)
@@ -42,7 +45,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider { … }
 
 - Property `cka.provider.<capability>`, set from the env var `CKA_PROVIDER_<CAPABILITY>` by
   Spring's relaxed binding — add it to [`app/.env.example`](../../../../../../../.env.example) with
-  the implementation.
+  the implementation. A credential is a file instead, in `app/data/secrets/`, named after its property.
 - **Provider types stay registrable** (PRD 10) for free: a new type is a new interface with
   beans implementing it. There is no registry class or enum of types to edit, and there must not
   be one.

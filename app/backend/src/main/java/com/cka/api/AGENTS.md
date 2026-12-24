@@ -7,12 +7,17 @@ stored needed a way back that a person chooses.
 | Controller | Serves |
 |---|---|
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
+| `PromptsController` | `GET /api/prompts`, `POST /api/prompts` |
+| `MeetingsController` | `GET /api/meetings`, `/api/meetings/{chainId}/note`, `/api/meetings/{chainId}/chain`, `/api/unmatched-mentions`, `/api/trust` |
+| `StatusController` | `GET /api/status`, from what [`ProviderChecks`](../provider/AGENTS.md) last found. Never call `checkHealth` from a request |
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject`, `POST /api/actions/{id}/retry`, `POST /api/actions/{id}/dismiss` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
+| `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |
 
-The rest of the contract is agreed and not built. Its example JSON, and which part builds each endpoint,
-is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
+Each reply's example JSON is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
+Agreed and not built: the demo's reset (T19). Its path is
+in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.md).
 
 - **Controllers are thin.** They call a provider or a pipeline service and shape the response;
   the decision lives below them, where `PipelineWiringTest` and the provider tests reach it.
@@ -25,5 +30,13 @@ is in [`src/test/resources/api`](../../../../../test/resources/api/AGENTS.md).
 - **The browser calls this cross-origin** (port 3000 to 8080), so each controller carries
   `@CrossOrigin(origins = "${cka.api.allowed-origin}")`. Without it the response is opaque to
   `fetch()` even though `curl` sees it. Actuator's CORS is configured separately, in Compose.
+- **A request names a meeting by its chain ID, never by a path.** `KnowledgeProvider.read` checks where
+  the note really is as well.
+- **Changes are sent as JSON, in a `@RequestBody`.** A form on another website can post here without
+  asking the browser first, but it cannot send JSON, so Spring answers it with a 415. Never bind a
+  change to form fields or query parameters.
+- **Refuse with `application/problem+json`**, carrying `status` and `detail`. Throw
+  `ResponseStatusException` with a reason a person can read; `application.yaml` turns on the rest. A
+  500 is still Boot's own error JSON and a CORS 403 is plain text, neither with a `detail`.
 - **Tested over a real port** with the JDK's HTTP client, as `HealthEndpointTest` is, which
   avoids the test-autoconfigure modules Spring Boot 4 rearranged.
