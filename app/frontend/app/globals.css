@@ -249,6 +249,6 @@ h3 { font-size: 15.5px; }
 .note code { font-family: var(--mono); font-size: 13px; }
 .note blockquote { border-left: 2px solid var(--hairline); padding-left: 12px; color: var(--ink-2); }
 
-.history { padding-left: 38px; }
-.history li + li { margin-top: 14px; }
-.history li::marker { color: var(--ink-muted); }
+.steps { padding-left: 38px; }
+.steps li + li { margin-top: 14px; }
+.steps li::marker { color: var(--ink-muted); }

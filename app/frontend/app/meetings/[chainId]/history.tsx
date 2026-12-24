@@ -3,7 +3,7 @@ import type { Step } from '../../../lib/api';
 /** Every recorded step, oldest first. The details quote people and GitHub, so they are shown as text. */
 export function History({ steps }: { steps: Step[] }) {
   return (
-    <ol className="card history">
+    <ol className="card steps">
       {steps.map((step, i) => (
         <li key={i}>
           <p>

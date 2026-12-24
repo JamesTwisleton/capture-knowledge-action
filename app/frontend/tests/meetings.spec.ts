@@ -83,6 +83,8 @@ test('the history says what happened, when, on what score, and who decided', asy
   await page.goto(MEETING);
   const steps = section(page, 'What CKA did').getByRole('listitem');
   await expect(steps).toHaveCount(5);
+  await expect(steps.nth(0)).toHaveCSS('display', 'list-item');
+  await expect(steps.nth(0)).toHaveCSS('list-style-type', 'decimal');
   await expect(steps.nth(0)).toContainText(/^Content captured 22\/12\/2026, 09:41:12Captured "Sprint 14 refinement"/);
   await expect(steps.nth(0)).not.toContainText(/Scored|Decided|Model|Prompt/);
   await expect(steps.nth(1)).toContainText('Model: anthropic/claude-sonnet-5 · Prompt version 1');
