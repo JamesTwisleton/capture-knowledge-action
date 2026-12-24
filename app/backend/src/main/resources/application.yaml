@@ -1,4 +1,5 @@
-# Connection settings come from the environment. Compose sets EVENT_BUS_HOST to the service name.
+# Connection settings come from the environment, with defaults that work for a developer
+# on this machine, except the broker's password. Compose sets EVENT_BUS_HOST to the service name.
 spring:
   # Secrets. Each file in a folder under this one sets the property it is named after, and wins over
   # the value in this file. So a variable below, set or left blank in an old app/.env, does no harm.
