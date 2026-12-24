@@ -56,6 +56,14 @@ class Meetings {
     public static void main(String[] args) throws Exception {
         int from = Integer.parseInt(args[0]), to = Integer.parseInt(args[1]);
         try (Connection db = DriverManager.getConnection("jdbc:sqlite:/data/db/cka.db?busy_timeout=5000")) {
+            if (from > to) {
+                // A change too big for memory, so that half of it is in the file when the process dies.
+                db.setAutoCommit(false);
+                db.createStatement().execute("PRAGMA cache_size = 10");
+                db.createStatement().execute("UPDATE filler SET bytes = randomblob(30000000)");
+                Files.createFile(Path.of("/data/vault/.unfinished"));
+                Thread.sleep(600_000);
+            }
             // Takes a second to copy, in which an unpaused back end would store meetings that only the notes show.
             db.createStatement().execute("CREATE TABLE IF NOT EXISTS filler AS SELECT randomblob(30000000) AS bytes");
             var capture = db.prepareStatement("INSERT INTO captured_item (title, captured_at) VALUES (?, ?)");
@@ -89,10 +97,11 @@ in_data 'mkdir -p vault/Projects/Empty vault/.obsidian && echo mine >"vault/Proj
 # Every file's contents, account, permissions and time, and every folder's account and permissions.
 listing() { in_data 'find vault -type f -exec sha256sum {} + ; find vault -type f -exec stat -c "%n %u:%g %a %Y" {} + ; find db vault \( ! -type f -o -name cka.db \) -exec stat -c "%n %u:%g %a" {} +' | sort; }
 # Every row of every table, from a copy.
-rows() { in_data 'tar -c db' | tar -xC "$WORK" && python3 -Ic 'import sqlite3, sys
+rows() { in_data 'tar -c db' | tar -xC "$WORK" && rows_in "$WORK/db/cka.db"; }
+rows_in() { python3 -Ic 'import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 assert db.execute("pragma integrity_check").fetchall() == [("ok",)]
-print("\n".join(db.iterdump()))' "$WORK/db/cka.db" | sort; }
+print("\n".join(db.iterdump()))' "$1" | sort; }
 listing >"$WORK/files.before"
 rows >"$WORK/rows.before"
 
@@ -142,11 +151,23 @@ created=$(docker events --since "$since" --until "$(($(date +%s) + 1))" --filter
   && pass "it holds the database and the notes, and no key or password" \
   || fail "it holds: $(tar -tzf "$backup" | cut -d/ -f1 | sort -u | xargs)"
 
-# One made with the back end stopped, and from folders of the wrong account.
+# One made with the back end stopped half-way through a change, and from folders of the wrong account.
+meetings -dT 1 0
+unfinished() { in_data 'test -e vault/.unfinished'; }
+wait_for 30 unfinished || fail "no change is under way, so the check of one proves nothing"
 compose stop backend >/dev/null 2>&1
 in_data 'chown -R 0:0 db vault'
 scripts/backup.sh "$WORK/wrong" >/dev/null && [ "$(docker inspect -f '{{.State.Status}}' "$(compose ps -aq backend)")" = exited ] \
   && pass "a stopped back end is backed up too, and stays stopped" || fail "a stopped back end was not backed up"
+
+mkdir "$WORK/undone" && tar -xzf "$WORK"/wrong/*.tar.gz -C "$WORK/undone" db
+[ -s "$WORK/undone/db/cka.db-journal" ] && rows_in "$WORK/undone/db/cka.db" >"$WORK/rows.undone" \
+  && [ -z "$(comm -23 "$WORK/rows.before" "$WORK/rows.undone")" ] \
+  && pass "a change that was half-way through is undone in the backup" || fail "a half-made change spoiled the backup"
+
+in_data 'mv db/cka.db db/kept && echo "not a database" >db/cka.db'
+! scripts/backup.sh "$WORK/broken" >"$WORK/broken.log" 2>&1 && [ -z "$(ls "$WORK/broken")" ] \
+  && pass "a copy without a database in it is not kept" || fail "kept: $(cat "$WORK/broken.log"; ls "$WORK/broken")"
 
 # --- what restore refuses ---------------------------------------------------------------
 

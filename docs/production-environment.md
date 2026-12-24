@@ -74,8 +74,8 @@ create the folder as root and CKA could not write to it.
 ```
 
 This copies the notes and the database into one file, `cka-<date and time in UTC>.tar.gz`, and deletes
-files 14 days old. It pauses the back end while it copies, usually for a few seconds, and nothing being
-processed is lost. For every night, add a line like this to the `crontab -e` of an account that can use
+files 14 days old. It pauses the back end while it copies, usually for a few seconds and longer if the
+folder is slow, and nothing being processed is lost. For every night, add a line like this to the `crontab -e` of an account that can use
 Docker:
 
 ```
@@ -91,7 +91,7 @@ Docker:
 - **Deleting a meeting.** It is gone from the backups 14 days later. That is true only here: copies made
   elsewhere need the same limit. Old backups are deleted only after a new one succeeds.
 - **When it fails** it exits with an error and nothing else tells you, so make sure somebody reads cron's
-  mail. If the machine kills it part-way, the back end can stay paused; the next run says how to continue it.
+  mail. A note edited during the copy is one cause: run it again. If the machine kills it part-way, the back end can stay paused; the next run says how to continue it.
 
 ## Restoring
 

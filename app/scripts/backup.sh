@@ -23,16 +23,18 @@ trap 'exit 1' INT TERM HUP
 
 # One that has stopped writes nothing, so it can be copied as it is.
 if [ "$(docker inspect -f '{{.State.Running}}' "$backend")" != false ]; then
+  paused=yes   # before it is, so that a signal in between is covered
   docker pause "$backend" >/dev/null || {
-    echo "If it is paused and no other backup is running, continue it with: docker unpause $backend" >&2
+    paused=""
+    echo "If it keeps restarting, stop it and try again. If it is paused and no other backup is running:" \
+      "docker unpause $backend" >&2
     exit 1
   }
-  paused=yes
 fi
 # From the container's own folders, wherever they are, and as root, because they are not yours.
 # The image carries Compose's labels, and without the empty one this container would pass for a back end.
-# Only these two folders: certificates and .env must not be in a file that is copied elsewhere.
-docker run --rm --network none --user 0 --volumes-from "$backend:ro" \
+# No log, because Docker would write the whole backup to it. Only these two folders: certificates and .env must not be in a file that is copied elsewhere.
+docker run --rm --log-driver none --network none --user 0 --volumes-from "$backend:ro" \
   --label com.docker.compose.project= --entrypoint tar "$(docker inspect -f '{{.Image}}' "$backend")" \
   -C /data -cz db vault >"$archive.partial"
 resume
