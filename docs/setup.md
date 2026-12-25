@@ -71,7 +71,7 @@ Use the Google account that hosts your meetings for all of this.
 
 1. Make an empty folder in [Google Drive](https://drive.google.com), such as "CKA trial". Open it, and copy the
    address from the browser. Do not use Meet's own folder yet: CKA reads every meeting already in the folder, pays for
-   a summary of each, and comments on the tickets it finds.
+   each, and comments on the tickets it finds.
 2. Make a client, which is what lets CKA ask Google for permission. Open Google's
    [quick setup for personal use](https://console.cloud.google.com/auth/overview/personal), choose *Desktop app* as
    the *Application type*, and continue. Copy the *Client ID* and the *Client secret*. Google shows the secret once.
@@ -165,26 +165,27 @@ arrive after the transcript, and goes on without them if there are none.
    If you delete one while its transcript is still in the folder, CKA reads that meeting again and pays again.
 3. In GitHub, a ticket that CKA was sure about has a comment naming the meeting.
 4. On **Triage**, **Waiting for an answer** holds what CKA wants you to decide: comments it was less sure about, and
-   closing ticket 2, which always waits for a person. **Accept: close** closes it in GitHub at once. **Reject** leaves
-   it alone.
+   closing ticket 2, which always waits for a person. If both are there for one ticket, answer the comment first.
+   **Accept: close** closes it in GitHub at once. **Reject** leaves it alone.
 5. **Unmatched mentions**, on the same page, holds what sounded like a ticket when CKA could not tell which. Link it to
    the right one, dismiss it, or leave it.
 
-To try again, give the meeting another name: CKA reads each name once.
-
-That is the whole of it. If CKA linked the wrong ticket or missed one, that is worth knowing: it judges what was said,
-and can be wrong.
+To try again, reopen ticket 2 if you closed it, and give the meeting another name. CKA reads each name once.
 
 ## Using it for real meetings
 
-1. Answer or reject what is left in **Triage** from trying it out.
+1. In **Triage**, accept or reject what is waiting, and dismiss the failures and unmatched mentions. They are about the
+   trial repository. An unmatched mention left behind could later put a comment in the real one.
 2. Make a GitHub token for your real repository, as in step 3.
 3. Choose where CKA reads. Either move each meeting's folder into the one it reads now, or have it read Meet's own
-   folder, "Google Meet". Then it reads every transcript already there, pays for a summary of each, and comments on the
-   tickets it finds. That includes the older ones, directly inside "Legacy Meet Recordings".
+   folder, "Google Meet". Then it reads every transcript already there, pays for each, and comments on the tickets it
+   finds. That includes the older ones, directly inside "Legacy Meet Recordings".
 4. Run `./app/setup.sh` again. Give the token and the repository at question 3, and the folder at question 5 if it
    changes. CKA does not ask you again before it comments in the new repository.
 5. Run `./app/start.sh`.
+
+A meeting then costs more. For each thousand letters or so of talk, CKA asks about every open ticket. So with many
+tickets, start with one meeting, and look at what it cost.
 
 CKA posts at most ten comments a meeting without asking. The rest wait in **Triage**.
 
@@ -198,8 +199,8 @@ This takes a project of its own, because Google cannot turn a personal one into 
    days. When you connect, Google will warn that it has not verified the app. It is your own, so choose *Advanced* and
    carry on.
 4. Under *Clients*, make one of the type *Desktop app*.
-5. Run `./app/setup.sh` again and give the new ID and secret at question 5. It connects to Google again. Answer `y` at
-   the end, then run `./app/start.sh`.
+5. If you are still setting up, go on to step 4 with this ID and secret. If not, run `./app/setup.sh` again and give the
+   new ID and secret at question 5. It connects to Google again. Answer `y` at the end, then run `./app/start.sh`.
 
 ## When something is wrong
 
@@ -210,12 +211,12 @@ This takes a project of its own, because Google cannot turn a personal one into 
 | Google says access is blocked, with `org_internal` or `client_user_mismatch` | You chose a different Google account from the one the client belongs to |
 | Google says your administrator must allow the app | Your organisation limits which apps may read Drive. Ask its Google administrator |
 | **Google is not connected.** | Run `./app/setup.sh` again and press Enter until question 5. If Google refused the ID or secret, give both again. It then asks Google again. Answer `y` at the end, and run `./app/start.sh` |
-| **Meeting recordings** says **Not working** | Often the Drive API is not switched on, or the folder belongs to another account. If it worked for a week and stopped, the client is still in *Testing*: publish it. If Google's permission has ended, run `./app/scripts/google-consent.sh`, then `./app/start.sh` |
-| **Tickets** says **Not working**, or comments are under **Failed** on **Triage** | The token has expired, lacks *Issues*, may only read, or is for another repository. Make a new one and run `./app/setup.sh` |
+| **Meeting recordings** says **Not working** | Often the Drive API is not switched on, or the folder belongs to another account. If it worked for a week and stopped, the client is still in *Testing*: publish it. Then, or if Google's permission has ended, run `./app/scripts/google-consent.sh`, then `./app/start.sh` |
+| **Tickets** says **Not working**, or a failure mentions 401, 403 or 404 | The token has expired, lacks *Issues*, may only read, or is for another repository. Make a new one and run `./app/setup.sh` |
 | **Summaries** says **Not working** | The key is wrong, or the Anthropic account has no credit |
-| The meeting never appears | Its transcript must be in the folder CKA reads, or in a folder directly inside it. It is a file ending in `- Transcript`, or a tab in Gemini's notes. CKA reads each meeting name once. Folders on a shared drive do not work yet |
+| The meeting never appears | Its transcript must be in the folder CKA reads, or in a folder directly inside it. It is a file ending in `- Transcript`, or a tab in Gemini's notes. Folders on a shared drive do not work yet |
 | There is a comment, but nothing to close | CKA needs the phrase and the ticket's number in one sentence, with the number in digits. Meet may have written "two" for "2". The note shows what it wrote |
-| Something is under **Meetings CKA could not finish**, or under **Failed** on **Triage** | The reason is beside it. Put that right, then choose **Try again** |
+| Something is under **Meetings CKA could not finish**, or under **Failed** on **Triage** | The reason is beside it. Put that right, then choose **Try again**. If the ticket is already closed, choose **Dismiss** |
 | It is under **Stuck meetings** | Its note was not written within ten minutes. When the connections all work, choose **Try again** |
 | Something else | `docker logs cka-backend` prints what CKA has been doing. It includes meeting titles, so read it before you share it |
 
@@ -223,11 +224,11 @@ After changing a key or `app/.env`, run `./app/start.sh` again. It signs everybo
 
 ## Stopping, and taking it away
 
-`docker stop cka-backend cka-frontend cka-event-bus` stops CKA and keeps everything. `./app/start.sh` starts it again. After
-the computer has restarted, run that too. CKA works only while the computer is on.
+`docker stop cka-backend cka-frontend cka-event-bus` stops CKA and keeps everything. `./app/start.sh` starts it again.
+After the computer has restarted, run that too. CKA works only while the computer is on.
 
 To cut it off for good, delete the [GitHub token](https://github.com/settings/personal-access-tokens), the
-[Anthropic key](https://platform.claude.com/settings/keys), and CKA's
+[Anthropic key](https://platform.claude.com/settings/keys), TypeSafe's if you gave one, and CKA's
 [access to your Google account](https://myaccount.google.com/permissions). What it wrote on your
 tickets stays there.
 
