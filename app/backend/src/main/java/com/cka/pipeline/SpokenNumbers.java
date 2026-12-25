@@ -41,7 +41,7 @@ final class SpokenNumbers {
     private static final String OTHERS = "(?:" + LARGE + "|zero|nought)" + END;
     /** Not a dash with spaces, which starts a new thought: "ticket forty - two of us agreed". */
     private static final String JOIN = "(?:\\s+|-)";
-    /** "Oh" only before another number or the end of a clause, so that "one forty oh no" is 140. */
+    /** "Oh" only before another number or the end of a clause. In "one four oh no" it could be either. */
     private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=(?:" + JOIN + "oh?)*(?:" + JOIN
             + COUNTING + "|\\s*(?:[.,;:?!]|$))))";
 
@@ -53,7 +53,7 @@ final class SpokenNumbers {
             "(?<![\\p{L}\\p{N}_])(?<!\\bpoint\\s)(?<!\\p{N}[\\s-])"
                     + "(?:" + COUNTING + "|" + OTHERS + "|a(?=\\s+(?:hundred|thousand)" + END + "))"
                     + "(?:(?:" + JOIN + "|(?<=" + LARGE + ")\\s+and\\s+|(?<=thousand),\\s+)" + NEXT + ")*+"
-                    + "(?!-\\p{L}|\\s+(?:point|per\\s?cent|double|triple|hundredth|thousandth)" + END
+                    + "(?!-\\p{L}|\\s+(?:oh?|point|per\\s?cent|double|triple|hundredth|thousandth)" + END
                     + "|" + JOIN + "\\p{N}|(?<=" + LARGE + ")\\s+and\\s+\\p{N}"
                     + "|(?<=ty|hundred|thousand)(?:\\s+and)?\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)"
                     + END + ")",
