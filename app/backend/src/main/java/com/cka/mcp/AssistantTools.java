@@ -119,7 +119,8 @@ class AssistantTools {
             name = "list_items_about_ticket",
             description = "Lists every comment and close CKA proposed or made on one ticket, from any meeting,"
                     + " newest first, whatever became of it. Use it when somebody asks why CKA commented on a"
-                    + " ticket, or what it did there: get_review_item then gives the passage behind each."
+                    + " ticket, or what it did there: get_review_item then gives the passage behind each. If CKA has"
+                    + " changed tracker, items from before are about the old tracker's ticket of that number."
                     + QUOTED,
             generateOutputSchema = true,
             annotations =

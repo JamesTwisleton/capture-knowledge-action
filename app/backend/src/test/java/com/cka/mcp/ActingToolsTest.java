@@ -569,6 +569,7 @@ class ActingToolsTest {
     private Map<String, List<Map<String, Object>>> settings() {
         return Map.of(
                 "lines", jdbc.queryForList("SELECT * FROM action_threshold"),
-                "prompts", jdbc.queryForList("SELECT * FROM prompt"));
+                "prompts", jdbc.queryForList("SELECT * FROM prompt"),
+                "providers", jdbc.queryForList("SELECT * FROM pipeline_configuration"));
     }
 }

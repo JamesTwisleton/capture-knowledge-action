@@ -14,8 +14,10 @@ import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
@@ -48,6 +50,9 @@ public class TriageService {
 
     private final PipelineProviders providers;
 
+    /** Whether an action made then is about a ticket in the tracker used now. Another has its own ticket 142. */
+    private final Predicate<Instant> sameTracker;
+
     private final CommentPolicy comments;
     private final TransactionOperations transaction;
 
@@ -70,6 +75,7 @@ public class TriageService {
         var tracker = requireTracker();
         var actions = named(ids, true);
         actions.forEach(action -> requireAPersonUnlessComment(action, by));
+        actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(this::requireSameTracker);
         for (var action : actions) {
             if (decide(action, true, by, actions.size() > 1)) {
                 carryOut(action, tracker);
@@ -153,6 +159,9 @@ public class TriageService {
         var failed = transaction.execute(_ -> {
             var action = find(id);
             requireAPersonUnlessComment(action, by);
+            if (action.state() == ActionState.FAILED) {
+                requireSameTracker(action);
+            }
             if (!triage.retry(pipelineId, id)) {
                 return null;
             }
@@ -224,6 +233,18 @@ public class TriageService {
         return tracker;
     }
 
+    private void requireSameTracker(TriagedAction action) {
+        if (!sameTracker.test(action.createdAt())) {
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
+                            + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
+                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this",
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before. Tell the user, who decides "
+                            + "what becomes of this");
+        }
+    }
+
     private void requireAudit() {
         if (audit == null) {
             throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided while CKA_PROVIDER_AUDIT is none");
@@ -262,6 +283,17 @@ public class TriageService {
         audit.mentionLinked(pipelineId, mention, workItemId, by);
         var added = triage.addLinked(pipelineId, mention, workItemId, by);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
+        if (!sameTracker.test(comment.createdAt())) {
+            // Thrown inside the transaction, so the mention stays open.
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "This meeting already has a comment on ticket " + workItemId
+                            + " of the tracker CKA used before, and"
+                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this",
+                    "This meeting already has a comment on ticket " + workItemId
+                            + " of the tracker CKA used before, so CKA cannot link this. Tell the user, who decides"
+                            + " what becomes of it");
+        }
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
             case APPLIED -> null;
@@ -424,7 +456,7 @@ public class TriageService {
         private final Why why;
         private final String forAssistants;
 
-        /** @param message without an error's own words or a person's name, because an assistant is sent it too */
+        /** @param message without an error's words, a name, or a task for a person: an assistant is sent it too */
         Refused(Why why, String message) {
             this(why, message, message);
         }
