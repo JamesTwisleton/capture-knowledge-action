@@ -41,7 +41,7 @@ pull requests.
 |---|---|---|---|---|
 | **Does a person approve first?** | **Closing: always. Comments: not always.** At 90% or above, up to 10 a meeting post by themselves; set the limit to 0 and they all wait. From 50% to 90%, a person decides, or an AI assistant if you connect one. Below 50%, CKA does nothing | [Your choice](https://note1.ai/integrations/github): suggest every match, or link strong ones automatically. New issues are created automatically unless you turn that off | [Yes, always](https://tactiq.io/tickets) | [Yes](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/), for each suggestion, or "Accept all" |
 | **Can a comment be traced to the words?** | In CKA, yes. **On the ticket, only partly:** a comment names the meeting and a note's file path, which others cannot open. Quoting is off by default. A close leaves no reason on the ticket | [Yes, on the ticket](https://note1.ai/integrations/github): quote, speaker and a link to the meeting | A ticket it creates is [linked to the meeting](https://tactiq.io/tickets). Quote: not stated | Not stated. Suggestions come from the transcript |
-| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With a laptop's shared password, everyone is recorded as "local"; a server needs your company sign-in, and records each person | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (an open beta on 25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
+| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With a laptop's shared password, everyone is recorded as "local"; on a server, people use your company sign-in, and CKA records the email address of whoever approved or rejected each proposal | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (an open beta on 25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
 | **Published accuracy?** | **None. Not measured yet** | Not stated | Not stated | No figure. Atlassian says [quality may vary](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) |
 | **Where do transcripts go?** | Google, your machine and Anthropic. Also TypeSafe if you choose its model, Jev, and your AI assistant's supplier if you connect one. There is no local model | note1, and [up to eight AI suppliers](https://note1.ai/help/security-privacy-data). You cannot choose the region | Tactiq, and [OpenAI, which it says does not train on the data](https://tactiq.io/buy) | Atlassian, and [outside model suppliers that it says do not store it](https://www.atlassian.com/trust/ai) |
 | **Changing product** | Designed for it, **not proven**. Scoring has two choices, Claude or Jev. Everything else has one: Google Meet, Markdown notes, GitHub Issues. The notes are plain files you keep | Works with [Meet, Teams and Zoom, and sends to eight task tools](https://note1.ai/help/connect-slack-and-task-tools). [No whole-workspace export](https://note1.ai/help/security-privacy-data) | Works with [Meet, Teams and Zoom, and four trackers](https://tactiq.io/tickets) | Loom records [Meet, Teams and Zoom](https://support.atlassian.com/loom/docs/set-up-automated-meeting-recording/). The tickets must be in Jira Cloud |
@@ -121,7 +121,8 @@ honest claim is only that CKA's rules are already written and tested.
 - Your team uses Jira Cloud and can record in Loom. Use Atlassian's.
 - You want new tickets made from action items. CKA does not create tickets.
 - You need it this month for several people. CKA [can run on one server for an organisation](production-environment.md),
-  with company sign-in and nightly backups, but nobody has done so yet. AI assistants cannot connect to it there.
+  behind your company sign-in, with a backup script that you schedule yourself. Nobody has done so yet: only automated
+  tests have, with a made-up sign-in provider. AI assistants cannot connect to it there.
 - You use Teams, Zoom, Jira or Confluence. CKA connects to none of them yet.
 - Nobody can look after it. There is no support contract.
 - Transcripts may not leave your network. CKA sends them to Anthropic, and has no local model.
@@ -137,8 +138,8 @@ honest claim is only that CKA's rules are already written and tested.
 - **It does not fully explain what CKA left alone.** Below 50% it keeps only a count and the closest ticket.
 - **CKA does not check who spoke.** Anyone in the meeting can say the phrase; the person approving is the check.
 - **Demand.** This repository has no example of a team that needed this record and lacked it.
-- **A connected assistant could be misled** by words said in a meeting into approving a comment or turning down a
-  proposal. It cannot close a ticket.
+- **A connected assistant could be misled** by words said in a meeting into approving a comment, putting one on the wrong
+  ticket, or turning down a proposal. It cannot close a ticket.
 - **A person may approve without reading.** No test can rule that out.
 
 ## What a vendor could copy quickly
@@ -237,6 +238,7 @@ can accept all the waiting comments with one click, but closes only one at a tim
 **5. Who has asked for this, and could an auditor rely on it?**
 *(James: change the first sentence if you know of somebody.)* Nobody that I know of; I am here to find out. And no, an
 auditor could not rely on it alone. Anyone who can write to the database
-can change the record unnoticed, notes are not encrypted by CKA, and nothing is deleted automatically. Transcripts go to
+can change the record unnoticed, notes are not encrypted by CKA, and no meeting or note is
+deleted automatically. Transcripts go to
 Anthropic, to TypeSafe if you choose Jev, and to your AI assistant's supplier if you connect one. It should not hold
 sensitive meetings yet.
