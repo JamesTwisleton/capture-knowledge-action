@@ -12,10 +12,10 @@ It is for whoever connects an assistant, builds another server that behaves like
 your own assistant, follow [these steps](delivery/walkthroughs/T18-1.md#the-brief-on-one-page).
 
 **What keeps it true.** A test writes the tools and schemas below from the running code, and compares the list of
-requests with those CKA serves. The build fails when either differs. That test does not check the rules in words. Those
-for assistants have tests of their own, listed in the walkthroughs of [T18-3](delivery/walkthroughs/T18-3.md) and
-[T18-4](delivery/walkthroughs/T18-4.md). Those for providers describe what CKA's own providers do, and no server has
-been built from them.
+requests with those CKA serves. The build fails when either differs. That test does not check that the right tool is
+beside a request, or the rules written as sentences. Most of those for assistants have tests of their own, and the
+walkthroughs of [T18-3](delivery/walkthroughs/T18-3.md) and [T18-4](delivery/walkthroughs/T18-4.md) list the main ones.
+Those for providers describe what CKA's own providers do, and no server has been built from them.
 
 ## 1. What an assistant can ask CKA
 
@@ -1107,7 +1107,8 @@ judges a passage, and where the tickets are. Each is a Java interface today. Bel
 server written in any language could stand in for one. One server does one job.
 
 - **A tool has the name of the method it stands for**, and takes the same arguments.
-- **An answer that is not an object is in a field called `result`.** With nothing to say, `result` is left out.
+- **An answer that is not an object is in a field called `result`.** With nothing to say, `result` is left
+  out where the schema allows that. An empty list is still sent.
 - **Failing is a tool result with `isError`** and a message that a person can act on. It must hold no key, because CKA
   shows it. An empty answer must never stand for a failure.
 - **`check_health` is asked of every provider, and never fails.** It answers `up: false` and says what is wrong. After 5
@@ -1269,8 +1270,8 @@ Answers:
 ### Summaries: `LlmProvider`
 
 - It writes a summary and nothing else. It does not look for tickets, and it does not store.
-- **It uses prompts of its own**, one for each `contentType`, and numbers their versions. CKA's page of prompts then has
-  no effect, because CKA does not send them.
+- **It uses prompts of its own**, one for each `contentType` it knows and a general one for any other, and numbers their
+  versions. CKA's page of prompts then has no effect, because CKA does not send them.
 - `producedBy` and `promptVersion` say which model and which version of the prompt wrote it. The audit trail keeps both.
 - A second call may answer with other words.
 
@@ -1351,7 +1352,8 @@ Answers:
 - **`store`** writes one page and says where it is: `id` to read it again, `location` for a person to open. It never
   writes over another page. A second call may write a second page.
 - **`read`** gives the page as Markdown, without its properties. Without a `result`, the page is gone, or is now about a
-  meeting with another title. CKA's own provider answers the same when it cannot read the page.
+  meeting with another title. It must fail when it cannot read the page. CKA's own provider does not
+  do that yet: it answers as if the page were gone.
 - **`pipelineId`** says which of CKA's pipelines a page belongs to. A page of one must never be shown to another.
 - **`stored_titles`** lists the titles that pipeline has a page for, letter for letter as `store` got them. When one
   that was there has gone, CKA takes it that somebody deleted the page, and may capture that meeting again. So
