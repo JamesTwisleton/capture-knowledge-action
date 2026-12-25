@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that the production images and docker-compose.production.yml do what T27 promises. CI runs
-# this on every push; so can you, beside a running development stack:
+# this on every PR; so can you, beside a running development stack:
 #
 #     ./app/scripts/verify-production.sh
 #

@@ -212,7 +212,7 @@ error to say why. A Lombok older than 1.18.48 does the same under Java 25.
 ```
 
 Brings the stack up, runs every check under `scripts/tests/`, tears it down, and fails loudly if
-anything regressed. CI runs the same script on every push.
+anything regressed. CI runs the same script on every PR.
 
 The checks run in phases, because they are not all equally safe to run together: the read-only ones
 in parallel, then the two that force a real recompile (Maven, Turbopack) in parallel, then

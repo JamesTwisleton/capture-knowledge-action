@@ -13,7 +13,7 @@ adding anything to it.
 |---|---|
 | In the container | `docker compose exec backend mvn test` |
 | On the host | `mvn test` from `backend/`, if you have a local JDK 25 |
-| In CI | the `backend-tests` job in `.github/workflows/ci.yml`, on every push |
+| In CI | the `backend-tests` job in `.github/workflows/ci.yml`, on every PR |
 
 ## Conventions
 

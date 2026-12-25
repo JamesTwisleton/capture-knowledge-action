@@ -162,4 +162,4 @@ backup, too, is deleted after 14 days.
 
 From the repository root, on a laptop rather than the server: the first needs Chrome, both need Python. They
 build the images and run them as separate projects with their own data and ports, so they can run beside a
-development stack. Each takes about two minutes, and CI runs both on every push.
+development stack. Each takes about two minutes, and CI runs both on every PR.

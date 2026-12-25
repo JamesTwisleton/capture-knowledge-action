@@ -3,10 +3,16 @@ name: CI
 # Every ticket's acceptance criteria get a test that runs here. Unit tests prove the
 # code; verify-acceptance.sh proves the thing the ticket actually promised.
 
+# Once for each push to a PR, whatever its base. A branch without a PR gets no run: open a draft.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+
+# A new push to a PR cancels the run for the commit it replaces. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   formatting:
@@ -22,12 +28,20 @@ jobs:
         with:
           java-version: "25"
           distribution: temurin
-          cache: maven
-      - run: mvn -B spotless:check
+      # The other jobs wait for this one and use what it saves, so that a new PR downloads Maven's files
+      # once. Each job downloading them made Maven Central refuse us. No fallback to an older pom's
+      # cache: its old jars would end up in the backend image, and the scan would report them for ever.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
+      - run: mvn -B dependency:go-offline spotless:check
         working-directory: app/backend
 
   backend-tests:
     name: Backend unit tests
+    needs: formatting
+    if: ${{ !cancelled() }} # also when the formatting is wrong
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,28 +52,24 @@ jobs:
         with:
           java-version: "25"
           distribution: temurin
-      # Not setup-java's own cache: every job would share its one key, the formatting job finishes
-      # first, and its few files are then all that is ever saved. No fallback to an older pom's cache:
-      # its old jars would end up in the backend image, and the scan would report them for ever.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
-      # go-offline only so that the saved cache also holds what the backend image's build downloads.
-      - run: mvn -B dependency:go-offline test
+      - run: mvn -B test
         working-directory: app/backend
       # Without this the log is the only place results exist, and a failure means scrolling a
       # job log to find which assertion broke. Surefire's XML carries each test's @DisplayName
       # (pom.xml configures that), so the check run reads as sentences and failures are
       # annotated on the diff itself.
       #
-      # if: always() because the only run that matters is the one where `mvn test` just failed
+      # if: !cancelled() because the only run that matters is the one where `mvn test` just failed
       # — the default would skip the reporter exactly then. fail-on-error: false so a problem
       # publishing results cannot turn a green build red; the test step already owns that
       # verdict.
       - name: Publish test results
         uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: Backend test results
           path: app/backend/target/surefire-reports/*.xml
@@ -73,6 +83,8 @@ jobs:
 
   frontend-build:
     name: Frontend build and browser tests
+    needs: formatting
+    if: ${{ !cancelled() }} # also when the formatting is wrong
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -107,6 +119,8 @@ jobs:
 
   acceptance:
     name: Acceptance criteria (T01–T10, T14, T20, T26)
+    needs: formatting
+    if: ${{ !cancelled() }} # also when the formatting is wrong
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -125,6 +139,8 @@ jobs:
 
   production:
     name: Production images, backup and restore (T27)
+    needs: formatting
+    if: ${{ !cancelled() }} # also when the formatting is wrong
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

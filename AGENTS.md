@@ -52,7 +52,7 @@ commit is written. Hooks are not cloned with a repository, so that one command i
 step; without it nothing breaks locally, but CI will reject the formatting.
 
 - **CI is the guarantee, the hook is the convenience.** The `Java formatting (Spotless)` job runs
-  `mvn spotless:check` on every push and is a required check on `main`, so `--no-verify` or a
+  `mvn spotless:check` on every PR and is a required check on `main`, so `--no-verify` or a
   missing hook is caught before a PR can merge.
 - **Fix a failure with `./mvnw spotless:apply`** in `app/backend`. Never hand-reformat to satisfy
   it, and never add `// @formatter:off`.
@@ -78,7 +78,7 @@ hand — a test. Assert behaviour, not configuration: an open port is not a debu
 container is not a service that answers.
 
 **A test, though — not necessarily a shell script.** `app/scripts/verify-acceptance.sh` brings the
-environment up and runs every file in `app/scripts/tests/` against it on every push, but that
+environment up and runs every file in `app/scripts/tests/` against it on every PR, but that
 layer earns its place only where no JUnit test can reach: the *composed* stack. That a volume
 mount puts the database on the host, that a port answers, that the image we built actually starts
 — those need a running environment. Everything else belongs in `app/backend/src/test`, where it

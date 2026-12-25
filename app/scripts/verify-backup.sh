@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that a backup can be restored: fills a production stack, backs it up while it is being
-# written to, destroys it, restores it and compares. CI runs this on every push; so can you:
+# written to, destroys it, restores it and compares. CI runs this on every PR; so can you:
 #
 #     ./app/scripts/verify-backup.sh
 #
