@@ -43,5 +43,6 @@ The CKA core: Spring Boot 4, Java 25, Maven.
 
 - `src/main/java/com/cka/` — application code.
 - `src/test/java/com/cka/` — tests.
-- `Dockerfile` — dev image: full JDK and Maven, runs via `spring-boot:run` for hot reload. A
-  deployable image would be a separate multi-stage build on a JRE; this is not it.
+- `Dockerfile` — dev image: full JDK and Maven, runs via `spring-boot:run` for hot reload.
+- `Dockerfile.production` — what an organisation runs: a Java runtime and one jar. See
+  [`production-environment.md`](../../docs/production-environment.md).

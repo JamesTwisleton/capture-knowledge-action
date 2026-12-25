@@ -7,9 +7,12 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.cka.core.Provenance;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.AfterEach;
@@ -127,6 +130,35 @@ class JevQuestionProviderTest {
         assertThat(answers.latency()).as("100 ms, then 200 ms").isGreaterThanOrEqualTo(Duration.ofMillis(300));
         assertThat(server.requests.get(2).body())
                 .isEqualTo(server.requests.get(0).body());
+    }
+
+    @Test
+    @DisplayName("Every request is counted, with the kind of failure and the tokens (T27)")
+    void requestsAreCounted() {
+        var counted = new SimpleMeterRegistry();
+        Metrics.addRegistry(counted);
+        try {
+            server.willReturn(429, "{}");
+            server.willReturn(200, GOOD);
+
+            provider.answer("Login is broken.", TWO_QUESTIONS);
+
+            for (var error : List.of("http 429", "none")) {
+                assertThat(counted.get("cka.model.calls")
+                                .tags("vendor", "jev", "error", error)
+                                .timer()
+                                .count())
+                        .as(error)
+                        .isEqualTo(1);
+            }
+            assertThat(counted.get("cka.model.tokens")
+                            .tags("vendor", "jev", "direction", "input")
+                            .counter()
+                            .count())
+                    .isEqualTo(277);
+        } finally {
+            Metrics.removeRegistry(counted);
+        }
     }
 
     @Test

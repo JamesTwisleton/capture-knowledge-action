@@ -5,6 +5,8 @@
 Three containers on one network: a Spring Boot **backend**, a Next.js **frontend**, and RabbitMQ
 as the **event bus**. Everything runnable lives in `app/`, so that is where you work from.
 
+Setting CKA up for the first time? Follow the [setup guide](setup.md).
+
 You need [Docker](https://docs.docker.com/get-docker/) and nothing else. Once, from the repository's root:
 
 ```bash
@@ -53,7 +55,7 @@ Every request is refused unless its endpoint is listed for the caller's role. A 
 
 `SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
 provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to
-`localhost`, so the organisation column works only from this machine until T27 adds a deployment.
+`localhost`, so an organisation uses [the production one](production-environment.md).
 Changing any of these needs a restart, which signs everyone out: `docker compose up -d` for `.env`, or
 `docker compose restart backend` for a secret.
 
