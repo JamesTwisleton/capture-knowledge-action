@@ -8,7 +8,8 @@ to be fixed.
 
 **What changes for you.** Your "no" holds. If you rejected a comment, or gave it up after it failed, CKA no longer posts
 it by itself for that meeting. The meeting's history then says "Did not comment on 142, because somebody had already
-turned that down for this meeting". A line "Proposed" follows, though nothing new waits for you.
+turned that down for this meeting". A line "Proposed" follows. Unless
+the meeting was captured again, nothing new waits for you.
 
 A meeting can be judged again in four ways:
 

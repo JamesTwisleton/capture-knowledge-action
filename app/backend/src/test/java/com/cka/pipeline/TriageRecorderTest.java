@@ -162,8 +162,22 @@ class TriageRecorderTest {
         assertThat(turnedDown("default", again, "Refinement", "2"))
                 .as("approved this time")
                 .isFalse();
+        triage.finish("default", 7, "GitHub answered 502");
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved, and it failed")
+                .isFalse();
+        triage.retry("default", 7);
+        triage.finish("default", 7, null);
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved and posted")
+                .isFalse();
         assertThat(turnedDown("default", again, "Refinement", "5"))
                 .as("asked again and not answered")
+                .isTrue();
+        var failed = ChainId.next();
+        triage.addAction("default", failed, action(ActionType.COMMENT, "2", "x", 0.95), ActionState.FAILED, "x");
+        assertThat(turnedDown("default", failed, "Refinement", "2"))
+                .as("failed, and approved by nobody")
                 .isTrue();
 
         // Its row can be missing, because the event that adds it can fail.

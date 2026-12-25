@@ -215,8 +215,8 @@ public class TriageStore {
 
     /**
      * Whether somebody rejected this action on this meeting, or gave it up after it failed. A meeting captured
-     * again has a new chain, and perhaps another source, so its title is what tells: CKA treats one title as one meeting. An approval in this chain
-     * is the later answer.
+     * again has a new chain, and perhaps another source, so its title is what tells: CKA treats one title as
+     * one meeting. An approval in this chain is the later answer, also if carrying it out failed.
      */
     public boolean turnedDown(String pipelineId, UUID chainId, String title, Action action) {
         return jdbc.queryForObject(
@@ -227,7 +227,8 @@ public class TriageStore {
                         AND (a.chain_id = ? OR m.title = ?)
                         AND NOT EXISTS (SELECT 1 FROM action own
                             WHERE own.chain_id = ? AND own.work_item_id = a.work_item_id AND own.type = a.type
-                                AND own.state IN ('ACCEPTED', 'APPLIED')))""",
+                                AND (own.state IN ('ACCEPTED', 'APPLIED')
+                                    OR (own.state = 'FAILED' AND own.decided_by IS NOT NULL))))""",
                 Boolean.class,
                 pipelineId,
                 action.workItemId(),
