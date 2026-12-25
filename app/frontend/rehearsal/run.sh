@@ -7,8 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."   # app/
 
-if [ -z "${CI:-}" ] || [ -e .env ] || [ -e data ]; then
-  echo "This is for CI. It writes made-up keys over app/.env and app/data, so it runs only where neither is there."
+if [ "${GITHUB_ACTIONS:-}" != true ] || [ -e .env ] || [ -e data ]; then
+  echo "This is for GitHub's CI. It writes made-up keys to app/.env and app/data, so it runs only where neither is there."
   exit 1
 fi
 
@@ -47,9 +47,14 @@ keytool -importcert -noprompt -alias rehearsal -file $certificates/cert.pem \
   -keystore $trusted -storetype PKCS12 -storepass notasecret
 chmod -R o+rX $certificates
 
+# Its own name, so that the "down -v" below can never empty a real CKA's volumes.
+export COMPOSE_PROJECT_NAME=cka-rehearsal
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}:frontend/rehearsal/docker-compose.yml"
 trap 'docker compose logs --no-color >frontend/test-results/stack.log 2>&1 || true; docker compose down -v >/dev/null 2>&1' EXIT
 mkdir -p frontend/test-results
-docker compose up -d --build --wait --wait-timeout 600
+# Downloading images can fail for reasons of its own, as verify-acceptance.sh explains.
+docker compose build || docker compose build
+for _ in 1 2 3; do docker compose up -d --wait && break; done
+curl -fsS localhost:8080/actuator/health >/dev/null
 
 (cd frontend && npx playwright test --config rehearsal)

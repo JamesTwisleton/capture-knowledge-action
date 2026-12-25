@@ -23,6 +23,12 @@ async function picture(name: string, of: Page | Locator = page) {
 const part = (name: string) => page.getByRole('region', { name, exact: true });
 const card = (name: string, where = 'Waiting for an answer') => part(where).getByRole('article', { name, exact: true });
 
+/** A long passage is cut until somebody asks for the rest. */
+async function showAll(where: string) {
+  const more = part(where).getByRole('button', { name: 'Show more' });
+  while (await more.count()) await more.first().click();
+}
+
 async function signIn() {
   await page.goto('/');
   await page.getByRole('link', { name: 'Sign in' }).click();
@@ -62,7 +68,7 @@ let closedInTheSeed: number[];
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   mkdirSync(PICTURES, { recursive: true });
-  page = await browser.newPage();
+  page = await (await browser.newContext()).newPage();
   await signIn();
   expect(await reset(), 'the reset that seeds the demo').toBe('204 ');
   closedInTheSeed = await closed();
@@ -102,7 +108,7 @@ test('4. The note is saved, and opens', async () => {
 
   const [file, ...others] = readdirSync(at('data/demo/vault')).filter((name) => name.startsWith('Sprint Refinement started'));
   expect(others).toEqual([]);
-  expect(readFileSync(at(`data/demo/vault/${file}`), 'utf8')).toContain('https://drive.google.com/file/d/');
+  expect(readFileSync(at(`data/demo/vault/${file}`), 'utf8')).toContain('https://drive.google.com/file/d/recording/view');
 });
 
 test('5. The triage list', async () => {
@@ -113,6 +119,8 @@ test('5. The triage list', async () => {
     await expect(card(name)).toBeVisible();
   }
   await picture('triage-list', part('Waiting for an answer'));
+  // Before anything is closed, because a closed ticket gets no comment.
+  await expect.poll(commentedOn).toEqual([23, 26, 28, 29, 31, 32, 34, 37]);
 });
 
 test('6. Proposals are accepted, and the wrong one is rejected', async () => {
@@ -126,7 +134,6 @@ test('6. Proposals are accepted, and the wrong one is rejected', async () => {
 });
 
 test('7. The comments and the closed ticket are in GitHub', async () => {
-  expect(await commentedOn()).toEqual([23, 26, 28, 29, 31, 32, 34, 37]);
   expect((await closed()).filter((ticket) => !closedInTheSeed.includes(ticket))).toEqual([37]);
 
   const gitHubPage = await page.context().newPage();
@@ -150,9 +157,13 @@ test('8. The audit trail has the accept and the reject', async () => {
   await picture('audit-trail', part('What CKA did'));
 });
 
+const suggestion = () => part('Suggestions').getByRole('article', { name: 'Comment without asking from' });
+
 test('9. One mention is linked, another dismissed, and a suggestion says how many decisions are behind it', async () => {
   await page.goto('/triage');
   const mentions = part('Unmatched mentions').getByRole('article');
+  await expect(mentions).not.toHaveCount(0);
+  await showAll('Unmatched mentions');
   const misheard = mentions.filter({ hasText: 'What about 61' });
   const lights = mentions.filter({ hasText: 'The council have had a ticket open' });
   await expect(misheard).toBeVisible();
@@ -168,8 +179,7 @@ test('9. One mention is linked, another dismissed, and a suggestion says how man
   await expect(lights.getByRole('status')).toHaveText('Dismissed by local.');
   await picture('linked-and-dismissed', part('Unmatched mentions'));
 
-  const suggestion = part('Suggestions').getByRole('article', { name: 'Comment without asking from' });
-  await expect(suggestion).toContainText(/That is \d+ of \d+ decisions in \d+ days\./);
+  await expect(suggestion()).toContainText(/That is \d+ of \d+ decisions in \d+ days\./);
   await picture('suggestion', part('Suggestions'));
 });
 
@@ -184,7 +194,7 @@ test('10. With a broken GitHub token, a failure is shown and can be tried again'
   await card('Comment on ticket 21').getByRole('button', { name: 'Accept' }).click();
   const failed = card('Comment on ticket 21', 'Failed');
   await expect(failed).toContainText('Bad credentials');
-  await expect(failed.getByRole('button')).toHaveText(['Try again', 'Dismiss']);
+  for (const name of ['Try again', 'Dismiss']) await expect(failed.getByRole('button', { name })).toBeVisible();
   await picture('failed', failed);
   expect(await commentedOn()).not.toContain(21);
 
@@ -200,9 +210,11 @@ test('10. With a broken GitHub token, a failure is shown and can be tried again'
 test('11. A reset puts everything back', async () => {
   test.setTimeout(300_000);
   // The demo script presses a button. When this fails, somebody has built one: press it here instead.
-  await page.goto('/');
-  await expect(part('Meetings').getByRole('listitem').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /reset/i })).toHaveCount(0);
+  for (const [path, section] of [['/triage', 'Done and rejected'], ['/', 'Meetings']]) {
+    await page.goto(path);
+    await expect(part(section).getByRole('listitem').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /reset/i })).toHaveCount(0);
+  }
 
   expect(await reset(), 'CKA would only capture it again').toMatch(/^409 .*watched folder/);
   await fetch(`${STAND_INS}/take-out`);
@@ -210,7 +222,9 @@ test('11. A reset puts everything back', async () => {
   expect(await commentedOn()).toEqual([]);
   expect(await closed()).toEqual(closedInTheSeed);
   await expect(meeting()).toHaveCount(0);
+  await expect(part('Meetings').getByRole('listitem').filter({ hasText: 'Demo data:' }).first()).toBeVisible();
   await picture('after-the-reset');
   await page.goto('/triage');
   await expect(part('Waiting for an answer')).toContainText('Nothing is waiting.');
+  await expect(suggestion()).toBeVisible();
 });

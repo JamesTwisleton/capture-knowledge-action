@@ -12,7 +12,7 @@
 
 - **CKA runs as it ships.** Nothing in the product knows about the rehearsal. Keep it so: a setting only for this
   would mean rehearsing something else.
-- **The stand-in models answer from a table** taken from the [meeting script](../../../docs/prd/meeting-script.md). So
+- **The stand-in models answer from a table** chosen to give the outcomes in the [meeting script](../../../docs/prd/meeting-script.md). So
   this proves the parts work together, and never that a real model would agree.
-- **A beat that cannot be performed is asserted to be missing**, so that building it fails the test and it gets performed.
+- **The reset has no button yet, and the test says so.** Building one fails it. Press the button there instead.
 - **It is not the demo recording.** That is T21, and James's.

@@ -1,5 +1,4 @@
-// Plays Google, GitHub, Anthropic and TypeSafe for the rehearsal. CKA believes it is talking to the real ones,
-// because Docker gives their names to this container and CKA is told to trust its certificate and no other.
+// Plays Google, GitHub, Anthropic and TypeSafe for the rehearsal. docker-compose.yml says how CKA gets here.
 //
 //     node stand-ins.mjs <certificate folder> <meeting script>
 //
@@ -99,7 +98,7 @@ const shown = ({ labels, ...issue }) => ({
 function github(method, path, query, body, token) {
   if (token !== 'Bearer rehearsal-github') return [401, { message: 'Bad credentials' }];
   if (path === REPOSITORY) return [200, { private: true, topics: ['cka-demo-resettable'] }];
-  const [, issue, rest] = path.match(new RegExp(`^${REPOSITORY}/issues(?:/(\\d+))?(/comments|/events)?$`)) ?? [];
+  const [, issue, rest] = path.match(new RegExp(`^${REPOSITORY}/issues(?:/(\\d+))?(/comments)?$`)) ?? [];
   const about = issues[issue - 1];
   if (path === `${REPOSITORY}/issues` && method === 'GET') {
     const wanted = issues.filter(({ state }) => query.get('state') === 'all' || state === 'open');
@@ -111,7 +110,6 @@ function github(method, path, query, body, token) {
   }
   if (about && !rest && method === 'GET') return [200, shown(about)];
   if (about && !rest && method === 'PATCH') return [200, shown(Object.assign(about, body))];
-  if (about && rest === '/events') return [200, []];
   if (about && rest === '/comments' && method === 'GET') return [200, comments.filter((c) => c.issue === about.number)];
   if (about && rest === '/comments' && method === 'POST') {
     comments.push({ id: ++commentId, issue: about.number, body: body.body });
@@ -137,7 +135,7 @@ const services = {
       return [200, { files: listed }];
     }
     if (path === '/drive/v3/files/watched') return [200, { id: 'watched', name: 'CKA demo' }];
-    if (path === '/drive/v3/files/notes/export') return [200, DOCUMENT];
+    if (path === '/download/drive/v3/files/notes/export') return [200, DOCUMENT];
   },
 
   'api.anthropic.com': async (method, path, query, body) => {
