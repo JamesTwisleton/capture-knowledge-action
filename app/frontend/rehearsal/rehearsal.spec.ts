@@ -105,6 +105,8 @@ test('4. The note is saved, and opens', async () => {
   await meeting().getByRole('link').click();
   await expect(part('Note')).toContainText('Agreed for the next sprint');
   await expect(part('Note')).toContainText('Is it recording?');
+  const recording = part('Note').getByRole('link', { name: 'Recording' });
+  await expect(recording).toHaveAttribute('href', 'https://drive.google.com/file/d/recording/view');
   await picture('note');
 
   const [file, ...others] = readdirSync(at('data/demo/vault')).filter((name) => name.startsWith('Sprint Refinement started'));
