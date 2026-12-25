@@ -108,14 +108,15 @@ class FakeJira implements AutoCloseable {
 
     /** With the entry Jira writes in the issue's history. */
     void move(Issue issue, Status to) {
-        change(issue, "status", issue.status.id(), to.id());
+        change(issue, "status", issue.status.id(), issue.status.name(), to.id());
         issue.status = to;
     }
 
     /** The value before and after, either of which may be {@code null}. */
-    void change(Issue issue, String field, String from, String to) {
+    void change(Issue issue, String field, String from, String fromString, String to) {
         var item = new HashMap<String, Object>(Map.of("field", field, "fieldtype", "jira"));
         item.put("from", from);
+        item.put("fromString", fromString);
         item.put("to", to);
         issue.changes.add(Map.of("id", "1", "items", List.of(item)));
     }
@@ -160,8 +161,8 @@ class FakeJira implements AutoCloseable {
             var ids = new ArrayList<String>();
             // Documented as numbers, though a comment gives its id as a string.
             body.path("ids").forEach(id -> ids.add(id.isNumber() ? id.asString() : "refused"));
-            if (ids.contains("refused")) {
-                respond(exchange, 400, "{\"errorMessages\":[\"Numbers only\"]}");
+            if (ids.contains("refused") || ids.size() > 1000) {
+                respond(exchange, 400, "{\"errorMessages\":[\"A thousand numbers at most\"]}");
                 return;
             }
             var found = issues.values().stream()
@@ -261,7 +262,7 @@ class FakeJira implements AutoCloseable {
     private Map<String, Object> only(Issue issue, List<String> wanted) {
         var fields = new HashMap<>(issue.fields);
         fields.put("status", issue.status.asJson());
-        fields.put("project", projectType.isEmpty() ? null : Map.of("projectTypeKey", projectType));
+        fields.put("project", projectType.isEmpty() ? null : Map.of("key", "CKA", "projectTypeKey", projectType));
         fields.keySet().retainAll(wanted);
         return Map.of("id", "1", "key", issue.key, "fields", fields);
     }

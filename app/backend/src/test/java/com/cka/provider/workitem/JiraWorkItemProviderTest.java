@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -155,6 +156,18 @@ class JiraWorkItemProviderTest extends WorkItemContract {
     }
 
     @Test
+    @DisplayName("This meeting's comment is found behind a thousand others, which is all that Jira gives at once")
+    void findsItsCommentBehindAThousand() {
+        var id = addTicket("Discussed often");
+        IntStream.range(0, 1000).forEach(_ -> commentFromAPerson(id));
+        provider.comment(id, about("Sprint Refinement"));
+
+        provider.comment(id, about("Sprint Refinement"));
+
+        assertThat(changes()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("If a list comes back shorter than Jira says it is, nothing is posted or closed")
     void doesNothingOnHalfAList() {
         var id = addTicket("One");
@@ -213,7 +226,7 @@ class JiraWorkItemProviderTest extends WorkItemContract {
     void closesToTheConfiguredStatus() {
         var id = addTicket("One");
 
-        assertThat(provider("won't DO").close(id, false)).isTrue();
+        assertThat(provider(" won't DO\n").close(id, false)).isTrue();
 
         assertThat(jira.issues.get(id).status).isEqualTo(WONT_DO);
         assertThat(jira.requests.getLast()).isEqualTo("POST /issue/CKA-1/transitions {\"transition\":{\"id\":\"61\"}}");
@@ -277,15 +290,17 @@ class JiraWorkItemProviderTest extends WorkItemContract {
         "resolution, , 10000, false",
         "status, 1, 3, false",
         "status, 5, 6, true",
-        "status, 6, 1, true"
+        "status, 6, 1, true",
+        "status, 99, 1, true"
     })
     @DisplayName("A retry reads the history: a lost resolution or leaving any finished status is a reopening")
     void whatCountsAsReopened(String field, String from, String to, boolean reopened) {
         var id = addTicket("One");
         var issue = jira.issues.get(id);
-        jira.change(issue, "assignee", "a", "b");
-        jira.change(issue, "labels", null, "x");
-        jira.change(issue, field, from, to);
+        jira.change(issue, "assignee", "a", "A", "b");
+        jira.change(issue, "labels", null, null, "x");
+        // 99 is a status the project no longer has.
+        jira.change(issue, field, from, "99".equals(from) ? "Done" : "Other", to);
 
         assertThat(catchThrowable(() -> provider.close(id, true)) != null).isEqualTo(reopened);
         assertThat(changes()).hasSize(reopened ? 0 : 1);
@@ -337,6 +352,7 @@ class JiraWorkItemProviderTest extends WorkItemContract {
     void anAnswerWithoutItsPartIsAFailure() {
         jira.failWith(200, "{}");
 
+        assertThat(provider.checkHealth().up()).isFalse();
         assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
         assertThatThrownBy(() -> provider.close("CKA-1", false)).hasMessageStartingWith("Could not close CKA-1 in CKA");
         jira.failWith(200, "{\"issues\":[{\"key\":\"CKA-1\",\"fields\":{\"summary\":\"No type\"}}]}");

@@ -80,7 +80,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
                     .getBody();
             page.issues().stream().map(mapper::toWorkItem).forEach(found::add);
             search.put("nextPageToken", page.nextPageToken());
-        } while (page.nextPageToken() != null && !Boolean.TRUE.equals(page.isLast()));
+        } while (page.nextPageToken() != null);
         if (found.isEmpty()) {
             // Jira may treat a caller it does not know as anonymous, and find nothing. This tells the two apart.
             readProject();
@@ -163,7 +163,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
             return false;
         }
         var move = moveToClosed(workItemId, doing);
-        if (retry && wasReopened(workItemId, move.to().id(), doing)) {
+        if (retry && wasReopened(workItemId, doing)) {
             throw new TrackerException("Could not " + doing
                     + ": somebody has reopened it, and a retry never closes a reopened ticket."
                     + " Close it in Jira, or dismiss this");
@@ -192,7 +192,8 @@ public class JiraWorkItemProvider implements WorkItemProvider {
                                     : moves.stream()
                                             .map(move -> "\"" + move.to().name() + "\"")
                                             .distinct()
-                                            .collect(Collectors.joining(", "))));
+                                            .collect(Collectors.joining(", ")))
+                            + ". Close it in Jira and dismiss this: a new setting is only for later tickets");
         }
         return there.stream()
                 .filter(move -> move.missing().isEmpty())
@@ -202,17 +203,15 @@ public class JiraWorkItemProvider implements WorkItemProvider {
     }
 
     /**
-     * Whether it has ever left a finished status, or lost its resolution, which is what is left when the status
-     * has since been deleted. At any time: this computer's clock may be minutes off, so times cannot be
-     * compared safely.
+     * Whether it has ever left a finished status, or lost its resolution. A status that is no longer in the project
+     * is known only by the name CKA closes with. At any time: this computer's clock may be minutes off, so times
+     * cannot be compared safely.
      */
-    private boolean wasReopened(String workItemId, String closedStatusId, String doing) {
-        var finished = Stream.concat(
-                        Stream.of(closedStatusId),
-                        Arrays.stream(get(doing, "/project/" + project + "/statuses", StatusesOfType[].class))
-                                .flatMap(type -> type.statuses().stream())
-                                .filter(mapper::isClosed)
-                                .map(JiraIssue.Status::id))
+    private boolean wasReopened(String workItemId, String doing) {
+        var finished = Arrays.stream(get(doing, "/project/" + project + "/statuses", StatusesOfType[].class))
+                .flatMap(type -> type.statuses().stream())
+                .filter(mapper::isClosed)
+                .map(JiraIssue.Status::id)
                 .toList();
         return everyPage(
                         doing,
@@ -220,7 +219,8 @@ public class JiraWorkItemProvider implements WorkItemProvider {
                         Changes.class)
                 .stream()
                 .flatMap(change -> change.items().stream())
-                .anyMatch(item -> "status".equals(item.field()) && finished.contains(item.from())
+                .anyMatch(item -> "status".equals(item.field())
+                                && (finished.contains(item.from()) || closeStatus.equalsIgnoreCase(item.fromString()))
                         || "resolution".equals(item.field()) && item.from() != null && item.to() == null);
     }
 
@@ -271,7 +271,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
         return URI.create(api + path);
     }
 
-    private record Found(List<JiraIssue> issues, String nextPageToken, Boolean isLast) {
+    private record Found(List<JiraIssue> issues, String nextPageToken) {
         Found {
             requireNonNull(issues);
         }
@@ -287,10 +287,6 @@ public class JiraWorkItemProvider implements WorkItemProvider {
     }
 
     private record Comments(List<Comment> comments, Integer total) implements Page<Comment> {
-        Comments {
-            requireNonNull(comments);
-        }
-
         @Override
         public String what() {
             return "comments";
@@ -304,23 +300,11 @@ public class JiraWorkItemProvider implements WorkItemProvider {
 
     private record Comment(Long id, List<JiraComment.Property> properties) {}
 
-    private record Details(List<Comment> values) {
-        Details {
-            requireNonNull(values);
-        }
-    }
+    private record Details(List<Comment> values) {}
 
-    private record Transitions(List<Transition> transitions) {
-        Transitions {
-            requireNonNull(transitions);
-        }
-    }
+    private record Transitions(List<Transition> transitions) {}
 
     private record Transition(String id, JiraIssue.Status to, Map<String, Field> fields) {
-        Transition {
-            requireNonNull(to);
-        }
-
         /** The names of what a person would have to fill in. */
         List<String> missing() {
             return Stream.ofNullable(fields)
@@ -332,20 +316,12 @@ public class JiraWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    private record StatusesOfType(List<JiraIssue.Status> statuses) {
-        StatusesOfType {
-            requireNonNull(statuses);
-        }
-    }
+    private record StatusesOfType(List<JiraIssue.Status> statuses) {}
 
     /** @param hasDefaultValue may be left out */
     private record Field(String name, boolean required, Boolean hasDefaultValue) {}
 
     private record Changes(List<Change> values, Integer total) implements Page<Change> {
-        Changes {
-            requireNonNull(values);
-        }
-
         @Override
         public String what() {
             return "changes";
@@ -357,11 +333,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
         }
     }
 
-    private record Change(List<Item> items) {
-        Change {
-            requireNonNull(items);
-        }
-    }
+    private record Change(List<Item> items) {}
 
-    private record Item(String field, String from, String to) {}
+    private record Item(String field, String from, String fromString, String to) {}
 }

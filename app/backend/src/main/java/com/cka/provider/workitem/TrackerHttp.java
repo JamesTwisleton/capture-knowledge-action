@@ -112,7 +112,7 @@ final class TrackerHttp {
             return ProviderHealth.up("can read issues in " + place + "; permission to write is not checked");
         } catch (TrackerException e) {
             return ProviderHealth.down("cannot read issues in " + place + ": " + tracker + " "
-                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
+                    + (e.status() == null ? "gave no usable answer" : "answered " + e.status()));
         } catch (Exception e) {
             return ProviderHealth.down("cannot read issues in " + place, e);
         }

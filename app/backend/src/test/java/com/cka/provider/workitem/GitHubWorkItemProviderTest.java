@@ -256,6 +256,6 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
 
         github.close();
         assertThat(provider.checkHealth())
-                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub did not answer"));
+                .isEqualTo(ProviderHealth.down("cannot read issues in acme/shop: GitHub gave no usable answer"));
     }
 }

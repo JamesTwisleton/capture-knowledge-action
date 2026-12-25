@@ -40,5 +40,10 @@ record JiraIssue(String key, Fields fields) {
 
     record Category(String key) {}
 
-    record Project(String key, String projectTypeKey) {}
+    record Project(String key, String projectTypeKey) {
+
+        Project {
+            requireNonNull(key);
+        }
+    }
 }
