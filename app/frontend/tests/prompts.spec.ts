@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import type { Prompt } from '../lib/api';
-import { open, signedInAs } from './people';
+import { open, seen, signedInAs } from './people';
 
 const BACK_END = 'http://localhost:8180';
 const EXAMPLES: Prompt[] = JSON.parse(readFileSync('../backend/src/test/resources/api/prompts.json', 'utf8'));
@@ -26,20 +26,21 @@ const later = async (page: Page) => {
 
 /** A back end that remembers. With `refused` it says no, and with `lost` it saves and never says so. */
 async function backEnd(page: Page) {
-  const state = { prompts: [...EXAMPLES], sent: [] as unknown[], refused: '', lost: false };
+  const state = { prompts: [...EXAMPLES], sent: [] as unknown[], refused: '', lost: false, slow: undefined as Promise<void> | undefined };
   const save = ({ contentType, instructions }: Prompt) => {
     const version = state.prompts.filter((prompt) => prompt.contentType === contentType).length + 1;
     const saved = { contentType, version, instructions };
     state.prompts = [saved, ...state.prompts];
     return saved;
   };
-  await page.route(`${BACK_END}/api/prompts`, (route) => {
+  await page.route(`${BACK_END}/api/prompts`, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fallback();
     if (request.method() === 'GET') return route.fulfill({ json: state.prompts });
     state.sent.push(request.postDataJSON());
     if (state.refused) return route.fulfill({ status: 500, json: { detail: state.refused } });
     const saved = save(request.postDataJSON());
+    await state.slow;
     return state.lost ? route.abort() : route.fulfill({ status: 201, json: saved });
   });
   return { state, save };
@@ -92,13 +93,106 @@ test('an earlier text is put back by saving it again', async ({ page }) => {
   await open(page, '/prompts');
   await card(page).getByText('Earlier versions (1)').click();
   await later(page);
-  await button(page, 'Use version 1 again: Stand-up').click();
+  await button(page, 'Use this text again: version 1 of Stand-up').click();
   await expect(field(page)).toHaveValue(V1);
-  await expect(button(page, /^Use version/)).toHaveCount(0); // It would throw away what is being written.
+  await expect(button(page, /^Use this text again/)).toHaveCount(0); // It would throw away what is being written.
   await page.clock.runFor(600);
   await button(page, 'Save').click();
   await expect(card(page).getByRole('status')).toHaveText('Saved as version 3. The next summary uses it.');
   expect(state.sent).toEqual([{ contentType: 'Stand-up', instructions: V1 }]);
+});
+
+test('the editor and what became of it are on the screen, however long the prompts are', async ({ page }) => {
+  const { state } = await backEnd(page);
+  const long = (word: string) => Array.from({ length: 60 }, (_, i) => `- ${word} ${i}`).join('\n');
+  state.prompts = [3, 2, 1].map((version) => ({ contentType: 'Stand-up', version, instructions: long(`v${version}`) }));
+  await open(page, '/prompts');
+  await card(page).getByText('Earlier versions (2)').click();
+  await later(page);
+  await button(page, 'Use this text again: version 1 of Stand-up').click();
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toBeInViewport({ ratio: 0.5 });
+  await page.clock.runFor(600);
+  await field(page).fill(`${long('mine')}\n${long('mine')}`);
+  await button(page, 'Save').click();
+  await expect(card(page).getByRole('status')).toContainText('Saved as version 4.');
+  await expect(card(page).getByText('- mine 59')).toBeVisible(); // The longer text is there.
+  await page.clock.runFor(100);
+  await expect.poll(() => seen(card(page).getByRole('status'))).toBe(true);
+
+  // A new one gets a card of its own, which must not push the answer away.
+  await page.clock.runFor(600);
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Retro');
+  await field(page).fill(long('new'));
+  await page.clock.runFor(600);
+  await button(page, 'Save').click();
+  await expect(card(page, 'Retro')).toBeVisible();
+  await page.clock.runFor(100);
+  await expect(another(page).getByRole('status')).toContainText('Saved.');
+  await expect.poll(() => seen(another(page).getByRole('status'))).toBe(true);
+});
+
+test('“Saved” goes once somebody else has saved a newer one', async ({ page }) => {
+  const { save } = await backEnd(page);
+  await edit(page);
+  await field(page).fill('Mine');
+  await button(page, 'Save').click();
+  await expect(card(page).getByRole('status')).toContainText('Saved as version 3.');
+  save({ contentType: 'Stand-up', version: 0, instructions: 'Theirs' });
+  await later(page);
+  await expect(card(page)).toContainText('Version 4 is in use');
+  await expect(card(page).getByRole('status')).toBeEmpty();
+
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Retro');
+  await field(page).fill('What went well?');
+  await page.clock.runFor(600);
+  await button(page, 'Save').click();
+  await expect(another(page).getByRole('status')).toContainText('Saved.');
+  save({ contentType: 'Retro', version: 0, instructions: 'Theirs' });
+  await later(page);
+  await expect(card(page, 'Retro')).toContainText('Version 2 is in use');
+  await expect(another(page).getByRole('status')).toBeEmpty();
+});
+
+test('an earlier text that is the same as the one in use says so', async ({ page }) => {
+  const { state } = await backEnd(page);
+  state.prompts = [V1, V2, V1].map((instructions, i) => ({ contentType: 'Stand-up', version: 3 - i, instructions }));
+  await open(page, '/prompts');
+  await card(page).getByText('Earlier versions (2)').click();
+  await later(page);
+  await button(page, 'Use this text again: version 1 of Stand-up').click();
+  await expect(card(page).getByRole('alert')).toHaveText('This text is in use now, as version 3.');
+  await expect(button(page, 'Save')).toBeDisabled();
+});
+
+test('a new prompt whose reply was lost says that it is in use, and the next one starts with nothing said', async ({ page }) => {
+  const { state } = await backEnd(page);
+  state.lost = true;
+  page.on('dialog', () => expect('asked').toBe('not asked')); // It was saved, so there is nothing to lose.
+  await open(page, '/prompts');
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Retro');
+  await field(page).fill('What went well?');
+  await button(page, 'Save').click();
+  await expect(another(page).getByRole('alert')).toContainText('Saving failed.');
+  await later(page);
+  await expect(another(page).getByRole('alert')).toHaveText('This text is in use now, as version 1.');
+  await page.clock.runFor(600);
+  await button(page, 'Cancel').click();
+
+  state.lost = false;
+  await page.clock.runFor(600);
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Planning');
+  await field(page).fill('What was planned?');
+  await page.clock.runFor(600);
+  await button(page, 'Save').click();
+  await expect(another(page).getByRole('status')).toContainText('Saved.');
+  await page.clock.runFor(600);
+  await button(page, 'Add a prompt').click();
+  await expect(another(page).getByRole('status')).toBeEmpty();
 });
 
 test('a text of nothing but spaces cannot be saved', async ({ page }) => {
@@ -180,7 +274,13 @@ test('a double press saves once', async ({ page }) => {
   const { state } = await backEnd(page);
   await edit(page);
   await field(page).fill('Mine');
+  let answer = () => {};
+  state.slow = new Promise((resolve) => (answer = resolve));
   await button(page, 'Save').dblclick();
+  await expect(field(page)).not.toBeEditable(); // What was typed now would be lost.
+  await later(page); // The list may have it before the reply comes.
+  await expect(card(page).getByRole('alert')).toHaveCount(0);
+  answer();
   await expect(card(page).getByRole('status')).toContainText('Saved as version 3.');
   expect(state.sent).toHaveLength(1);
 });
@@ -202,7 +302,7 @@ test('a prompt for another meeting needs a name that has none', async ({ page })
   await field(page).fill('What was planned?');
   await expect(button(page, 'Save')).toBeDisabled();
   await name.fill(' Stand-up ');
-  await expect(another(page)).toContainText('Stand-up has a prompt already. Edit that one.');
+  await expect(another(page)).toContainText('Stand-up has a prompt already, which is below. Copy what you want to keep, cancel, and edit that one.');
   await expect(button(page, 'Save')).toBeDisabled();
 
   await name.fill(' Planning ');

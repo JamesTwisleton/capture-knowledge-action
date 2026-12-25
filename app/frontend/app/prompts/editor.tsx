@@ -8,11 +8,11 @@ export function Editor({
   start,
   onClose,
 }: {
-  /** Empty while nobody has named it, and then it cannot be saved. */
+  /** Empty while nobody has named it. */
   contentType: string;
-  /** The version in use, if it has one. */
+  /** The version in use, if it has one. A name that has one is edited, and not added again. */
   now?: Prompt;
-  /** The version whose text to begin with. */
+  /** The version whose text to begin with. None for a name that has no prompt. */
   start?: Prompt;
   /** Given the version that was saved, or nothing if it was given up. */
   onClose: (saved?: number) => void;
@@ -24,10 +24,13 @@ export function Editor({
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   useEffect(() => {
-    if (start) field.current?.focus({ preventScroll: true }); // The button that opened this has gone.
+    if (!start) return; // The name is written first.
+    field.current?.focus({ preventScroll: true }); // The button that opened this has gone, and may have been far below.
+    field.current?.scrollIntoView({ block: 'center' });
   }, [start]);
 
   const same = text === now?.instructions;
+  const taken = !start && now;
   const save = async () => {
     setSending(true);
     setProblem(undefined);
@@ -41,7 +44,7 @@ export function Editor({
     }
   };
   const giveUp = () => {
-    if (text === (start?.instructions ?? '') || confirm('Throw away what you wrote?')) onClose();
+    if (same || text === (start?.instructions ?? '') || confirm('Throw away what you wrote?')) onClose();
   };
 
   return (
@@ -52,11 +55,11 @@ export function Editor({
         Sent to the AI model with the transcript of each meeting that uses it, so a long one costs a little more every time.
         Saving counts from the next summary. It changes no note that is already written, and keeps every earlier version.
       </p>
-      {now && now.version !== based && (
+      {now && !sending && (same ? now.version !== start?.version : now.version !== based) && (
         <p className="problem" role="alert">
-          {same
-            ? `This text is in use now, as version ${now.version}.`
-            : `Version ${now.version} was saved while you were editing, and is below. Saving yours puts it in use instead.`}
+          {same && `This text is in use now, as version ${now.version}.`}
+          {!same && taken && `${contentType} has a prompt already, which is below. Copy what you want to keep, cancel, and edit that one.`}
+          {!same && !taken && `Version ${now.version} was saved while you were editing, and is below. Saving yours puts it in use instead.`}
         </p>
       )}
       {now && now.version !== based && !same && <p className="plain prompt">{now.instructions}</p>}
@@ -66,7 +69,7 @@ export function Editor({
         </p>
       )}
       <div className="buttons">
-        <button className="btn primary" onClick={save} disabled={sending || same || !text.trim() || !contentType}>
+        <button className="btn primary" onClick={save} disabled={sending || same || !text.trim() || !contentType || !!taken}>
           {sending ? 'Saving…' : 'Save'}
         </button>
         <button className="btn" onClick={giveUp} disabled={sending}>

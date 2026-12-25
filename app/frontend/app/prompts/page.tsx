@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Section } from '../../components/Section';
 import { type Meeting, type Prompt, useMay, usePolled } from '../../lib/api';
 import { Editor } from './editor';
@@ -28,11 +29,12 @@ function Prompts({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
   const types = [...new Set(all.map(({ contentType }) => contentType))].sort((a, b) => a.localeCompare(b));
   return (
     <>
+      {/* First, because a new card above it would push it off the screen. */}
+      <NewPrompt all={all} refresh={refresh} />
       {types.map((type) => (
         // Newest first, as the back end lists them.
         <OnePrompt key={type} versions={all.filter(({ contentType }) => contentType === type)} refresh={refresh} />
       ))}
-      <NewPrompt types={types} refresh={refresh} />
     </>
   );
 }
@@ -55,15 +57,21 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
       <p className="muted small">
         Version {version} is in use, for {contentType === FALLBACK ? 'every meeting without a prompt of its own' : 'meetings with exactly this name'}.
       </p>
+      {/* Above the text, which may be a longer one now and would push it off the screen. */}
+      <p role="status" tabIndex={-1} ref={status}>
+        {saved && saved >= version && `Saved as version ${saved}. The next summary uses it.`}
+      </p>
       {startFrom ? (
         <Editor
           contentType={contentType}
           now={now}
           start={startFrom}
           onClose={(saved) => {
-            setStartFrom(undefined);
-            setSaved(saved);
-            status.current?.focus({ preventScroll: true }); // The buttons go, and would take the keyboard's place with them.
+            flushSync(() => {
+              setStartFrom(undefined);
+              setSaved(saved);
+            });
+            showAndFocus(status.current); // The buttons go, and would take the keyboard's place with them.
             refresh();
           }}
         />
@@ -77,7 +85,6 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
           )}
         </>
       )}
-      <p role="status" tabIndex={-1} ref={status}>{saved && `Saved as version ${saved}. The next summary uses it.`}</p>
       {older.length > 0 && (
         <details>
           <summary>Earlier versions ({older.length})</summary>
@@ -86,7 +93,7 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
               <h4>Version {old.version}</h4>
               <p className="plain prompt">{old.instructions}</p>
               {mayEdit && !startFrom && (
-                <button className="btn" onClick={() => edit(old)} aria-label={`Use version ${old.version} again: ${contentType}`}>
+                <button className="btn" onClick={() => edit(old)} aria-label={`Use this text again: version ${old.version} of ${contentType}`}>
                   Use this text again
                 </button>
               )}
@@ -98,42 +105,59 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
   );
 }
 
-function NewPrompt({ types, refresh }: { types: string[]; refresh: () => void }) {
+function NewPrompt({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const [saved, setSaved] = useState('');
+  const [saved, setSaved] = useState<{ type: string; version: number }>();
   const status = useRef<HTMLParagraphElement>(null);
   const may = useMay();
   if (!may('POST /api/prompts')) return null;
 
   const type = name.trim();
+  const inUse = (type?: string) => all.find(({ contentType }) => contentType === type); // The newest is first.
   return (
     <article className="card" aria-label="A prompt for another meeting">
       <h3>A prompt for another meeting</h3>
       {open ? (
         <>
-          <NameField name={name} setName={setName} types={types} />
-          {types.includes(type) && <p className="problem">{type} has a prompt already. Edit that one.</p>}
+          <NameField name={name} setName={setName} types={all.map(({ contentType }) => contentType)} />
           <Editor
-            contentType={types.includes(type) ? '' : type}
+            contentType={type}
+            now={inUse(type)}
             onClose={(done) => {
-              setOpen(false);
-              setSaved(done ? type : '');
-              setName('');
-              status.current?.focus({ preventScroll: true });
+              flushSync(() => {
+                setOpen(false);
+                setSaved(done ? { type, version: done } : undefined);
+                setName('');
+              });
+              showAndFocus(status.current);
               refresh();
             }}
           />
         </>
       ) : (
-        <button className="btn" onClick={() => setOpen(true)}>
+        <button
+          className="btn"
+          onClick={() => {
+            setOpen(true);
+            setSaved(undefined);
+          }}
+        >
           Add a prompt
         </button>
       )}
-      <p role="status" tabIndex={-1} ref={status}>{saved && `Saved. The next summary of a meeting called ${saved} uses it.`}</p>
+      <p role="status" tabIndex={-1} ref={status}>
+        {saved && saved.version >= (inUse(saved.type)?.version ?? 0) && `Saved. The next summary of a meeting called ${saved.type} uses it.`}
+      </p>
     </article>
   );
 }
+
+/** Once the editor has gone from the page. In the middle, because the bar at the top hides what is under it. */
+const showAndFocus = (status: HTMLElement | null) => {
+  status?.focus({ preventScroll: true });
+  status?.scrollIntoView({ block: 'center' });
+};
 
 /** The name must match exactly, so this offers those of recent meetings that have no prompt. */
 function NameField({ name, setName, types }: { name: string; setName: (name: string) => void; types: string[] }) {
