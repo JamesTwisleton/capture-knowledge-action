@@ -1,0 +1,35 @@
+[
+  {
+    "id": 3,
+    "state": "PROPOSED",
+    "changes": [{ "setting": "cka.decision.trigger-phrase", "from": "", "to": "hey CKA" }],
+    "outOfDate": false,
+    "proposedBy": "an assistant for pat@example.com",
+    "proposedAt": "2026-12-22T09:32:00Z",
+    "decidedBy": null,
+    "decidedAt": null,
+    "reason": null
+  },
+  {
+    "id": 2,
+    "state": "LIVE",
+    "changes": [{ "setting": "cka.decision.max-automatic-comments", "from": "10", "to": "5" }],
+    "outOfDate": false,
+    "proposedBy": "pat@example.com",
+    "proposedAt": "2026-12-22T09:29:00Z",
+    "decidedBy": "pat@example.com",
+    "decidedAt": "2026-12-22T09:30:00Z",
+    "reason": null
+  },
+  {
+    "id": 1,
+    "state": "FAILED",
+    "changes": [{ "setting": "cka.workitem.github.repository", "from": "acme/shop", "to": "acme/missing" }],
+    "outOfDate": true,
+    "proposedBy": "pat@example.com",
+    "proposedAt": "2026-12-22T09:27:00Z",
+    "decidedBy": "pat@example.com",
+    "decidedAt": "2026-12-22T09:28:00Z",
+    "reason": "workitem: cannot read issues in acme/missing: GitHub answered 404"
+  }
+]

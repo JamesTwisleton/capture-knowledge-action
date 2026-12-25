@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "since": "2026-12-22T09:30:00Z",
+  "approvedBy": "pat@example.com",
+  "settings": [
+    {
+      "name": "cka.decision.max-automatic-comments",
+      "value": "5",
+      "secret": false,
+      "isSet": true,
+      "canBeProposed": true,
+      "choices": null
+    },
+    {
+      "name": "cka.decision.trigger-phrase",
+      "value": "",
+      "secret": false,
+      "isSet": false,
+      "canBeProposed": true,
+      "choices": null
+    },
+    {
+      "name": "cka.llm.api-key",
+      "value": null,
+      "secret": true,
+      "isSet": false,
+      "canBeProposed": false,
+      "choices": null
+    },
+    {
+      "name": "cka.provider.knowledge",
+      "value": "markdown-vault",
+      "secret": false,
+      "isSet": true,
+      "canBeProposed": false,
+      "choices": null
+    },
+    {
+      "name": "cka.provider.workitem",
+      "value": "github",
+      "secret": false,
+      "isSet": true,
+      "canBeProposed": true,
+      "choices": ["none", "github"]
+    },
+    {
+      "name": "cka.workitem.github.token",
+      "value": null,
+      "secret": true,
+      "isSet": true,
+      "canBeProposed": false,
+      "choices": null
+    }
+  ]
+}

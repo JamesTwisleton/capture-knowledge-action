@@ -1,5 +1,7 @@
 package com.cka.config;
 
+import static java.util.Map.entry;
+
 import com.cka.core.Decider;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageService.Refused;
@@ -47,24 +49,22 @@ public class ConfigurationProposals {
      * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; where
      * notes are kept, because every note there would look deleted (T24); and capture, which cannot change yet.
      */
-    private static final Map<String, Allowed> ALLOWED = Map.of(
-            "cka.provider.llm", new Allowed(".*", PROVIDER),
-            "cka.provider.decision", new Allowed(".*", PROVIDER),
-            "cka.provider.workitem", new Allowed(".*", PROVIDER),
-            "cka.llm.model", new Allowed("[\\w.:-]{1,100}", MODEL),
-            "cka.llm.max-tokens", new Allowed("[1-9]\\d{0,5}", "a number from 1 to 999999"),
-            "cka.llm.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS),
-            "cka.jev.model", new Allowed("[\\w.:-]{1,100}", MODEL),
-            "cka.jev.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS),
-            "cka.workitem.github.repository", new Allowed("[\\w.-]{1,100}/[\\w.-]{1,100}", "owner/name"),
-            "cka.comment.include-excerpt", new Allowed("true|false", "true or false"));
-
-    /** Apart, because {@code Map.of} takes ten. */
-    private static final Map<String, Allowed> ALLOWED_RULES = Map.of(
+    private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
+            entry("cka.provider.llm", new Allowed(".*", PROVIDER)),
+            entry("cka.provider.decision", new Allowed(".*", PROVIDER)),
+            entry("cka.provider.workitem", new Allowed(".*", PROVIDER)),
+            entry("cka.llm.model", new Allowed("[\\w.:-]{1,100}", MODEL)),
+            entry("cka.llm.max-tokens", new Allowed("[1-9]\\d{0,5}", "a number from 1 to 999999")),
+            entry("cka.llm.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS)),
+            entry("cka.jev.model", new Allowed("[\\w.:-]{1,100}", MODEL)),
+            entry("cka.jev.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS)),
+            entry("cka.workitem.github.repository", new Allowed("[\\w.-]{1,100}/[\\w.-]{1,100}", "owner/name")),
+            entry("cka.comment.include-excerpt", new Allowed("true|false", "true or false")),
             // No invisible characters: what a person approves is what they see.
-            "cka.decision.trigger-phrase",
-                    new Allowed("[\\p{L}\\p{M}\\p{N}\\p{P} ]{0,100}", "up to 100 letters, digits and punctuation"),
-            "cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999"));
+            entry(
+                    "cka.decision.trigger-phrase",
+                    new Allowed("[\\p{L}\\p{M}\\p{N}\\p{P} ]{0,100}", "up to 100 letters, digits and punctuation")),
+            entry("cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999")));
 
     private final LivePipeline pipeline;
     private final ConfigurationVersions versions;
@@ -146,8 +146,8 @@ public class ConfigurationProposals {
                                     secret ? null : setting.getValue(),
                                     secret,
                                     !(secret ? settings.getProperty(name, "") : setting.getValue()).isBlank(),
-                                    allowed(name) != null,
-                                    allowed(name) == null ? null : pipeline.choices(name));
+                                    ALLOWED.get(name) != null,
+                                    ALLOWED.get(name) == null ? null : pipeline.choices(name));
                         })
                         .toList());
     }
@@ -188,12 +188,13 @@ public class ConfigurationProposals {
 
     /** The refusals name the setting and never repeat the value, which may be a key on the wrong line. */
     private String valid(String name, String value) {
-        var allowed = allowed(name);
+        var allowed = ALLOWED.get(name);
         if (allowed == null) {
             throw new Refused(
                     Why.INVALID,
                     "That includes a setting that cannot be proposed. These can: "
-                            + String.join(", ", canBeProposed()));
+                            + String.join(
+                                    ", ", ALLOWED.keySet().stream().sorted().toList()));
         }
         var choices = pipeline.choices(name);
         var stripped = value == null ? null : value.strip();
@@ -213,16 +214,6 @@ public class ConfigurationProposals {
             throw new Refused(Why.INVALID, name + " holds what looks like a key, which may not be proposed");
         }
         return chosen;
-    }
-
-    private static Allowed allowed(String name) {
-        return ALLOWED.getOrDefault(name, ALLOWED_RULES.get(name));
-    }
-
-    private static List<String> canBeProposed() {
-        var names = new ArrayList<>(ALLOWED.keySet());
-        names.addAll(ALLOWED_RULES.keySet());
-        return names.stream().sorted().toList();
     }
 
     /** Newest first. */
@@ -328,7 +319,10 @@ public class ConfigurationProposals {
     /** What is wrong with each connection that does not work. All are asked at once. */
     private List<String> problems(ProviderSet next) throws InterruptedException {
         var asked = new LinkedHashMap<String, FutureTask<ProviderHealth>>();
-        next.byCapability().forEach((capability, provider) -> {
+        var connections = next.byCapability();
+        // No proposal changes it, and a new vault is only there from the first note on.
+        connections.remove("knowledge");
+        connections.forEach((capability, provider) -> {
             if (provider != null) {
                 var check = new FutureTask<>(provider::checkHealth);
                 asked.put(capability, check);
