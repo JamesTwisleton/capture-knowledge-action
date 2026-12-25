@@ -225,7 +225,8 @@ test('11. A reset puts everything back', async () => {
   await page.goto('/');
 
   await reset();
-  await expect(part('Demo').getByRole('alert'), 'CKA would only capture it again').toContainText('watched folder');
+  await expect(part('Demo').getByRole('alert'), 'CKA would only capture it again').toContainText('out of the watched folder first');
+  expect(await commentedOn(), 'a refused reset changes nothing').not.toEqual([]);
   await fetch(`${STAND_INS}/take-out`);
   await reset();
   await resetIsDone();
