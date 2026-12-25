@@ -123,6 +123,7 @@ public class TriageService {
         }
         // By when it was found, because a mention does not say which tracker CKA looked in.
         if (!sameTracker.test(using.settings(), mention.foundAt())) {
+            nameOf(tracker); // A misspelt one is another reason.
             throw new Refused(
                     Refused.Why.CONFLICT,
                     "This was said about a ticket in the tracker CKA used before its settings changed. Change them"
@@ -267,9 +268,13 @@ public class TriageService {
         if (recorded.isEmpty()) {
             return sameTracker.test(using.settings(), action.createdAt());
         }
+        return recorded.get().equals(nameOf(using.workItems()));
+    }
+
+    private static String nameOf(WorkItemProvider tracker) {
         try {
-            return recorded.get().equals(using.workItems().tracker());
-        } catch (IllegalStateException e) { // The tracker's name is misspelt, and this says so.
+            return tracker.tracker();
+        } catch (IllegalStateException e) { // Its name is misspelt in the settings, and this says so.
             throw new Refused(Refused.Why.NOT_CONFIGURED, reason(e));
         }
     }

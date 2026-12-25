@@ -155,6 +155,10 @@ class TriageServiceTest {
                 .hasMessageContaining("before its settings changed. Change them back, or reject this");
         assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
 
+        assertThat(states()).containsExactly(ActionState.FAILED, ActionState.PENDING, ActionState.PENDING);
+        assertThat(entries.chain(chain)).isEmpty();
+        verifyNoInteractions(tracker);
+
         // The words of a mention are about the old tracker's tickets too.
         store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
         jdbc.update("UPDATE unmatched_mention SET found_at = 1000");
@@ -168,9 +172,6 @@ class TriageServiceTest {
                 .hasMessageContaining("Change them back, or dismiss this");
         assertThat(store.mention("default", 1).orElseThrow().state()).isEqualTo(UnmatchedMention.OPEN);
 
-        assertThat(states()).containsExactly(ActionState.FAILED, ActionState.PENDING, ActionState.PENDING);
-        assertThat(entries.chain(chain)).isEmpty();
-        verifyNoInteractions(tracker);
         // What needs no tracker still works, and what is decided is shown as it stands.
         triage.reject(List.of(1L, 2L), "Sam");
         triage.dismissFailed(3, "Sam");
@@ -201,6 +202,10 @@ class TriageServiceTest {
         when(tracker.tracker()).thenThrow(new IllegalStateException("There is no such provider"));
         assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam"))
                 .isInstanceOf(Refused.class)
+                .hasMessage("There is no such provider");
+        sameTracker = (_, _) -> false;
+        store.addUnmatched("default", chain, mentioned("another"), 0.5);
+        assertThatThrownBy(() -> service(entries, tracker).link(2, "150", "Sam"))
                 .hasMessage("There is no such provider");
     }
 
@@ -245,8 +250,10 @@ class TriageServiceTest {
     void aLinkIsNotTakenForAnOldComment() {
         store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
         store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
-        // The meeting was judged again after the tracker changed: the mention is new, the comment is not.
+        // The meeting was judged again after the tracker changed. The mention was found again, the comment was not.
         jdbc.update("UPDATE action SET created_at = 1000");
+        jdbc.update("UPDATE unmatched_mention SET found_at = 1000");
+        store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
         sameTracker = (_, at) -> at.toEpochMilli() > 1000;
         triage = service(entries, tracker);
 
