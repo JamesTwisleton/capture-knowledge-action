@@ -7,6 +7,7 @@ work; this package configures it.
 |---|---|
 | `SecurityConfiguration` | The list of endpoints and the role each needs, how people sign in, and what refuses to start |
 | `AssistantKeyConfiguration` | The key an assistant needs for `/mcp` (T18), and what refuses to start |
+| `MetricsKey` | The key Prometheus sends for `/actuator/prometheus`, and nothing else (T27) |
 | `VerifiedEmailUserService` | Turns an identity provider's answer into a person named by their verified email address |
 | `SignInLimits` | When a sign-in ends: 30 minutes without a person, or 12 hours |
 | `AccessLists` | Which address has which role, from `cka.access.*` |
