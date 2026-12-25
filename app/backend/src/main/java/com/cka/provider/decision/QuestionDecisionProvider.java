@@ -6,10 +6,13 @@ import com.cka.core.RequestedChange;
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.decision.questions.QuestionProvider;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +29,9 @@ public class QuestionDecisionProvider implements DecisionProvider {
 
     /** Enough to say what a ticket is about. Every passage sends every open ticket, so length costs. */
     static final int DESCRIPTION_LENGTH = 300;
+
+    /** Jev takes 32,000 tokens for one question. English takes about 4 bytes a token, and this is right for 2. */
+    static final int LONGEST_LIST = 60_000;
 
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -52,18 +58,19 @@ public class QuestionDecisionProvider implements DecisionProvider {
         var asked = new LinkedHashMap<String, String>();
         open.forEach(item -> asked.put(item.id(), DISCUSSED.formatted(described(item))));
         // Closed tickets too, or a mention of one would pass for a ticket that does not exist.
-        asked.put(
-                "not listed",
-                NOT_LISTED.formatted(JSON.writeValueAsString(candidatePool.stream()
-                        .map(QuestionDecisionProvider::named)
-                        .toList())));
+        lists(candidatePool).forEach(list -> asked.put("not in list " + asked.size(), NOT_LISTED.formatted(list)));
 
         var answers = questions.answer(passage, asked);
         var probabilities = answers.probabilities();
         return MentionScores.builder()
                 .byWorkItemId(
                         open.stream().collect(Collectors.toMap(WorkItem::id, item -> probabilities.get(item.id()))))
-                .notListed(probabilities.get("not listed"))
+                // A ticket in one list is missing from the others, so the lowest score is the one that found it.
+                .notListed(probabilities.entrySet().stream()
+                        .filter(answer -> answer.getKey().startsWith("not in list "))
+                        .mapToDouble(Map.Entry::getValue)
+                        .min()
+                        .orElseThrow())
                 .scoredBy(answers.answeredBy())
                 .build();
     }
@@ -94,6 +101,26 @@ public class QuestionDecisionProvider implements DecisionProvider {
     @Override
     public boolean checkIsPaid() {
         return questions.checkIsPaid();
+    }
+
+    /** Every ticket's number and title, as one list, or as several if one would be too long to ask about. */
+    private static List<String> lists(List<WorkItem> tickets) {
+        var lists = new ArrayList<String>();
+        var list = new StringJoiner(",", "[", "]");
+        var bytes = 0;
+        for (var ticket : tickets) {
+            var name = JSON.writeValueAsString(named(ticket));
+            var size = name.getBytes(StandardCharsets.UTF_8).length + 1; // The comma.
+            if (bytes > 0 && bytes + size > LONGEST_LIST) {
+                lists.add(list.toString());
+                list = new StringJoiner(",", "[", "]");
+                bytes = 0;
+            }
+            list.add(name);
+            bytes += size;
+        }
+        lists.add(list.toString());
+        return lists;
     }
 
     private static Map<String, String> named(WorkItem item) {

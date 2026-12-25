@@ -9,11 +9,13 @@ import com.cka.pipeline.FailedSteps;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.llm.ChatModels;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.testsupport.Browser;
 import com.cka.testsupport.NoTestConfiguration;
 import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.exception.InternalServerException;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
@@ -23,11 +25,15 @@ import dev.langchain4j.model.output.FinishReason;
 import dev.langchain4j.model.output.TokenUsage;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -45,6 +51,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The whole of CKA under load, with a real broker, database and vault, and stand-ins for what costs money: Claude, Jev
@@ -72,6 +79,9 @@ class LoadTest {
 
     @BeforeEach
     void standIns() throws IOException {
+        say(
+                "Load average of this machine: %.1f",
+                ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage());
         jev = new StandInJev();
         github = new FakeGitHub(100);
     }
@@ -96,7 +106,7 @@ class LoadTest {
     void manyMeetings() {
         var meetings = FULL ? 3000 : 20;
         tickets(50);
-        cka = start();
+        cka = start("jev");
 
         var memory = usedMemory();
         var began = System.nanoTime();
@@ -124,11 +134,14 @@ class LoadTest {
     }
 
     @Test
-    @DisplayName("A 3-hour meeting with 500 open tickets is judged against every one")
+    @DisplayName("A 3-hour meeting is judged against 500 open tickets and 3,000 closed ones")
     void aLongMeetingAndManyTickets() {
         tickets(500);
+        IntStream.rangeClosed(501, 3500)
+                .forEach(number -> github.addIssue(
+                        number, "Something about subject " + number + " that was dealt with", "", true));
         jev.delay = FULL ? Duration.ofMillis(700) : Duration.ZERO;
-        cka = start();
+        cka = start("jev");
         var began = System.nanoTime();
 
         capture.accept(meeting("All day planning", 180, 499));
@@ -136,7 +149,7 @@ class LoadTest {
 
         assertThat(github.comments.get("499")).hasSize(1);
         say(
-                "A 3-hour meeting, 500 tickets, Jev at %s a request: %s, %d requests, %d kB each, %d MB in all",
+                "A 3-hour meeting, 500 tickets and 3,000 closed, Jev at %s a request: %s, %d requests, %d kB each, %d MB in all",
                 jev.delay,
                 since(began),
                 jev.requests.get(),
@@ -145,11 +158,27 @@ class LoadTest {
     }
 
     @Test
+    @DisplayName("The same meeting judged by Claude takes one call for every 50 tickets and each passage")
+    void aLongMeetingJudgedByClaude() {
+        tickets(500);
+        cka = start("langchain4j");
+        var began = System.nanoTime();
+
+        capture.accept(meeting("All day planning", 180, 499));
+        awaitJudged(1);
+
+        assertThat(github.comments.get("499")).hasSize(1);
+        say(
+                "The same, judged by Claude answering at once: %s, %d calls one after another, %d kB each",
+                since(began), claude.questions.get(), claude.characters.get() / claude.questions.get() / 1024);
+    }
+
+    @Test
     @DisplayName("While Claude is failing, every meeting is kept with its reason and none is lost")
     void aRefusingModel() {
         var meetings = FULL ? 100 : 5;
         tickets(50);
-        cka = start();
+        cka = start("jev");
         claude.failing = true;
         IntStream.range(0, meetings).forEach(n -> capture.accept(meeting("Meeting " + n, 40, n % 50 + 1)));
         var steps = cka.getBean(FailedSteps.class);
@@ -170,7 +199,7 @@ class LoadTest {
     void aSlowModel() {
         var meetings = FULL ? 20 : 3;
         tickets(50);
-        cka = start();
+        cka = start("jev");
         claude.delay = Duration.ofSeconds(FULL ? 10 : 1);
         var began = System.nanoTime();
         IntStream.range(0, meetings).forEach(n -> capture.accept(meeting("Meeting " + n, 40, n % 50 + 1)));
@@ -187,7 +216,7 @@ class LoadTest {
     @DisplayName("A year of history: how long the page, a start and a search take")
     void aYearOfHistory() throws Exception {
         tickets(50);
-        cka = start();
+        cka = start("jev");
         IntStream.range(0, 20).forEach(n -> capture.accept(meeting("Meeting " + n, 40, n % 50 + 1)));
         awaitJudged(20);
         var db = cka.getBean(JdbcTemplate.class);
@@ -197,9 +226,13 @@ class LoadTest {
         multiply(db, 260);
 
         measureHistory("5,220 meetings");
+        say(
+                "  proposals nobody has decided: %d, unmatched mentions: %d",
+                db.queryForObject("SELECT count(*) FROM action WHERE state = 'PENDING'", Integer.class),
+                db.queryForObject("SELECT count(*) FROM unmatched_mention", Integer.class));
         cka.close();
         var began = System.nanoTime();
-        cka = start();
+        cka = start("jev");
         say("  start with that history: %s", since(began));
         jev.requests.set(0);
         began = System.nanoTime();
@@ -284,7 +317,14 @@ class LoadTest {
     private static final TimeUnit ms = TimeUnit.MILLISECONDS;
 
     private void awaitJudged(int meetings) {
-        await().atMost(Duration.ofHours(1)).pollInterval(Duration.ofMillis(20)).until(() -> comments() >= meetings);
+        await().atMost(FULL ? Duration.ofHours(1) : Duration.ofMinutes(3))
+                .pollInterval(Duration.ofMillis(20))
+                .until(() -> comments() >= meetings
+                        || cka.getBean(FailedSteps.class).open().stream()
+                                .anyMatch(step -> step.state() == FailedEvent.State.FAILED));
+        assertThat(comments())
+                .as("judged; %s", cka.getBean(FailedSteps.class).open())
+                .isGreaterThanOrEqualTo(meetings);
     }
 
     /** Each meeting mentions one ticket, so there is one comment for each meeting judged. */
@@ -297,7 +337,13 @@ class LoadTest {
     }
 
     private void tickets(int howMany) {
-        IntStream.rangeClosed(1, howMany).forEach(number -> github.addIssue(number, "Ticket about subject " + number));
+        var description = "People see an error when they do this twice, and nobody knows why. ".repeat(5);
+        IntStream.rangeClosed(1, howMany)
+                .forEach(number -> github.addIssue(
+                        number,
+                        "Something about subject " + number + " does not work as it should",
+                        description,
+                        false));
     }
 
     /** About 150 words a minute, in turns of 40 words, and one ticket named halfway. */
@@ -322,7 +368,7 @@ class LoadTest {
                 .signInAsLocal("made-up-for-this-test");
     }
 
-    private ConfigurableApplicationContext start() {
+    private ConfigurableApplicationContext start(String judge) {
         return new SpringApplicationBuilder(CaptureKnowledgeActionApplication.class)
                 .initializers((GenericApplicationContext context) -> {
                     context.getBeanFactory().registerSingleton("noTests", new NoTestConfiguration());
@@ -342,7 +388,7 @@ class LoadTest {
                         "--cka.api.allowed-origin=" + Browser.FRONT_END,
                         "--cka.provider.capture=none",
                         "--cka.provider.llm=langchain4j",
-                        "--cka.provider.decision=jev",
+                        "--cka.provider.decision=" + judge,
                         "--cka.jev.url=" + jev.url(),
                         "--cka.jev.api-key=not-a-real-key",
                         "--cka.provider.workitem=github",
@@ -389,8 +435,30 @@ class LoadTest {
     /** Claude, as LangChain4j shows it. The real client's own waiting and repeating is not measured. */
     private static class StandInClaude implements ChatModel {
 
+        private static final JsonMapper JSON = new JsonMapper();
+
+        final AtomicInteger questions = new AtomicInteger();
+        final AtomicLong characters = new AtomicLong();
         volatile Duration delay = Duration.ZERO;
         volatile boolean failing;
+
+        /** Questions come with a schema for their answers, and a transcript to summarise does not. */
+        private String answer(ChatRequest request) {
+            if (request.responseFormat() == null) {
+                return "The team agreed to keep going. ".repeat(60);
+            }
+            var asked = ((UserMessage) request.messages().getLast()).singleText();
+            questions.incrementAndGet();
+            characters.addAndGet(asked.length());
+            var parts = asked.split("</?document>|</?questions>");
+            var answers = new TreeMap<String, Double>();
+            JSON.readTree(parts[3])
+                    .properties()
+                    .forEach(question -> answers.put(
+                            question.getKey(),
+                            StandInJev.score(parts[1], question.getValue().asString())));
+            return JSON.writeValueAsString(answers);
+        }
 
         @Override
         public ChatResponse doChat(ChatRequest request) {
@@ -403,7 +471,7 @@ class LoadTest {
                 throw new InternalServerException("overloaded");
             }
             return ChatResponse.builder()
-                    .aiMessage(AiMessage.from("The team agreed to keep going. ".repeat(60)))
+                    .aiMessage(AiMessage.from(answer(request)))
                     .modelName("stand-in")
                     .tokenUsage(new TokenUsage(10_000, 500))
                     .finishReason(FinishReason.STOP)

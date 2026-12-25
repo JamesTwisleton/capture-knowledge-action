@@ -83,6 +83,10 @@ public class FakeGitHub implements AutoCloseable {
         issues.add(Map.of("number", number, "title", title));
     }
 
+    public void addIssue(int number, String title, String description, boolean closed) {
+        issues.add(Map.of("number", number, "title", title, "body", description, "state", closed ? "closed" : "open"));
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             var path = exchange.getRequestURI().getPath();

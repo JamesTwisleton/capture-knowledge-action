@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,6 +68,26 @@ class QuestionDecisionProviderTest {
         assertThat(scores.byWorkItemId()).isEqualTo(Map.of("142", 0.97, "156", 0.92));
         assertThat(scores.notListed()).isEqualTo(0.3);
         assertThat(scores.scoredBy()).isEqualTo(MODEL);
+    }
+
+    @Test
+    @DisplayName("With too many tickets for one list there are several, and a ticket found in any of them is listed")
+    void severalLists() {
+        var tickets = IntStream.rangeClosed(1, 2000)
+                .mapToObj(number -> ticket("" + number, "A ticket with an ordinary title", null))
+                .toList();
+        model.answers = question -> question.contains("\"number\":\"1500\"") ? 0.02 : 0.98;
+
+        var scores = decision.scoreMentions("Priya: ticket 1500.", tickets);
+
+        var lists = model.questions.getFirst().values().stream()
+                .filter(question -> question.contains("not in the list"))
+                .toList();
+        assertThat(lists)
+                .hasSizeGreaterThan(1)
+                .allSatisfy(list -> assertThat(list.length()).isLessThan(QuestionDecisionProvider.LONGEST_LIST + 1000));
+        assertThat(lists.stream().mapToInt(list -> dataIn(list).size()).sum()).isEqualTo(2000);
+        assertThat(scores.notListed()).isEqualTo(0.02);
     }
 
     @Test

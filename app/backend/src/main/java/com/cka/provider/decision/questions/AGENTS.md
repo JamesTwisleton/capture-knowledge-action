@@ -40,7 +40,8 @@ model, tokens, latency and retries. It knows nothing of tickets, passages or thr
 - **The version is pinned.** `jev-latest` moves, and a threshold belongs to the version it was
   measured on. Check the evals before changing `JEV_MODEL`.
 - **Limits**: 64,000 tokens for a request, 32,000 for the text and any one question. Too many is a
-  400 `max_tokens_exceeded`. There is no limit on the number of questions, so there are no batches.
+  400 `max_tokens_exceeded`. So the questions are split over several requests by size, one after another. There is
+  no limit on their number.
 
 ## What was ported, and what was not
 
