@@ -136,9 +136,12 @@ From the repository root:
 5. CKA is now running **with capture off**. Look at the notes. Then start it as in [starting
    it](#starting-it), which turns capture on again.
 
-**Before turning capture on:** CKA does not remember meetings captured after the backup. It will capture them
-again, pay for their summaries again, and comment on their work items again. To avoid that, move their files
-out of the watched folder first.
+**Before turning capture on:** CKA has forgotten everything since the backup.
+
+- It will capture meetings from since then again, and pay for their summaries again. To avoid that, move their files
+  out of the watched folder first. It does not comment on a ticket twice for the same meeting.
+- Suggestions decided since then wait for an answer again, and failed meetings that were dealt with show as failed again.
+- Prompts and thresholds changed since then are as they were.
 
 ## Going back to an older version
 
