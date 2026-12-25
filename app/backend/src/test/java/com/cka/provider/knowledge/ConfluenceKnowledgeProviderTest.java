@@ -194,6 +194,11 @@ class ConfluenceKnowledgeProviderTest {
     @DisplayName("An indented list, and where a link leads over two lines, keep each word once")
     void indented() {
         assertThat(readBack("Agreed:\n\n 1. Close 142\n 2. Keep 149")).endsWith("\n1. Close 142\n2. Keep 149\n");
+        assertThat(readBack(
+                        "[150] is open. See [it][150], ![150] and [this](https://x.example/a_(b)).\n\n[150]: closed"))
+                .endsWith(
+                        "\n[150] is open. See [it][150], ![150] and [this](<https://x.example/a_(b)>).\n\n[150]: closed\n");
+        assertThat(readBack("A `` ` `` and `b`")).endsWith("\nA `` ` `` and `b`\n");
         assertThat(readBack("  142. a\n  149. b\n\n[150]:\nclosed"))
                 .endsWith("\n- 142. a\n- 149. b\n\n[150]: closed\n");
     }
@@ -255,6 +260,8 @@ class ConfluenceKnowledgeProviderTest {
                         <ac:task-body>Fix it</ac:task-body></ac:task></ac:task-list>
                         <ac:task-list><ac:task><ac:task-status>complete</ac:task-status>
                         <ac:task-body>Test it</ac:task-body></ac:task></ac:task-list>
+                        <p><br/></p><p>Is <ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CKA-9</ac:parameter>
+                        <ac:parameter ac:name="serverId">s-1</ac:parameter></ac:structured-macro> done?</p>
                         <p><del>Close 7</del> <s>8</s> see <ac:link><ri:page ri:content-title="Plan"/></ac:link> and
                         <ac:link><ri:page ri:content-title="Plan"/><ac:link-body>that</ac:link-body></ac:link></p>
                         <h1>Summary""");
@@ -269,7 +276,8 @@ class ConfluenceKnowledgeProviderTest {
                         "\n- [ ] Fix it\n",
                         "\n- [x] Test it\n",
                         "~~Close 7~~ ~~8~~ see Plan and that")
-                .doesNotContain("incomplete", "sql", "cka-pipeline");
+                .containsPattern("\n\nIs CKA-9 +done\\?\n")
+                .doesNotContain("\\", "s-1", "incomplete", "sql", "cka-pipeline");
     }
 
     @Test

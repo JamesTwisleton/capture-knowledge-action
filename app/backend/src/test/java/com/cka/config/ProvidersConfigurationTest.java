@@ -60,7 +60,7 @@ class ProvidersConfigurationTest {
         "CONFLUENCE_CLOUD_ID=11111111-2222-3333-4444-555555555555",
         "CONFLUENCE_SPACE=CKA",
         "CONFLUENCE_EMAIL=cka@example.com",
-        "CONFLUENCE_API_TOKEN=" + SECRET
+        "cka.knowledge.confluence.token=" + SECRET
     };
 
     /** Every factory in the application, so a new provider is in these tests by existing. */
@@ -147,6 +147,11 @@ class ProvidersConfigurationTest {
                             .containsEntry("cka.knowledge.confluence.include-transcript", "false")
                             .containsEntry("cka.knowledge.confluence.token", "cka.knowledge.confluence.token");
                 });
+        // One switch may never do what the other is for: this one publishes nothing.
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.knowledge=confluence", "CONFLUENCE_RECAPTURE_DELETED_PAGES=true")
+                .run(app -> assertThat(providers(app).knowledge().deletingAsksAgain())
+                        .isTrue());
     }
 
     @ParameterizedTest

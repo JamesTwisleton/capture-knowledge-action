@@ -207,7 +207,7 @@ cka:
       cloud-id: ${CONFLUENCE_CLOUD_ID:}
       space: ${CONFLUENCE_SPACE:}
       email: ${CONFLUENCE_EMAIL:}
-      token: ${CONFLUENCE_API_TOKEN:}
+      token: ""
       # Everybody who can open the space could read and search what was said.
       include-transcript: ${CONFLUENCE_INCLUDE_TRANSCRIPT:false}
       # A colleague who tidies a wiki is not asking for a new summary. It needs

@@ -20,9 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * As much of Confluence's REST API v2 as CKA uses, over real HTTP, as its OpenAPI description has it. It
- * refuses what the real one is documented to refuse, as far as CKA could get it wrong: a title used twice in a
- * space or over 255 characters, and a body that is not XML. It gives a page's body only when asked.
- * The rules for titles, and that breaking one is a 400, are assumed: the description does not have them.
+ * gives a page's body only when asked. That it refuses a title used twice in a space or over 255 characters,
+ * and a body that is not XML, is assumed: the description does not say.
  */
 class FakeConfluence implements AutoCloseable {
 

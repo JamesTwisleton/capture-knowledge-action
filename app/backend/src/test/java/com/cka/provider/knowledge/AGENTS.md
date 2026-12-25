@@ -11,7 +11,7 @@ Tests for [`main/.../provider/knowledge`](../../../../../../main/java/com/cka/pr
 | `ConfluenceKnowledgeProviderTest` | What is on a page and how it reads back, and what is asked of Confluence |
 | `StoreAcrossTheBusTest` | T06's acceptance criterion: an event in, a readable note and an event out |
 
-- **`FakeConfluence` follows the OpenAPI description**, and refuses what the real one is documented to refuse. It
+- **`FakeConfluence` follows the OpenAPI description**, and its rules for titles are assumed. It
   proves nothing about how the real one treats our page body, its title rule or its trash.
 - **For the vault, a real directory, via `@TempDir`.** Nothing is mocked because there is nothing to mock: the
   whole of this provider is what it writes and where, so a stubbed filesystem would assert the

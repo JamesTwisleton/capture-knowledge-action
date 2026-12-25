@@ -22,7 +22,11 @@ import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
+import org.commonmark.parser.InlineParserContext;
 import org.commonmark.parser.Parser;
+import org.commonmark.parser.beta.LinkInfo;
+import org.commonmark.parser.beta.LinkResult;
+import org.commonmark.parser.beta.Scanner;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.CDataNode;
@@ -40,8 +44,21 @@ import org.springframework.web.util.HtmlUtils;
  */
 record ConfluencePage(boolean includeTranscript) {
 
-    private static final Parser MARKDOWN =
-            Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS).build();
+    private static final Parser MARKDOWN = Parser.builder()
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS)
+            .linkProcessor(ConfluencePage::asWritten)
+            .build();
+
+    /** "[142]" is a ticket, also where a line "[142]: closed" would make it a link. */
+    private static LinkResult asWritten(LinkInfo link, Scanner scanner, InlineParserContext context) {
+        var text = link.text(scanner);
+        var label = link.label();
+        var name = label == null || label.isEmpty() ? text : label;
+        return link.destination() != null || context.getDefinition(LinkReferenceDefinition.class, name) == null
+                ? LinkResult.none()
+                : LinkResult.replaceWith(
+                        new Text("[" + text + "]" + (label == null ? "" : "[" + label + "]")), scanner.position());
+    }
 
     /** What a model writes is text: its HTML is escaped. */
     private static final HtmlRenderer STORAGE =
@@ -293,7 +310,10 @@ record ConfluencePage(boolean includeTranscript) {
             case "h1", "h2", "h3", "h4", "h5", "h6" ->
                 "\n\n" + "#".repeat(name.charAt(1) - '0') + " "
                         + blocks(element).strip() + "\n\n";
-            case "p", "div", "table" -> "\n\n" + blocks(element).strip() + "\n\n";
+            case "p", "div", "table" -> {
+                var text = blocks(element).strip();
+                yield text.equals("\\") ? "" : "\n\n" + text + "\n\n";
+            }
             case "tr" -> blocks(element).strip() + "\n";
             case "th", "td" -> blocks(element).strip() + " ";
             case "ul", "ol" -> "\n" + items(element) + (isNested(element) ? "" : "\n");
@@ -301,12 +321,15 @@ record ConfluencePage(boolean includeTranscript) {
             case "strong", "b" -> marked(element, "**");
             case "del", "s" -> marked(element, "~~");
             case "em", "i" -> marked(element, "*");
-            case "code" -> marked(element, fence(element, 1));
+            case "code" -> {
+                var gap = element.wholeText().matches("(?s)`.*|.*`") ? " " : "";
+                yield fence(element, 1) + gap + blocks(element) + gap + fence(element, 1);
+            }
             case "pre", "ac:plain-text-body" -> {
                 var code = element.wholeText().replaceFirst("\n$", "").replace('\n', CODE_LINE);
                 yield "\n\n" + fence(element, 3) + CODE_LINE + code + CODE_LINE + fence(element, 3) + "\n\n";
             }
-            case "a" -> "[" + blocks(element) + "](" + element.attr("href") + ")";
+            case "a" -> "[" + blocks(element) + "](" + address(element.attr("href")) + ")";
             case "br" -> "\\\n";
             case "hr" -> "\n\n---\n\n";
             case "ac:task-list" -> "\n" + blocks(element) + "\n";
@@ -318,8 +341,9 @@ record ConfluencePage(boolean includeTranscript) {
             case "ri:user" -> "@somebody";
             // Only if the link has no words of its own.
             case "ri:page" -> element.siblingElements().isEmpty() ? element.attr("ri:content-title") : "";
-            // The page does not show them.
-            case "ac:parameter", "ac:task-id", "ac:task-uuid", "ac:task-status" -> "";
+            // What a Jira, a status or an expand macro shows. The others are settings.
+            case "ac:parameter" -> Set.of("key", "title").contains(element.attr("ac:name")) ? element.text() + " " : "";
+            case "ac:task-id", "ac:task-uuid", "ac:task-status" -> "";
             default -> blocks(element);
         };
     }
@@ -346,6 +370,10 @@ record ConfluencePage(boolean includeTranscript) {
 
     private static String indented(String text, String first, String others) {
         return first + text.replaceAll("[\n" + CODE_LINE + "]", "$0" + others);
+    }
+
+    private static String address(String href) {
+        return href.matches(".*[\\s()].*") ? "<" + href + ">" : href;
     }
 
     /** Longer than any inside the code. */
