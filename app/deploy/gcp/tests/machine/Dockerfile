@@ -8,4 +8,6 @@ RUN mkdir /google && cd /google \
 COPY google.py google.sh /google/
 COPY google.service /etc/systemd/system/
 RUN systemctl enable google.service && systemctl mask systemd-resolved systemd-networkd 2>/dev/null
+# Docker's Debian forbids packages to start their services. Google's does not.
+RUN rm -f /usr/sbin/policy-rc.d
 CMD ["/sbin/init"]

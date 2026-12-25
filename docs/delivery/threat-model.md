@@ -98,4 +98,4 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
 | Do participants know? | CKA does nothing to tell them | T28 requires it for the trial; no ticket for the product |
-| Is data encrypted on disk? | Not by CKA | **T27**, in the cloud deployment. Otherwise the operator |
+| Is data encrypted on disk? | Not by CKA. In [the cloud deployment](../google-cloud.md) Google encrypts every disk, with keys it holds | Otherwise the operator |

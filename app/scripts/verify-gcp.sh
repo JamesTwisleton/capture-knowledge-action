@@ -50,7 +50,7 @@ wait_for 60 google_answers || { fail "the made-up Google did not start: $(on jou
 # This code, except that the images are not built a second time on a machine with no downloads.
 mkdir "$WORK/code" && git ls-files -co --exclude-standard | tar -cT - | tar -xC "$WORK/code"
 for image in backend frontend; do echo "FROM $MACHINE-$image" >"$WORK/code/$image/Dockerfile.production"; done
-tar -cC "$WORK/code" . | on sh -c 'mkdir -p /code/app && tar -xC /code/app --no-same-owner'
+COPYFILE_DISABLE=1 tar --no-xattrs -cC "$WORK/code" . | on sh -c 'mkdir -p /code/app && tar -xC /code/app --no-same-owner'
 
 given() { on sh -c "cat >/google/state/$1"; }   # where in the made-up Google; the value is standard input
 printf made-up | given metadata/project-id
