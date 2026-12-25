@@ -106,7 +106,7 @@ public class PipelineConfiguration {
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
-            // Around the other, so that a retry is measured too.
+            // Around the other, so that a retried step is timed. What a retry only has to hand on is not counted.
             var bus = new MeasuredEventBus(
                     failedSteps.remembering(realBus), observations.getIfAvailable(() -> ObservationRegistry.NOOP));
             // Before every stage, so that it is listening when they publish.

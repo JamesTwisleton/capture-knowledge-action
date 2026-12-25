@@ -135,6 +135,10 @@ management:
     # Docker to restart a backend that is answering requests. AuditStore.checkHealth() reports it.
     db:
       enabled: false
+  metrics:
+    enable:
+      # Their label is the folder CKA runs in, which on a laptop has a person's name in it (T27).
+      disk: false
 
 # Its only error, at every start, is that Tomcat has no default host. That is deliberate:
 # see AllowedHostsConfiguration.
