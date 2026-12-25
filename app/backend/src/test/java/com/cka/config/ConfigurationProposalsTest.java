@@ -38,8 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -47,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What ConfigurationControllerTest cannot arrange: connections that hang or break, and CKA stopping halfway. */
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("Nothing that goes wrong while switching leaves CKA with other settings than it says (T25)")
 class ConfigurationProposalsTest {
 
@@ -140,12 +144,14 @@ class ConfigurationProposalsTest {
         proposals.approve(id, "Sam", false);
         waiting.remove().run();
         verify(captured).skip(Set.of("Retro", "Planning"));
+        verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were skipped"));
         verify(captured, never()).include(any());
 
         Mockito.clearInvocations(captured);
         proposals.approve(proposed("newer"), "Sam", true);
         waiting.remove().run();
         verify(captured).include(Set.of("Retro", "Planning"));
+        verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were included"));
         verify(captured, never()).skip(any());
     }
 
@@ -167,9 +173,9 @@ class ConfigurationProposalsTest {
         when(anotherFolder().ready()).thenThrow(new IllegalStateException("Drive said no"));
         approved();
 
-        assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
+        assertThat(proposals.find(1).reason()).isEqualTo("capture: The folder cannot be read");
         verify(pipeline, never()).use(any(), any(), any());
-        assertThatThrownBy(() -> proposals.olderRecordings(1)).hasMessageContaining("cannot look in the folder");
+        assertThatThrownBy(() -> proposals.olderRecordings(1)).hasMessage("The folder cannot be read");
     }
 
     @Test
@@ -228,14 +234,15 @@ class ConfigurationProposalsTest {
 
     @Test
     @DisplayName("If the audit trail cannot be written, no version is saved either")
-    void allOrNothing() {
-        doThrow(new NoClassDefFoundError("a secret")).when(audit).settingsChanged(any(), any(), any(), any());
+    void allOrNothing(CapturedOutput log) {
+        doThrow(new NoClassDefFoundError("a secret")).when(audit).settingsChanged(any(), any(), any(), any(), any());
 
         approved();
 
         assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
         assertThat(proposals.find(1).reason())
                 .isEqualTo("CKA could not switch to these settings: NoClassDefFoundError");
+        assertThat(log).contains("NoClassDefFoundError").doesNotContain("a secret");
         assertThat(versions.all("default")).hasSize(1);
     }
 
@@ -252,6 +259,38 @@ class ConfigurationProposalsTest {
         approved();
         assertThat(proposals.find(1).reason()).isEqualTo("CKA was cut off while it was checking");
         assertThat(proposals.find(2).state()).isEqualTo(State.SWITCHED);
+    }
+
+    @Test
+    @DisplayName("One approved in the moment another ends is not taken for one that was cut off")
+    void approvedAsAnotherEnds() {
+        var first = proposed("new");
+        var second = proposed("other");
+        when(tracker.checkHealth()).thenReturn(ProviderHealth.down("away"));
+        proposals.approve(first, "Sam", false);
+        var endOfFirst = waiting.remove();
+        // The page sees that the first failed, and somebody approves the second at once.
+        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED' WHERE id = ?", first);
+        proposals.approve(second, "Sam", false);
+        endOfFirst.run();
+
+        assertThatThrownBy(() -> proposals.approve(first, "Sam", false)).hasMessageContaining("checking another");
+        assertThat(proposals.find(second).state()).isEqualTo(State.CHECKING);
+    }
+
+    @Test
+    @DisplayName("What goes wrong after the switch does not make it a failure")
+    void afterTheSwitch() {
+        doAnswer(call -> {
+                    call.<Consumer<Runnable>>getArgument(2)
+                            .accept(() -> versions.add("default", Map.of(MODEL, "new"), Map.of(), "Sam"));
+                    throw new IllegalStateException("The old folder does not let go");
+                })
+                .when(pipeline)
+                .use(any(), any(), any());
+        approved();
+
+        assertThat(proposals.find(1).state()).isEqualTo(State.SWITCHED);
     }
 
     @Test

@@ -7,6 +7,7 @@
     "GET /api/configuration",
     "GET /api/configuration/proposals",
     "GET /api/configuration/proposals/{id}",
+    "GET /api/configuration/proposals/{id}/older-recordings",
     "GET /api/failed-steps",
     "GET /api/me",
     "GET /api/meetings",

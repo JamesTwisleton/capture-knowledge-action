@@ -209,10 +209,12 @@ public class AuditTrail {
     }
 
     /** Names the settings and not their values, which the versions keep. */
-    public void settingsChanged(String pipelineId, Collection<String> settings, String proposedBy, String approvedBy) {
+    public void settingsChanged(
+            String pipelineId, Collection<String> settings, String proposedBy, String approvedBy, String older) {
         audit.record(entry(pipelineId, ChainId.next(), AuditStep.SETTINGS_CHANGED)
                 .decider(Decider.human(approvedBy))
-                .detail("Changed " + String.join(", ", settings) + ". Proposed by " + proposedBy)
+                .detail("Changed " + String.join(", ", settings) + ". Proposed by " + proposedBy
+                        + (older.isEmpty() ? "" : ". " + older))
                 .build());
     }
 

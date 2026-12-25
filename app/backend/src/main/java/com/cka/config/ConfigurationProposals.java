@@ -46,9 +46,8 @@ public class ConfigurationProposals {
 
     /** Letters and marks that Unicode has shown as nothing at all. */
     private static final String INVISIBLE =
-            "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164\\uFE00-\\uFE0F\\uFFA0" + "\\x{E0100}-\\x{E01EF}";
+            "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164\\uFE00-\\uFE0F\\uFFA0\\x{E0100}-\\x{E01EF}";
 
-    private static final String PROVIDER = "one of the providers CKA has, or none";
     private static final String MODEL = "a model's name";
     private static final String SECONDS = "a number of seconds from 10 to 9999";
 
@@ -57,13 +56,13 @@ public class ConfigurationProposals {
      * notes are kept, because every note there would look deleted (T24).
      */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
-            entry("cka.provider.capture", new Allowed(".*", PROVIDER)),
+            entry("cka.provider.capture", new Allowed(".*", null)),
             entry(
                     "cka.capture.google-drive.folder-id",
                     new Allowed("[\\w-]{10,100}", "the last part of the folder's address in Google Drive")),
-            entry("cka.provider.llm", new Allowed(".*", PROVIDER)),
-            entry("cka.provider.decision", new Allowed(".*", PROVIDER)),
-            entry("cka.provider.workitem", new Allowed(".*", PROVIDER)),
+            entry("cka.provider.llm", new Allowed(".*", null)),
+            entry("cka.provider.decision", new Allowed(".*", null)),
+            entry("cka.provider.workitem", new Allowed(".*", null)),
             entry("cka.llm.model", new Allowed("[\\w.:-]{1,100}", MODEL)),
             entry("cka.llm.max-tokens", new Allowed("[1-9]\\d{3,5}", "a number from 1000 to 999999")),
             entry("cka.llm.timeout-seconds", new Allowed("[1-9]\\d{1,3}", SECONDS)),
@@ -78,7 +77,7 @@ public class ConfigurationProposals {
                     "cka.decision.trigger-phrase",
                     new Allowed(
                             "[\\p{L}\\p{M}\\p{N}\\p{P} &&[^" + INVISIBLE + "]]{0,100}",
-                            "up to 100 letters, digits and punctuation")),
+                            "up to 100 letters, digits and punctuation, without symbols such as + or $")),
             entry("cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999")));
 
     private final LivePipeline pipeline;
@@ -96,9 +95,10 @@ public class ConfigurationProposals {
     /** For all the connections together. */
     private final Duration limit;
 
-    /** Whether one is really being checked, whatever the database says. */
-    private boolean checking;
+    /** How many are really being checked, whatever the database says. For a moment one can be ending as another begins. */
+    private int checking;
 
+    /** @param expected in words, or {@code null} for a choice, whose refusal lists what there is to choose from */
     private record Allowed(String pattern, String expected) {}
 
     /** SWITCHED means that CKA did go over to it, and perhaps to another since. */
@@ -259,7 +259,7 @@ public class ConfigurationProposals {
         if (audit == null) {
             throw new Refused(Why.NOT_CONFIGURED, "CKA keeps no audit trail, so it cannot record who approved this");
         }
-        if (!checking) {
+        if (checking == 0) {
             failInterrupted(); // Or one whose end could not be saved would block every other until a restart.
         }
         // One at a time, or two could each be based on the version the other replaces.
@@ -284,7 +284,7 @@ public class ConfigurationProposals {
                         case DISCARDED -> "This was discarded. Propose it again";
                     });
         }
-        checking = true;
+        checking++;
         worker.execute(() -> {
             try {
                 checkAndSwitch(proposal, person, includeOlder);
@@ -296,7 +296,7 @@ public class ConfigurationProposals {
     }
 
     private synchronized void finished() {
-        checking = false;
+        checking--;
     }
 
     /** Withdraws one that is not in use. An assistant may: it changes nothing. */
@@ -330,8 +330,6 @@ public class ConfigurationProposals {
             var older = older(withChangesOf(find(id)));
             older.removeAll(captured.allTitles());
             return older.size();
-        } catch (IllegalStateException e) {
-            throw new Refused(Why.CONFLICT, "CKA cannot look in the folder: " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Refused(Why.CONFLICT, "CKA is stopping");
@@ -347,9 +345,9 @@ public class ConfigurationProposals {
         try {
             return listing.get(limit.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            throw new IllegalStateException("no answer in " + limit.toSeconds() + " seconds");
+            throw new Refused(Why.CONFLICT, "The folder did not answer in " + limit.toSeconds() + " seconds");
         } catch (ExecutionException e) {
-            throw new IllegalStateException("it cannot be read", e.getCause());
+            throw new Refused(Why.CONFLICT, "The folder cannot be read");
         }
     }
 
@@ -368,7 +366,13 @@ public class ConfigurationProposals {
                 return;
             }
             // Listed before the switch: whatever arrives from here on is new.
-            var older = older(next);
+            Set<String> older;
+            try {
+                older = older(next);
+            } catch (Refused e) {
+                fail(proposal.id(), "capture: " + e.getMessage());
+                return;
+            }
             pipeline.use(
                     next,
                     person,
@@ -389,13 +393,20 @@ public class ConfigurationProposals {
                                 ID,
                                 proposal.changes().stream().map(Change::setting).toList(),
                                 proposal.proposedBy(),
-                                person);
+                                person,
+                                older.isEmpty()
+                                        ? ""
+                                        : older.size() + " older recordings were "
+                                                + (includeOlder ? "included" : "skipped"));
                     }));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // CKA is stopping. The next start says so.
         } catch (Throwable e) { // An Error too, or it would say CHECKING for ever and block every other.
-            log.warn("Could not switch to proposal {}", proposal.id(), e);
-            // The message is only in the log: it can come from any library, and few would help on the page.
+            // Without the message, which can come from any library and quote a key.
+            log.warn(
+                    "Could not switch to proposal {}: {}",
+                    proposal.id(),
+                    e.getClass().getName());
             fail(
                     proposal.id(),
                     "CKA could not switch to these settings: " + e.getClass().getSimpleName());

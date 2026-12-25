@@ -8,7 +8,7 @@ Tests for [`main/.../provider/capture`](../../../../../../main/java/com/cka/prov
 | `GeminiNotesTest` | splitting a real notes export into its summary and transcript |
 | `SqlCapturedItemsTest` | the capture record against a real SQLite file of its own |
 | `GoogleConsentTest` | the consent flow against a fake Google that ties a code to its request |
-| `CaptureWiringTest` | selecting `google-drive` gives a context that starts, with Drive mocked |
+| `CaptureWiringTest` | selecting `google-drive` gives a context that starts, with nothing asked of Google |
 
 - **A hand-written fake, not a mock.** The folder has real behaviour the tests depend on — files
   appearing between polls, reading one returning its text, listing throwing when it is

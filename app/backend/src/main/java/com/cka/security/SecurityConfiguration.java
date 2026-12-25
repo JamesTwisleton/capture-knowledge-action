@@ -106,6 +106,7 @@ class SecurityConfiguration {
                         "/api/configuration",
                         "/api/configuration/proposals",
                         "/api/configuration/proposals/{id}",
+                        "/api/configuration/proposals/{id}/older-recordings",
                         "/api/prompts",
                         "/api/suggestions",
                         "/api/thresholds",

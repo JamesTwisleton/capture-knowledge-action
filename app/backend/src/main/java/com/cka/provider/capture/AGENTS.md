@@ -6,7 +6,7 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 | | |
 |---|---|
 | Polls | a `RecordingFolder` — the seam that knows where recordings live |
-| Drive | `GoogleDriveRecordingFolder`, built by `GoogleDriveConfiguration` from a refresh token |
+| Drive | `GoogleDriveRecordingFolder`; `GoogleDriveConfiguration` declares the factory that builds both |
 | Consent | `GoogleConsent`, run once through `app/scripts/google-consent.sh` to get that token |
 | Gemini | `GeminiNotes`, which splits a notes document into its summary and transcript tabs |
 | Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table), one for each pipeline |
@@ -24,10 +24,15 @@ is a `RecordingFolder` implementation and nothing else.
 - **"Exactly once" is the implementation's job.** The listener remembers what it has already
   handed over — a re-delivered recording would start a second action decision chain and comment
   on every ticket twice.
+- **A listener can be stopped and started again** (T25), because the settings can name another folder while CKA runs.
+  `stop()` lets the meeting being handed on finish, and begins no other.
+- **Recordings that were in a new folder already are skipped**, unless whoever approves the folder asks for them.
+  They are rows in `captured_item` marked `skipped`, which count as captured and are on no list. `ready()` says
+  which they are, and leaves out a meeting whose transcript is still to come.
 - **Assign the content type here** (`CapturedContent.contentType`, PRD 7.6), from what the source
   knows — for Meet, the meeting title. The LLM provider picks its prompt by it.
 - Polling status for the front end (T09) is an addition to the implementation, not to this
-  interface, unless a second listener needs it too.
+  interface, unless a second listener needs it too. `ProviderSet.watcher()` finds the watcher for those who ask.
 
 ## The folder watcher
 
