@@ -11,6 +11,8 @@ All documentation lives here: the product requirements and the engineering notes
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
 - [`setup.md`](setup.md) — the setup guide, for somebody who has never seen CKA. Bold there means words CKA itself shows,
   and `SetupGuideTest` fails when CKA no longer shows them.
+- [`landscape.md`](landscape.md) — CKA beside what a business could use instead. Vendor facts, so re-read
+  the linked pages before relying on it.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
 - [`metrics.md`](metrics.md) — what an operator can watch, who may read it, and which alerts to set.
