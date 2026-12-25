@@ -94,10 +94,14 @@ public class FailedSteps {
         return failed.open(pipelineId).stream().map(this::shown).toList();
     }
 
-    /** The source IDs of meetings whose summary or note failed and is still to be retried or dismissed. */
+    /**
+     * The source IDs of meetings with a failed step still to be retried or dismissed, if it is the summary, the
+     * note, or the recording of either.
+     */
     public Set<String> unfinishedMeetings() {
         return failed.open(pipelineId).stream()
-                .filter(step -> LEAVES.containsKey(step.subscriber()) && step.sourceId() != null)
+                .filter(step -> LEAVES.containsKey(step.subscriber()) || "triage".equals(step.subscriber()))
+                .filter(step -> step.sourceId() != null)
                 .map(FailedEvent::sourceId)
                 .collect(Collectors.toSet());
     }

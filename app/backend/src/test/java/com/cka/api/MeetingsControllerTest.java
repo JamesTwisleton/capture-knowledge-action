@@ -123,7 +123,7 @@ class MeetingsControllerTest {
 
     @Test
     @DisplayName("Two meetings with one title are both listed, while neither has its note yet")
-    void oneTitleTwoMeetings() {
+    void oneTitleTwoMeetings() throws Exception {
         var monday = ChainId.next();
         var tuesday = ChainId.next();
         triage.addMeeting(PIPELINE, monday, meetingFrom("drive:monday"));
