@@ -80,10 +80,13 @@ class ScreensTest {
     }
 
     @Test
-    @DisplayName("An approver's accepted comment is posted once under their name, and a viewer's is refused")
+    @DisplayName(
+            "An approver's accepted and retried comments are posted once under their name, and a viewer's is refused")
     void triage() throws Exception {
-        // One for each browser in tests-real/playwright.config.ts to accept, and one that a viewer tries.
-        List.of("149", "150", "151").forEach(this::propose);
+        // One for each browser in tests-real/playwright.config.ts to accept, one that a viewer tries, and a failed one
+        // each.
+        List.of("149", "150", "151").forEach(ticket -> add(ticket, ActionState.PENDING, null));
+        List.of("152", "153").forEach(ticket -> add(ticket, ActionState.FAILED, "GitHub answered 502"));
 
         var tests = new ProcessBuilder("npx", "playwright", "test", "--config", "tests-real")
                 .directory(new File("../frontend"))
@@ -97,12 +100,22 @@ class ScreensTest {
                 .isZero();
         verify(tracker).comment(eq("149"), any());
         verify(tracker).comment(eq("150"), any());
+        verify(tracker).comment(eq("152"), any());
+        verify(tracker).comment(eq("153"), any());
         verify(tracker, never()).comment(eq("151"), any());
         assertThat(jdbc.queryForList("SELECT state || ' ' || coalesce(decided_by, '') FROM action", String.class))
-                .containsExactly("APPLIED approver@example.com", "APPLIED approver@example.com", "PENDING ");
+                .containsExactly(
+                        "APPLIED approver@example.com",
+                        "APPLIED approver@example.com",
+                        "PENDING ",
+                        "APPLIED ",
+                        "APPLIED ");
+        assertThat(jdbc.queryForList(
+                        "SELECT decider_name FROM audit_entry WHERE step = 'ACTION_RETRIED'", String.class))
+                .containsExactly("approver@example.com", "approver@example.com");
     }
 
-    private void propose(String ticket) {
+    private void add(String ticket, ActionState state, String error) {
         var meeting = ChainId.next();
         jdbc.update("""
                 INSERT INTO meeting (pipeline_id, chain_id, title, content_type, source_uri, page_id, page_location)
@@ -121,7 +134,7 @@ class ScreensTest {
                                 .model("a-model")
                                 .build())
                         .build(),
-                ActionState.PENDING,
-                null);
+                state,
+                error);
     }
 }

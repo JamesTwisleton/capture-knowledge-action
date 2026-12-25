@@ -16,7 +16,8 @@ work; this package configures it.
 **It is refused to everybody until you list it in `SecurityConfiguration`** with the lowest role that
 should reach it: `VIEWER` reads what came of meetings; `APPROVER` accepts, rejects and retries; settings, and
 anything nobody has decided yet, are `ADMINISTRATOR`. Forget, and an administrator gets a 403 too. Add it
-to `IdentityProviderSignInTest`'s table as well, which fails until you do. Name the path exactly: a pattern such as `/api/**` would open the
+to `IdentityProviderSignInTest`'s table and to `me.json` as well, or a test fails. `/api/me` tells the front end
+from this list, so its button appears by itself. Name the path exactly: a pattern such as `/api/**` would open the
 next endpoint without anybody deciding to.
 
 ## Asking who is signed in

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Action } from '../lib/api';
+import { signedInAs } from './people';
 
 const BACK_END = 'http://localhost:8180';
 const ACTIONS = `${BACK_END}/api/actions`;
@@ -18,10 +19,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 const section = (page: Page, name: string) => page.getByRole('region', { name });
-const signedInAs = (page: Page, role: string, name = 'pat@example.com') =>
-  page.route(`${BACK_END}/api/me`, (route) =>
-    route.fulfill({ json: { name, role, csrfToken: 'token' } }),
-  );
 const waiting = (page: Page) => section(page, 'Waiting for an answer');
 const card = (page: Page, name: string) => waiting(page).getByRole('article', { name });
 const settle = (page: Page) => page.waitForTimeout(200);
@@ -270,6 +267,7 @@ test("nothing that happens to a card moves the next card's buttons", async ({ pa
   const answer = gate();
   state.beforeAnswer = () => answer.opened;
   state.accepted = { state: 'FAILED', error: LONG };
+  await page.clock.runFor(600); // Its buttons came back just now, and a second tap on them is ignored at first.
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText('Sending your answer…');
   expect(await place()).toBe(before);
@@ -388,6 +386,7 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   await comment.getByRole('button', { name: 'Accept' }).click();
   await settle(page);
 
+  await page.clock.runFor(600); // Its buttons came back just now, and a second tap on them is ignored at first.
   await page.unroute(`${ACTIONS}/accept`);
   const answer = gate();
   state.beforeAnswer = async () => {
@@ -519,7 +518,7 @@ test('failed actions show the reason, and who asked for them', async ({ page }) 
   await expect(failed.getByRole('article', { name: 'Comment on ticket 128' })).toContainText(
     'Failed: GitHub answered 502. Accepted by Sam.',
   );
-  await expect(failed.getByRole('article', { name: 'Comment on ticket 138' })).toContainText('CKA tried it by itself.');
+  await expect(failed.getByRole('article', { name: 'Comment on ticket 138' })).toContainText('CKA decided this by itself.');
   await expect(failed.getByRole('article')).toHaveCount(2);
 });
 
@@ -544,7 +543,7 @@ test('the rest are listed with what became of them', async ({ page }) => {
   await expect(rows).toHaveText([
     'Ticket 133Comment posted. Accepted by Sam.4 minutes ago',
     'Ticket 151Rejected by Sam. Nothing was done to the ticket.4 minutes ago',
-    'Ticket 142Comment posted. CKA did it by itself.23 minutes ago',
+    'Ticket 142Comment posted. CKA decided this by itself.23 minutes ago',
   ]);
 });
 
