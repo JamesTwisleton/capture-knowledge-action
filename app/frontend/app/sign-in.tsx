@@ -89,8 +89,7 @@ export function SignIn() {
       {ending ? (
         <>
           <span role="alert" className="ending">
-            {me.endsBecause === 'IDLE' ? 'Not used lately.' : '12 hours are up.'} Signing out in {minutes}{' '}
-            {minutes === 1 ? 'minute' : 'minutes'}.
+            Signing out in {minutes} min.
           </span>
           {me.endsBecause === 'IDLE' ? (
             <button className="btn" onClick={refresh}>

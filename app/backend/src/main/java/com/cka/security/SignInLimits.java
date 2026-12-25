@@ -29,8 +29,8 @@ public class SignInLimits {
     /** What the front end adds to a request when the person has touched the page since the last one. */
     static final String PERSON_ACTIVE = "X-Person-Active";
 
-    /** How long the container keeps a session nobody asks about, so that the reason outlives a night. */
-    private static final Duration REMEMBERED = Duration.ofDays(1);
+    /** How long the container keeps a session nobody asks about, so that the reason outlives a weekend. */
+    private static final Duration REMEMBERED = Duration.ofDays(7);
 
     private static final String SIGNED_IN_AT = "cka.signedInAt";
     private static final String LAST_ACTIVE_AT = "cka.lastActiveAt";

@@ -12,14 +12,15 @@ limit never ended anybody's sign-in while a page was showing.
 
 | When | What happens |
 |---|---|
-| Nobody touches a page for 30 minutes | You are signed out. Pressing, typing and scrolling count. Refreshing and moving the mouse do not |
+| Nobody touches a page for 30 minutes | You are signed out. Pressing, typing and scrolling count. Moving the mouse does not, nor does the page refreshing itself |
 | 12 hours after you signed in | You are signed out, whatever you are doing |
 | 5 minutes before either | Your name in the header gives way to a warning, with a button to stay signed in, or to sign in again |
 | You are signed out | What you were reading goes, and the page says which limit it was |
 | You sign in again | You come back to the page you were on |
 
 **What you could lose.** Nothing you had sent. A button pressed too late does nothing and the page says so, as before.
-No page has a box to type in yet; the first one that does must keep what was typed.
+A ticket you had chosen for a mention, but not linked, has to be chosen again. No page has a box to type in yet; the
+first one that does must keep what was typed.
 
 **What could go wrong.**
 
@@ -39,7 +40,7 @@ No page has a box to type in yet; the first one that does must keep what was typ
 | 12 hours is the end | A test is active every 20 minutes, and is signed out at 12 hours with the reason |
 | It is too late once the time is up | Activity after 30 minutes does not bring the sign-in back, and a change is refused |
 | The page tells CKA only about people | In Chrome and in Safari's engine, a page that refreshes itself says nothing, and one key press is told once |
-| The warning moves no button | A test compares a button's place before and during it, at iPhone size too |
+| The warning moves no button | A test compares a button's place before and during it, on the smallest iPhone too |
 | You come back to the same page | A test signs in again from Triage and lands on Triage |
 
 **For you to decide.** Are 30 minutes and 12 hours right? *Suggested: yes. They fit one working day, and the numbers are
@@ -57,5 +58,6 @@ two lines in `SignInLimits`, and the sentences in `sign-in.tsx`.*
 
 ## Not proven
 
+- **What you were reading goes only once CKA answers.** A laptop that wakes with CKA stopped still shows the last page.
 - A real identity provider.
 - A laptop that sleeps past the limit. The test moves a clock instead.

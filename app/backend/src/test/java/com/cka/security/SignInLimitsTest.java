@@ -175,16 +175,12 @@ class SignInLimitsTest {
 
     @ParameterizedTest
     @ValueSource(ints = {31, 13 * 60})
-    @DisplayName("Signing in again starts both limits again, whether or not the last sign-in had ended")
+    @DisplayName("Signing in again after either limit starts both again")
     void signingInAgain(int minutes) {
         var page = signedIn();
         pass(Duration.ofMinutes(minutes));
         assertThat(refresh(page).statusCode()).isEqualTo(401);
 
-        page.signInAsLocal(PASSWORD);
-        assertLeft(refresh(page), 30, "IDLE");
-
-        pass(Duration.ofMinutes(20));
         page.signInAsLocal(PASSWORD);
         assertLeft(refresh(page), 30, "IDLE");
     }

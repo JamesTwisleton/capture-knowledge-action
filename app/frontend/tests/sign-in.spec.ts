@@ -290,12 +290,34 @@ test('a touch that the back end did not hear of is told again', async ({ page })
   await told;
 });
 
+test('a touch from before the page was hidden does not count when it comes back', async ({ page }) => {
+  const told: string[] = [];
+  page.on('request', (request) => saysActive(request) && told.push(request.url()));
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeVisible();
+  await settle(page);
+  const show = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await page.keyboard.press('Control');
+  await show(true);
+  await page.clock.runFor(60_000);
+  const asked = page.waitForRequest(ME);
+  await show(false);
+  await asked;
+  await settle(page);
+  expect(told).toEqual([]);
+});
+
 const endsSoon = (page: Page, endsBecause: string, secondsLeft: number) =>
   page.route(ME, (route) =>
     route.fulfill({ json: { ...me('APPROVER'), secondsLeft, endsBecause } }),
   );
 
 test('somebody who has done nothing is warned first, and one press keeps them signed in', async ({ page }) => {
+  if (page.viewportSize()!.width < 400) await page.setViewportSize({ width: 320, height: 568 }); // The smallest phone.
   await endsSoon(page, 'IDLE', 301);
   await page.goto('/');
   await expect(tryAgain(page)).toBeVisible();
@@ -304,7 +326,7 @@ test('somebody who has done nothing is warned first, and one press keeps them si
   const place = await tryAgain(page).boundingBox();
   await endsSoon(page, 'IDLE', 300);
   await page.clock.runFor(3_000);
-  await expect(who(page).getByRole('alert')).toHaveText('Not used lately. Signing out in 5 minutes.');
+  await expect(who(page).getByRole('alert')).toHaveText('Signing out in 5 min.');
   // One that moved could be pressed by mistake.
   expect(await tryAgain(page).boundingBox()).toEqual(place);
 
@@ -328,7 +350,7 @@ test('somebody near 12 hours can sign in again before it, and comes back to the 
   await signInPage(page);
   await endsSoon(page, 'LONGEST', 50);
   await page.goto('/triage');
-  await expect(who(page).getByRole('alert')).toHaveText('12 hours are up. Signing out in 1 minute.');
+  await expect(who(page).getByRole('alert')).toHaveText('Signing out in 1 min.');
   await page.getByRole('link', { name: 'Sign in again' }).click();
   await page.getByRole('link', { name: 'Now signed in' }).click();
   await expect(triage(page)).toBeVisible();

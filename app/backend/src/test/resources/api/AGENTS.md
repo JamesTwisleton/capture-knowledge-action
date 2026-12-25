@@ -62,8 +62,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   had used up its automatic comments. A close always waits, however high its score.
 - **Send `X-Person-Active: true` when somebody has touched the page since the last request.** Without it a sign-in
   ends after 30 minutes.
-- **Signed out, a read is a 401**, empty, or `{"endedBecause":"IDLE"}` or `"LONGEST"` when a time limit did it. Without the role, or for any change when signed out, it is a 403 with
-  Boot's own JSON.
+- **Signed out, a read is a 401**, empty, or `{"endedBecause":"IDLE"}` or `"LONGEST"` when a time limit did it. Without
+  the role it is a 403 with Boot's own JSON. A change is that too when signed out, or a 401 after a time limit.
 - **`may` in `me.json` lists each request this person would not be refused**, as `METHOD /path`. Show a button if its
   request is there, and do not work it out from `role`.
 - **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is

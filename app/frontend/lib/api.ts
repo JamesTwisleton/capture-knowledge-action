@@ -139,11 +139,13 @@ let unsentBy: string | undefined;
 let ended: Limit | 'UNKNOWN' | undefined;
 const watchers = new Set<() => void>();
 
-/** Whether the person has touched the page since the back end was last told. */
-let touched = false;
+/** When the person last touched the page, or 0 once the back end has been told. */
+let touchedAt = 0;
+/** A touch from before the page was hidden, or lost its connection, does not count when it comes back. */
+const TOUCH_COUNTS_MS = 60_000;
 if (typeof window !== 'undefined') {
-  for (const touch of ['pointerdown', 'click', 'keydown', 'wheel', 'touchmove']) {
-    window.addEventListener(touch, () => (touched = true), { capture: true, passive: true });
+  for (const touch of ['pointerdown', 'click', 'keydown', 'wheel']) {
+    window.addEventListener(touch, () => (touchedAt = Date.now()), { capture: true, passive: true });
   }
 }
 
@@ -204,8 +206,8 @@ export class NotSent extends NoAccess {}
 export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS, method = 'POST'): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
   // The back end signs out somebody who does nothing. Pages ask by themselves, so it has to be told who did.
-  const active = touched;
-  touched = false;
+  const touch = touchedAt;
+  touchedAt = 0;
   let response: Response;
   let text: string;
   try {
@@ -214,14 +216,14 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       headers: {
-        ...(active && { 'X-Person-Active': 'true' }),
+        ...(Date.now() - touch < TOUCH_COUNTS_MS && { 'X-Person-Active': 'true' }),
         ...(csrf && { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }),
       },
       ...(csrf && { method, body: JSON.stringify(body) }),
     });
     text = await response.text();
   } catch {
-    touched ||= active;
+    touchedAt ||= touch;
     // A stopped back end, one that hangs, and one whose CORS headers block the read all look the
     // same from here, so this claims no more than it knows.
     throw new Error('Cannot connect to the back end.');

@@ -35,7 +35,6 @@ request. The provider's display name is not used, because people can edit it.
   one, although DevTools would keep them.
 - **Do not use `server.servlet.session.timeout`.** Tomcat counts every request, and an open page sends one every 3
   seconds. `SignInLimits` counts only requests with `X-Person-Active`, which the page adds when somebody touches it.
-- **Another way to sign in must end in `startAt(...)`**, as the two here do. Without it every request fails with a 500.
 - **There are two `SecurityFilterChain`s**, so the key opens only `/mcp` and signing in does not. Another is
   another list, which could open anything: `EveryEndpointTest` names both, and fails on a third.
 - **`mcp-security` reads keys loosely.** Version 0.1.15 accepts a key with `.anything` after it
