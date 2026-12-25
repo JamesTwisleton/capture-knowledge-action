@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -82,6 +84,12 @@ class FolderWatcherTest {
         private final java.util.Set<String> titles = new java.util.HashSet<>();
         private boolean unreachable;
         private boolean readOnly;
+
+        @Override
+        public void skip(Set<String> titles) {}
+
+        @Override
+        public void include(Set<String> titles) {}
 
         @Override
         public boolean alreadyCaptured(String title) {
@@ -699,6 +707,46 @@ class FolderWatcherTest {
         assertThat(folder.listCalls)
                 .as("no further polls after stop, so a shutdown leaves no thread behind")
                 .isEqualTo(pollsWhenStopped);
+    }
+
+    @Test
+    @DisplayName(
+            "Stopped in the middle of a poll, it finishes one meeting, begins no other, and can listen again (T25)")
+    void stoppedHalfway() throws InterruptedException {
+        aMeetingCalled("Retro started 2026/11/08 14:32 GMT");
+        aMeetingCalled("Planning started 2026/11/08 15:32 GMT");
+        var handingOn = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        watcher.listen(content -> {
+            handingOn.countDown();
+            try {
+                finish.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException("interrupted", e);
+            }
+            captured.add(content);
+        });
+        assertThat(handingOn.await(5, TimeUnit.SECONDS)).isTrue();
+        var stopping = Thread.ofPlatform().start(watcher::stop);
+        await().until(() -> stopping.getState() == Thread.State.TIMED_WAITING);
+        finish.countDown();
+        stopping.join();
+        assertThat(captured).hasSize(1);
+
+        watcher.listen(captured::add);
+        await().until(() -> captured.size() == 2);
+        watcher.stop();
+    }
+
+    @Test
+    @DisplayName("Ready is what has something to summarise: a recording alone is a meeting still to come (T25)")
+    void whatIsReady() {
+        folder.put("Retro - Transcript", "Priya: done.");
+        folder.put("Planning - Notes by Gemini", "Notes");
+        folder.put("Just finished - Recording.mp4", "");
+
+        assertThat(watcher.ready()).containsExactlyInAnyOrder("Retro", "Planning");
+        assertThat(watcher.titles()).contains("Just finished");
     }
 
     @Test

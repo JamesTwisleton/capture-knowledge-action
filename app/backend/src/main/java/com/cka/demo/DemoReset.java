@@ -8,7 +8,6 @@ import com.cka.core.WorkItemType;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
@@ -44,7 +43,6 @@ public class DemoReset {
     private final TransactionOperations transaction;
     private final AuditStore audit;
     private final FailedEvents failed;
-    private final ObjectProvider<FolderWatcher> watcher;
     private final ObjectProvider<RabbitEventBus> bus;
     private final Clock clock;
 
@@ -94,7 +92,9 @@ public class DemoReset {
     private void refuseWhileBusy() {
         List<String> inFolder;
         try {
-            inFolder = watcher.stream().flatMap(w -> w.titles().stream()).toList();
+            inFolder = providers.current(PIPELINE_ID).watcher().stream()
+                    .flatMap(watcher -> watcher.titles().stream())
+                    .toList();
         } catch (RuntimeException e) {
             throw busy("CKA cannot read the watched folder, so a recording may still be in it");
         }

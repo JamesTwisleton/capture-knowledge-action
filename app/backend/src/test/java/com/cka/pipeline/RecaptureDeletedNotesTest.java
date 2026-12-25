@@ -27,6 +27,12 @@ class RecaptureDeletedNotesTest {
 
     private final CapturedItems captured = new CapturedItems() {
         @Override
+        public void skip(Set<String> titles) {}
+
+        @Override
+        public void include(Set<String> titles) {}
+
+        @Override
         public boolean alreadyCaptured(String title) {
             return remembered.contains(title);
         }

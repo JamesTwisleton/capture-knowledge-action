@@ -72,12 +72,14 @@ class TriageConfiguration {
             ConfigurationVersions versions,
             JdbcOperations jdbc,
             JsonMapper json,
+            CapturedItems captured,
             ObjectProvider<AuditStore> auditStore,
             Clock clock,
             TransactionOperations transaction) {
         return new ConfigurationProposals(
                 pipeline,
                 versions,
+                captured,
                 jdbc,
                 json,
                 auditTrail(auditStore, clock),

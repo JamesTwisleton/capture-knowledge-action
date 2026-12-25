@@ -29,6 +29,7 @@ import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.TestProviders;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -53,6 +54,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -67,10 +69,12 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.capture=test",
             "cka.access.local-password=",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
             "cka.mcp.assistant-key=" + AssistantToolsTest.KEY
         })
+@Import(TestProviders.class)
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("What an assistant can ask CKA")
 class AssistantToolsTest {

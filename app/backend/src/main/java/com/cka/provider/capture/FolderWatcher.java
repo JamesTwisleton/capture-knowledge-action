@@ -3,7 +3,6 @@ package com.cka.provider.capture;
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
-import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -17,11 +16,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.NestedExceptionUtils;
-import org.springframework.stereotype.Component;
 
 /**
  * The folder watcher (T09): looks at a folder on an interval and hands on each new meeting it
@@ -34,8 +31,6 @@ import org.springframework.stereotype.Component;
  * suffix saying which is which. Grouping by that shared prefix is the whole of the mechanism.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 public class FolderWatcher implements ContentListener {
 
     /**
@@ -90,16 +85,9 @@ public class FolderWatcher implements ContentListener {
     private final Map<String, Instant> waitingSince = new HashMap<>();
 
     /**
-     * The interval arrives as a {@link Duration} rather than a number of seconds because Boot
-     * converts "30s" for free, which keeps the unit in the value instead of in the property's
-     * name, and lets a test ask for 20ms without the production path carrying a unit it never
-     * uses.
+     * Each a {@link Duration}, so that a test can ask for 20ms without the settings having to.
      */
-    public FolderWatcher(
-            RecordingFolder folder,
-            CapturedItems captured,
-            @Value("${cka.capture.poll-interval}") Duration interval,
-            @Value("${cka.capture.notes-wait}") Duration notesWait) {
+    public FolderWatcher(RecordingFolder folder, CapturedItems captured, Duration interval, Duration notesWait) {
         this.folder = folder;
         this.captured = captured;
         this.interval = interval;
@@ -107,15 +95,10 @@ public class FolderWatcher implements ContentListener {
     }
 
     /**
-     * One thread, named so a stack trace or a thread dump says which timer it is. Created here
-     * rather than injected, because a shared pool would make this watcher's pace depend on what
-     * else was queued on it.
+     * One thread, named so a stack trace or a thread dump says which timer it is, and new each time CKA
+     * starts listening. {@code null} until then.
      */
-    private final ScheduledExecutorService polling = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        var thread = new Thread(runnable, "cka-folder-watcher");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private volatile ScheduledExecutorService polling;
 
     /** What has already been handed on, outliving this process — see {@link CapturedItems}. */
     private final CapturedItems captured;
@@ -134,22 +117,23 @@ public class FolderWatcher implements ContentListener {
      */
     @Override
     public void listen(Consumer<CapturedContent> onContent) {
+        polling = Executors.newSingleThreadScheduledExecutor(
+                Thread.ofPlatform().name("cka-folder-watcher").daemon().factory());
         polling.scheduleWithFixedDelay(() -> pollOnce(onContent), 0, interval.toMillis(), TimeUnit.MILLISECONDS);
         log.info("Watching the recordings folder every {}s", interval.toSeconds());
     }
 
-    /**
-     * Stops looking. Called by Spring on shutdown, and by a test that does not want a thread
-     * outliving it.
-     */
-    @PreDestroy
+    @Override
     public void stop() {
-        polling.shutdownNow();
+        if (polling == null) {
+            return;
+        }
+        // Not interrupted: a meeting being handed on would then be on the unstored list, for a person to retry.
+        polling.shutdown();
         try {
-            // Briefly, for a poll already in flight, so the next context's watcher does not
-            // start while this one is still handing a meeting on. A Drive read is not
-            // interruptible, so this can expire first; the capture record lets only one of them
-            // hand on any one meeting.
+            // Briefly, for a poll already in flight, so the next watcher does not start while this
+            // one is still handing a meeting on. A Drive read can take longer; the capture record
+            // lets only one of them hand on any one meeting.
             polling.awaitTermination(5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -159,6 +143,15 @@ public class FolderWatcher implements ContentListener {
     @Override
     public ProviderHealth checkHealth() {
         return folder.checkHealth();
+    }
+
+    /** Not one with only a recording: its transcript is still to come, and that makes it a new meeting. */
+    @Override
+    public Set<String> ready() {
+        return meetingsIn(folder.list()).values().stream()
+                .filter(Meeting::couldHaveSpeech)
+                .map(Meeting::title)
+                .collect(Collectors.toSet());
     }
 
     /** The meetings with a file in the folder now, whether or not they have been handed on. */
@@ -218,7 +211,11 @@ public class FolderWatcher implements ContentListener {
                 if (speech.summary() == null && stillWaiting(meeting.title())) {
                     continue;
                 }
-                if (handOn(contentFor(meeting, speech), onContent)) {
+                var content = contentFor(meeting, speech);
+                if (polling != null && polling.isShutdown()) {
+                    return; // CKA may be watching another folder by now, or be closing.
+                }
+                if (handOn(content, onContent)) {
                     found++;
                 }
                 waitingSince.remove(meeting.title());

@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -102,6 +103,24 @@ class SqlCapturedItemsTest {
 
         captured.confirmStored("Demo 2026-11-08");
         assertThat(captured.unstored()).extracting(UnstoredCapture::title).doesNotContain("Demo 2026-11-08");
+    }
+
+    @Test
+    @DisplayName("A skipped meeting is not captured, is on no list, and can be included after all (T25)")
+    void skipped() {
+        var mine = new SqlCapturedItems("team-skips", jdbc, Clock.systemUTC());
+        mine.remember("Captured");
+        mine.skip(Set.of("Captured", "Old"));
+
+        assertThat(mine.alreadyCaptured("Old")).isTrue();
+        assertThat(mine.remember("Old")).isFalse();
+        assertThat(mine.retry("Old")).isFalse();
+        assertThat(mine.allTitles()).containsExactly("Captured");
+        assertThat(mine.unstored()).extracting(UnstoredCapture::title).containsExactly("Captured");
+
+        mine.include(Set.of("Captured", "Old"));
+        assertThat(mine.alreadyCaptured("Old")).isFalse();
+        assertThat(mine.alreadyCaptured("Captured")).isTrue();
     }
 
     @Test

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderChecks.State;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.capture.PollingStatus;
@@ -45,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.capture=test",
             "cka.provider.llm=test",
             "cka.provider.decision=test",
             "cka.provider.workitem=misspelt",
@@ -171,7 +173,9 @@ class StatusControllerTest {
                         new ProviderChecks.Status("eventbus", State.UP, "Connected", checkedAt),
                         new ProviderChecks.Status("audit", State.UP, "Connected", checkedAt)));
 
-        var reply = new StatusController(checks, only(watcher), only(null)).status();
+        var reply = new StatusController(
+                        checks, _ -> new ProviderSet(watcher, null, null, null, null, null), only(null))
+                .status();
 
         assertThat(json.readTree(json.writeValueAsString(reply)))
                 .isEqualTo(json.readTree(new ClassPathResource("api/status.json").getInputStream()));

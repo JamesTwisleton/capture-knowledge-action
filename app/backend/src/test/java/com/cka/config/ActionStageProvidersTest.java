@@ -56,6 +56,7 @@ class ActionStageProvidersTest {
                 new ProviderSet(
                         null,
                         null,
+                        null,
                         missing.equals("cka.provider.decision") ? null : mock(DecisionProvider.class),
                         missing.equals("cka.provider.workitem") ? null : mock(WorkItemProvider.class),
                         TestSettings.rules(10, false)));
@@ -77,8 +78,8 @@ class ActionStageProvidersTest {
     @CsvSource({"cka.provider.knowledge, Knowledge, Summarise", "cka.provider.llm, Summarise, Knowledge"})
     void eachOtherStageNeedsItsOwnProvider(String missing, String off, String on, CapturedOutput output) {
         var only = missing.equals("cka.provider.llm")
-                ? new ProviderSet(null, mock(KnowledgeProvider.class), null, null, TestSettings.rules(10, false))
-                : new ProviderSet(mock(LlmProvider.class), null, null, null, TestSettings.rules(10, false));
+                ? new ProviderSet(null, null, mock(KnowledgeProvider.class), null, null, TestSettings.rules(10, false))
+                : new ProviderSet(null, mock(LlmProvider.class), null, null, null, TestSettings.rules(10, false));
 
         pipelineOn(mock(EventBus.class), only).run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
 
@@ -94,7 +95,7 @@ class ActionStageProvidersTest {
         var bus = mock(EventBus.class);
         var failed = mock(FailedSteps.class);
         when(failed.remembering(bus)).thenReturn(bus);
-        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, TestSettings.rules(10, false)));
+        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, null, TestSettings.rules(10, false)));
         var change = new AtomicReference<Runnable>();
         var providers = new PipelineProviders() {
             @Override
@@ -103,7 +104,7 @@ class ActionStageProvidersTest {
             }
 
             @Override
-            public void onEachChange(Runnable listener) {
+            public void onEachChange(Runnable listener, Runnable after) {
                 listener.run();
                 change.set(listener);
             }
@@ -120,6 +121,7 @@ class ActionStageProvidersTest {
                     verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
 
                     using.set(new ProviderSet(
+                            null,
                             mock(LlmProvider.class),
                             mock(KnowledgeProvider.class),
                             mock(DecisionProvider.class),

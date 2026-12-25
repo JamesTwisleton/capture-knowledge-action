@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,6 +62,8 @@ class PipelineConfigurationTest {
             .build();
 
     private final ContentListener listener = mock(ContentListener.class);
+    private ContentListener listening = listener;
+    private Runnable changed;
     private final CapturedItems captured = mock(CapturedItems.class);
     private final LlmProvider llm = mock(LlmProvider.class);
     private KnowledgeProvider vault = mock(KnowledgeProvider.class);
@@ -156,6 +159,33 @@ class PipelineConfigurationTest {
         verify(captured, never()).allTitles();
     }
 
+    @Test
+    @DisplayName("Capture goes over to a new folder and lets go of the old one, and can be switched on and off (T25)")
+    void captureFollowsAChange() {
+        var another = mock(ContentListener.class);
+        started(false, _ -> {
+            verify(listener).listen(any());
+            changed.run();
+            verify(listener, never()).stop();
+
+            listening = another;
+            changed.run();
+            var order = Mockito.inOrder(listener, another);
+            order.verify(listener).stop();
+            order.verify(another).listen(any());
+
+            listening = null;
+            changed.run();
+            verify(another).stop();
+
+            listening = another;
+            changed.run();
+            verify(another, Mockito.times(2)).listen(any());
+        });
+        verify(another, Mockito.times(2)).stop(); // The second when CKA closed.
+        verify(listener).listen(any());
+    }
+
     private void aDeletedNote() {
         when(captured.allTitles()).thenReturn(Set.of("Deleted", "Stored"));
         when(captured.confirmedStored()).thenReturn(Set.of("Deleted"));
@@ -170,12 +200,16 @@ class PipelineConfigurationTest {
                 .withPropertyValues(
                         "cka.capture.recapture-deleted-notes=" + recapture, "cka.capture.poll-interval=20ms")
                 .withBean(EventBus.class, InMemoryEventBus::new)
-                .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)
                 .withBean(
                         PipelineProviders.class,
-                        () -> _ -> new ProviderSet(
-                                llm, vault, decision, mock(WorkItemProvider.class), TestSettings.rules("", 10, false)))
+                        () -> new Changing(() -> new ProviderSet(
+                                listening,
+                                llm,
+                                vault,
+                                decision,
+                                mock(WorkItemProvider.class),
+                                TestSettings.rules("", 10, false))))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)
@@ -188,5 +222,25 @@ class PipelineConfigurationTest {
                             new SpringApplication(), new String[0], application, Duration.ZERO));
                     check.accept(application);
                 });
+    }
+
+    private class Changing implements PipelineProviders {
+
+        private final Supplier<ProviderSet> using;
+
+        Changing(Supplier<ProviderSet> using) {
+            this.using = using;
+        }
+
+        @Override
+        public ProviderSet current(String pipelineId) {
+            return using.get();
+        }
+
+        @Override
+        public void onEachChange(Runnable before, Runnable after) {
+            changed = after;
+            PipelineProviders.super.onEachChange(before, after);
+        }
     }
 }

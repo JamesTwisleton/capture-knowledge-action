@@ -125,7 +125,12 @@ class ProvidersPerEventTest {
         var other = providers("after");
         // Another rule too: a comment now quotes what was said.
         var after = new ProviderSet(
-                other.llm(), other.knowledge(), other.decision(), other.workItems(), TestSettings.rules(10, true));
+                null,
+                other.llm(),
+                other.knowledge(),
+                other.decision(),
+                other.workItems(),
+                TestSettings.rules(10, true));
         pipelines.put("team-a", before);
         // They change after the first question, with a second question and the comment still to come.
         when(before.decision().scoreMentions(any(), any())).thenAnswer(_ -> {
@@ -167,13 +172,17 @@ class ProvidersPerEventTest {
         var all = providers("all");
 
         pipelines.put(
-                "team-a", new ProviderSet(null, all.knowledge(), all.decision(), all.workItems(), all.settings()));
+                "team-a",
+                new ProviderSet(null, null, all.knowledge(), all.decision(), all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No LLM")).hasMessageContaining("CKA_PROVIDER_LLM is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), null, all.decision(), all.workItems(), all.settings()));
+        pipelines.put(
+                "team-a", new ProviderSet(null, all.llm(), null, all.decision(), all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No store")).hasMessageContaining("CKA_PROVIDER_KNOWLEDGE is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), null, all.workItems(), all.settings()));
+        pipelines.put(
+                "team-a", new ProviderSet(null, all.llm(), all.knowledge(), null, all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No judge")).hasMessageContaining("CKA_PROVIDER_DECISION is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), all.decision(), null, all.settings()));
+        pipelines.put(
+                "team-a", new ProviderSet(null, all.llm(), all.knowledge(), all.decision(), null, all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No tracker")).hasMessageContaining("CKA_PROVIDER_WORKITEM is none");
         // Gone by the time its meeting is stored.
         when(all.knowledge().store(any(), any(), any())).thenAnswer(_ -> {
@@ -203,13 +212,33 @@ class ProvidersPerEventTest {
         var all = providers("all");
         for (var set : List.of(
                 new ProviderSet(
-                        unknown(LlmProvider.class), all.knowledge(), all.decision(), all.workItems(), all.settings()),
+                        null,
+                        unknown(LlmProvider.class),
+                        all.knowledge(),
+                        all.decision(),
+                        all.workItems(),
+                        all.settings()),
                 new ProviderSet(
-                        all.llm(), unknown(KnowledgeProvider.class), all.decision(), all.workItems(), all.settings()),
+                        null,
+                        all.llm(),
+                        unknown(KnowledgeProvider.class),
+                        all.decision(),
+                        all.workItems(),
+                        all.settings()),
                 new ProviderSet(
-                        all.llm(), all.knowledge(), unknown(DecisionProvider.class), all.workItems(), all.settings()),
+                        null,
+                        all.llm(),
+                        all.knowledge(),
+                        unknown(DecisionProvider.class),
+                        all.workItems(),
+                        all.settings()),
                 new ProviderSet(
-                        all.llm(), all.knowledge(), all.decision(), unknown(WorkItemProvider.class), all.settings()))) {
+                        null,
+                        all.llm(),
+                        all.knowledge(),
+                        all.decision(),
+                        unknown(WorkItemProvider.class),
+                        all.settings()))) {
             pipelines.put("team-a", set);
             assertThatThrownBy(() -> capture("team-a", "Misspelt")).hasMessageContaining("no such provider");
         }
@@ -269,6 +298,7 @@ class ProvidersPerEventTest {
     /** Four stand-ins that are sure of ticket 142. */
     private static ProviderSet providers(String name) {
         var set = new ProviderSet(
+                null,
                 mock(LlmProvider.class),
                 mock(KnowledgeProvider.class),
                 mock(DecisionProvider.class),

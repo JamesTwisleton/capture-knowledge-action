@@ -53,14 +53,25 @@ class ConfigurationController {
 
     /** Answers at once, with the proposal in CHECKING. Ask for it again to see how that went. */
     @PostMapping(path = "/proposals/{id}/approve", consumes = MediaType.APPLICATION_JSON_VALUE)
-    Proposal approve(@PathVariable long id, Principal person) {
-        return proposals.approve(id, person.getName());
+    Proposal approve(@PathVariable long id, @RequestBody Approval approval, Principal person) {
+        return proposals.approve(id, person.getName(), approval.includeOlder());
+    }
+
+    /** What the page offers to include. Apart from the proposal, because it asks the folder. */
+    @GetMapping("/proposals/{id}/older-recordings")
+    OlderRecordings olderRecordings(@PathVariable long id) {
+        return new OlderRecordings(proposals.olderRecordings(id));
     }
 
     @PostMapping(path = "/proposals/{id}/discard", consumes = MediaType.APPLICATION_JSON_VALUE)
     Proposal discard(@PathVariable long id, Principal person) {
         return proposals.discard(id, Decider.human(person.getName()));
     }
+
+    /** @param includeOlder whether to capture what a new folder holds already. {@code false} if left out */
+    record Approval(boolean includeOlder) {}
+
+    record OlderRecordings(int count) {}
 
     record Request(Map<String, String> changes) {}
 }

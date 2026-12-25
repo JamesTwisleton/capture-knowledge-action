@@ -16,6 +16,7 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
@@ -100,7 +101,8 @@ class LivePipelineTest {
         context.run(app -> {
             var shipped = providers(app);
             assertThat(shipped.knowledge()).isInstanceOf(MarkdownVaultKnowledgeProvider.class);
-            assertThat(shipped).isEqualTo(new ProviderSet(null, shipped.knowledge(), null, null, shipped.settings()));
+            assertThat(shipped)
+                    .isEqualTo(new ProviderSet(null, null, shipped.knowledge(), null, null, shipped.settings()));
         });
     }
 
@@ -115,7 +117,7 @@ class LivePipelineTest {
                         "cka.provider.workitem=" + none)
                 .run(app -> assertThat(providers(app))
                         .isEqualTo(new ProviderSet(
-                                null, null, null, null, providers(app).settings())));
+                                null, null, null, null, null, providers(app).settings())));
     }
 
     @Test
@@ -275,13 +277,21 @@ class LivePipelineTest {
             var pipeline = app.getBean(LivePipeline.class);
             var before = pipeline.current("default");
             var seen = new ArrayList<ProviderSet>();
-            pipeline.onEachChange(() -> seen.add(pipeline.current("default")));
+            var saved = new ArrayList<ProviderSet>();
+            pipeline.onEachChange(
+                    () -> seen.add(pipeline.current("default")), () -> saved.add(pipeline.current("default")));
 
             var next = pipeline.build(with(pipeline, Map.of("cka.workitem.github.repository", "acme/other")));
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(before.workItems().tracker()).isEqualTo("github acme/shop");
 
-            pipeline.use(next, "sam@example.com", Runnable::run);
+            pipeline.use(next, "sam@example.com", saving -> {
+                assertThat(saved)
+                        .as("capture goes on as before until the version is saved")
+                        .containsExactly(before);
+                saving.run();
+            });
+            assertThat(saved).containsExactly(before, next);
             assertThat(pipeline.current("default")).isSameAs(next);
             assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
             assertThat(seen).containsExactly(before, next);
@@ -300,13 +310,16 @@ class LivePipelineTest {
             var next =
                     pipeline.build(with(pipeline, Map.of("cka.provider.llm", "none", "cka.provider.decision", "none")));
             var seen = new ArrayList<ProviderSet>();
+            var saved = new ArrayList<ProviderSet>();
             var broken = new AtomicBoolean();
-            pipeline.onEachChange(() -> {
-                seen.add(pipeline.current("default"));
-                if (broken.get()) {
-                    throw new IllegalStateException("No broker");
-                }
-            });
+            pipeline.onEachChange(
+                    () -> {
+                        seen.add(pipeline.current("default"));
+                        if (broken.get()) {
+                            throw new IllegalStateException("No broker");
+                        }
+                    },
+                    () -> saved.add(pipeline.current("default")));
             broken.set(true);
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
                     .hasMessage("No broker");
@@ -320,7 +333,31 @@ class LivePipelineTest {
                     .hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
+            assertThat(saved).as("capture never went over").containsExactly(before);
         });
+    }
+
+    @Test
+    @DisplayName("Capture goes on undisturbed unless its own settings change")
+    void captureIsKept() {
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.capture=google-drive")
+                .run(app -> {
+                    var pipeline = app.getBean(LivePipeline.class);
+                    var watcher = pipeline.current("default").capture();
+                    assertThat(watcher).isInstanceOf(FolderWatcher.class);
+
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.llm.model", "another")))
+                                    .capture())
+                            .isSameAs(watcher);
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.capture.google-drive.folder-id", "other")))
+                                    .capture())
+                            .isInstanceOf(FolderWatcher.class)
+                            .isNotSameAs(watcher);
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.provider.capture", "none")))
+                                    .capture())
+                            .isNull();
+                });
     }
 
     @ParameterizedTest

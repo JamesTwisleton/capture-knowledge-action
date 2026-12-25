@@ -18,7 +18,7 @@ import java.util.Set;
  */
 public interface CapturedItems {
 
-    /** Whether this meeting has been handed on before. */
+    /** Whether this meeting has been handed on before, or is not to be. */
     boolean alreadyCaptured(String title);
 
     /**
@@ -30,6 +30,15 @@ public interface CapturedItems {
      * title as new; only the one told {@code true} may hand it on.
      */
     boolean remember(String title);
+
+    /**
+     * Records meetings as already dealt with, so that none is captured (T25): they were in the folder before CKA
+     * began to watch it. One that was captured stays as it is. A skipped meeting is in none of the lists below.
+     */
+    void skip(Set<String> titles);
+
+    /** Undoes {@link #skip}, so that the next poll captures them. One that was captured stays as it is. */
+    void include(Set<String> titles);
 
     /** Everything remembered, so something else can work out what is no longer wanted. */
     Set<String> allTitles();

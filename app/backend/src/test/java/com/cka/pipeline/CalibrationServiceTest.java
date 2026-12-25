@@ -323,7 +323,7 @@ class CalibrationServiceTest {
                         new TriageStore(jdbc, clock),
                         new AuditTrail(entries, null, clock),
                         _ -> new ProviderSet(
-                                null, null, null, mock(WorkItemProvider.class), TestSettings.rules(10, true)),
+                                null, null, null, null, mock(WorkItemProvider.class), TestSettings.rules(10, true)),
                         (_, _) -> true,
                         transaction)
                 .accept(List.of(jdbc.queryForObject("SELECT max(id) FROM action", Long.class)), "Sam");

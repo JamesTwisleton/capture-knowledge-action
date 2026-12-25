@@ -10,9 +10,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * One Google Drive folder, as {@link FolderWatcher} sees it (T09, second pass). Everything that
@@ -23,8 +20,6 @@ import org.springframework.stereotype.Component;
  * read something it should not have — CKA never writes to Drive, and the recordings are the one
  * thing it cannot replace.
  */
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 public class GoogleDriveRecordingFolder implements RecordingFolder {
 
     /**
@@ -50,7 +45,7 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
     private final Drive drive;
     private final String folderId;
 
-    GoogleDriveRecordingFolder(Drive drive, @Value("${cka.capture.google-drive.folder-id}") String folderId) {
+    GoogleDriveRecordingFolder(Drive drive, String folderId) {
         // Checked here as the credentials are, so a missing one is a sentence at startup rather
         // than a query for "'' in parents" failing on every poll.
         if (folderId == null || folderId.isBlank()) {

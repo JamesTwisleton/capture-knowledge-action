@@ -71,7 +71,10 @@ public class ActionStage {
 
     /** Judges one meeting again, with another decision provider (T17). The setting stays as it is. */
     public void handleWith(KnowledgeStored stored, DecisionProvider decision) {
-        handle(stored, set -> new ProviderSet(set.llm(), set.knowledge(), decision, set.workItems(), set.settings()));
+        handle(
+                stored,
+                set -> new ProviderSet(
+                        set.capture(), set.llm(), set.knowledge(), decision, set.workItems(), set.settings()));
     }
 
     /** Judges one meeting and acts on it. */

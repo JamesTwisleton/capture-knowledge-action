@@ -44,6 +44,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -355,7 +356,7 @@ class PipelineRestartTest {
                         "--spring.rabbitmq.username=" + BROKER.getAdminUsername(),
                         "--spring.rabbitmq.password=" + BROKER.getAdminPassword(),
                         "--cka.vault.path=" + data.resolve("vault"),
-                        "--cka.provider.capture=none",
+                        "--cka.provider.capture=test",
                         "--cka.provider.llm=test",
                         "--cka.provider.decision=test",
                         "--cka.provider.workitem=github",
@@ -397,6 +398,14 @@ class PipelineRestartTest {
         @Override
         public void listen(Consumer<CapturedContent> onContent) {
             capture = onContent;
+        }
+
+        @Override
+        public void stop() {}
+
+        @Override
+        public Set<String> ready() {
+            return Set.of();
         }
 
         @Override
@@ -466,6 +475,7 @@ class PipelineRestartTest {
                 var result = call.proceed();
                 return result instanceof ProviderSet set
                         ? new ProviderSet(
+                                null,
                                 set.llm(),
                                 after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
                                 set.decision(),

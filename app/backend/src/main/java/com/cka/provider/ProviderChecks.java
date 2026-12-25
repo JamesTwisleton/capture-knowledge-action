@@ -2,7 +2,6 @@ package com.cka.provider;
 
 import com.cka.config.PipelineConfiguration;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.capture.ContentListener;
 import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -64,7 +63,6 @@ public class ProviderChecks {
 
     @Autowired
     ProviderChecks(
-            ObjectProvider<ContentListener> capture,
             PipelineProviders pipelines,
             ObjectProvider<EventBus> eventBus,
             ObjectProvider<AuditStore> audit,
@@ -76,7 +74,6 @@ public class ProviderChecks {
                         Thread.ofPlatform().daemon().factory()),
                 // Not virtual: a hung disk would block the few real threads those share, this timer's too.
                 task -> Thread.ofPlatform().daemon().start(task));
-        add("capture", capture.getIfAvailable());
         follow(pipelines);
         add("eventbus", eventBus.getIfAvailable());
         add("audit", audit.getIfAvailable());

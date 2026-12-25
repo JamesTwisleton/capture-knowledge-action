@@ -111,7 +111,7 @@ class ActionStageTest {
         audit.start();
         new ActionStage(
                         _ -> new ProviderSet(
-                                null, null, decision, workItems, TestSettings.rules(maxAutomaticComments, true)),
+                                null, null, null, decision, workItems, TestSettings.rules(maxAutomaticComments, true)),
                         _ -> thresholds,
                         judgingLimit,
                         bus,

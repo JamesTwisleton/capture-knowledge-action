@@ -225,7 +225,7 @@ class ProviderChecksTest {
     void aReplacedProvider() {
         var waiting = new ArrayList<Runnable>();
         var old = tracker("the old one");
-        var using = new AtomicReference<>(new ProviderSet(null, null, null, old, null));
+        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, old, null));
         checks = new ProviderChecks(clock, Duration.ofMillis(200), timer, waiting::add);
         checks.follow(_ -> using.get());
         checks.checkDue();
@@ -234,7 +234,7 @@ class ProviderChecksTest {
         checks.checkDue();
         var late = waiting.removeFirst();
 
-        using.set(new ProviderSet(null, null, null, tracker("the new one"), null));
+        using.set(new ProviderSet(null, null, null, null, tracker("the new one"), null));
         assertThat(status("workitem").detail()).isEqualTo("Not checked yet");
         checks.checkDue();
         late.run();
@@ -242,7 +242,7 @@ class ProviderChecksTest {
         waiting.removeFirst().run();
         assertThat(status("workitem").detail()).isEqualTo("the new one");
 
-        using.set(new ProviderSet(null, null, null, null, null));
+        using.set(new ProviderSet(null, null, null, null, null, null));
         assertThat(status("workitem").state()).isEqualTo(State.OFF);
         checks.checkDue();
         assertThat(waiting).isEmpty();

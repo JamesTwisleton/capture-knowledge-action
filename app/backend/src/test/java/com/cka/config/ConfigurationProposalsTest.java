@@ -17,6 +17,8 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -27,6 +29,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -53,6 +57,8 @@ class ConfigurationProposalsTest {
 
     private final LivePipeline pipeline = mock(LivePipeline.class);
     private final AuditTrail audit = mock(AuditTrail.class);
+    private final CapturedItems captured = mock(CapturedItems.class);
+    private final ContentListener folder = mock(ContentListener.class);
     private final LlmProvider llm = mock(LlmProvider.class);
     private final WorkItemProvider tracker = mock(WorkItemProvider.class);
     private final DecisionProvider decision = mock(DecisionProvider.class);
@@ -71,10 +77,10 @@ class ConfigurationProposalsTest {
         versions.add("default", Map.of(MODEL, "old"), Map.of(MODEL, "old"), "settings");
         proposals = proposals(audit, Duration.ofSeconds(20));
 
-        for (var provider : List.of(llm, decision, tracker)) {
+        for (var provider : List.of(folder, llm, decision, tracker)) {
             when(provider.checkHealth()).thenReturn(ProviderHealth.up("fine"));
         }
-        var set = new ProviderSet(llm, null, decision, tracker, TestSettings.rules(10, false));
+        var set = new ProviderSet(folder, llm, null, decision, tracker, TestSettings.rules(10, false));
         when(pipeline.current("default")).thenReturn(set);
         when(pipeline.build(any())).thenReturn(set);
         when(pipeline.choices(any())).thenReturn(null);
@@ -93,6 +99,7 @@ class ConfigurationProposalsTest {
         return new ConfigurationProposals(
                 pipeline,
                 versions,
+                captured,
                 jdbc,
                 new JsonMapper(),
                 audit,
@@ -107,8 +114,62 @@ class ConfigurationProposalsTest {
     }
 
     private void approved() {
-        proposals.approve(proposed("new"), "Sam");
+        proposals.approve(proposed("new"), "Sam", false);
         waiting.remove().run();
+    }
+
+    /** Whatever is proposed next goes to this folder. */
+    private ContentListener anotherFolder(String... titles) {
+        var another = mock(ContentListener.class);
+        when(another.checkHealth()).thenReturn(ProviderHealth.up("fine"));
+        when(another.ready()).thenReturn(Set.of(titles));
+        when(pipeline.build(any()))
+                .thenReturn(new ProviderSet(another, llm, null, decision, tracker, TestSettings.rules(10, false)));
+        return another;
+    }
+
+    @Test
+    @DisplayName("What a new folder holds already is skipped, unless the person who approves asks for it")
+    void olderRecordings() {
+        anotherFolder("Retro", "Planning");
+        when(captured.allTitles()).thenReturn(Set.of("Planning", "Elsewhere"));
+        var id = proposed("new");
+        assertThat(proposals.olderRecordings(id)).isEqualTo(1);
+        verify(captured, never()).skip(any());
+
+        proposals.approve(id, "Sam", false);
+        waiting.remove().run();
+        verify(captured).skip(Set.of("Retro", "Planning"));
+        verify(captured, never()).include(any());
+
+        Mockito.clearInvocations(captured);
+        proposals.approve(proposed("newer"), "Sam", true);
+        waiting.remove().run();
+        verify(captured).include(Set.of("Retro", "Planning"));
+        verify(captured, never()).skip(any());
+    }
+
+    @Test
+    @DisplayName("A folder that stays the same is not listed, and nothing in it is skipped")
+    void theSameFolder() {
+        assertThat(proposals.olderRecordings(proposed("new"))).isZero();
+        proposals.approve(1, "Sam", false);
+        waiting.remove().run();
+
+        assertThat(proposals.find(1).state()).isEqualTo(State.LIVE);
+        verify(folder, never()).ready();
+        verify(captured).skip(Set.of());
+    }
+
+    @Test
+    @DisplayName("If CKA cannot see what a new folder holds, it does not switch")
+    void aFolderThatCannotBeListed() {
+        when(anotherFolder().ready()).thenThrow(new IllegalStateException("Drive said no"));
+        approved();
+
+        assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
+        verify(pipeline, never()).use(any(), any(), any());
+        assertThatThrownBy(() -> proposals.olderRecordings(1)).hasMessageContaining("cannot look in the folder");
     }
 
     @Test
@@ -140,7 +201,7 @@ class ConfigurationProposalsTest {
         approved();
 
         assertThat(proposals.find(1).reason()).isEqualTo("decision: No answer in 1 seconds");
-        assertThat(proposals.approve(proposed("other"), "Sam").state()).isEqualTo(State.CHECKING);
+        assertThat(proposals.approve(proposed("other"), "Sam", false).state()).isEqualTo(State.CHECKING);
         never.countDown();
     }
 
@@ -149,12 +210,13 @@ class ConfigurationProposalsTest {
     void oneAtATime() {
         var first = proposed("new");
         var second = proposed("other");
-        proposals.approve(first, "Sam");
+        proposals.approve(first, "Sam", false);
 
-        assertThatThrownBy(() -> proposals.approve(second, "Sam"))
+        assertThatThrownBy(() -> proposals.approve(second, "Sam", false))
                 .isInstanceOf(Refused.class)
                 .hasMessageContaining("CKA is checking another proposal");
-        assertThatThrownBy(() -> proposals.approve(first, "Sam")).hasMessageContaining("checking this one already");
+        assertThatThrownBy(() -> proposals.approve(first, "Sam", false))
+                .hasMessageContaining("checking this one already");
         assertThatThrownBy(() -> proposals.discard(first, Decider.human("Sam")))
                 .hasMessageContaining("CKA is checking this one");
         assertThat(waiting).hasSize(1);
@@ -182,7 +244,7 @@ class ConfigurationProposalsTest {
     @Test
     @DisplayName("One that was being checked when CKA stopped has failed, and can be approved again")
     void stoppedWhileChecking() {
-        proposals.approve(proposed("new"), "Sam");
+        proposals.approve(proposed("new"), "Sam", false);
         proposed("other");
 
         proposals.failInterrupted();
@@ -191,7 +253,7 @@ class ConfigurationProposalsTest {
                 .extracting(ConfigurationProposals.Proposal::state)
                 .containsExactly(State.PROPOSED, State.FAILED);
         assertThat(proposals.find(1).reason()).isEqualTo("CKA stopped while it was checking");
-        assertThat(proposals.approve(1, "Sam").reason()).isNull();
+        assertThat(proposals.approve(1, "Sam", false).reason()).isNull();
     }
 
     @Test
@@ -199,7 +261,7 @@ class ConfigurationProposalsTest {
     void unrecordedOrEdited() {
         var id = proposed("new");
 
-        assertThatThrownBy(() -> proposals(null, Duration.ofSeconds(1)).approve(id, "Sam"))
+        assertThatThrownBy(() -> proposals(null, Duration.ofSeconds(1)).approve(id, "Sam", false))
                 .hasMessageContaining("CKA keeps no audit trail");
         assertThatThrownBy(() -> jdbc.update("UPDATE configuration_proposal SET changes = '{}'"))
                 .hasStackTraceContaining("never edited");
