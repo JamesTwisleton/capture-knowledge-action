@@ -4,6 +4,7 @@
   "may": [
     "GET /api/actions",
     "GET /api/captures/unstored",
+    "GET /api/deleted-meetings",
     "GET /api/failed-steps",
     "GET /api/me",
     "GET /api/meetings",
@@ -21,6 +22,7 @@
     "POST /api/actions/{id}/dismiss",
     "POST /api/actions/{id}/retry",
     "POST /api/captures/unstored/retry",
+    "POST /api/deleted-meetings",
     "POST /api/demo/reset",
     "POST /api/failed-steps/{id}/dismiss",
     "POST /api/failed-steps/{id}/retry",
