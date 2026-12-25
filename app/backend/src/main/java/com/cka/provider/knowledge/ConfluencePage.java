@@ -3,6 +3,7 @@ package com.cka.provider.knowledge;
 import com.cka.core.CapturedContent;
 import com.cka.core.Summary;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import org.commonmark.node.AbstractVisitor;
@@ -31,6 +32,30 @@ record ConfluencePage(boolean includeTranscript) {
     /** What a model writes is text: its HTML is escaped, and only web and mail addresses become links. */
     private static final HtmlRenderer STORAGE =
             HtmlRenderer.builder().escapeHtml(true).sanitizeUrls(true).build();
+
+    private static final Set<String> BLOCKS = Set.of(
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "p",
+            "div",
+            "ul",
+            "ol",
+            "li",
+            "blockquote",
+            "pre",
+            "hr",
+            "table",
+            "tbody",
+            "tr",
+            "th",
+            "td",
+            "ac:structured-macro",
+            "ac:rich-text-body",
+            "ac:plain-text-body");
 
     /** The page's properties, as Confluence calls them. The page does not show them. */
     private static final String PROPERTIES = """
@@ -118,7 +143,10 @@ record ConfluencePage(boolean includeTranscript) {
             }
         }
         return isThisPipelines
-                ? Optional.of(blocks(page).replaceAll("\n{3,}", "\n\n").strip() + "\n")
+                ? Optional.of(blocks(page)
+                                .replaceAll(" +\n", "\n")
+                                .replaceAll("\n{3,}", "\n\n")
+                                .strip() + "\n")
                 : Optional.empty();
     }
 
@@ -129,8 +157,10 @@ record ConfluencePage(boolean includeTranscript) {
     private static String markdown(Node node) {
         return switch (node) {
             case CDataNode text -> text.getWholeText();
+            case TextNode text
+            when text.isBlank() && (isBlock(text.previousSibling()) || isBlock(text.nextSibling())) -> "";
             // A line break in the source is only layout.
-            case TextNode text -> text.getWholeText().replaceAll("\\s+", " ");
+            case TextNode text -> text.getWholeText().replaceAll("[\\s\\u00A0]+", " ");
             case Element element -> markdown(element);
             default -> "";
         };
@@ -159,6 +189,10 @@ record ConfluencePage(boolean includeTranscript) {
             case "ac:parameter" -> "";
             default -> blocks(element);
         };
+    }
+
+    private static boolean isBlock(Node node) {
+        return node instanceof Element element && BLOCKS.contains(element.normalName());
     }
 
     private static boolean isNested(Element list) {

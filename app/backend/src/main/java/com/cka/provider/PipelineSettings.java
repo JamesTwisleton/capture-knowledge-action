@@ -27,7 +27,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.vault.path",
             "cka.knowledge.confluence.api-url",
             "cka.knowledge.confluence.cloud-id",
-            "cka.knowledge.confluence.space-key",
+            "cka.knowledge.confluence.space",
             "cka.knowledge.confluence.email",
             "cka.knowledge.confluence.include-transcript",
             "cka.knowledge.confluence.recapture-deleted-pages",
@@ -142,7 +142,8 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             return value == null ? null : convertValueIfNecessary(value, type);
         } catch (ConversionException e) {
             // Without its cause, which quotes the value, and that may be a key on the wrong line.
-            throw new IllegalStateException(setting + " is not a value CKA can use: a number is expected");
+            throw new IllegalStateException(setting + " is not a value CKA can use: "
+                    + (type == Boolean.class ? "true or false" : "a number") + " is expected");
         }
     }
 

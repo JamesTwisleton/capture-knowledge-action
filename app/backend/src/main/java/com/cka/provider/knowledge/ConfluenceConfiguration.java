@@ -17,7 +17,7 @@ class ConfluenceConfiguration {
                 settings -> new ConfluenceKnowledgeProvider(
                         settings.getRequiredProperty(SETTINGS + "api-url"),
                         settings.getRequiredProperty(SETTINGS + "cloud-id"),
-                        settings.getRequiredProperty(SETTINGS + "space-key"),
+                        settings.getRequiredProperty(SETTINGS + "space"),
                         settings.getRequiredProperty(SETTINGS + "email"),
                         settings.getRequiredProperty(SETTINGS + "token"),
                         new ConfluencePage(

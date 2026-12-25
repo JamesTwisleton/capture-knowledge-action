@@ -205,7 +205,7 @@ cka:
     confluence:
       api-url: https://api.atlassian.com
       cloud-id: ${CONFLUENCE_CLOUD_ID:}
-      space-key: ${CONFLUENCE_SPACE_KEY:}
+      space: ${CONFLUENCE_SPACE:}
       email: ${CONFLUENCE_EMAIL:}
       token: ${CONFLUENCE_API_TOKEN:}
       # Everybody who can open the space could read and search what was said.

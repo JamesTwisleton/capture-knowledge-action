@@ -66,6 +66,7 @@ class PipelineSettingsTest {
         "cka.workitem.github.repository,      github_pat_madeup",
         "cka.workitem.github.repository,      ghp_madeup",
         "cka.capture.google-drive.client-id,  GOCSPX-made-up",
+        "cka.knowledge.confluence.email,      ATATT3made-up",
         "cka.capture.google-drive.folder-id,  1//made-up"
     })
     void aMisplacedKey(String setting, String key) {
@@ -105,6 +106,15 @@ class PipelineSettingsTest {
         assertThatThrownBy(() -> settings().getProperty("cka.llm.max-tokens", Integer.class))
                 .hasMessage("cka.llm.max-tokens is not a value CKA can use: a number is expected")
                 .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain("unrecognised-key"));
+    }
+
+    @Test
+    @DisplayName("Where only true or false will do, the error says so")
+    void aSwitch() {
+        installation.setProperty("cka.knowledge.confluence.include-transcript", "maybe");
+
+        assertThatThrownBy(() -> settings().getProperty("cka.knowledge.confluence.include-transcript", Boolean.class))
+                .hasMessageEndingWith("true or false is expected");
     }
 
     @Test

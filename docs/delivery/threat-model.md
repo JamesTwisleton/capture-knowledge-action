@@ -12,7 +12,8 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Whole transcripts, if capture is `local-folder` | The files a person puts in `data/transcripts`. CKA cannot write there, so it never deletes one | None from CKA |
 | Meeting titles, prompts, passages quoted from meetings, and the audit table, with the email address of whoever decided | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, on disk until handled. If a step fails, until a person retries or dismisses it, even if the meeting is deleted meanwhile | RabbitMQ messages, then `failed_event` in the database | A password RabbitMQ makes for itself (`scripts/start-broker.sh`). File permissions for the database |
-| Google, LLM, GitHub, identity provider and broker credentials, the laptop account's password, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| Summaries and meeting titles, if notes are kept in Confluence. Transcripts too, if `CONFLUENCE_INCLUDE_TRANSCRIPT` is on | Pages in one Confluence space | Whoever can open the space can read them. The Free plan cannot restrict one |
+| Google, LLM, GitHub, Confluence, identity provider and broker credentials, the laptop account's password, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 
@@ -27,6 +28,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | An assistant with CKA's key, and the company that runs it | Every meeting's note, which holds its transcript and a link to the recording; what CKA proposed and did about each, with the passage quoted from the meeting; unmatched mentions, with theirs; which steps failed and when; titles of meetings with no note; which providers are up. Not sent: error text, paths, other addresses, and which person decided. A key or a name that somebody said in a meeting is in its transcript | `mcp/AssistantTools.java` |
 | The identity provider | That a person is signing in to CKA, and when | `security/SecurityConfiguration.java` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
+| Confluence, if `CKA_PROVIDER_KNOWLEDGE` names it (T24) | Meeting title and type, summary, link to the recording. What was said, only if a setting is on | `provider/knowledge/ConfluencePage.java` |
 | Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08), or the other one, for a meeting a person sends to it (T17) | Every passage; with each, every ticket's number and title, closed tickets included, and the first 300 characters of each open one's description | `provider/decision/QuestionDecisionProvider.java` |
 
 ## Trust boundaries

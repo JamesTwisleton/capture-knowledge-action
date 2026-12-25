@@ -5,6 +5,7 @@ import com.cka.core.PageReference;
 import com.cka.core.Summary;
 import com.cka.provider.ProviderHealth;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -63,7 +64,7 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
             boolean recaptureDeletedPages,
             Clock clock) {
         require(cloudId.matches("[0-9a-fA-F-]{36}"), "CONFLUENCE_CLOUD_ID", "the site's cloud ID");
-        require(spaceKey.matches("~?[A-Za-z0-9]+"), "CONFLUENCE_SPACE_KEY", "a space's key, for example CKA");
+        require(spaceKey.matches("~?[A-Za-z0-9]+"), "CONFLUENCE_SPACE", "a space's key, for example CKA");
         require(
                 email.matches("[!-~&&[^:]]+@[!-~&&[^:]]+"),
                 "CONFLUENCE_EMAIL",
@@ -94,7 +95,7 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                             ? "(its answer repeated the token)"
                             : answer.substring(0, Math.min(answer.length(), MAX_REASON));
                     var status = response.getStatusCode().value();
-                    throw new ConfluenceException("Confluence answered " + status + ": " + reason, status);
+                    throw new Refusal("Confluence answered " + status + ": " + reason, status);
                 })
                 .build();
     }
@@ -272,15 +273,25 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
         T answer;
         try {
             answer = request.get();
-        } catch (ConfluenceException e) {
-            throw new ConfluenceException(could + e.getMessage(), e.status());
         } catch (RestClientException e) {
-            throw new ConfluenceException(could + e.getMessage(), null);
+            throw e.getCause() instanceof Refusal refusal
+                    ? new ConfluenceException(could + refusal.getMessage(), refusal.status)
+                    : new ConfluenceException(could + e.getMessage(), null);
         }
         if (answer == null) {
             throw new ConfluenceException(could + "Its answer was empty", null);
         }
         return answer;
+    }
+
+    /** Spring makes it the cause of its own, as it does any failure to read an answer. */
+    private static final class Refusal extends IOException {
+        private final int status;
+
+        private Refusal(String message, int status) {
+            super(message);
+            this.status = status;
+        }
     }
 
     private record Spaces(List<Space> results) {}

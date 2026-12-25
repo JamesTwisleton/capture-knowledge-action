@@ -15,6 +15,7 @@ import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.decision.QuestionDecisionProvider;
+import com.cka.provider.knowledge.ConfluenceKnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
 import com.cka.provider.llm.LlmProvider;
@@ -55,7 +56,11 @@ class ProvidersConfigurationTest {
         "cka.llm.api-key=" + SECRET,
         "TYPESAFE_API_KEY=" + SECRET,
         "GITHUB_ISSUES_REPOSITORY=acme/shop",
-        "GITHUB_ISSUES_TOKEN=" + SECRET
+        "GITHUB_ISSUES_TOKEN=" + SECRET,
+        "CONFLUENCE_CLOUD_ID=11111111-2222-3333-4444-555555555555",
+        "CONFLUENCE_SPACE=CKA",
+        "CONFLUENCE_EMAIL=cka@example.com",
+        "CONFLUENCE_API_TOKEN=" + SECRET
     };
 
     /** Every factory in the application, so a new provider is in these tests by existing. */
@@ -127,6 +132,23 @@ class ProvidersConfigurationTest {
                 });
     }
 
+    @Test
+    @DisplayName("Confluence ships without the transcript, and with deleting a page asking for nothing")
+    void confluence() {
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.knowledge=confluence")
+                .run(app -> {
+                    assertThat(providers(app).knowledge())
+                            .isInstanceOfSatisfying(
+                                    ConfluenceKnowledgeProvider.class,
+                                    confluence -> assertThat(confluence.deletingAsksAgain())
+                                            .isFalse());
+                    assertThat(app.getBean(PipelineSettings.class).values())
+                            .containsEntry("cka.knowledge.confluence.include-transcript", "false")
+                            .containsEntry("cka.knowledge.confluence.token", "cka.knowledge.confluence.token");
+                });
+    }
+
     @ParameterizedTest
     @DisplayName("The settings kept for a meeting name the place it was captured from")
     @ValueSource(strings = {"google-drive", "local-folder"})
@@ -147,7 +169,7 @@ class ProvidersConfigurationTest {
     @DisplayName("A name CKA does not have stops nothing, and using it says what can be chosen")
     @CsvSource({
         "llm,       'none, or one of: langchain4j'",
-        "knowledge, 'none, or one of: markdown-vault'",
+        "knowledge, 'none, or one of: confluence, markdown-vault'",
         "decision,  'none, or one of: jev, langchain4j'",
         "workitem,  'none, or one of: github'"
     })
@@ -174,23 +196,33 @@ class ProvidersConfigurationTest {
     @CsvSource({
         "cka.llm.api-key=,                  No LLM API key",
         "cka.workitem.github.token=,        GITHUB_ISSUES_TOKEN",
+        "cka.knowledge.confluence.token=,   cka.knowledge.confluence.token",
         "cka.provider.llm=none,             set CKA_PROVIDER_LLM=langchain4j too",
         "cka.llm.api-key=a key,             has a character in it that no key has",
         "cka.llm.vendor=nobody,             LLM_VENDOR names a vendor CKA cannot reach"
     })
     void aMissingCredential(String setting, String says) {
         context.withPropertyValues(EVERYTHING)
-                .withPropertyValues(setting)
+                .withPropertyValues("cka.provider.knowledge=confluence", setting)
                 .run(app -> assertThat(app).getFailure().hasStackTraceContaining(says));
         verifyNoInteractions(versions); // Nothing ever ran with these settings.
     }
 
     @ParameterizedTest
     @DisplayName("A credential that cannot be used is not repeated in the error")
-    @ValueSource(strings = {"cka.workitem.github.token", "cka.jev.api-key", "cka.llm.api-key"})
+    @ValueSource(
+            strings = {
+                "cka.workitem.github.token",
+                "cka.jev.api-key",
+                "cka.llm.api-key",
+                "cka.knowledge.confluence.token"
+            })
     void aBadCredential(String property, CapturedOutput output) {
         context.withPropertyValues(EVERYTHING)
-                .withPropertyValues("cka.provider.decision=jev", property + "=" + SECRET + " and more")
+                .withPropertyValues(
+                        "cka.provider.decision=jev",
+                        "cka.provider.knowledge=confluence",
+                        property + "=" + SECRET + " and more")
                 .run(app -> {
                     assertThat(app).hasFailed();
                     assertThat(NestedExceptionUtils.getMostSpecificCause(app.getStartupFailure()))

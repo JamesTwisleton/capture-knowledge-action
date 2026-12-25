@@ -54,6 +54,7 @@ class RecaptureDeletedNotesTest {
     private KnowledgeProvider storeCalled(String name, Set<String> pages) {
         var store = mock(KnowledgeProvider.class);
         when(store.storeId()).thenReturn(name);
+        when(store.deletingAsksAgain()).thenReturn(true);
         when(store.deleted(eq("team-b"), any())).thenAnswer(call -> {
             Set<String> asked = call.getArgument(1);
             return asked.stream().filter(id -> !pages.contains(id)).collect(Collectors.toSet());
@@ -95,6 +96,18 @@ class RecaptureDeletedNotesTest {
 
         assertThat(captured.alreadyCaptured("first")).isFalse();
         isRemembered("second");
+    }
+
+    @Test
+    @DisplayName("Where deleting a page asks for nothing, its meeting stays captured")
+    void aStoreInWhichDeletingAsksForNothing() {
+        when(vault.deletingAsksAgain()).thenReturn(false);
+        stored("first");
+        inTheVault.remove("first");
+
+        reconcileTwice();
+
+        isRemembered("first");
     }
 
     @Test
