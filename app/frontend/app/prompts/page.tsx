@@ -12,6 +12,7 @@ export default function PromptsPage() {
   const prompts = usePolled<Prompt[]>('/api/prompts');
   return (
     <>
+      <title>Prompts · CKA</title>
       <h1>Prompts</h1>
       <p className="lede">
         What the AI model is told when it summarises a meeting. A change counts from the next summary, and the notes you
@@ -86,7 +87,7 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
               <h4>Version {old.version}</h4>
               <p className="plain prompt">{old.instructions}</p>
               {mayEdit && !startFrom && (
-                <button className="btn" onClick={() => edit(old)} aria-label={`Use version ${old.version} again: ${contentType}`}>
+                <button className="btn" onClick={() => edit(old)} aria-label={`Use this text again: version ${old.version} of ${contentType}`}>
                   Use this text again
                 </button>
               )}

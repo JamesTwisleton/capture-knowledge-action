@@ -13,6 +13,7 @@ export default function MeetingPage() {
   const chain = usePolled<Step[]>(`/api/meetings/${chainId}/chain`);
   return (
     <>
+      <title>{`${note.data?.title ?? 'Meeting'} · CKA`}</title>
       <p>
         <Link className="tap" href="/">All meetings</Link>
       </p>

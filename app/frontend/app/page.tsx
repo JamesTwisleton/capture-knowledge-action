@@ -15,6 +15,7 @@ export default function StatusPage() {
   const failed = usePolled<FailedStep[]>('/api/failed-steps');
   return (
     <>
+      <title>Status · CKA</title>
       <h1>Status</h1>
       {/* T03's check edits the words "What CKA is connected to" and waits for the change to be served. */}
       <p className="lede">What CKA is connected to, and whether meetings are getting through.</p>
@@ -38,7 +39,7 @@ export default function StatusPage() {
         {(captures) => <StuckMeetings captures={captures} refresh={unstored.refresh} />}
       </Section>
 
-      <Section title="Meetings CKA could not finish" polled={failed}>
+      <Section title="Meetings CKA could not finish" polled={failed} arrives={(steps) => steps}>
         {(steps) => <FailedSteps steps={steps} refresh={failed.refresh} />}
       </Section>
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { Age } from '../components/Age';
 import { request, type UnstoredCapture, useMay } from '../lib/api';
 
@@ -7,6 +7,7 @@ const SAY_ASKED_FOR_MS = 60_000;
 
 export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture[]; refresh: () => void }) {
   // An object, so that asking for the same title again is a change, and starts the minute again.
+  const status = useRef<HTMLParagraphElement>(null);
   const [asked, setAsked] = useState<{ title: string }>();
   useEffect(() => {
     if (!asked) return;
@@ -22,9 +23,13 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
     <>
       {stuck.map((capture) => (
         // Captured again is a new row, or its button would still be off from last time.
-        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={() => setAsked({ title: capture.title })} />
+        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={(button) => {
+          // This row is about to go. Somebody who has moved on meanwhile stays where they are.
+          if (document.activeElement === button) status.current?.focus({ preventScroll: true });
+          setAsked({ title: capture.title });
+        }} />
       ))}
-      <p className="muted" role="status">
+      <p className="muted" role="status" tabIndex={-1} ref={status}>
         {asked && `Asked for ${asked.title}. It is captured again if its recording is still in the folder.`}
       </p>
       {!stuck.length && <p className="muted">None.</p>}
@@ -38,19 +43,20 @@ function StuckMeeting({
   capturedAt,
   refresh,
   onAsked,
-}: UnstoredCapture & { refresh: () => void; onAsked: () => void }) {
+}: UnstoredCapture & { refresh: () => void; onAsked: (button: HTMLElement) => void }) {
   const [step, setStep] = useState<'idle' | 'sending' | 'asked'>('idle');
   const [problem, setProblem] = useState<string>();
   const mayDecide = useMay()('POST /api/captures/unstored/retry');
 
-  const retry = async () => {
+  const retry = async ({ currentTarget }: MouseEvent<HTMLElement>) => {
+    if (step !== 'idle') return;
     setStep('sending');
     setProblem(undefined);
     try {
       await request('/api/captures/unstored/retry', { title });
       // The button stays off until the refreshed list drops this meeting: a second retry is refused.
       setStep('asked');
-      onAsked();
+      onAsked(currentTarget);
     } catch (e) {
       setProblem((e as Error).message);
       setStep('idle');
@@ -66,7 +72,7 @@ function StuckMeeting({
         {mayDecide ? 'Trying again pays for another summary.' : 'An approver can ask CKA to try again.'}
       </p>
       {mayDecide && (
-        <button className="btn" onClick={retry} disabled={step !== 'idle'} aria-label={`Try again: ${title}`}>
+        <button className="btn" onClick={retry} aria-disabled={step !== 'idle'} aria-label={`Try again: ${title}`}>
           Try again
         </button>
       )}

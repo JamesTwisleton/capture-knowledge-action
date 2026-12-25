@@ -74,7 +74,7 @@ function Card({
 
   return (
     <article className="card proposal" aria-label={`Unmatched, from ${from}`}>
-      <Passage text={excerpt} />
+      <Passage text={excerpt} of={`from ${from}`} />
       <p>CKA is {percent.format(confidence)} sure that this is about a ticket.</p>
       <p className="p-meta">
         From {from}. Found <Age at={foundAt} />.

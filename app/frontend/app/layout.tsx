@@ -5,8 +5,8 @@ import './globals.css';
 import { Nav } from './nav';
 import { ForOnePerson, SignIn } from './sign-in';
 
+// No title: each page has its own, which a screen reader says when somebody goes there.
 export const metadata = {
-  title: 'Capture-Knowledge-Action',
   description: 'Turn your knowledge into action automatically',
 };
 

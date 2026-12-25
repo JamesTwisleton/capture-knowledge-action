@@ -26,11 +26,12 @@ export default function TriagePage() {
 
   return (
     <>
+      <title>Triage · CKA</title>
       <h1>Triage</h1>
       <p className="lede">What CKA wants to do to a ticket and needs an answer for, and what became of the rest.</p>
 
       {/* Once there are cards, "cannot connect" goes in a place kept for it. A line above would push the buttons down. */}
-      <Section title="Waiting for an answer" polled={{ ...waiting, problem: waiting.data ? undefined : waiting.problem }}>
+      <Section title="Waiting for an answer" polled={{ ...waiting, problem: waiting.data ? undefined : waiting.problem }} arrives={(actions) => actions}>
         {(actions) => (
           <Waiting
             waiting={actions}
@@ -43,11 +44,11 @@ export default function TriagePage() {
         )}
       </Section>
 
-      <Section title="Failed" polled={failed}>
+      <Section title="Failed" polled={failed} arrives={(actions) => actions}>
         {(actions) => <Failed failed={actions} newest={newest.data} tickets={tickets} refresh={refresh} />}
       </Section>
 
-      <Section title="Unmatched mentions" polled={mentions}>
+      <Section title="Unmatched mentions" polled={mentions} arrives={(list) => list.filter(({ state }) => state === 'OPEN')}>
         {/* A link makes a comment, which is in the other lists. */}
         {(list) => (
           <Unmatched

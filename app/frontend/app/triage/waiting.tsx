@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
 import { type Action, NoAccess, request, useMay } from '../../lib/api';
 import { outcome } from './outcome';
@@ -56,6 +56,12 @@ export function Waiting({
   const comments = open.filter(({ type }) => type === 'COMMENT').map(({ id }) => id);
   const acceptAll = `Accept ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`;
 
+  const beside = useRef<HTMLSpanElement>(null);
+  const acceptThem = () => {
+    beside.current?.focus({ preventScroll: true }); // The button is about to be off, and would lose the keyboard's place.
+    decide('accept', comments, acceptAll);
+  };
+
   const old = notRead && `${notRead} This is the last answer it gave.`;
 
   const { problem } = failure;
@@ -73,11 +79,11 @@ export function Waiting({
     <>
       <div className="accept-all">
         {mayDecide && (
-          <button className="btn good" onClick={() => decide('accept', comments, acceptAll)} disabled={!comments.length}>
+          <button className="btn good" onClick={acceptThem} disabled={!comments.length}>
             {acceptAll}
           </button>
         )}
-        <span className={`two-lines ${old ? 'problem' : 'muted'}`}>
+        <span ref={beside} tabIndex={-1} className={`two-lines ${old ? 'problem' : 'muted'}`}>
           {old ??
             (mayDecide
               ? 'Closing a ticket is never included. Each one needs its own answer.'
@@ -108,7 +114,7 @@ export function Waiting({
                   </button>
                 </>
               )}
-              <p role="status" tabIndex={-1} className="two-lines">
+              <p id={`answer-${card.id}`} role="status" tabIndex={-1} className="two-lines">
                 {onItsWay && 'Sending your answer…'}
                 {!stillWaits(card) && !onItsWay && (outcome(card) || 'This has been answered. If its result does not show here, check the ticket.')}
               </p>
@@ -121,7 +127,14 @@ export function Waiting({
         {problem && (
           <>
             {problem.text}
-            <button className="btn" onClick={dismiss}>
+            <button
+              className="btn"
+              onClick={() => {
+                // Back to what failed, because this button goes too.
+                document.getElementById(`answer-${problem.ids[0]}`)?.focus({ preventScroll: true });
+                dismiss();
+              }}
+            >
               Dismiss
             </button>
           </>
