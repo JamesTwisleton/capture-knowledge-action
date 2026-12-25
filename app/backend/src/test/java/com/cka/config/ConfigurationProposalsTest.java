@@ -34,6 +34,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -126,6 +127,7 @@ class ConfigurationProposalsTest {
     }
 
     @Test
+    @Timeout(10)
     @DisplayName("One that never answers is given up, and the next proposal can be approved")
     void oneThatHangs() {
         var never = new CountDownLatch(1);
