@@ -200,12 +200,12 @@ test('one part that hangs while the rest answers says so aloud', async ({ page }
   await page.clock.install();
   await page.goto('/');
   await expect(page.getByText('Loading…')).toHaveCount(0);
-  await page.route(`${BACK_END}/api/meetings?*`, () => {});
-  const failed = page.getByRole('region', { name: 'Meetings', exact: true }).getByRole('status');
-  await expect(async () => {
-    await page.clock.runFor(1_000);
-    await expect(failed).toHaveText('The back end did not answer in time. This is the last answer it gave.', { timeout: 100 });
-  }).toPass({ timeout: 20_000 });
+  let asked = 0;
+  await page.route(`${BACK_END}/api/meetings?*`, () => void asked++);
+  await page.clock.runFor(3_000);
+  await expect.poll(() => asked).toBe(1);
+  await page.clock.runFor(10_000);
+  await expect(page.getByRole('region', { name: 'Meetings', exact: true }).getByRole('status')).toHaveText('The back end did not answer in time. This is the last answer it gave.');
 });
 
 test('a lost connection is said once, and not for each part of the page', async ({ page }) => {
