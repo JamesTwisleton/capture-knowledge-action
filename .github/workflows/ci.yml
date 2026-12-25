@@ -3,7 +3,7 @@ name: CI
 # Every ticket's acceptance criteria get a test that runs here. Unit tests prove the
 # code; verify-acceptance.sh proves the thing the ticket actually promised.
 
-# Once for each commit of a PR, whatever its base. A branch without a PR gets no run: open a draft.
+# Once for each push to a PR, whatever its base. A branch without a PR gets no run: open a draft.
 on:
   push:
     branches: [main]
@@ -11,7 +11,7 @@ on:
 
 # A new push to a PR cancels the run for the commit it replaces. Every other run has a group of its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -59,13 +59,13 @@ jobs:
       # (pom.xml configures that), so the check run reads as sentences and failures are
       # annotated on the diff itself.
       #
-      # if: always() because the only run that matters is the one where `mvn test` just failed
+      # if: !cancelled() because the only run that matters is the one where `mvn test` just failed
       # — the default would skip the reporter exactly then. fail-on-error: false so a problem
       # publishing results cannot turn a green build red; the test step already owns that
       # verdict.
       - name: Publish test results
         uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: Backend test results
           path: app/backend/target/surefire-reports/*.xml
