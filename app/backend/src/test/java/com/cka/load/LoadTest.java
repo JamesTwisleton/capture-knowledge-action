@@ -94,7 +94,7 @@ class LoadTest {
     @Test
     @DisplayName("Many ordinary meetings at once: all finish, and the last is not slower than the first")
     void manyMeetings() {
-        var meetings = FULL ? 1000 : 20;
+        var meetings = FULL ? 3000 : 20;
         tickets(50);
         cka = start();
 
@@ -211,7 +211,8 @@ class LoadTest {
     /** Every working day of a year like the one there is, by copying its rows with new identifiers and dates. */
     private void multiply(JdbcTemplate db, int days) throws IOException {
         var notes = Files.list(data.resolve("vault")).toList();
-        for (var day = 1; day <= days; day++) {
+        for (var n = 1; n <= days; n++) {
+            var day = n;
             var id = "'%08x' || substr(chain_id, 9)".formatted(day);
             var ago = day * 86_400_000L * 7 / 5;
             for (var table : new String[] {"audit_entry", "meeting", "action", "unmatched_mention", "captured_item"}) {
