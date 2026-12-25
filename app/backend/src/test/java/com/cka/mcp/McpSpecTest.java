@@ -146,10 +146,13 @@ class McpSpecTest {
             Files.writeString(SPEC, current);
         }
 
-        assertThat(Files.readString(SPEC))
-                .as("docs/mcp-spec.md is out of date. Write it again: ./mvnw test -Dtest=McpSpecTest"
-                        + " -Dcka.spec.write=true")
-                .isEqualTo(current);
+        // Not the whole document twice: the command would be lost under it, and Git shows the difference better.
+        assertThat(Files.readString(SPEC).equals(current)).withFailMessage("""
+                        A tool or a provider changed, so docs/mcp-spec.md is out of date. Run this in app/backend:
+
+                            ./mvnw test -Dtest=McpSpecTest -Dcka.spec.write=true
+
+                        Then read the change to docs/mcp-spec.md and commit it.""").isTrue();
     }
 
     @Test
@@ -184,7 +187,10 @@ class McpSpecTest {
                                     .isNotEmpty();
                             methods.forEach(method -> served.add(method + " " + path));
                         }));
-        assertThat(listed.keySet()).containsExactlyInAnyOrderElementsOf(served);
+        assertThat(listed.keySet())
+                .as("the table in docs/mcp-spec.md is written by hand: each request needs a row with its tool, or"
+                        + " \"None. \" and why")
+                .containsExactlyInAnyOrderElementsOf(served);
 
         var tools = offered().stream().map(Tool::name).toList();
         var used = new TreeSet<String>();
