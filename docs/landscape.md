@@ -11,7 +11,8 @@ as built on the branch this page starts from (`c8167197`).
 - [note1](https://note1.ai/integrations/github) takes the action items from a meeting, finds the matching GitHub issue and
   comments on it with the speaker's words and a link to the meeting. If unsure, it asks a person.
 - [Tactiq](https://tactiq.io/tickets) matches the discussion to existing tickets in Jira, Linear, Asana or ClickUp, with no
-  ticket number said aloud. It writes nothing until a person approves.
+  ticket number said aloud. It links them in its own notes, drafts a change to a
+  ticket when you ask, and writes nothing until you approve.
 - [Jira with Loom](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/)
   suggests changes to existing tickets after a meeting, and a person accepts or discards each one.
 
@@ -31,9 +32,9 @@ pull requests.
 |---|---|---|---|---|
 | **Does a person approve first?** | **Closing: always. Comments: not always.** At 90% or above, up to 10 a meeting post by themselves; set the limit to 0 and they all wait. From 50% to 90%, a person decides, or an AI assistant if you connect one. Below 50%, CKA does nothing | [Your choice](https://note1.ai/integrations/github): suggest every match, or link strong ones automatically. New issues are created automatically unless you turn that off | [Yes, always](https://tactiq.io/tickets) | [Yes](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/), for each suggestion, or "Accept all" |
 | **Can a comment be traced to the words?** | In CKA, yes. **On the ticket, only partly:** a comment names the meeting and a note's file path, which others cannot open. Quoting is off by default. A close leaves no reason on the ticket | [Yes, on the ticket](https://note1.ai/integrations/github): quote, speaker and a link to the meeting | A ticket it creates is [linked to the meeting](https://tactiq.io/tickets). Quote: not stated | Not stated. Suggestions come from the transcript |
-| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With the shared laptop password, everyone is recorded as "local" | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
+| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With the shared laptop password, everyone is recorded as "local" | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (an open beta on 25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
 | **Published accuracy?** | **None. Not measured yet** | Not stated | Not stated | No figure. Atlassian says [quality may vary](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) |
-| **Where do transcripts go?** | Google, your machine and Anthropic. Also TypeSafe if you choose its model, Jev, and your AI assistant's supplier if you connect one. There is no local model | note1, and [up to eight AI suppliers](https://note1.ai/help/security-privacy-data). You cannot choose the region | Tactiq. Its suppliers: not stated on these pages | Atlassian, and [outside model suppliers that it says do not store it](https://www.atlassian.com/trust/ai) |
+| **Where do transcripts go?** | Google, your machine and Anthropic. Also TypeSafe if you choose its model, Jev, and your AI assistant's supplier if you connect one. There is no local model | note1, and [up to eight AI suppliers](https://note1.ai/help/security-privacy-data). You cannot choose the region | Tactiq, and [OpenAI, which it says does not train on the data](https://tactiq.io/buy) | Atlassian, and [outside model suppliers that it says do not store it](https://www.atlassian.com/trust/ai) |
 | **Changing product** | Designed for it, **not proven**. Scoring has two choices, Claude or Jev. Everything else has one: Google Meet, Markdown notes, GitHub Issues. The notes are plain files you keep | Works with [Meet, Teams and Zoom, and sends to eight task tools](https://note1.ai/help/connect-slack-and-task-tools). [No whole-workspace export](https://note1.ai/help/security-privacy-data) | Works with [Meet, Teams and Zoom, and four trackers](https://tactiq.io/tickets) | Loom records [Meet, Teams and Zoom](https://support.atlassian.com/loom/docs/set-up-automated-meeting-recording/). The tickets must be in Jira Cloud |
 | **Cost** | No licence fee. You pay for models, a machine and somebody's time ([estimate](#what-cka-costs)) | [$16 a seat a month, or $12 paid yearly](https://note1.ai/pricing) (Pro) | [£11.67 a user a month, paid yearly](https://tactiq.io/buy) (Team). Which plans include tickets: not stated | [Jira Standard, $8.48](https://www.atlassian.com/software/jira/pricing), plus [Loom Business + AI, $24](https://www.atlassian.com/software/loom/pricing), per user, paid monthly. Yearly is cheaper |
 | **Who runs it?** | You. Today that means one computer | note1 | Tactiq | Atlassian |
@@ -45,7 +46,7 @@ Chosen because their own pages describe work with tickets.
 | | Spinach | Fireflies |
 |---|---|---|
 | **Approval** | [Nothing reaches Jira until you click](https://www.spinach.ai/blog/automatically-create-jira-tickets-from-zoom-meeting-notes) to create the ticket (22 December 2026) | [Creates Jira issues automatically](https://guide.fireflies.ai/articles/6214483081-how-to-integrate-jira-with-fireflies). You can also [pick tasks to send by hand](https://guide.fireflies.ai/articles/1746282244-manually-send-fireflies-tasks-to-project-management-tools) |
-| **Existing tickets** | [Tags the tickets mentioned](https://www.spinach.ai/integrations), in Jira, Linear and others. GitHub: not stated | The Jira guide only describes creating issues. Separately, its assistant can [work with Jira issues](https://fireflies.ai/integrations/collaboration/atlassian) when you ask |
+| **Existing tickets** | [Tags the tickets mentioned](https://www.spinach.ai/integrations), in Jira, Linear and others; its blog says in stand-ups and planning meetings, on paid plans. GitHub: not stated | The Jira guide only describes creating issues. Separately, its assistant can [work with Jira issues](https://fireflies.ai/integrations/collaboration/atlassian) when you ask |
 | **Traced to the words** | A line of context goes in the ticket. Quote or speaker: not stated | [Meeting details, times and links go in the issue](https://fireflies.ai/integrations/project-management/jira) |
 | **Record of approvals, and could it change unnoticed** | An [audit log is claimed](https://www.spinach.ai/blog/best-ai-jira-automation-from-calls). What it holds, and whether it could change unnoticed: not stated | [Audit logs on Enterprise](https://fireflies.ai/pricing). The rest: not stated |
 | **Published accuracy** | No figure for picking the right ticket on these pages | The same |
@@ -63,7 +64,7 @@ a replacement.
 |---|---|---|---|
 | **What happens to actions** | [Can be added to Google Tasks](https://support.google.com/meet/answer/18481437?hl=en). Jira and GitHub: not stated | [Sent to Planner](https://support.microsoft.com/en-us/teams/copilot/facilitator-in-microsoft-teams-meetings). Jira and GitHub: not stated | A ZoomMate workflow can [create a Jira item from a meeting summary, or update a ticket](https://library.zoom.com/ai/ai-whitepaper/zoommate.md). Finding the right existing ticket from what was said: not stated |
 | **Approval** | You turn the step on; it can then run for every meeting in a series | You choose "Accept to sync". Tasks you ask for in the chat sync at once (a preview feature) | [Depends on the task](https://library.zoom.com/ai/ai-whitepaper/zoommate.md): some actions run by themselves, some wait |
-| **Traced to the words** | [Yes, in the notes](https://workspaceupdates.googleblog.com/2025/02/transcript-citations-take-notes-for-me-google-meet.html): times open the transcript (February 2025). For a task sent on: not stated | Not stated for a task | Not stated for a ticket |
+| **Traced to the words** | [Yes, in the notes](https://workspaceupdates.googleblog.com/2025/02/transcript-citations-take-notes-for-me-google-meet.html): times open the transcript, if transcription is on (February 2025). For a task sent on: not stated | Not stated for a task | Not stated for a ticket |
 | **Record of approvals, and could it change unnoticed** | Not stated | Not stated | Not stated |
 | **Published accuracy** | No figure. Google says a summary [can be incomplete or wrong](https://support.google.com/meet/answer/14754931) | Not stated | Not stated |
 | **Transcripts** | [Stay within your organisation's Workspace](https://knowledge.workspace.google.com/admin/generative-ai/generative-ai-in-google-workspace-privacy-hub), says Google | [Microsoft 365, under its existing commitments](https://learn.microsoft.com/en-us/copilot/plan/microsoft-365-copilot-privacy) | Zoom |
@@ -95,7 +96,7 @@ honest claim is only that CKA's rules are already written and tested.
 ## Where the others are better
 
 - **note1:** the quote is on the ticket, it creates tickets, it covers three meeting tools, and it works today.
-- **Tactiq:** stricter than CKA about approval, needs no ticket number, and works with four trackers.
+- **Tactiq:** stricter than CKA about approval, can create and update tickets, and works with four trackers.
 - **Jira with Loom:** it can change the status, assignee, priority or description. CKA can only comment and close.
   Jira keeps [a history on each ticket](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1); when CKA closes one, GitHub shows neither the reason nor who approved it.
 - **Spinach and Fireflies:** no server of your own to run.
@@ -123,7 +124,7 @@ honest claim is only that CKA's rules are already written and tested.
 - **It does not fully explain what CKA left alone.** Below 50% it keeps only a count and the closest ticket.
 - **CKA does not check who spoke.** Anyone in the meeting can say the phrase; the person approving is the check.
 - **Demand.** This repository has no example of a team that needed this record and lacked it.
-- **A connected assistant could be misled** by words said in a meeting into approving a comment. It cannot close a ticket.
+- **A connected assistant could be misled** by words said in a meeting into approving a comment or turning down a proposal. It cannot close a ticket.
 - **A person may approve without reading.** No test can rule that out.
 
 ## What a vendor could copy quickly
@@ -169,7 +170,8 @@ is extra but small. Somebody's time to run CKA will probably cost more than eith
 > about where it stands.
 >
 > You can buy tools for this now, and some are good. If you use Jira and Loom, Atlassian will suggest the ticket updates
-> for you. Tactiq does something similar for four trackers. A product called note1 will comment on a GitHub issue with the
+> for you. Tactiq finds the tickets you discussed, in four trackers, and
+> will update one if you ask it to and then approve. A product called note1 will comment on a GitHub issue with the
 > exact words somebody said. If that's all you need, buy one of those.
 >
 > CKA is for a narrower question: when software changes our records because of something said in a meeting, can we show
