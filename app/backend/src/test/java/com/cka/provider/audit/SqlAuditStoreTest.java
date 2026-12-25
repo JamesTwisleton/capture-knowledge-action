@@ -216,6 +216,19 @@ class SqlAuditStoreTest {
     }
 
     @Test
+    @DisplayName("What an assistant decided is not counted as a person's opinion")
+    void anAssistantsDecisionIsNobodysOpinion() {
+        var window = Instant.parse("2037-01-01T00:00:00Z");
+        var assistants = decision(AuditStep.ACTION_REJECTED, ActionType.CLOSE, window).toBuilder()
+                .decider(Decider.assistantFor("james"))
+                .build();
+        audit.record(assistants);
+
+        assertThat(audit.decisions("default", ActionType.CLOSE, window)).isEmpty();
+        assertThat(audit.chain(assistants.chainId())).containsExactly(assistants);
+    }
+
+    @Test
     @DisplayName("Two decisions in the same millisecond keep the order they were recorded in")
     void twoDecisionsInTheSameMillisecondKeepTheOrderTheyWereRecordedIn() {
         // The history is ordered by time, so that the index can serve the sort — which leaves

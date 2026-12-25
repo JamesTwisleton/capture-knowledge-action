@@ -92,9 +92,9 @@ test('an earlier text is put back by saving it again', async ({ page }) => {
   await open(page, '/prompts');
   await card(page).getByText('Earlier versions (1)').click();
   await later(page);
-  await button(page, 'Use version 1 again: Stand-up').click();
+  await button(page, 'Use this text again: version 1 of Stand-up').click();
   await expect(field(page)).toHaveValue(V1);
-  await expect(button(page, /^Use version/)).toHaveCount(0); // It would throw away what is being written.
+  await expect(button(page, /^Use this text again/)).toHaveCount(0); // It would throw away what is being written.
   await page.clock.runFor(600);
   await button(page, 'Save').click();
   await expect(card(page).getByRole('status')).toHaveText('Saved as version 3. The next summary uses it.');

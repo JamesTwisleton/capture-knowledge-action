@@ -24,7 +24,7 @@ and the record to everything PRD 9.3 requires and added the decision history.
   and reject both, per pipeline and action type, since a time: one query, two consumers — the trust ramp's
   per-action-type score (PRD 9.2) and the front end's accept/reject history (the J5 groundwork).
   The steps it reads are `AuditStep.humanDecisions()`, so an action CKA applied by itself is not
-  counted as a person's opinion of it.
+  counted as a person's opinion of it. Nor is what an assistant decided for somebody (T18).
 - **Calibration (T23) needs a different query, not a wider `decisions()`.** PRD 9.2 learns from
   two sets of human decisions and changes two different things with them: decisions on *actions*
   move the trust score, decisions on *mentions* move a threshold. They share a shape — a human, an

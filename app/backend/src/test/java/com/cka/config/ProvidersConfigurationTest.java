@@ -2,14 +2,21 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.Provider;
+import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
+import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.util.List;
@@ -22,10 +29,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.core.NestedExceptionUtils;
@@ -58,6 +67,8 @@ class ProvidersConfigurationTest {
                                     "com\\.cka\\.provider\\.(llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
     static class EveryProvider {}
 
+    private final ConfigurationVersions versions = mock(ConfigurationVersions.class);
+
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             // The container gets app/.env as its environment, and these tests are about the defaults.
             .withInitializer(app -> {
@@ -67,7 +78,8 @@ class ProvidersConfigurationTest {
             })
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(ProvidersConfiguration.class, ClockConfiguration.class, EveryProvider.class)
-            .withBean(PromptStore.class, () -> mock(PromptStore.class));
+            .withBean(PromptStore.class, () -> mock(PromptStore.class))
+            .withBean(ConfigurationVersions.class, () -> versions);
 
     @Test
     @DisplayName("As shipped there is a vault, and nothing that needs a credential")
@@ -95,7 +107,7 @@ class ProvidersConfigurationTest {
     @DisplayName("Each name chooses its own provider, in any case")
     void eachByName() {
         context.withPropertyValues(EVERYTHING)
-                .withPropertyValues("cka.provider.workitem=GitHub")
+                .withPropertyValues("cka.provider.workitem=GitHub", "cka.provider.capture=Google-Drive")
                 .run(app -> {
                     var all = providers(app);
                     assertThat(all.llm()).isInstanceOf(LangChain4jLlmProvider.class);
@@ -104,6 +116,12 @@ class ProvidersConfigurationTest {
                     assertThat(providers(app))
                             .as("built once, not for each event")
                             .isSameAs(all);
+                    verify(versions)
+                            .use(
+                                    eq("default"),
+                                    argThat(kept ->
+                                            kept.get("cka.provider.capture").equals("google-drive")),
+                                    eq("settings"));
                 });
     }
 
@@ -146,6 +164,7 @@ class ProvidersConfigurationTest {
         context.withPropertyValues(EVERYTHING)
                 .withPropertyValues(setting)
                 .run(app -> assertThat(app).getFailure().hasStackTraceContaining(says));
+        verifyNoInteractions(versions); // Nothing ever ran with these settings.
     }
 
     @ParameterizedTest
@@ -162,6 +181,30 @@ class ProvidersConfigurationTest {
                             .doesNotContain(SECRET);
                     assertThat(output).doesNotContain(SECRET);
                 });
+    }
+
+    @Test
+    @DisplayName("Another capability's provider is an unknown name here, and a factory is given only recorded settings")
+    void fromTheVersion() {
+        context.withPropertyValues("cka.provider.workitem=jev")
+                .run(app -> assertThat(app.getBean(PipelineSettings.class).values())
+                        .containsEntry("cka.provider.workitem", "unknown"));
+        context.withUserConfiguration(Nosy.class)
+                .withPropertyValues("cka.provider.llm=nosy")
+                .run(app -> assertThat(app).getFailure().hasStackTraceContaining("no version would record it"));
+    }
+
+    /** Reads a setting that Spring knows and no version records. */
+    @TestConfiguration
+    static class Nosy {
+
+        @Bean
+        ProviderFactory<LlmProvider> nosy() {
+            return new ProviderFactory<>("nosy", settings -> {
+                settings.getProperty("cka.api.allowed-origin");
+                return null;
+            });
+        }
     }
 
     @Test
