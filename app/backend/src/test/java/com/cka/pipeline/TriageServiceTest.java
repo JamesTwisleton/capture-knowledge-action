@@ -52,6 +52,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -71,6 +72,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionOperations;
@@ -573,7 +575,8 @@ class TriageServiceTest {
         assertThat(explaining.retry(1L, "Priya").state()).isEqualTo(ActionState.APPLIED);
 
         assertThat(entries.chain(chain).getLast().detail())
-                .isEqualTo("Applied CLOSE on 142: an earlier try had closed it, and the ticket says why");
+                .isEqualTo(
+                        "Applied CLOSE on 142: it was already closed, perhaps by an earlier try, and the ticket says why");
         // Both times it names the person who approved the close, not the one who retried.
         verify(tracker, times(2)).sayWhyClosed(eq("142"), argThat(why -> "Sam".equals(why.approvedBy())));
     }
@@ -591,16 +594,40 @@ class TriageServiceTest {
                 .close("142", true);
 
         assertThat(explaining.retry(1L, "Sam").error())
-                .isEqualTo(
-                        "Bad gateway. An earlier try closed the ticket." + " The comment saying why was not confirmed");
+                .isEqualTo("Bad gateway. An earlier try found or left it closed."
+                        + " The comment saying why was not confirmed");
         assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
 
         verify(tracker, times(2)).sayWhyClosed(any(), any());
     }
 
     @Test
-    @DisplayName(
-            "Turned off before the retry, nothing is posted, and the audit trail says that the ticket gives no reason")
+    @DisplayName("A comment refused twice gives the same failure twice, and not one that grows")
+    void aCommentRefusedTwice() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("No")).when(tracker).sayWhyClosed(any(), any());
+        var expected = "Ticket 142 is closed. The comment saying why was not confirmed: No";
+
+        assertThat(explaining.accept(List.of(1L), "Sam").getFirst().error()).isEqualTo(expected);
+        assertThat(explaining.retry(1L, "Sam").error()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("Settings that cannot be read stop a close before the ticket is touched")
+    void unreadableSettingsCloseNothing() {
+        propose(ActionType.CLOSE, "142");
+
+        assertThat(service(PipelineSettings.from(new MockEnvironment(), Map.of()))
+                        .accept(List.of(1L), "Sam"))
+                .extracting(TriagedAction::state)
+                .containsExactly(ActionState.FAILED);
+
+        verify(tracker, never()).close(any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Turned off before the retry, nothing is posted, and the audit trail does not claim that anything was")
     void turnedOffBeforeTheRetry() {
         propose(ActionType.CLOSE, "142");
         doThrow(new IllegalStateException("No")).when(tracker).sayWhyClosed(any(), any());
@@ -611,7 +638,7 @@ class TriageServiceTest {
 
         verify(tracker, times(1)).sayWhyClosed(any(), any());
         assertThat(entries.chain(chain).getLast().detail())
-                .isEqualTo("Applied CLOSE on 142: an earlier try had closed it, and it does not say why");
+                .isEqualTo("Applied CLOSE on 142: it was already closed, perhaps by an earlier try");
     }
 
     @Test

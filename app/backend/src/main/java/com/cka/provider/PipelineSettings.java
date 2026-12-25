@@ -152,7 +152,8 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             return value == null ? null : convertValueIfNecessary(value, type);
         } catch (ConversionException e) {
             // Without its cause, which quotes the value, and that may be a key on the wrong line.
-            throw new IllegalStateException(setting + " is not a value CKA can use: a number is expected");
+            throw new IllegalStateException(
+                    setting + " is not a value CKA can use: a number, or true or false, is expected");
         }
     }
 

@@ -31,7 +31,8 @@ What was said in the meeting appears only if `CKA_COMMENT_INCLUDE_EXCERPT` is on
 | Somebody else had closed the ticket already | CKA posts nothing, unless its own close may have arrived. The comment says that a person approved, never "CKA closed this" |
 | Somebody reopens the ticket before the retry, and it is still open | CKA does nothing to it, and says why |
 | The approver does not know that their address will be published | **Nothing yet.** The button says "Accept: close" and no more. Tell your team before you turn the second setting on |
-| One meeting, captured twice, asks for the same close twice | Each approval may leave its own comment, if both are accepted at the same moment |
+| One meeting, captured twice, asks for the same close twice | Each approval may leave its own comment, if both are accepted at the same moment, or one of them was not confirmed |
+| Somebody reopens the ticket, and later closes it for their own reason, before the retry | The comment is still posted. Its words stay true, but it was not CKA that closed it that time |
 
 **One thing that may look odd.** If only the comment fails, the action is listed as failed although the ticket is closed. The
 message says so: "Ticket 142 is closed. The comment saying why was not confirmed". That is what lets Retry finish it.

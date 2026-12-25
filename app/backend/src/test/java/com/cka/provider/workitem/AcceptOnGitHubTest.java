@@ -216,6 +216,8 @@ class AcceptOnGitHubTest {
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "closed"));
         assertThat(triage.retry(arrived, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        assertThat(github.requests).noneMatch(request -> request.startsWith("PATCH"));
+        github.requests.clear();
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
         github.events.add(Map.of("event", "reopened"));
@@ -223,7 +225,7 @@ class AcceptOnGitHubTest {
         assertThat(refused.state()).isEqualTo(ActionState.FAILED);
         assertThat(refused.error()).contains("somebody has reopened it");
 
-        assertThat(github.requests).noneMatch(request -> request.startsWith("PATCH"));
+        assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
     }
 
     @Test

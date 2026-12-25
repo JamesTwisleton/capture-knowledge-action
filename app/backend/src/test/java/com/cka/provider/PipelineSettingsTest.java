@@ -122,7 +122,7 @@ class PipelineSettingsTest {
         installation.setProperty("cka.llm.max-tokens", "unrecognised-key");
 
         assertThatThrownBy(() -> settings().getProperty("cka.llm.max-tokens", Integer.class))
-                .hasMessage("cka.llm.max-tokens is not a value CKA can use: a number is expected")
+                .hasMessage("cka.llm.max-tokens is not a value CKA can use: a number, or true or false, is expected")
                 .satisfies(error -> assertThat(Throwables.getStackTrace(error)).doesNotContain("unrecognised-key"));
     }
 

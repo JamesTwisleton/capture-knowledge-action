@@ -324,7 +324,8 @@ class LivePipelineTest {
     @ParameterizedTest
     @DisplayName("Settings that nothing can be built from are refused before anything changes")
     @CsvSource({
-        "cka.decision.max-automatic-comments, several, a number is expected",
+        "cka.decision.max-automatic-comments, several, 'a number, or true or false, is expected'",
+        "cka.comment.on-close,                ture,    'a number, or true or false, is expected'",
         "cka.workitem.github.repository,      shop,    owner/name"
     })
     void settingsThatCannotWork(String setting, String value, String says) {
