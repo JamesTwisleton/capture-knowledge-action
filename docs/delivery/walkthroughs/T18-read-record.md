@@ -19,7 +19,7 @@ assistant for local", with the time. "local" is the name of the key. It never ho
 | To approve, retry or dismiss something | That meeting, even if it is refused or already settled. What it did is a line of its own, as before |
 
 **If a read cannot be recorded, it is refused, and nothing is done.** A full disk, a locked database or no audit log at all means
-that the assistant gets no answer. The other way round, a transcript could leave with no trace exactly when something is wrong. People's own
+that the assistant is told nothing about any meeting that has a number. The other way round, a transcript could leave with no trace exactly when something is wrong. People's own
 pages do not depend on this.
 
 **What could go wrong**
@@ -28,15 +28,15 @@ pages do not depend on this.
 2. **It says what CKA sent, not what became of it.** If the connection breaks, the line is there and the assistant may have nothing.
 3. **An assistant that asks often fills the history.** Each question adds a line to each meeting it names. An assistant does not
    see these lines, so its own answers do not grow.
-4. **Two things leave no line:** titles of meetings CKA has no number to record them under, which are those with no note and
-   those captured before it kept a list; and people reading on CKA's own page.
+4. **Two things leave no line:** titles of meetings captured before CKA kept a list of them, because it has no number to
+   record them under; and people reading on CKA's own page.
 5. **Whoever can write to the database file can remove a line,** as with the rest of the audit log.
 
 **What proves it**
 
 | Claim | Proof |
 |---|---|
-| Every tool leaves one line on each meeting it tells of, even when it is refused | Every one is called and the whole line compared. A new tool fails the test until it is added |
+| Every tool leaves one line on each meeting it tells of | Every one is called and the whole line compared. Two are refused, and leave a line too. A new tool fails the test until it is added |
 | Nothing said or searched for is in it | The same comparison: the line holds the tool's name and nothing else |
 | No record, no answer | The database is made to refuse the line: no tool sends anything about a meeting, or changes anything |
 | No other pipeline's meeting is touched | The other pipeline's history gains nothing |

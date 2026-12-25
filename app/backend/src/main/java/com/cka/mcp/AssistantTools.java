@@ -30,10 +30,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -212,29 +214,35 @@ class AssistantTools {
                                     "Part of the title, such as \"refinement\". Google Meet writes dates as 2026/12/22")
                     String title) {
         var wanted = title.toLowerCase(Locale.ROOT);
-        return read("search_meeting_notes", found -> found.notes().stream().map(FoundNote::meetingId), () -> {
-            // People keep notes of their own in the same place, and those are not the assistant's to see.
-            var ours = captured.allTitles();
-            if (ours.isEmpty()) {
-                // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
-                return new Notes(List.of(), true, false);
-            }
-            var knowledge = ProviderSet.required(
-                    providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
-            var stored = knowledge.storedTitles(PipelineConfiguration.PIPELINE_ID);
-            // Newest first, so a meeting captured twice is its later capture, whose note is the one there.
-            var ids = store.meetings(PipelineConfiguration.PIPELINE_ID, Integer.MAX_VALUE).stream()
-                    .filter(meeting -> meeting.state() == TriagedMeeting.State.STORED)
-                    .collect(Collectors.toMap(TriagedMeeting::title, TriagedMeeting::chainId, (newer, older) -> newer));
-            var found = stored.titles().stream()
-                    .filter(ours::contains)
-                    .filter(candidate -> candidate.toLowerCase(Locale.ROOT).contains(wanted))
-                    .map(candidate -> FoundNote.of(candidate, ids.get(candidate)))
-                    .sorted(Comparator.comparing(FoundNote::capturedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                            .thenComparing(FoundNote::quotedTitle))
-                    .toList();
-            return new Notes(first(found, Function.identity()), stored.complete(), found.size() > MOST);
-        });
+        return read(
+                "search_meeting_notes",
+                found -> Stream.concat(
+                        found.notes().stream().map(FoundNote::meetingId),
+                        called(found.notes().stream()
+                                .filter(note -> note.meetingId() == null)
+                                .map(FoundNote::quotedTitle))),
+                () -> {
+                    // People keep notes of their own in the same place, and those are not the assistant's to see.
+                    var ours = captured.allTitles();
+                    if (ours.isEmpty()) {
+                        // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
+                        return new Notes(List.of(), true, false);
+                    }
+                    var knowledge = ProviderSet.required(
+                            providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
+                    var stored = knowledge.storedTitles(PipelineConfiguration.PIPELINE_ID);
+                    var ids = byTitle(meeting -> meeting.state() == TriagedMeeting.State.STORED);
+                    var found = stored.titles().stream()
+                            .filter(ours::contains)
+                            .filter(candidate ->
+                                    candidate.toLowerCase(Locale.ROOT).contains(wanted))
+                            .map(candidate -> FoundNote.of(candidate, ids.get(candidate)))
+                            .sorted(Comparator.comparing(
+                                            FoundNote::capturedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                                    .thenComparing(FoundNote::quotedTitle))
+                            .toList();
+                    return new Notes(first(found, Function.identity()), stored.complete(), found.size() > MOST);
+                });
     }
 
     @McpTool(
@@ -299,9 +307,11 @@ class AssistantTools {
     public Failures listFailures() {
         return read(
                 "list_failures",
-                found -> Stream.concat(
-                        found.failedSteps().stream().map(Failure::meetingId),
-                        found.failedItems().stream().map(Item::meetingId)),
+                found -> Stream.of(
+                                found.failedSteps().stream().map(Failure::meetingId),
+                                found.failedItems().stream().map(Item::meetingId),
+                                called(found.meetingsWithoutNotes().stream().map(MissingNote::quotedTitle)))
+                        .flatMap(Function.identity()),
                 () -> {
                     // One that cannot be read is in every pipeline's list, so it may be another's.
                     var steps = failed.open().stream()
@@ -344,8 +354,8 @@ class AssistantTools {
     /**
      * Answers with something about meetings, and records first that the key's owner had it.
      *
-     * @param about every meeting the answer says anything of. One that has no ID, as a title without a note has
-     *     none, cannot be recorded
+     * @param about every meeting the answer says anything of. One CKA has no ID for, because it was
+     *     captured before CKA kept a list, cannot be recorded
      */
     private <T> T read(String tool, Function<T, Stream<UUID>> about, Supplier<T> question) {
         return answer(() -> {
@@ -354,6 +364,18 @@ class AssistantTools {
             meetings.readByAssistant(read, tool, assistant());
             return found;
         });
+    }
+
+    /** The meetings behind titles an answer gives with no ID, such as one still being summarised. */
+    private Stream<UUID> called(Stream<String> titles) {
+        return titles.map(byTitle(_ -> true)::get);
+    }
+
+    /** Newest first, so a meeting captured twice is its later capture, whose note is the one there. */
+    private Map<String, UUID> byTitle(Predicate<TriagedMeeting> wanted) {
+        return store.meetings(PipelineConfiguration.PIPELINE_ID, Integer.MAX_VALUE).stream()
+                .filter(wanted)
+                .collect(Collectors.toMap(TriagedMeeting::title, TriagedMeeting::chainId, (newer, older) -> newer));
     }
 
     /** Whoever the key belongs to. Never from the request, where a transcript could supply it. */

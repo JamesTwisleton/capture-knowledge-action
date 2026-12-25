@@ -188,12 +188,7 @@ class WhatAssistantsReceiveTest {
     }
 
     private void holds(String pipeline, UUID chain, String speech) throws Exception {
-        var content = CapturedContent.builder()
-                .title(title(speech))
-                .contentType("Unknown")
-                .sourceUri(RECORDING)
-                .transcript(speech)
-                .build();
+        var content = content(speech);
         var summary = Summary.builder()
                 .text(speech)
                 .producedBy(MODEL)
@@ -249,6 +244,15 @@ class WhatAssistantsReceiveTest {
                         .build());
             }
         }
+    }
+
+    private static CapturedContent content(String speech) {
+        return CapturedContent.builder()
+                .title(title(speech))
+                .contentType("Unknown")
+                .sourceUri(RECORDING)
+                .transcript(speech)
+                .build();
     }
 
     /** A title is one line. */
@@ -399,23 +403,37 @@ class WhatAssistantsReceiveTest {
         var itemFailed = ChainId.next();
         failedStep(PIPELINE, stepFailed, "Stand-up");
         act(PIPELINE, itemFailed, "Retro", "9", ActionState.FAILED, SECRET);
+        // As the pipeline does for a meeting it has yet to summarise, and as an older CKA left one: with no ID.
+        var unfinished = ChainId.next();
+        triage.addMeeting(PIPELINE, unfinished, content("Refinement"));
+        for (var title : List.of("Refinement", "Planning")) {
+            jdbc.update(
+                    "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, 1)", PIPELINE, title);
+        }
 
-        answer("list_failures", Map.of());
+        assertThat(answer("list_failures", Map.of()).toString()).contains("Refinement", "Planning");
 
         var recorded =
                 "SELECT chain_id FROM audit_entry WHERE step = 'READ_BY_ASSISTANT' AND detail LIKE '%list_failures'";
         assertThat(jdbc.queryForList(recorded, String.class))
-                .containsExactlyInAnyOrder("" + OURS, "" + stepFailed, "" + itemFailed);
+                .containsExactlyInAnyOrder("" + OURS, "" + stepFailed, "" + itemFailed, "" + unfinished);
 
-        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN NEW.chain_id = '" + stepFailed
-                + "' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        // On the second of the next four, in whichever order they come.
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN ("
+                + recorded.replace("chain_id", "count(*)") + ") = 5 BEGIN SELECT RAISE(ABORT, 'disk full'); END");
         try {
             assertThat(answer("list_failures", Map.of()).path("isError").asBoolean())
                     .isTrue();
         } finally {
             jdbc.execute("DROP TRIGGER broken");
         }
-        assertThat(jdbc.queryForList(recorded, String.class)).hasSize(3);
+        assertThat(jdbc.queryForList(recorded, String.class)).hasSize(4);
+
+        // Its note was written and CKA stopped before listing it, so a search gives its title with no ID.
+        jdbc.update("UPDATE meeting SET page_id = NULL, page_location = NULL WHERE chain_id = ?", "" + OURS);
+        answer("search_meeting_notes", Map.of("title", "ignore"));
+        assertThat(jdbc.queryForList(recorded.replace("list_failures", "search_meeting_notes"), String.class))
+                .containsExactly("" + OURS);
     }
 
     @Test
@@ -436,6 +454,16 @@ class WhatAssistantsReceiveTest {
         assertThat(answer("retry_failure", Map.of("stepId", 1)).path("isError").asBoolean())
                 .isTrue();
         assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with retry_failure");
+    }
+
+    @Test
+    @DisplayName("A note that has gone gets the same answer as a meeting that never was, since neither is recorded")
+    void aNoteThatHasGone() throws Exception {
+        FileSystemUtils.deleteRecursively(directory.resolve("vault"));
+
+        assertThat(answer("read_meeting_note", READS.get("read_meeting_note")).toString())
+                .contains("There is no note for meeting " + OURS)
+                .doesNotContain("deleted");
     }
 
     @Test

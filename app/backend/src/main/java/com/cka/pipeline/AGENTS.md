@@ -15,7 +15,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `TriageRecorder` | every event, plus unmatched mentions by direct call | `TriageStore` | nothing |
 | `TriageService` | a person's click, through `com.cka.api`, or an assistant's call, through `com.cka.mcp` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
 | `FailedSteps` | the same | `FailedEvents`, `AuditTrail`, then the step that failed | whatever that step publishes |
-| `Meetings` | a person's or an assistant's question, through `com.cka.api` or `com.cka.mcp` | `TriageStore`, `AuditStore`, `KnowledgeProvider`, `CapturedItems`, `FailedSteps` | nothing; it only reads |
+| `Meetings` | a person's or an assistant's question, through `com.cka.api` or `com.cka.mcp` | `TriageStore`, `AuditStore`, `KnowledgeProvider`, `CapturedItems`, `FailedSteps`, `AuditTrail` | nothing |
 | `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
 | `CalibrationService` | a person's request, through `com.cka.api` | `Calibration`, `SqlThresholds`, `Verdicts`, `AuditTrail` | nothing; returns suggestions, and moves a mention line when asked |
 
