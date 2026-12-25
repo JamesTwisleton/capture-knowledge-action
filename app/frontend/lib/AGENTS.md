@@ -10,7 +10,7 @@ Pages ask through `api.ts` and never call `fetch` themselves, so what every call
   person was reading stays.
 - `useMe()` is who is signed in, learnt from `/api/me` before the first answer is given to a page. `useMay()` says
   whether the back end would let them make a request, such as `POST /api/actions/{id}/retry`.
-- `request(path, body)` sends a change, as a POST. What it throws has a message to show: the back end's own `detail`
+- `request(path, body)` sends a change, as a POST unless told otherwise. What it throws has a message to show: the back end's own `detail`
   when there is one.
 - A call that gets no answer in 10 seconds has failed. A change may still have been made, so refresh after a
   failure too.

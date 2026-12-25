@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
 
@@ -25,3 +25,11 @@ export const me = (role: Role, name = 'pat@example.com', more: string[] = []) =>
 
 export const signedInAs = (page: Page, role: Role, name?: string, more?: string[]) =>
   page.route('http://localhost:8180/api/me', (route) => route.fulfill({ json: me(role, name, more) }));
+
+/** Opens a page and waits as a person would, because a press just after the buttons have moved is ignored. */
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+  await page.waitForTimeout(100); // What was in the last answer is drawn now.
+  await page.clock.runFor(600);
+}

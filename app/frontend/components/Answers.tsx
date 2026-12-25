@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { NoAccess, request, useMay } from '../lib/api';
 
 /** Some of these ask the ticket system, which can be slow. */
@@ -11,9 +11,12 @@ export type Choice = {
   /** As the back end lists it, such as "POST /api/actions/{id}/retry". Nobody it would refuse sees the button. */
   ask: string;
   label: string;
-  look?: 'danger';
+  look?: 'primary' | 'danger';
   /** What it does, costs and sends, in words. */
   means: string;
+  /** What to send, if anything. */
+  body?: unknown;
+  disabled?: boolean;
 };
 
 /** What a reply means, in words. The buttons stay away, unless it failed again or CKA is still at it. */
@@ -28,8 +31,9 @@ export function Answers<T>({
   say,
   became,
   refresh,
+  children,
 }: {
-  id: number;
+  id?: number;
   /** As the list last had it. */
   thing: T;
   /** Names the thing for a screen reader, which meets each button without its card. */
@@ -39,6 +43,8 @@ export function Answers<T>({
   /** Said in place of the buttons, when nobody needs to do anything. */
   became?: string | false;
   refresh: () => void;
+  /** Something to fill in first. It goes with the buttons. */
+  children?: ReactNode;
 }) {
   const may = useMay();
   const costs = useId();
@@ -55,13 +61,14 @@ export function Answers<T>({
     if (became) setProblem(undefined);
   }, [became]);
 
-  const press = async ({ ask, label }: Choice) => {
+  const press = async ({ ask, label, body = {} }: Choice) => {
     status.current?.focus({ preventScroll: true }); // The button goes, and would take the keyboard's place with it.
     setSending(true);
     setProblem(undefined);
     setSaid(undefined);
+    const [method, path] = ask.split(' ');
     try {
-      const reply = await request<T>(ask.replace('POST ', '').replace('{id}', `${id}`), {}, NO_ANSWER_MS);
+      const reply = await request<T>(path.replace('{id}', `${id}`), body, NO_ANSWER_MS, method);
       setSaid(say(reply));
     } catch (e) {
       const unsure = e instanceof NoAccess ? '' : ' If it was carried out after all, this will say so soon.';
@@ -78,6 +85,7 @@ export function Answers<T>({
     <div className="answers">
       {!over && !sending && (
         <>
+          {children}
           {offered.map(({ label, means }, i) => (
             <p key={label} id={costs + i} className="muted small">
               <strong>{label}:</strong> {means}
@@ -89,6 +97,7 @@ export function Answers<T>({
               <button
                 key={choice.label}
                 className={`btn ${choice.look ?? ''}`}
+                disabled={choice.disabled}
                 onClick={() => press(choice)}
                 aria-label={`${choice.label}: ${of}`}
                 aria-describedby={costs + i}

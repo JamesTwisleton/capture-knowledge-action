@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { Action } from '../lib/api';
-import { signedInAs } from './people';
+import { open, signedInAs } from './people';
 
 const BACK_END = 'http://localhost:8180';
 const ACTIONS = `${BACK_END}/api/actions`;
@@ -12,6 +12,7 @@ const EXAMPLES: Action[] = JSON.parse(readFileSync('../backend/src/test/resource
 const example = (id: number) => EXAMPLES.find((action) => action.id === id)!;
 const COMMENT = example(1); // on 149
 const CLOSE = example(2); // of 142
+const [MENTION] = JSON.parse(readFileSync('../backend/src/test/resources/api/unmatched-mentions.json', 'utf8'));
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date(NOW.getTime() - 1_000) });
@@ -70,7 +71,7 @@ function gate() {
 }
 
 test('a card shows the ticket, the passage and why CKA suggests it', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   await expect(comment.getByRole('link', { name: 'Polling test fails now and then' })).toHaveAttribute(
     'href',
@@ -84,7 +85,7 @@ test('a card shows the ticket, the passage and why CKA suggests it', async ({ pa
 });
 
 test('a request to close looks different, and says why a person decides', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   const close = card(page, 'Close ticket 142');
   await expect(close).toContainText("Somebody said the trigger phrase with this ticket's number, and CKA is 93% sure");
   await expect(close).toContainText('A person always decides that.');
@@ -101,7 +102,7 @@ test('a request to close looks different, and says why a person decides', async 
 
 test('a comment held back by the limit says so', async ({ page }) => {
   await backEnd(page, [{ ...COMMENT, confidence: 0.955 }]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   const why =
     'CKA is 95.5% sure this ticket was discussed. It comments by itself from 90%, but this meeting had used up its automatic comments.';
@@ -115,7 +116,7 @@ test('accepting sends that proposal once, and the card then says what happened',
   const state = await backEnd(page, [CLOSE, COMMENT]);
   const answer = gate();
   state.beforeAnswer = () => answer.opened;
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText('Sending your answer…');
@@ -131,7 +132,7 @@ test('accepting sends that proposal once, and the card then says what happened',
 
 test('the reply is believed, even if the lists cannot be read again', async ({ page }) => {
   const state = await backEnd(page, [COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
   await settle(page);
   state.beforeAnswer = async () => {
@@ -144,7 +145,7 @@ test('the reply is believed, even if the lists cannot be read again', async ({ p
 
 test('accepting a close sends it by itself', async ({ page }) => {
   const state = await backEnd(page, [CLOSE, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: close 142' }).click();
   await expect(card(page, 'Close ticket 142').getByRole('status')).toHaveText('Ticket closed. Accepted by Sam.');
   expect(state.sent).toEqual([{ answer: 'accept', ids: [2] }]);
@@ -152,7 +153,7 @@ test('accepting a close sends it by itself', async ({ page }) => {
 
 test('rejecting says that nothing was done', async ({ page }) => {
   const state = await backEnd(page, [CLOSE, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Reject: close 142' }).click();
   await expect(card(page, 'Close ticket 142').getByRole('status')).toHaveText(
     'Rejected by Sam. Nothing was done to the ticket.',
@@ -163,7 +164,7 @@ test('rejecting says that nothing was done', async ({ page }) => {
 test('an accepted action that failed says why, on its card and under Failed', async ({ page }) => {
   const state = await backEnd(page, [COMMENT]);
   state.accepted = { state: 'FAILED', error: 'GitHub answered 502' };
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(section(page, 'Failed')).toContainText('None.');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(
@@ -177,7 +178,7 @@ test('"accept all" takes the comments on the screen and no close', async ({ page
   const state = await backEnd(page, [CLOSE, ...comments]);
   const answer = gate();
   state.beforeAnswer = () => answer.opened;
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(waiting(page)).toContainText('Closing a ticket is never included.');
 
   // One that arrives now is not on the screen yet, so it must not be taken in.
@@ -207,7 +208,7 @@ test('accepting several shows each result as it comes, and waits longer than 10 
     await answer.opened;
     state.actions = all;
   };
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept 2 comments' }).click();
   await afterAsking(page, () => expect(card(page, 'Comment on ticket 11').getByRole('status')).toHaveText('Comment posted. Accepted by Sam.', soon));
   const second = card(page, 'Comment on ticket 12');
@@ -225,7 +226,7 @@ const LONG = 'The export to a spreadsheet leaves out the last column when a fold
 
 test('cards keep their order when one is answered and when others arrive', async ({ page }) => {
   const state = await backEnd(page, [CLOSE, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   const names = () => waiting(page).getByRole('article').evaluateAll((cards) => cards.map((c) => c.ariaLabel));
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(/^Comment posted/);
@@ -242,7 +243,7 @@ test("nothing that happens to a card moves the next card's buttons", async ({ pa
     await titles.opened;
     await route.fulfill({ json: [{ id: heldBack.workItemId, title: LONG, url: 'https://github.com/example/demo/issues/149' }] });
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket PLATFORM-12345');
   const button = page.getByRole('button', { name: 'Accept: close 142' });
   await expect(comment).toContainText('Reading its title…');
@@ -285,7 +286,7 @@ test('a card growing older moves nothing', async ({ page }) => {
     createdAt: NOW.toISOString(),
   }));
   await backEnd(page, fresh);
-  await page.goto('/triage');
+  await open(page, '/triage');
   const cards = waiting(page).getByRole('article');
   await expect(cards.last()).toContainText('Found just now.');
   const heights = () => cards.evaluateAll((all) => all.map((card) => card.getBoundingClientRect().height));
@@ -315,7 +316,7 @@ test('titles are asked for once, and again only for a ticket not seen before', a
     await answer.opened;
     await route.fallback();
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149').getByRole('link')).toBeVisible();
   await expect(section(page, 'Failed').getByRole('link')).toBeVisible();
   for (let i = 0; i < 3; i++) {
@@ -344,7 +345,7 @@ test('a card can still be answered when titles cannot be read', async ({ page })
     asked++;
     return broken ? route.fulfill({ status: 502, json: { detail: 'GitHub answered 502' } }) : route.continue();
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   await expect(comment).toContainText('Its title could not be read. GitHub answered 502');
   await expect(comment.getByRole('button', { name: 'Accept' })).toBeEnabled();
@@ -360,7 +361,7 @@ test('a card can still be answered when titles cannot be read', async ({ page })
 
 test('one that somebody else answered cannot be answered here', async ({ page }) => {
   const state = await backEnd(page, [CLOSE, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Close ticket 142').getByRole('button', { name: 'Accept' })).toBeVisible();
   await settle(page);
   state.actions = [{ ...CLOSE, state: 'REJECTED', decidedBy: 'Kim', decidedAt: NOW.toISOString() }];
@@ -377,7 +378,7 @@ test('a refused answer says why, and can be sent again', async ({ page }) => {
   await page.route(`${ACTIONS}/accept`, (route) =>
     route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill(refused),
   );
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(waiting(page).getByRole('alert')).toHaveText(
@@ -413,7 +414,7 @@ for (const how of ['dismissed', 'settled elsewhere']) {
         ? route.fulfill({ status: 503, json: { detail: 'No.' } })
         : route.fallback(),
     );
-    await page.goto('/triage');
+    await open(page, '/triage');
     await page.getByRole('button', { name: 'Accept: close 49' }).click();
     await page.getByRole('button', { name: 'Accept: close 50' }).click();
     const message = waiting(page).getByRole('alert');
@@ -460,7 +461,7 @@ test('a reply with nothing in it is no problem', async ({ page }) => {
     state.actions = [{ ...COMMENT, state: 'APPLIED', decidedBy: 'Sam' }];
     return route.fulfill({ status: 204 });
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText('Comment posted. Accepted by Sam.');
 });
@@ -472,7 +473,7 @@ test('an answer that was carried out but whose reply was lost shows as done', as
     state.actions = [{ ...COMMENT, state: 'APPLIED', decidedBy: 'Sam', decidedAt: NOW.toISOString() }];
     return route.abort();
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText('Comment posted. Accepted by Sam.');
@@ -483,13 +484,13 @@ const hundred = (action: Action) => Array.from({ length: 100 }, (_, i) => ({ ...
 
 test('an old proposal shows, although 100 newer actions hide it from the plain list', async ({ page }) => {
   await backEnd(page, [...hundred(example(4)), COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
 });
 
 test('an old proposal shows, although 100 newer ones wait', async ({ page }) => {
   await backEnd(page, [...hundred({ ...COMMENT, workItemId: '160' }), COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
 });
 
@@ -500,20 +501,20 @@ test('an old proposal that fails after a lost reply says that it failed', async 
     state.actions = [...hundred(example(4)), { ...COMMENT, state: 'FAILED', error: 'GitHub answered 502', decidedBy: 'Sam' }];
     return route.abort();
   });
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(/^Failed: GitHub answered 502/);
 });
 
 test('says so when nothing is waiting', async ({ page }) => {
   await backEnd(page, []);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(waiting(page)).toContainText('Nothing is waiting.');
   await expect(section(page, 'Done and rejected')).toContainText('None.');
 });
 
 test('failed actions show the reason, and who asked for them', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   const failed = section(page, 'Failed');
   await expect(failed.getByRole('article', { name: 'Comment on ticket 128' })).toContainText(
     'Failed: GitHub answered 502. Accepted by Sam.',
@@ -525,7 +526,7 @@ test('failed actions show the reason, and who asked for them', async ({ page }) 
 test('a failed action that a person asked for claims no more than is known', async ({ page }) => {
   // A linked mention, or one that was held back: the back end does not say which.
   await backEnd(page, [{ ...example(5), confidence: 0.64, threshold: 0.5, meetingTitle: null }]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   const failed = section(page, 'Failed').getByRole('article');
   await expect(failed).toContainText("CKA's score for it was 64%.");
   await expect(failed).toContainText('From a meeting CKA could not record.');
@@ -533,12 +534,12 @@ test('a failed action that a person asked for claims no more than is known', asy
 
 test('one that was dismissed is listed', async ({ page }) => {
   await backEnd(page, [{ ...example(5), state: 'DISMISSED' }]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(section(page, 'Done and rejected').getByRole('listitem')).toContainText('Failed, then dismissed.');
 });
 
 test('the rest are listed with what became of them', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   const rows = section(page, 'Done and rejected').getByRole('listitem');
   await expect(rows).toHaveText([
     'Ticket 133Comment posted. Accepted by Sam.4 minutes ago',
@@ -548,7 +549,7 @@ test('the rest are listed with what became of them', async ({ page }) => {
 });
 
 test('the track record shows its evidence, and offers no switch', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   const record = section(page, 'Closing tickets: how often people agreed');
   await expect(record).toContainText('People accepted 11 of 11 proposed closes in 30 days.');
   await expect(record).toContainText('Automatic closing is not available yet.');
@@ -561,15 +562,18 @@ test('the track record shows its evidence, and offers no switch', async ({ page 
   await expect(record).not.toContainText('Automatic closing');
 });
 
-test('a long passage is shortened until asked for', async ({ page }) => {
-  const excerpt = `${'Tom: it is slow.\n'.repeat(40)}Priya: do not close it.`;
+test('a passage is shown whole, however long, before anybody can accept it', async ({ page }) => {
+  // CKA keeps up to 1,000 letters, or one sentence that is longer.
+  const excerpt = `${'Tom: it is slow.\n'.repeat(57)}Priya: do not touch it.`;
   await backEnd(page, [{ ...COMMENT, excerpt }]);
-  await page.goto('/triage');
-  const passage = waiting(page).getByRole('blockquote');
-  expect(await passage.innerText()).toContain('Tom: it is slow.\nTom');
-  await expect(passage).not.toContainText('Priya');
-  await passage.getByRole('button', { name: 'Show more' }).click();
-  await expect(passage).toContainText('Priya: do not close it.');
+  await page.route(`${BACK_END}/api/unmatched-mentions`, (route) => route.fulfill({ json: [{ ...MENTION, state: 'OPEN', excerpt }] }));
+  await open(page, '/triage');
+  for (const name of ['Waiting for an answer', 'Unmatched mentions']) {
+    const passage = section(page, name).getByRole('blockquote');
+    expect(await passage.innerText()).toBe(excerpt);
+    // Nothing is cut off by the box round it.
+    expect(await passage.evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('words from a meeting, a model or a ticket are shown, never run', async ({ page }) => {
@@ -587,7 +591,7 @@ test('words from a meeting, a model or a ticket are shown, never run', async ({ 
       ],
     }),
   );
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149').getByRole('blockquote')).toHaveText(attack);
   await expect(waiting(page)).toContainText('Not encrypted');
   await expect(waiting(page)).toContainText('No address');
@@ -599,7 +603,7 @@ test('words from a meeting, a model or a ticket are shown, never run', async ({ 
 });
 
 test('when the back end stops, the cards stay where they are and it says so', async ({ page }) => {
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
   const button = page.getByRole('button', { name: 'Accept: close 142' });
   await expect(card(page, 'Close ticket 142')).toContainText('Not among');
@@ -624,7 +628,7 @@ test('leaving the page stops its questions, even if an answer comes back afterwa
   const state = await backEnd(page, [COMMENT]);
   const answer = gate();
   state.beforeAnswer = () => answer.opened;
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect.poll(() => state.sent.length).toBe(1);
   await page.getByRole('link', { name: 'Status' }).click();
@@ -644,7 +648,7 @@ test('leaving the page stops its questions, even if an answer comes back afterwa
 test('nothing is wider than the screen, and a finger can hit the buttons', async ({ page, isMobile }) => {
   const long = 'x'.repeat(300);
   await backEnd(page, [{ ...COMMENT, excerpt: long, meetingTitle: long, workItemId: '149' }, { ...example(4), decidedBy: long }]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Comment on ticket 149')).toBeVisible();
   await expect(section(page, 'Done and rejected').getByRole('listitem')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -656,7 +660,7 @@ test('nothing is wider than the screen, and a finger can hit the buttons', async
 
 test("answering keeps the keyboard's place on the page", async ({ page }) => {
   await backEnd(page, [CLOSE, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).focus();
   await page.keyboard.press('Enter');
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toBeFocused();
@@ -665,7 +669,7 @@ test("answering keeps the keyboard's place on the page", async ({ page }) => {
 test('proposals can be answered one after another from the keyboard', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Tab does not reach links and buttons in Safari unless a setting is changed');
   const state = await backEnd(page, [{ ...COMMENT, id: 3, workItemId: '151' }, COMMENT]);
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).focus();
   await page.keyboard.press('Enter');
   await expect(card(page, 'Comment on ticket 149').getByRole('status')).toHaveText(/^Comment posted/);
@@ -680,7 +684,7 @@ test('proposals can be answered one after another from the keyboard', async ({ p
 test('a viewer reads every card, has no button, and is told who has', async ({ page }) => {
   await backEnd(page, [COMMENT, CLOSE]);
   await signedInAs(page, 'VIEWER');
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(waiting(page)).toContainText('You can read these. An approver can accept or reject them.');
   await expect(waiting(page).getByRole('article')).toHaveCount(2);
   await expect(waiting(page).getByRole('button')).toHaveCount(0);
@@ -690,7 +694,7 @@ test('an approver has every button, and is told why the titles are missing', asy
   await backEnd(page, [COMMENT, CLOSE]);
   await signedInAs(page, 'APPROVER');
   await page.route(TICKETS, (route) => route.fulfill({ status: 403, body: '' }));
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Close ticket 142')).toContainText('Your access does not include ticket titles.');
   await expect(waiting(page).getByRole('button')).toHaveCount(5);
 });
@@ -698,7 +702,7 @@ test('an approver has every button, and is told why the titles are missing', asy
 test('a close is not sent when somebody else has signed in since the card was shown', async ({ page }) => {
   const state = await backEnd(page, [CLOSE]);
   await signedInAs(page, 'APPROVER');
-  await page.goto('/triage');
+  await open(page, '/triage');
   await expect(card(page, 'Close ticket 142')).toBeVisible();
   await settle(page);
   await signedInAs(page, 'APPROVER', 'kim@example.com');
@@ -713,7 +717,7 @@ test('an answer refused because of who gave it was not carried out, and the page
   await page.route(`${ACTIONS}/accept`, (route) =>
     route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 403, body: '' }),
   );
-  await page.goto('/triage');
+  await open(page, '/triage');
   await page.getByRole('button', { name: 'Accept: comment on 149' }).click();
   await expect(waiting(page).getByRole('alert')).toHaveText(
     '“Accept: comment on 149, from Sprint 14 refinement” failed. Your access does not allow this. Ask your CKA administrator.Dismiss',
