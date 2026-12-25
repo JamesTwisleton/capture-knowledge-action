@@ -37,7 +37,7 @@ export function Failed({
               ask: 'POST /api/actions/{id}/retry',
               label: 'Try again',
               means: closes
-                ? 'closes the ticket if it is open, unless somebody has ever reopened it, and posts the comment saying why if CKA is set to. No AI model is asked.'
+                ? 'closes the ticket if it is open, unless somebody has ever reopened it. It may also post the comment saying why. No AI model is asked.'
                 : 'posts the comment, unless it did arrive the first time. No AI model is asked.',
             },
             {

@@ -3,8 +3,6 @@ package com.cka.provider.workitem;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
@@ -50,8 +48,7 @@ public final class GitHubComment {
                 + "Somebody asked for it in "
                 + (reason.meeting() == null ? "a meeting" : inline(reason.meeting())) + ", captured on "
                 + reason.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC). CKA's score for that was "
-                + new DecimalFormat("0.#", DecimalFormatSymbols.getInstance(Locale.UK))
-                        .format(reason.confidence() * 100)
+                + String.format(Locale.UK, "%.1f", reason.confidence() * 100)
                 + "%.\n\n"
                 + (reason.approvedBy() == null ? "" : "Approved by: " + inline(reason.approvedBy()) + "\n\n")
                 + block(reason.excerpt())

@@ -68,7 +68,8 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **A retry goes through the same `carryOut`**, after moving the row from `FAILED` back to `ACCEPTED`. It is not a
   second approval, so `decided_by` stays, and `ACTION_RETRIED` and `ACTION_DISMISSED` are not in `humanDecisions()`.
 - **"It may have been done" outlives a retry that fails.** A provider ends such a message with
-  `WorkItemProvider.MAY_BE_DONE`, and `carryOut` keeps it until a try succeeds.
+  `WorkItemProvider.MAY_BE_DONE`, and `carryOut` keeps it until a try succeeds. So does `NOT_EXPLAINED`, which a
+  retried close looks for in the stored error, to know that it still owes the comment. Do not reword either.
 - **A retried close says that it is one**, because a ticket somebody has reopened must then stay open.
 - **Its outcome is written to the chain directly, not published.** `ActionApplied` could be lost with the
   broker after the ticket had changed.

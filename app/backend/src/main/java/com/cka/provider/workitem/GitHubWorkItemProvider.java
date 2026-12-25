@@ -123,9 +123,9 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         post(workItemId, doing, GitHubComment.text(comment));
     }
 
-    /** Looks before it posts, and is synchronized, for the reasons {@link #comment} gives. */
+    /** Looks before it posts, for the reason {@link #comment} gives. One approval is never carried out twice at once. */
     @Override
-    public synchronized void sayWhyClosed(String workItemId, CloseReason reason) {
+    public void sayWhyClosed(String workItemId, CloseReason reason) {
         var doing = "say on issue " + workItemId + " why it was closed";
         if (!hasComment(workItemId, doing, text -> GitHubComment.saysWhyClosed(reason.chainId(), text))) {
             post(workItemId, doing, GitHubComment.text(reason));

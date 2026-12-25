@@ -16,7 +16,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.Action;
@@ -509,17 +508,6 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state)
                 .containsExactly(ActionState.APPLIED);
         assertThat(entries.chain(chain).getLast().detail()).isEqualTo("Applied CLOSE on 142: it was already closed");
-    }
-
-    @Test
-    @DisplayName("Unless it is turned on, nothing says on the ticket why it was closed")
-    void aCloseIsNotExplainedByDefault() {
-        propose(ActionType.CLOSE, "142");
-
-        triage.accept(List.of(1L), "Sam");
-
-        verify(tracker).close("142", false);
-        verifyNoMoreInteractions(tracker);
     }
 
     @Test

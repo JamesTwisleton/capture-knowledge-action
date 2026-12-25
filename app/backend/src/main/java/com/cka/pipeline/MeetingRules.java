@@ -19,7 +19,8 @@ public record MeetingRules(TriggerPhrase triggerPhrase, int maxAutomaticComments
                 settings.getRequiredProperty("cka.decision.max-automatic-comments", Integer.class),
                 new CommentPolicy(
                         settings.getRequiredProperty("cka.comment.include-excerpt", Boolean.class),
-                        // A version saved before these existed has neither, which is off.
+                        // Off if a version has neither. CKA adds them when it starts, so only one from before they
+                        // existed.
                         settings.getProperty("cka.comment.on-close", Boolean.class, false),
                         settings.getProperty("cka.comment.include-approver", Boolean.class, false)));
     }
