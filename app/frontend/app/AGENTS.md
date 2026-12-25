@@ -2,8 +2,8 @@
 
 Next.js App Router. `layout.tsx` is the shell every page renders inside: the name, `nav.tsx`,
 `connection.tsx` and `sign-in.tsx`. `page.tsx` is the status page, with its parts in `providers.tsx` and
-`stuck-meetings.tsx` and `failed-steps.tsx`. Each other page gets a directory: `triage/`, and
-`meetings/[chainId]/` for one meeting's note and history.
+`stuck-meetings.tsx` and `failed-steps.tsx`. Each other page gets a directory: `triage/`,
+[`settings/`](settings/AGENTS.md), and `meetings/[chainId]/` for one meeting's note and history.
 
 See the parent [`frontend/AGENTS.md`](../AGENTS.md) for the frontend-wide conventions (hand-picked
 dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Dockerfile).
