@@ -25,7 +25,7 @@ source scripts/tests/production-env.sh
 
 # grep -q stops reading at the first match, which pipefail can report as the writer failing.
 has() { grep "$@" >/dev/null; }
-compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml ${CKA_CHECK_COMPOSE_EXTRA:+-f "$CKA_CHECK_COMPOSE_EXTRA"} "$@"; }
+compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
 as_root() { docker run --rm -v "$WORK:/work" alpine:3 sh -c "$1"; }
@@ -161,9 +161,9 @@ compose logs backend | has 'profile is active: "production"' \
   && pass "the back end uses the production profile" \
   || fail "the production profile is off, and with it T26's refusal of the local account"
 given=$(inside frontend env)
-! has made-up-for-this-check <<<"$given" \
-  && pass "the front end is given no credentials" \
-  || fail "the front end was given a credential from the environment file"
+! has -E '^(CKA|SPRING)_' <<<"$given" \
+  && pass "the front end is given none of CKA's settings" \
+  || fail "the front end was given a setting from the environment file"
 
 # --- the data outlives the containers ---------------------------------------------------
 

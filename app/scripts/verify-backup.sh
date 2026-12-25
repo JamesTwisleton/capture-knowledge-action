@@ -26,7 +26,7 @@ export CKA_DATA_FOLDER; CKA_DATA_FOLDER=$(docker volume inspect -f '{{.Mountpoin
 echo CKA_PROVIDER_CAPTURE=made-up >>"$WORK/env"
 
 has() { grep "$@" >/dev/null; }   # not grep -q: see verify-production.sh
-compose() { docker compose --env-file "$WORK/env" -f docker-compose.production.yml ${CKA_CHECK_COMPOSE_EXTRA:+-f "$CKA_CHECK_COMPOSE_EXTRA"} "$@"; }
+compose() { docker compose --env-file "$WORK/env" -f docker-compose.production.yml "$@"; }
 in_data() { docker run --rm -i -v cka-backup-check-data:/data -w /data alpine:3 sh -c "$1"; }
 empty_folders() { in_data 'rm -rf /data/* && mkdir db vault caddy && chown 1000:1000 *'; }
 
@@ -65,9 +65,16 @@ class Meetings {
                 Files.createFile(Path.of("/data/vault/.unfinished"));
                 Thread.sleep(600_000);
             }
+            // What a person chose, and a meeting that failed, which only the database remembers.
+            if (from == 1) {
+                db.createStatement().execute("UPDATE action_threshold SET mention = 0.77");
+                db.createStatement().execute("INSERT INTO prompt (content_type, version, instructions) VALUES ('General', 2, 'Reworded')");
+                db.createStatement().execute("INSERT INTO failed_event (title, subscriber, message_id, type, body, error, decision_failed, failed_at, state)"
+                        + " VALUES ('Failed meeting', 'summarise', 'm1', 'ContentCaptured', x'7B7D', 'No answer', 0, 1, 'FAILED')");
+            }
             // Takes a second to copy, in which an unpaused back end would store meetings that only the notes show.
             db.createStatement().execute("CREATE TABLE IF NOT EXISTS filler AS SELECT randomblob(30000000) AS bytes");
-            var capture = db.prepareStatement("INSERT INTO captured_item (title, captured_at) VALUES (?, ?)");
+            var capture = db.prepareStatement("INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES ('default', ?, ?)");
             var stored = db.prepareStatement("UPDATE captured_item SET stored_at = ? WHERE title = ?");
             for (int n = from; n <= to && Files.notExists(Path.of("/tmp/t/stop")); n++) {
                 capture.setString(1, "Meeting " + n);
@@ -230,6 +237,10 @@ missing=$(comm -23 "$WORK/files.before" "$WORK/files.after"; comm -23 "$WORK/row
 [ "$(wc -l <"$WORK/files.before")" -gt 2000 ] && [ "$(grep -c captured_item "$WORK/rows.before")" -ge 1000 ] && [ -z "$missing" ] \
   && pass "every earlier note, folder and row came back, with its contents, owner and permissions" \
   || fail "did not come back as it was: $(head -5 <<<"$missing")"
+
+has "'General',2,'Reworded'" <"$WORK/rows.after" && has "'default',0.77" <"$WORK/rows.after" && has "'Failed meeting',.*'FAILED'" <"$WORK/rows.after" \
+  && pass "so did a changed prompt, a moved line and a meeting waiting to be retried" \
+  || fail "a setting or a failed meeting did not come back"
 
 # The rest was written around the time of the backup. Whatever moment it caught, the two must agree.
 rm -rf "$WORK/part"/* && in_data 'tar -c vault' | tar -xC "$WORK/part"

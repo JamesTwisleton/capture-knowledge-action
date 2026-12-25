@@ -94,8 +94,10 @@ use Docker and to write to the backup folder, so run the command once by hand fi
   beside the original is lost with it.
 - **Who can read it.** The account that made it, and root. **It holds every transcript and is not encrypted**,
   so keep it on an encrypted disk, and give any place you copy it to the same protection.
-- **What is not in it.** `.env`, so no key or password; certificates; and events still waiting. Keep `.env`
-  somewhere safe yourself, for example in a password manager: CKA cannot start without it.
+- **What is in it.** Both folders, whole: notes, decisions, prompts, thresholds, and meetings that failed and
+  can still be retried.
+- **What is not in it.** Keys, `.env`, certificates, events still waiting, and a demo's data. Keep the keys and
+  `.env` somewhere safe yourself, for example in a password manager: CKA cannot start without them.
 - **Deleting a meeting.** It is gone from the backups 14 days later. That is true only here: copies made
   elsewhere need the same limit. Old backups are deleted only after a new one succeeds.
 - **When it fails** it exits with an error and nothing else tells you, so make sure somebody reads cron's
@@ -106,7 +108,7 @@ use Docker and to write to the backup folder, so run the command once by hand fi
 
 From the repository root:
 
-1. Have the code of the same version as the backup, or a later one, and its `.env`. Remove the nightly backup
+1. Have the code of the same version as the backup, or a later one, its `.env` and its keys. Remove the nightly backup
    from `crontab` until you are done.
 2. If the old stack is still there, remove its containers and its queue, and move its `db` and `vault` folders
    aside. Leave `caddy`, which holds the certificates and is in no backup. Delete the other two once you are
@@ -116,7 +118,7 @@ From the repository root:
    docker compose -f app/docker-compose.production.yml down --volumes
    ```
 
-3. Make new, empty folders, with step 2 of [starting it](#starting-it), from `app/`. It leaves an existing
+3. Make new, empty folders, with step 3 of [starting it](#starting-it), from `app/`. It leaves an existing
    `caddy` as it is. On a new machine, put your own certificate, if you use one, in `caddy` first.
 4. Restore. It refuses a damaged file, a folder that holds anything and a stack that still exists, and changes
    nothing when it refuses. If the folders end up with the wrong owner, it names them and stops.
@@ -135,9 +137,8 @@ out of the watched folder first.
 
 ## Going back to an older version
 
-Run `backup.sh` before every update. An update can change the database in a way the older version cannot use:
-with [PR 60](https://github.com/JamesTwisleton/capture-knowledge-action/pull/60), the older version starts but
-captures nothing. The only way back is to check out the older version and [restore](#restoring) the backup
+Run `backup.sh` before every update. An update can change the database in a way the older version cannot use, and it may start
+all the same and capture nothing. The only way back is to check out the older version and [restore](#restoring) the backup
 made before the update. Notes and decisions made since are lost from CKA, so go back soon or not at all. That
 backup, too, is deleted after 14 days.
 
