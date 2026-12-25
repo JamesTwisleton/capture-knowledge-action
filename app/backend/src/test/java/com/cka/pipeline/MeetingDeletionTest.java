@@ -155,7 +155,8 @@ class MeetingDeletionTest {
     void everyTextIsKnown() {
         assertThat(jdbc.queryForList("""
                         SELECT t.name || ': ' || group_concat(c.name, ' ') FROM sqlite_master t, pragma_table_info(t.name) c
-                        WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite%' AND c.type IN ('TEXT', 'BLOB')
+                        WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite%' AND c.type NOT IN ('INTEGER', 'REAL')
+                            AND t.name <> 'flyway_schema_history'
                         GROUP BY t.name""", String.class))
                 .containsExactlyInAnyOrder(
                         // Emptied of the meeting, and in the test above.
@@ -170,10 +171,32 @@ class MeetingDeletionTest {
                         // Never hold a meeting's words.
                         "action_threshold: pipeline_id",
                         "deleted_meeting: chain_id pipeline_id fingerprint deleted_by",
-                        "flyway_schema_history: installed_on",
                         "pipeline_configuration: pipeline_id made_by settings",
                         "prompt: content_type instructions",
                         "started_event: subscriber message_id");
+    }
+
+    @Test
+    @DisplayName(
+            "Every table with a meeting's ID is emptied of a deleted one, so a new table has to be deleted from too")
+    void everyTableWithItsIdIsEmptied() {
+        var chain = aMeetingWithEverything(TITLE);
+        var tables = jdbc.queryForList("""
+                SELECT t.name FROM sqlite_master t, pragma_table_info(t.name) c
+                WHERE t.type = 'table' AND c.name = 'chain_id' AND t.name NOT IN ('audit_entry', 'deleted_meeting')""", String.class);
+        // A new table fails here until the meeting above has a row in it.
+        assertThat(tables)
+                .isNotEmpty()
+                .allSatisfy(table -> assertThat(rowsOf(chain, table)).isPositive());
+
+        deletion.delete(TITLE, true, PERSON);
+
+        assertThat(tables).allSatisfy(table -> assertThat(rowsOf(chain, table)).isZero());
+    }
+
+    private int rowsOf(UUID chain, String table) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM " + table + " WHERE chain_id = ?", Integer.class, chain.toString());
     }
 
     @Test
