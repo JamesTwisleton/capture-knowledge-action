@@ -61,6 +61,7 @@ class LangChain4jConfiguration {
                 .maxTokens(settings.getProperty("cka.llm.max-tokens", Integer.class, 8192))
                 // Generous, because summarising a 40-minute transcript is not a quick call.
                 .timeout(Duration.ofSeconds(settings.getProperty("cka.llm.timeout-seconds", Long.class, 180L)))
+                .listeners(new ModelCalls())
                 .build();
         return withoutRepeating(key, claude);
     }

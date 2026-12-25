@@ -1,10 +1,7 @@
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Tickets } from '../lib/use-tickets';
 import type { Action, Ticket } from '../lib/api';
 import { Age } from './Age';
-
-const LONG_PASSAGE = 600;
-const SHOWN = 300;
 
 export const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 
@@ -33,7 +30,8 @@ export function ProposalCard({
       <p className="ticket-title two-lines">
         {ticket ? <TicketTitle ticket={ticket} /> : <span className="muted">{tickets.missing(action.workItemId)}</span>}
       </p>
-      <Passage text={action.excerpt} />
+      {/* All of it, however long. A "show more" would let somebody accept without the words that say no. */}
+      <blockquote>{action.excerpt}</blockquote>
       <p>{why(action, waited)}</p>
       <p className="p-meta">
         From {action.meetingTitle ?? 'a meeting CKA could not record'}. Suggested by {action.provider}, {action.model}.
@@ -56,29 +54,13 @@ export function TicketTitle({ ticket: { title, url } }: { ticket: Ticket }) {
   );
 }
 
-export function Passage({ text }: { text: string }) {
-  const [all, setAll] = useState(false);
-  const short = !all && text.length > LONG_PASSAGE;
-  return (
-    <blockquote>
-      {short ? `${text.slice(0, SHOWN)}…` : text}
-      {/* No "Show less": it would pull the buttons below up, under a finger that taps twice. */}
-      {short && (
-        <button className="btn" onClick={() => setAll(true)}>
-          Show more
-        </button>
-      )}
-    </blockquote>
-  );
-}
-
 function why({ type, confidence, threshold, decidedBy }: Action, waited: boolean) {
   const sure = percent.format(confidence);
   if (type === 'CLOSE') {
     return `Somebody said the trigger phrase with this ticket's number, and CKA is ${sure} sure they asked to close it. A person always decides that.`;
   }
   const line = `CKA is ${sure} sure this ticket was discussed. It comments by itself from ${percent.format(threshold)}`;
-  if (confidence >= threshold && waited) return `${line}, but this meeting had used up its automatic comments.`;
+  if (confidence >= threshold && waited) return `${line}, but it held this one back for a person.`;
   if (confidence < threshold || !decidedBy) return `${line}.`;
   // It was held back like that, or a person linked a passage to this ticket. The back end does not say which.
   return `CKA's score for it was ${sure}.`;
