@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.stubbing.Answer;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -135,15 +136,22 @@ class ConfigurationProposalsTest {
     @DisplayName("One that never answers is given up, and the next proposal can be approved")
     void oneThatHangs() {
         var never = new CountDownLatch(1);
-        when(decision.checkHealth()).thenAnswer(_ -> {
+        Answer<ProviderHealth> hangs = _ -> {
             never.await();
             return null;
-        });
-        proposals = proposals(audit, Duration.ofSeconds(1));
+        };
+        when(decision.checkHealth()).thenAnswer(hangs);
+        when(tracker.checkHealth()).thenAnswer(hangs);
+        proposals = proposals(audit, Duration.ofSeconds(2));
+        var start = System.nanoTime();
 
         approved();
 
-        assertThat(proposals.find(1).reason()).isEqualTo("decision: No answer in 1 seconds");
+        assertThat(Duration.ofNanos(System.nanoTime() - start))
+                .as("for both together")
+                .isLessThan(Duration.ofSeconds(4));
+        assertThat(proposals.find(1).reason())
+                .isEqualTo("decision: No answer in 2 seconds. workitem: No answer in 2 seconds");
         assertThat(proposals.approve(proposed("other"), "Sam").state()).isEqualTo(State.CHECKING);
         never.countDown();
     }
@@ -166,6 +174,7 @@ class ConfigurationProposalsTest {
         waiting.remove().run();
         assertThat(proposals.find(first).state()).isEqualTo(State.SWITCHED);
         verify(pipeline).use(any(), eq("Sam"), any());
+        verify(audit).settingsChanged(any(), any(), eq("Pat"), eq("Sam"));
     }
 
     @Test

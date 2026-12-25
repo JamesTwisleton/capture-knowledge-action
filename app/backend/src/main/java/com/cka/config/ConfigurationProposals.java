@@ -50,7 +50,7 @@ public class ConfigurationProposals {
 
     /**
      * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; where
-     * notes are kept, because every note there would look deleted (T24); and capture, which cannot change yet.
+     * notes are kept, which has one choice until T24 adds Confluence; and capture, which cannot change yet.
      */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             entry("cka.provider.llm", new Allowed(".*", null)),
@@ -87,7 +87,7 @@ public class ConfigurationProposals {
     /** For all the connections together. */
     private final Duration limit;
 
-    /** How many are really being checked, whatever the database says. For a moment one can be ending as another begins. */
+    /** How many are really being checked, whatever the database says. */
     private int checking;
 
     /** @param expected in words, or {@code null} for a choice, whose refusal lists what there is to choose from */
@@ -348,10 +348,7 @@ public class ConfigurationProposals {
     }
 
     private void fail(long id, String reason) {
-        jdbc.update(
-                "UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ? AND state = 'CHECKING'",
-                reason,
-                id);
+        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ?", reason, id);
     }
 
     /** What is wrong with each connection that does not work. All are asked at once. */
