@@ -153,6 +153,7 @@ class LivePipelineTest {
     @ParameterizedTest
     @DisplayName("A name CKA does not have stops nothing, and using it says what can be chosen")
     @CsvSource({
+        "capture,   'none, or one of: google-drive'",
         "llm,       'none, or one of: langchain4j'",
         "knowledge, 'none, or one of: markdown-vault'",
         "decision,  'none, or one of: jev, langchain4j'",
@@ -389,6 +390,7 @@ class LivePipelineTest {
 
     private static Provider unknown(ProviderSet set, String capability) {
         return switch (capability) {
+            case "capture" -> set.capture();
             case "llm" -> set.llm();
             case "knowledge" -> set.knowledge();
             case "decision" -> set.decision();
@@ -399,6 +401,12 @@ class LivePipelineTest {
     /** Everything a stage or a page asks of one. */
     private static List<Runnable> uses(ProviderSet set, String capability) {
         return switch (capability) {
+            case "capture" -> {
+                // Both are called when CKA starts, which a wrong name must not prevent.
+                set.capture().listen(_ -> {});
+                set.capture().stop();
+                yield List.of(() -> set.capture().notCaptured());
+            }
             case "llm" -> List.of(() -> set.llm().summarise(null));
             case "knowledge" ->
                 List.of(

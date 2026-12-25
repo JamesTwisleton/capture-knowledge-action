@@ -37,7 +37,8 @@ happens when that fails is `FolderWatcher`'s, for every source.
   on every ticket twice.
 - **A listener is used once, and can be stopped** (T25), because the settings can name another folder while CKA runs.
   `stop()` lets the meeting being handed on finish, and begins no other.
-- **Meetings that were in a new folder already are skipped**, unless whoever approves the folder asks for them.
+- **Meetings that were in a new folder already are skipped**, unless whoever approves the folder asks for them. One
+  from the last day that is not complete, or still waits for Gemini's notes, counts as new.
   They are rows in `captured_item` marked `skipped`, which count as captured and are on no list. A source that says
   when each meeting's newest part arrived (`Found.newestPart`) spares CKA reading all of them to find that out.
 - **Assign the content type here** (`CapturedContent.contentType`, PRD 7.6), from what the source

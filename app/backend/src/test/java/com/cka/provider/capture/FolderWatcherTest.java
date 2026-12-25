@@ -853,11 +853,15 @@ class FolderWatcherTest {
         remembered.sourceIds.addAll(
                 Set.of("google-drive:retro-folder/Handed on", "Skipped", "google-drive:retro-folder/Skipped"));
         remembered.skipped.add("google-drive:retro-folder/Skipped");
+        remembered.sourceIds.add("google-drive:retro-folder/Skipped, now empty");
+        remembered.skipped.add("google-drive:retro-folder/Skipped, now empty");
+        folder.put("Skipped, now empty - Transcript", "");
 
         assertThat(watcher(Duration.ofMinutes(15)).notCaptured())
                 .containsOnly(
                         Map.entry("google-drive:retro-folder/Whole", "Whole"),
-                        Map.entry("google-drive:retro-folder/Skipped", "Skipped"));
+                        Map.entry("google-drive:retro-folder/Skipped", "Skipped"),
+                        Map.entry("google-drive:retro-folder/Skipped, now empty", "Skipped, now empty"));
     }
 
     @Test
