@@ -15,6 +15,7 @@ class RefusedDecisions {
         var status = switch (refused.why()) {
             case UNKNOWN -> HttpStatus.NOT_FOUND;
             case NOT_TOGETHER, INVALID -> HttpStatus.BAD_REQUEST;
+            case NEEDS_A_PERSON -> HttpStatus.FORBIDDEN;
             case CONFLICT -> HttpStatus.CONFLICT;
             case NOT_CONFIGURED -> HttpStatus.SERVICE_UNAVAILABLE;
             case TRACKER_FAILED -> HttpStatus.BAD_GATEWAY;

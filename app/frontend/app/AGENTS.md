@@ -2,7 +2,7 @@
 
 Next.js App Router. `layout.tsx` is the shell every page renders inside: the name, `nav.tsx`,
 `connection.tsx` and `sign-in.tsx`. `page.tsx` is the status page, with its parts in `providers.tsx` and
-`stuck-meetings.tsx`. Each other page gets a directory: `triage/`, and
+`stuck-meetings.tsx` and `failed-steps.tsx`. Each other page gets a directory: `triage/`, and
 `meetings/[chainId]/` for one meeting's note and history.
 
 See the parent [`frontend/AGENTS.md`](../AGENTS.md) for the frontend-wide conventions (hand-picked
@@ -31,9 +31,16 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
   headers block the read is indistinguishable from a stopped one *from this code's position*, and
   claiming otherwise is exactly the bug #24 had to fix. Report what you can actually observe.
 
+## Buttons that change something
+
+- **Say what it costs and sends before it is pressed.** [`Answers`](../components/AGENTS.md) makes you.
+- **Nothing may slide under a finger.** `aim.tsx` wraps every page, and ignores a press where another button was half
+  a second ago. In a test the clock is stopped, so let 600 ms pass before pressing a button that has just come back.
+
 ## Who may do what
 
-- **Show a button only to somebody who may use it.** Ask `useMayDecide()`, and say who can when it is false. The back
+- **Show a button only to somebody who may use it.** Ask `useMay()` about the request that it sends, and never look at
+  the role: who may do what is the back end's list, and `/api/me` repeats it. The back
   end refuses the rest whatever the page shows, so this is a kindness and not the protection.
 - Signing in happens on the back end's own page, so no password passes through here. `sign-in.tsx` shows who is signed
   in, warns them 5 minutes before they are signed out, and brings them back to the same page. **What somebody has typed
