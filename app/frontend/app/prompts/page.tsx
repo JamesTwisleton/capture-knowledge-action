@@ -32,7 +32,7 @@ function Prompts({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
         // Newest first, as the back end lists them.
         <OnePrompt key={type} versions={all.filter(({ contentType }) => contentType === type)} refresh={refresh} />
       ))}
-      <NewPrompt types={types} refresh={refresh} />
+      <NewPrompt all={all} refresh={refresh} />
     </>
   );
 }
@@ -63,7 +63,7 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
           onClose={(saved) => {
             setStartFrom(undefined);
             setSaved(saved);
-            status.current?.focus({ preventScroll: true }); // The buttons go, and would take the keyboard's place with them.
+            showAndFocus(status.current); // The buttons go, and would take the keyboard's place with them.
             refresh();
           }}
         />
@@ -98,7 +98,7 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
   );
 }
 
-function NewPrompt({ types, refresh }: { types: string[]; refresh: () => void }) {
+function NewPrompt({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [saved, setSaved] = useState('');
@@ -112,21 +112,27 @@ function NewPrompt({ types, refresh }: { types: string[]; refresh: () => void })
       <h3>A prompt for another meeting</h3>
       {open ? (
         <>
-          <NameField name={name} setName={setName} types={types} />
-          {types.includes(type) && <p className="problem">{type} has a prompt already. Edit that one.</p>}
+          <NameField name={name} setName={setName} types={all.map(({ contentType }) => contentType)} />
           <Editor
-            contentType={types.includes(type) ? '' : type}
+            contentType={type}
+            now={all.find(({ contentType }) => contentType === type)}
             onClose={(done) => {
               setOpen(false);
               setSaved(done ? type : '');
               setName('');
-              status.current?.focus({ preventScroll: true });
+              showAndFocus(status.current);
               refresh();
             }}
           />
         </>
       ) : (
-        <button className="btn" onClick={() => setOpen(true)}>
+        <button
+          className="btn"
+          onClick={() => {
+            setOpen(true);
+            setSaved('');
+          }}
+        >
           Add a prompt
         </button>
       )}
@@ -134,6 +140,12 @@ function NewPrompt({ types, refresh }: { types: string[]; refresh: () => void })
     </article>
   );
 }
+
+/** The page moves no further than it must, once it has been drawn without the editor. */
+const showAndFocus = (status: HTMLElement | null) => {
+  status?.focus({ preventScroll: true });
+  requestAnimationFrame(() => status?.scrollIntoView({ block: 'nearest' }));
+};
 
 /** The name must match exactly, so this offers those of recent meetings that have no prompt. */
 function NameField({ name, setName, types }: { name: string; setName: (name: string) => void; types: string[] }) {
