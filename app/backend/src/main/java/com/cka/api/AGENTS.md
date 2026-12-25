@@ -6,7 +6,7 @@ stored needed a way back that a person chooses.
 
 | Controller | Serves |
 |---|---|
-| `MeController` | `GET /api/me`: who is signed in, their role, and the token to send with changes |
+| `MeController` | `GET /api/me`: who is signed in, their role, the requests they would not be refused, and the token to send with changes |
 | `UnstoredCapturesController` | `GET /api/captures/unstored`, `POST /api/captures/unstored/retry` |
 | `PromptsController` | `GET /api/prompts`, `POST /api/prompts` |
 | `MeetingsController` | `GET /api/meetings`, `/api/meetings/{chainId}/note`, `/api/meetings/{chainId}/chain`, `/api/unmatched-mentions`, `/api/trust` |

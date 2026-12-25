@@ -87,7 +87,7 @@ test('says it is loading until there is an answer', async ({ page }) => {
     await route.continue();
   });
   await page.goto('/');
-  await expect(page.getByText('Loading…')).toHaveCount(4);
+  await expect(page.getByText('Loading…')).toHaveCount(5);
   await expect(connection(page)).toHaveAttribute('data-connection-state', 'checking');
   answerNow();
   await expect(page.getByText('Loading…')).toHaveCount(0);
@@ -130,7 +130,7 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
     await held;
     await route.continue();
   });
-  const button = page.getByRole('button', { name: 'Try again: Budget / 2027?' });
+  const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Budget / 2027?' });
   await button.click();
   await expect(button).toBeDisabled();
 
@@ -153,7 +153,7 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
 test('a meeting stuck a second time can be tried again', async ({ page }) => {
   await answer(page, UNSTORED, [{ sourceId: 'google-drive:1', title: 'Stand-up', capturedAt: '2026-12-22T08:00:00Z' }]);
   await open(page);
-  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' });
   await button.click();
   await expect(page.getByText('Asked for Stand-up')).toBeVisible();
   await expect(button).toBeDisabled();
@@ -171,10 +171,10 @@ test('each retry is announced for a minute, whatever was asked for before', asyn
     { sourceId: 'google-drive:2', title: 'Retrospective', capturedAt: '2026-12-22T09:00:00Z' },
   ]);
   await open(page);
-  await page.getByRole('button', { name: 'Try again: Stand-up' }).click();
+  await section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' }).click();
   await expect(page.getByText('Asked for Stand-up')).toBeVisible();
   await page.clock.runFor(55_000);
-  await page.getByRole('button', { name: 'Try again: Retrospective' }).click();
+  await section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Retrospective' }).click();
   await expect(page.getByText('Asked for Retrospective')).toBeVisible();
   await page.clock.runFor(50_000);
   await expect(page.getByText('Asked for Retrospective')).toBeVisible();
@@ -184,7 +184,7 @@ test('a retry with no answer fails after 10 seconds, and trying again clears the
   await answer(page, UNSTORED, [{ sourceId: 'google-drive:1', title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
   await page.route(`${UNSTORED}/retry`, () => {});
   await open(page);
-  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' });
   await button.click();
   await expect(button).toBeDisabled();
   await settle(page); // It asks who is signed in first.
@@ -200,7 +200,7 @@ test('a retry that fails says why, and can be tried again', async ({ page }) => 
     route.fulfill({ status: 503, contentType: 'application/problem+json', json: { detail: 'The database is busy' } }),
   );
   await page.goto('/');
-  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' });
   await expect(button).toBeVisible();
   const asked = countAsks(page, UNSTORED);
   await button.click();
@@ -378,7 +378,7 @@ test('nothing is wider than the screen, and a finger can hit the button', async 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'xxx' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const button = await page.getByRole('button', { name: 'Try again' }).boundingBox();
+  const button = await section(page, 'Stuck meetings').getByRole('button', { name: 'Try again' }).boundingBox();
   if (isMobile) expect(button?.height).toBeGreaterThanOrEqual(44);
 });
 
@@ -386,7 +386,7 @@ test('a stuck meeting can be tried again from the keyboard', async ({ page, isMo
   test.skip(isMobile, 'Tab does not reach links and buttons in Safari unless a setting is changed');
   await answer(page, UNSTORED, [{ sourceId: 'google-drive:1', title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
   await page.goto('/');
-  const button = page.getByRole('button', { name: 'Try again: Stand-up' });
+  const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' });
   await expect(button).toBeVisible();
   const asked = countAsks(page, `${UNSTORED}/retry`);
 

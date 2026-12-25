@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class DemoHistory {
 
     /** Who decided, on every screen that says who did. */
-    static final String PERSON = "Demo data";
+    private static final Decider PERSON = Decider.human("Demo data");
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.UK);
 

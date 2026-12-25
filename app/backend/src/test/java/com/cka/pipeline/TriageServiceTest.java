@@ -142,8 +142,13 @@ class TriageServiceTest {
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
-                .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT))
+                .isInstanceOfSatisfying(Refused.class, refused -> {
+                    assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT);
+                    // An assistant could edit the settings, or reject it for good.
+                    assertThat(refused.forAssistants())
+                            .contains("Tell the user")
+                            .doesNotContain("Change it back", "reject");
+                })
                 .hasMessageContaining("GITHUB_ISSUES_REPOSITORY changed. Change it back, or reject this");
         assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
 
@@ -168,7 +173,12 @@ class TriageServiceTest {
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.link(1, "149", "Sam"))
-                .isInstanceOf(Refused.class)
+                .isInstanceOfSatisfying(
+                        Refused.class,
+                        // An assistant that can reach GitHub could post there, with no trace in CKA.
+                        refused -> assertThat(refused.forAssistants())
+                                .contains("Tell the user")
+                                .doesNotContain("yourself", "dismiss"))
                 .hasMessageContaining("149 of the tracker CKA used before");
 
         assertThat(mention().state()).isEqualTo("OPEN");

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Age } from '../components/Age';
-import { request, type UnstoredCapture, useMayDecide } from '../lib/api';
+import { request, type UnstoredCapture, useMay } from '../lib/api';
 
 const STUCK_AFTER_MS = 10 * 60_000;
 const SAY_ASKED_FOR_MS = 60_000;
@@ -42,7 +42,7 @@ function StuckMeeting({
 }: UnstoredCapture & { refresh: () => void; onAsked: () => void }) {
   const [step, setStep] = useState<'idle' | 'sending' | 'asked'>('idle');
   const [problem, setProblem] = useState<string>();
-  const mayDecide = useMayDecide();
+  const mayDecide = useMay()('POST /api/captures/unstored/retry');
 
   const retry = async () => {
     setStep('sending');

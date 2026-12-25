@@ -157,7 +157,7 @@ class ActionDecisionChainTest {
         var proposal = run(refinement, "CKA-7", 0.8);
         var rejectedAt = Instant.parse("2026-10-07T10:00:00Z");
 
-        new AuditTrail(audit, bus, Clock.fixed(rejectedAt, ZoneOffset.UTC)).rejected(proposal, "james");
+        new AuditTrail(audit, bus, Clock.fixed(rejectedAt, ZoneOffset.UTC)).rejected(proposal, Decider.human("james"));
 
         // The trace, starting from the one thing a triage view has: the decision itself.
         var rejection = decision(AuditStep.ACTION_REJECTED, rejectedAt);
@@ -189,7 +189,7 @@ class ActionDecisionChainTest {
         var acceptedAt = Instant.parse("2026-10-08T11:00:00Z");
         var trail = new AuditTrail(audit, bus, Clock.fixed(acceptedAt, ZoneOffset.UTC));
 
-        trail.accepted(proposal, "james");
+        trail.accepted(proposal, Decider.human("james"));
         // What a work item provider publishes once the accepted action has been carried out.
         bus.publish(ActionApplied.builder()
                 .pipelineId("default")
