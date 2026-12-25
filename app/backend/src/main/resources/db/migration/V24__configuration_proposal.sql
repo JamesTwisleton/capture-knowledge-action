@@ -9,7 +9,7 @@ CREATE TABLE configuration_proposal (
     changes     TEXT    NOT NULL,
     proposed_by TEXT    NOT NULL,
     proposed_at INTEGER NOT NULL,
-    -- PROPOSED, CHECKING, LIVE, FAILED or DISCARDED
+    -- PROPOSED, CHECKING, SWITCHED, FAILED or DISCARDED
     state       TEXT    NOT NULL,
     -- Who approved or discarded it, and when.
     decided_by  TEXT,

@@ -13,8 +13,8 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
 - **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
   by a restart is judged again (T27). The row that exists wins, with two exceptions: an applied action replaces a
-  proposal or a failure nobody decided on, because the comment is on the ticket; and anything about another
-  tracker's ticket of that number replaces an undecided proposal, which nobody can accept now (T25).
+  proposal or a failure nobody decided on, because the comment is on the ticket; and so does anything about
+  another tracker's ticket of that number, because nobody can accept or retry the old one now (T25).
 - **Only `TriageService` calls `decide`, `resolve`, `addLinked`, `finish`, `retry` and `dismiss`**, so that a decision is never saved without its audit
   entry.
 - **`decide`, `resolve`, `finish`, `retry` and `dismiss` each check the state in the `UPDATE` itself.** Reading it first would let two

@@ -156,7 +156,7 @@ class ConfigurationProposalsTest {
         proposals.approve(1, "Sam", false);
         waiting.remove().run();
 
-        assertThat(proposals.find(1).state()).isEqualTo(State.LIVE);
+        assertThat(proposals.find(1).state()).isEqualTo(State.SWITCHED);
         verify(folder, never()).ready();
         verify(captured).skip(Set.of());
     }
@@ -222,22 +222,45 @@ class ConfigurationProposalsTest {
         assertThat(waiting).hasSize(1);
 
         waiting.remove().run();
-        assertThat(proposals.find(first).state()).isEqualTo(State.LIVE);
+        assertThat(proposals.find(first).state()).isEqualTo(State.SWITCHED);
         verify(pipeline).use(any(), eq("Sam"), any());
     }
 
     @Test
     @DisplayName("If the audit trail cannot be written, no version is saved either")
     void allOrNothing() {
-        doThrow(new IllegalStateException("Disk full, and a secret"))
-                .when(audit)
-                .settingsChanged(any(), any(), any(), any());
+        doThrow(new NoClassDefFoundError("a secret")).when(audit).settingsChanged(any(), any(), any(), any());
 
         approved();
 
         assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
         assertThat(proposals.find(1).reason())
-                .isEqualTo("CKA could not switch to these settings: IllegalStateException");
+                .isEqualTo("CKA could not switch to these settings: NoClassDefFoundError");
+        assertThat(versions.all("default")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("If not even the failure can be saved, the next proposal can still be approved")
+    void aFullDisk() {
+        jdbc.execute(
+                "CREATE TRIGGER full BEFORE UPDATE ON configuration_proposal WHEN NEW.state IN ('FAILED', 'SWITCHED')"
+                        + " BEGIN SELECT RAISE(ABORT, 'Disk full'); END");
+        assertThatThrownBy(this::approved).hasStackTraceContaining("Disk full");
+        jdbc.execute("DROP TRIGGER full");
+        assertThat(proposals.find(1).state()).isEqualTo(State.CHECKING);
+
+        approved();
+        assertThat(proposals.find(1).reason()).isEqualTo("CKA was cut off while it was checking");
+        assertThat(proposals.find(2).state()).isEqualTo(State.SWITCHED);
+    }
+
+    @Test
+    @DisplayName("If the demo is reset during the check, nothing is switched to")
+    void aReset() {
+        proposals.approve(proposed("new"), "Sam", false);
+        jdbc.update("DELETE FROM configuration_proposal");
+        waiting.remove().run();
+
         assertThat(versions.all("default")).hasSize(1);
     }
 
@@ -252,7 +275,7 @@ class ConfigurationProposalsTest {
         assertThat(proposals.newest(10))
                 .extracting(ConfigurationProposals.Proposal::state)
                 .containsExactly(State.PROPOSED, State.FAILED);
-        assertThat(proposals.find(1).reason()).isEqualTo("CKA stopped while it was checking");
+        assertThat(proposals.find(1).reason()).isEqualTo("CKA was cut off while it was checking");
         assertThat(proposals.approve(1, "Sam", false).reason()).isNull();
     }
 

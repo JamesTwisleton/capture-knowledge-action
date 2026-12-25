@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * <p>An event may arrive twice or late, and a meeting cut off by a restart is judged again, perhaps with
  * another answer (T27). So the row that is already there wins, except that an applied action
  * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. So does anything
- * about another tracker's ticket of the same number replace a proposal: nobody can accept that one now. A person's
+ * about another tracker's ticket of the same number: nobody can accept or retry the old one now. A person's
  * decision is only ever moved on by {@link #finish}, {@link #retry} and {@link #dismiss}, and of two
  * clicks on one action each of them, like {@link #decide}, lets one succeed.
  */

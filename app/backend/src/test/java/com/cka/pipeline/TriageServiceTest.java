@@ -155,6 +155,19 @@ class TriageServiceTest {
                 .hasMessageContaining("before its settings changed. Change them back, or reject this");
         assertThatThrownBy(() -> triage.retry(3, "Sam")).hasMessageEndingWith("or dismiss this");
 
+        // The words of a mention are about the old tracker's tickets too.
+        store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
+        jdbc.update("UPDATE unmatched_mention SET found_at = 1000");
+        assertThatThrownBy(() -> triage.link(1, "150", "Sam"))
+                .isInstanceOfSatisfying(Refused.class, refused -> {
+                    assertThat(refused.why()).isEqualTo(Refused.Why.CONFLICT);
+                    assertThat(refused.forAssistants())
+                            .contains("Tell the user")
+                            .doesNotContain("Change them back");
+                })
+                .hasMessageContaining("Change them back, or dismiss this");
+        assertThat(store.mention("default", 1).orElseThrow().state()).isEqualTo(UnmatchedMention.OPEN);
+
         assertThat(states()).containsExactly(ActionState.FAILED, ActionState.PENDING, ActionState.PENDING);
         assertThat(entries.chain(chain)).isEmpty();
         verifyNoInteractions(tracker);
@@ -181,7 +194,8 @@ class TriageServiceTest {
 
         assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam")).hasMessageContaining("is in the tracker CKA used");
         assertThat(triage.accept(List.of(1L), "Sam").getFirst().state()).isEqualTo(ActionState.APPLIED);
-        triage.link(1, "150", "Sam");
+        sameTracker = (_, _) -> true;
+        service(entries, tracker).link(1, "150", "Sam");
         assertThat(store.tracker(3)).contains("github acme/shop");
 
         when(tracker.tracker()).thenThrow(new IllegalStateException("There is no such provider"));
@@ -207,6 +221,11 @@ class TriageServiceTest {
         store.decide("default", 2, false, Decider.human("Sam"), false);
         store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
         assertThat(states()).containsExactlyInAnyOrder(ActionState.REJECTED, ActionState.PENDING);
+
+        // One that somebody accepted, and that then failed, is theirs to retry.
+        jdbc.update("UPDATE action SET state = 'FAILED', decided_by = 'Sam' WHERE id = 4");
+        store.addAction("default", chain, about("150", "github acme/shop"), ActionState.PENDING, null);
+        assertThat(store.tracker(4)).contains("github acme/other");
     }
 
     private static Action about(String ticket, String tracker) {
@@ -226,7 +245,9 @@ class TriageServiceTest {
     void aLinkIsNotTakenForAnOldComment() {
         store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
         store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
-        sameTracker = (_, _) -> false;
+        // The meeting was judged again after the tracker changed: the mention is new, the comment is not.
+        jdbc.update("UPDATE action SET created_at = 1000");
+        sameTracker = (_, at) -> at.toEpochMilli() > 1000;
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.link(1, "149", "Sam"))

@@ -122,7 +122,7 @@ class ConfigurationControllerTest {
         assertThat(versions()).hasSize(1);
 
         assertThat(browser.post(PROPOSALS + "/1/approve", "{}").statusCode()).isEqualTo(200);
-        assertThat(finished(1).get("state").asString()).isEqualTo("LIVE");
+        assertThat(finished(1).get("state").asString()).isEqualTo("SWITCHED");
         assertThat(pipeline.current("default").settings().getProperty("cka.decision.max-automatic-comments"))
                 .isEqualTo("5");
         assertThat(versions()).containsExactly("settings", PAT);
@@ -193,7 +193,9 @@ class ConfigurationControllerTest {
             cka.jev.url                         | https://evil.example | a setting that cannot be proposed
             cka.vault.path                      | /tmp/elsewhere       | a setting that cannot be proposed
             cka.provider.knowledge              | none                 | a setting that cannot be proposed
-            cka.provider.capture                | google-drive         | a setting that cannot be proposed
+            cka.provider.capture                | google-drive         | cka.capture.google-drive.client-id
+            cka.capture.google-drive.client-id  | another              | a setting that cannot be proposed
+            cka.capture.google-drive.folder-id  | https://evil.example | the last part of the folder's address
             spring.datasource.password          | rabbit               | a setting that cannot be proposed
             cka.provider.workitem               | sk-ant-pasted-here   | one of: none, github
             cka.workitem.github.repository      | https://evil.example | owner/name
@@ -201,7 +203,14 @@ class ConfigurationControllerTest {
             cka.decision.trigger-phrase         | sk-ant-pasted-here   | looks like a key
             cka.decision.trigger-phrase         | 'hey\u202EAKC'       | letters, digits and punctuation
             cka.decision.max-automatic-comments | -1                   | a number from 0
-            cka.llm.timeout-seconds             | 0                    | a number of seconds from 1
+            cka.decision.trigger-phrase         | 'hey CKA\u3164'     | letters, digits and punctuation
+            cka.decision.trigger-phrase         | 'he\u034Fy CKA'     | letters, digits and punctuation
+            cka.decision.trigger-phrase         | hey sk-ant-api03-0123456789abcdef | looks like a key
+            cka.workitem.github.repository      | acme/ghp_0123456789abcdefghij     | looks like a key
+            cka.workitem.github.repository      | ../..                | owner/name
+            cka.workitem.github.repository      | acme/..              | owner/name
+            cka.llm.max-tokens                  | 999                  | a number from 1000
+            cka.llm.timeout-seconds             | 9                    | a number of seconds from 10
             cka.comment.include-excerpt         | perhaps              | true or false
             cka.provider.llm                    | langchain4j          | cka.llm.api-key
             cka.decision.max-automatic-comments | 10                   | changes nothing

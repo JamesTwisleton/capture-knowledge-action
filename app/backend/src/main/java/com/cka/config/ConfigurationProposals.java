@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Changing the pipeline's settings while CKA runs (T25): somebody proposes, a person approves, CKA checks every
- * connection, and only then uses them. Until that last step nothing has changed.
+ * connection but the note store, and only then uses them. Until that last step nothing has changed.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -44,9 +44,13 @@ public class ConfigurationProposals {
     private static final String ID = PipelineConfiguration.PIPELINE_ID;
     private static final TypeReference<Map<String, String>> CHANGES = new TypeReference<>() {};
 
+    /** Letters and marks that Unicode has shown as nothing at all. */
+    private static final String INVISIBLE =
+            "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164\\uFE00-\\uFE0F\\uFFA0" + "\\x{E0100}-\\x{E01EF}";
+
     private static final String PROVIDER = "one of the providers CKA has, or none";
     private static final String MODEL = "a model's name";
-    private static final String SECONDS = "a number of seconds from 1 to 9999";
+    private static final String SECONDS = "a number of seconds from 10 to 9999";
 
     /**
      * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; and where
@@ -61,16 +65,20 @@ public class ConfigurationProposals {
             entry("cka.provider.decision", new Allowed(".*", PROVIDER)),
             entry("cka.provider.workitem", new Allowed(".*", PROVIDER)),
             entry("cka.llm.model", new Allowed("[\\w.:-]{1,100}", MODEL)),
-            entry("cka.llm.max-tokens", new Allowed("[1-9]\\d{0,5}", "a number from 1 to 999999")),
-            entry("cka.llm.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS)),
+            entry("cka.llm.max-tokens", new Allowed("[1-9]\\d{3,5}", "a number from 1000 to 999999")),
+            entry("cka.llm.timeout-seconds", new Allowed("[1-9]\\d{1,3}", SECONDS)),
             entry("cka.jev.model", new Allowed("[\\w.:-]{1,100}", MODEL)),
-            entry("cka.jev.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS)),
-            entry("cka.workitem.github.repository", new Allowed("[\\w.-]{1,100}/[\\w.-]{1,100}", "owner/name")),
+            entry("cka.jev.timeout-seconds", new Allowed("[1-9]\\d{1,3}", SECONDS)),
+            entry(
+                    "cka.workitem.github.repository",
+                    new Allowed("(?!\\.\\.?/)[\\w.-]{1,100}/(?!\\.\\.?$)[\\w.-]{1,100}", "owner/name")),
             entry("cka.comment.include-excerpt", new Allowed("true|false", "true or false")),
-            // No invisible characters: what a person approves is what they see.
+            // Without the letters and marks that show as nothing, or a person approves more than they see.
             entry(
                     "cka.decision.trigger-phrase",
-                    new Allowed("[\\p{L}\\p{M}\\p{N}\\p{P} ]{0,100}", "up to 100 letters, digits and punctuation")),
+                    new Allowed(
+                            "[\\p{L}\\p{M}\\p{N}\\p{P} &&[^" + INVISIBLE + "]]{0,100}",
+                            "up to 100 letters, digits and punctuation")),
             entry("cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999")));
 
     private final LivePipeline pipeline;
@@ -88,12 +96,16 @@ public class ConfigurationProposals {
     /** For all the connections together. */
     private final Duration limit;
 
+    /** Whether one is really being checked, whatever the database says. */
+    private boolean checking;
+
     private record Allowed(String pattern, String expected) {}
 
+    /** SWITCHED means that CKA did go over to it, and perhaps to another since. */
     public enum State {
         PROPOSED,
         CHECKING,
-        LIVE,
+        SWITCHED,
         FAILED,
         DISCARDED
     }
@@ -128,10 +140,11 @@ public class ConfigurationProposals {
     /** @param from {@code null} if it had no value */
     public record Change(String setting, String from, String to) {}
 
-    /** What was being checked when CKA stopped was not switched to. */
+    /** What was being checked when CKA stopped, or when the database could not be written, was not switched to. */
     void failInterrupted() {
-        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = 'CKA stopped while it was checking'"
-                + " WHERE state = 'CHECKING'");
+        jdbc.update(
+                "UPDATE configuration_proposal SET state = 'FAILED', reason = 'CKA was cut off while it was checking'"
+                        + " WHERE state = 'CHECKING'");
     }
 
     void stop() {
@@ -242,9 +255,12 @@ public class ConfigurationProposals {
      * @param person       never an assistant: this is the one step it must not take
      * @param includeOlder whether to capture what is in a new folder already, which costs a summary each
      */
-    public Proposal approve(long id, String person, boolean includeOlder) {
+    public synchronized Proposal approve(long id, String person, boolean includeOlder) {
         if (audit == null) {
             throw new Refused(Why.NOT_CONFIGURED, "CKA keeps no audit trail, so it cannot record who approved this");
+        }
+        if (!checking) {
+            failInterrupted(); // Or one whose end could not be saved would block every other until a restart.
         }
         // One at a time, or two could each be based on the version the other replaces.
         var claimed = jdbc.update("""
@@ -264,12 +280,23 @@ public class ConfigurationProposals {
                                     ? "The settings have changed since this was proposed. Propose it again"
                                     : "CKA is checking another proposal. Wait until it has finished";
                         case CHECKING -> "CKA is checking this one already";
-                        case LIVE -> "This was approved already";
+                        case SWITCHED -> "This was approved already";
                         case DISCARDED -> "This was discarded. Propose it again";
                     });
         }
-        worker.execute(() -> checkAndSwitch(proposal, person, includeOlder));
+        checking = true;
+        worker.execute(() -> {
+            try {
+                checkAndSwitch(proposal, person, includeOlder);
+            } finally {
+                finished();
+            }
+        });
         return proposal;
+    }
+
+    private synchronized void finished() {
+        checking = false;
     }
 
     /** Withdraws one that is not in use. An assistant may: it changes nothing. */
@@ -285,7 +312,7 @@ public class ConfigurationProposals {
         if (discarded == 0 && proposal.state() != State.DISCARDED) {
             throw new Refused(
                     Why.CONFLICT,
-                    proposal.state() == State.LIVE
+                    proposal.state() == State.SWITCHED
                             ? "This was approved already. To go back, propose the old settings"
                             : "CKA is checking this one. Wait until it has finished");
         }
@@ -347,7 +374,12 @@ public class ConfigurationProposals {
                     person,
                     saveVersion -> transaction.executeWithoutResult(_ -> {
                         saveVersion.run();
-                        jdbc.update("UPDATE configuration_proposal SET state = 'LIVE' WHERE id = ?", proposal.id());
+                        var saved = jdbc.update(
+                                "UPDATE configuration_proposal SET state = 'SWITCHED' WHERE id = ? AND state = 'CHECKING'",
+                                proposal.id());
+                        if (saved == 0) { // The demo was reset meanwhile.
+                            throw new IllegalStateException("There is no such proposal any more");
+                        }
                         if (includeOlder) {
                             captured.include(older);
                         } else {
@@ -363,7 +395,7 @@ public class ConfigurationProposals {
             Thread.currentThread().interrupt(); // CKA is stopping. The next start says so.
         } catch (Throwable e) { // An Error too, or it would say CHECKING for ever and block every other.
             log.warn("Could not switch to proposal {}", proposal.id(), e);
-            // Without the message, which can come from any library and be about anything.
+            // The message is only in the log: it can come from any library, and few would help on the page.
             fail(
                     proposal.id(),
                     "CKA could not switch to these settings: " + e.getClass().getSimpleName());
@@ -371,7 +403,10 @@ public class ConfigurationProposals {
     }
 
     private void fail(long id, String reason) {
-        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ?", reason, id);
+        jdbc.update(
+                "UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ? AND state = 'CHECKING'",
+                reason,
+                id);
     }
 
     /** What is wrong with each connection that does not work. All are asked at once. */

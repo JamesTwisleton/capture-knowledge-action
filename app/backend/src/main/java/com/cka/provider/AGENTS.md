@@ -73,8 +73,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **Only capture still goes by the settings file**, even after a restart. Anything else that outlives an event asks again, or is told
-  by `PipelineProviders.onEachChange`.
+- **Only capture still goes by the settings file**, even after a restart. Anything else that outlives an event
+  asks again, or is told by `PipelineProviders.onEachChange`.
 - **Do not let a second kind of store be chosen while CKA runs before T24.** Every note in the old one would look
   deleted, and up to three would be captured again.
 

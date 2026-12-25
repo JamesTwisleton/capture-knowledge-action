@@ -16,6 +16,7 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
@@ -62,7 +63,11 @@ class LivePipelineTest {
         "cka.llm.api-key=" + SECRET,
         "TYPESAFE_API_KEY=" + SECRET,
         "GITHUB_ISSUES_REPOSITORY=acme/shop",
-        "GITHUB_ISSUES_TOKEN=" + SECRET
+        "GITHUB_ISSUES_TOKEN=" + SECRET,
+        "GOOGLE_DRIVE_FOLDER_ID=a-folder",
+        "GOOGLE_CLIENT_ID=a-client",
+        "GOOGLE_CLIENT_SECRET=" + SECRET,
+        "GOOGLE_REFRESH_TOKEN=" + SECRET
     };
 
     /** Every factory in the application, so a new provider is in these tests by existing. */
@@ -73,7 +78,7 @@ class LivePipelineTest {
                     @ComponentScan.Filter(
                             type = FilterType.REGEX,
                             pattern =
-                                    "com\\.cka\\.provider\\.(llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
+                                    "com\\.cka\\.provider\\.(capture|llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
     static class EveryProvider {}
 
     private final ConfigurationVersions versions = mock(ConfigurationVersions.class);
@@ -93,6 +98,7 @@ class LivePipelineTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(LivePipeline.class, ClockConfiguration.class, EveryProvider.class)
             .withBean(PromptStore.class, () -> mock(PromptStore.class))
+            .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
             .withBean(ConfigurationVersions.class, () -> versions);
 
     @Test
@@ -328,7 +334,8 @@ class LivePipelineTest {
 
             broken.set(false);
             seen.clear();
-            doThrow(new IllegalStateException("Disk full")).when(versions).add(any(), any(), any(), any());
+            // An Error too: it must not leave settings in use that nothing records.
+            doThrow(new NoClassDefFoundError("Disk full")).when(versions).add(any(), any(), any(), any());
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
                     .hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
