@@ -83,9 +83,10 @@ The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, 
   | Afterwards | Still in RabbitMQ's files? |
   |---|---|
   | 200 more messages handled | Yes |
-  | 1, 20 or 60 more, then a restart | Yes |
+  | 0, 1 or 20 more, then a restart | Yes |
   | 200 more, then a restart | No |
-  | A limit of 1 MB on its log, or the older kind of queue | No better |
+  | With a limit of 1 MB on its log: 60 more, then a restart | Yes |
+  | With the older kind of queue: 40 more, then a restart | Yes |
 
   So a quiet installation keeps it, and nobody can say for how long. Sending only an ID would cure it, but every step,
   retry and saved failure reads the transcript from the message today, so it is a change of its own.
