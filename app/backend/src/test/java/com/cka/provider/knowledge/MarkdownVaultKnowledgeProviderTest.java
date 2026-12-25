@@ -311,7 +311,20 @@ class MarkdownVaultKnowledgeProviderTest {
     void theNoteLinksBackToTheRecording() throws IOException {
         var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
-        assertThat(textOf(page)).contains("https://drive.google.com/file/d/abc123");
+        assertThat(textOf(page)).contains("[Recording](https://drive.google.com/file/d/abc123");
+    }
+
+    @Test
+    @DisplayName("A dropped file is named and is no link, because its address opens nothing for whoever reads the note")
+    void aLocalSourceIsNoLink() throws IOException {
+        var dropped = CapturedContent.builder()
+                .sourceUri("file:///data/transcripts/Sprint%20Retro.vtt")
+                .title("Retro")
+                .contentType("Retro")
+                .transcript("Priya: 142 is merged.")
+                .build();
+
+        assertThat(textOf(provider().store("default", dropped, SUMMARY))).contains("· From `Sprint Retro.vtt`\n");
     }
 
     @Test

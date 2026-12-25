@@ -30,6 +30,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.capture.recapture-deleted-notes",
             "cka.capture.google-drive.folder-id",
             "cka.capture.google-drive.client-id",
+            "cka.capture.local-folder.path",
             "cka.llm.vendor",
             "cka.llm.model",
             "cka.llm.max-tokens",

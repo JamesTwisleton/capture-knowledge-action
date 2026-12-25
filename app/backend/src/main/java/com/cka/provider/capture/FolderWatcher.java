@@ -14,10 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.NestedExceptionUtils;
-import org.springframework.stereotype.Component;
 
 /**
  * The folder watcher (T09): looks at a {@link MeetingSource} on an interval and hands on each new
@@ -27,8 +24,6 @@ import org.springframework.stereotype.Component;
  * reachable webhook and the MVP runs on somebody's laptop (PRD 7.2).
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 public class FolderWatcher implements ContentListener {
 
     private final MeetingSource source;
@@ -42,8 +37,7 @@ public class FolderWatcher implements ContentListener {
      * name, and lets a test ask for 20ms without the production path carrying a unit it never
      * uses.
      */
-    public FolderWatcher(
-            MeetingSource source, CapturedItems captured, @Value("${cka.capture.poll-interval}") Duration interval) {
+    public FolderWatcher(MeetingSource source, CapturedItems captured, Duration interval) {
         this.source = source;
         this.captured = captured;
         this.interval = interval;
@@ -78,7 +72,7 @@ public class FolderWatcher implements ContentListener {
     @Override
     public void listen(Consumer<CapturedContent> onContent) {
         polling.scheduleWithFixedDelay(() -> pollOnce(onContent), 0, interval.toMillis(), TimeUnit.MILLISECONDS);
-        log.info("Watching the recordings folder every {}s", interval.toSeconds());
+        log.info("Looking for new meetings every {}s", interval.toSeconds());
     }
 
     /**
@@ -129,7 +123,7 @@ public class FolderWatcher implements ContentListener {
             meetings = source.meetings();
         } catch (Exception e) {
             // Nothing to iterate, so the poll is over.
-            log.warn("Could not read the recordings folder; will try again next poll: {}", reasonFor(e));
+            log.warn("Could not look for new meetings; will try again next poll: {}", reasonFor(e));
             status = new PollingStatus(status.polls() + 1, status.captured(), Instant.now());
             return;
         }

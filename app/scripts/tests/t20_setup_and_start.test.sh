@@ -132,6 +132,11 @@ cp "$tmp/approving" "$app/scripts/google-consent.sh"
 answer '' '' '' '' '' '' '' '' y
 check "the next run asks Google again" compose_reads CKA_PROVIDER_CAPTURE google-drive
 
+fresh
+echo CKA_PROVIDER_CAPTURE=local-folder >>"$app/.env"
+answer '' '' '' '' '' first-client first-secret '' n
+check "a new Google client leaves a local folder on" compose_reads CKA_PROVIDER_CAPTURE local-folder
+
 # --- An answer CKA could not use is asked for again.
 fresh
 answer 'two words' '' '' '' github.com/name https://github.com/owner/name.git "duck's" 'back\slash' 'rubber duck'

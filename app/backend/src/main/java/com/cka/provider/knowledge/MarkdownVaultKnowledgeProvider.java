@@ -6,6 +6,7 @@ import com.cka.core.Summary;
 import com.cka.provider.ProviderHealth;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
@@ -468,6 +469,13 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
     }
 
+    /** Of a file dropped into a folder only the name, because its address means nothing to whoever reads the note. */
+    private static String source(String uri) {
+        return uri.startsWith("file:")
+                ? "From `" + Path.of(URI.create(uri)).getFileName().toString().replaceAll("[`\\s]", " ") + "`"
+                : "[Recording](" + uri + ")";
+    }
+
     /**
      * The note itself. Front matter first, because Obsidian only reads properties from the very
      * top of a file; then the summary, which is what a person came for; then the transcript it
@@ -509,9 +517,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                         CapturedContent.UNKNOWN_CONTENT_TYPE.equals(content.contentType())
                                 ? "Capture type: unknown, used default summary prompt"
                                 : "Capture type: [[" + content.contentType() + "]]")
-                .append(" · [Recording](")
-                .append(content.sourceUri())
-                .append(")\n\n");
+                .append(" · ")
+                .append(source(content.sourceUri()))
+                .append("\n\n");
 
         // In the note as well as the front matter: the front matter is for Obsidian's property
         // panel and for searching, and this is for the person reading the page, who should not

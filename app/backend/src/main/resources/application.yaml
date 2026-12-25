@@ -231,6 +231,9 @@ cka:
       client-id: ${GOOGLE_CLIENT_ID:}
       client-secret: ${GOOGLE_CLIENT_SECRET:}
       refresh-token: ${GOOGLE_REFRESH_TOKEN:}
+    # A folder a person drops .vtt and .txt transcripts into (T24). Relative by default, as the vault is.
+    local-folder:
+      path: ${TRANSCRIPTS_PATH:../data/transcripts}
 
   # How the LLM provider reaches a model (T12).
   llm:
