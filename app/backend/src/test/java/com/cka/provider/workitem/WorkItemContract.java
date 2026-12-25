@@ -38,6 +38,9 @@ abstract class WorkItemContract {
 
     abstract WorkItemProvider provider();
 
+    /** {@link #TOKEN} as the provider sends it, which may be encoded. */
+    abstract String credential();
+
     /** Adds an open ticket and returns its id. */
     abstract String addTicket(String title);
 
@@ -283,7 +286,7 @@ abstract class WorkItemContract {
                     .extracting(ProviderHealth::detail)
                     .asString()
                     .contains(String.valueOf(status))
-                    .doesNotContain("words", TOKEN);
+                    .doesNotContain("words", TOKEN, credential());
         }
         stopTheTracker();
         assertThat(provider().checkHealth().up()).isFalse();
@@ -310,8 +313,10 @@ abstract class WorkItemContract {
         }
 
         // Proves the capture was listening, without which the next line would pass on silence.
-        assertThat(output.getAll()).contains("Writing [").doesNotContain(TOKEN);
-        assertThat(thrown.toString()).contains("Bad credentials", "502").doesNotContain(TOKEN.substring(0, 10));
+        assertThat(output.getAll()).contains("Writing [").doesNotContain(TOKEN, credential());
+        assertThat(thrown.toString())
+                .contains("Bad credentials", "502")
+                .doesNotContain(TOKEN.substring(0, 10), credential());
     }
 
     static MeetingComment about(String meeting) {

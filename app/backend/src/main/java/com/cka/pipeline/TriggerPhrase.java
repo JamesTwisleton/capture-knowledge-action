@@ -43,8 +43,12 @@ public final class TriggerPhrase {
                 ? Pattern.quote(workItemId)
                 : project
                         // Or "P 234" would be P2-34.
-                        + (Character.isDigit(key.group(1).charAt(key.group(1).length() - 1)) ? "[\\s#-]+" : "[\\s#-]*")
-                        + "(?:number\\s+)?" + key.group(2);
+                        + (Character.isDigit(key.group(1).charAt(key.group(1).length() - 1))
+                                ? "(?:-|[\\s#]+)"
+                                : "(?:-|[\\s#]*)")
+                        + "(?:(?:number|ticket|issue)\\s+)?" + key.group(2)
+                        // "CKA 4 2" is not CKA-4.
+                        + "(?!(?<=\\s\\p{N})\\s\\p{N})";
         // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142.
         return Pattern.compile(
                         "(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:])" + id + "(?![\\p{L}\\p{N}_]|[-.,:]\\p{N})",

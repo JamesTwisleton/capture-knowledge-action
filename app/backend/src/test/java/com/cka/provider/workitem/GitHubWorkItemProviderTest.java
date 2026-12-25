@@ -41,6 +41,11 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
     }
 
     @Override
+    String credential() {
+        return TOKEN;
+    }
+
+    @Override
     String addTicket(String title) {
         var number = github.issues.size() + 1;
         github.addIssue(number, title);

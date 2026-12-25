@@ -41,8 +41,9 @@ final class SpokenNumbers {
     private static final String OTHERS = "(?:" + LARGE + "|zero|nought)" + END;
     /** Not a dash with spaces, which starts a new thought: "ticket forty - two of us agreed". */
     private static final String JOIN = "(?:\\s+|-)";
-    /** "Oh" only before another number, so that "one forty, oh no" is 140. */
-    private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=" + JOIN + COUNTING + "))";
+    /** "Oh" only before another number or the end of a clause, so that "one forty oh no" is 140. */
+    private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=(?:" + JOIN + "oh?)*(?:" + JOIN
+            + COUNTING + "|\\s*(?:[.,;:?!]|$))))";
 
     /**
      * As many number words as there are, or none: possessive, so that it never settles for some of them. Words
@@ -51,10 +52,11 @@ final class SpokenNumbers {
     private static final Pattern WORDS = Pattern.compile(
             "(?<![\\p{L}\\p{N}_])(?<!\\bpoint\\s)(?<!\\p{N}[\\s-])"
                     + "(?:" + COUNTING + "|" + OTHERS + "|a(?=\\s+(?:hundred|thousand)" + END + "))"
-                    + "(?:(?:" + JOIN + "|(?<=" + LARGE + ")(?:\\s+and|,)\\s+)" + NEXT + ")*+"
-                    + "(?!-\\p{L}|\\s+(?:point|per\\s?cent)" + END
+                    + "(?:(?:" + JOIN + "|(?<=" + LARGE + ")\\s+and\\s+|(?<=thousand),\\s+)" + NEXT + ")*+"
+                    + "(?!-\\p{L}|\\s+(?:point|per\\s?cent|double|triple|hundredth|thousandth)" + END
                     + "|" + JOIN + "\\p{N}|(?<=" + LARGE + ")\\s+and\\s+\\p{N}"
-                    + "|(?<=ty)\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)" + END + ")",
+                    + "|(?<=ty|hundred|thousand)(?:\\s+and)?\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)"
+                    + END + ")",
             Pattern.CASE_INSENSITIVE);
 
     /** Three or more, because two may well be two numbers: "7 2 days ago". */
@@ -75,10 +77,11 @@ final class SpokenNumbers {
      */
     static String asDigits(String text, String project) {
         var introduction = Pattern.compile(
-                "(?:" + TICKET_WORDS + (project == null ? "" : "|" + project) + ")[\\s#:,-]*$",
+                "(?:" + TICKET_WORDS + (project == null ? "" : "|" + project) + ")(?:-|[\\s#:]*)$",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         // Transcribers and editors write several hyphens and spaces. A long dash is no hyphen.
-        var plain = text.replaceAll("[\\p{Pd}&&[^\u2014\u2015]]", "-").replaceAll("\\p{Z}", " ");
+        var plain = text.replaceAll("(?<=\\p{L})[\\p{Pd}&&[^\u2014\u2015]](?=\\p{L})", "-")
+                .replaceAll("\\p{Z}", " ");
         var joined = SPACED_DIGITS.matcher(plain).replaceAll(run -> run.group().replaceAll("\\s", ""));
         return WORDS.matcher(joined).replaceAll(run -> digits(run, joined, introduction));
     }
