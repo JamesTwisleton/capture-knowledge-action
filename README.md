@@ -12,6 +12,8 @@
 
 **▶ [See the product site](https://jamestwisleton.github.io/capture-knowledge-action/)** — the value proposition in plain language, linking through to a click-through demo of journeys J1, J4, J5 and J7 with fabricated data. No install required.
 
+**▶ [Set CKA up](docs/setup.md)** — from nothing to your first meeting, on your own computer.
+
 ---
 
 ## How to review this document
@@ -282,6 +284,7 @@ Sections 1–6 above are the product statement and user journeys — the primary
 | 14 | [Landing page](docs/prd/14-landing-page.md) | The GitHub Pages product front door |
 | 15 | [Decision log](docs/prd/15-decision-log.md) | How we got here, in order |
 | 16–17 | [Open questions and next steps](docs/prd/16-17-open-questions-and-next-steps.md) | What's still unresolved, what happens next |
+| — | [MCP specification](docs/mcp-spec.md) | The tools an AI assistant finds in CKA, and what an MCP server has to offer to be one of its providers |
 | — | [MVP ticket breakdown](docs/prd/mvp-tickets.md) | The 23 tickets of the MVP, in order, with acceptance criteria — tracked as epic [#1](https://github.com/JamesTwisleton/capture-knowledge-action/issues/1). Delivery planning rather than a PRD section |
 | — | [MVP demo script](docs/prd/demo-script.md) | The script for the demo recording, doubling as the MVP test plan (T21). Delivery material rather than a PRD section |
 | — | [Changelog](docs/prd/changelog.md) | Version history of this document |

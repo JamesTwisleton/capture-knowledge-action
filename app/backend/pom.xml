@@ -61,6 +61,12 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- Gives /actuator/prometheus, the metrics an operator's own Prometheus reads (T27). -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- Spring AMQP: the RabbitMQ client, connection management and listener containers
              behind the EventBus provider (T07). Publishing and subscribing are the whole of
              PRD 8.1's interface, so nothing here is wrapped or re-abstracted. -->
