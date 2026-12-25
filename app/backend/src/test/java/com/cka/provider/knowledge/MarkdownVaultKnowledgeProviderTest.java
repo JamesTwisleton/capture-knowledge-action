@@ -499,6 +499,19 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("A vault that cannot say which one it is gets no note, however often it is tried")
+    void noNoteWithoutAnId() throws IOException {
+        Files.createDirectory(vault.resolve(".cka-vault-id"));
+
+        assertThatThrownBy(() -> provider().store("default", content("Retro"), SUMMARY))
+                .isInstanceOf(UncheckedIOException.class);
+
+        try (var files = Files.list(vault)) {
+            assertThat(files).containsExactly(vault.resolve(".cka-vault-id"));
+        }
+    }
+
+    @Test
     @DisplayName("A stored note leaves nothing else in the vault but its hidden ID")
     void aStoredNoteLeavesNothingElseInTheVault() throws IOException {
         // The note is written to a temporary file and moved into place, so the vault must hold

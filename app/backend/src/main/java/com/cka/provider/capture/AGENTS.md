@@ -24,7 +24,7 @@ happens when that fails is `FolderWatcher`'s, for every source.
   meeting gets there.
 - **A meeting is known by `CapturedContent.sourceId`, never by its title** (T24): the provider's name, a
   colon, and an ID of its own. It must stay the same when a file arrives later or is moved, and differ for
-  two meetings with one title. Meet has no such ID. A title with a date in it will do; one without also
+  two meetings with one title. Meet has no such ID. A title with Meet's date and time in it will do; any other also
   needs the folder it is in. So moving an undated meeting to another folder captures it again, and two
   undated ones with one name in one folder count as one.
 - **A meeting captured before T24 is recorded under its title alone**, so `Found.sourceIdBefore` is looked up

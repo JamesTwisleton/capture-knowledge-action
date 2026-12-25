@@ -97,9 +97,11 @@ public class RecaptureDeletedNotes {
     void reconcileOnce() {
         try {
             var knowledge = providers.current(pipelineId).knowledge();
-            // The store is asked only once it has a note, because a vault does not exist before its first.
-            var stored = captured.stored().stream()
-                    .filter(note -> knowledge != null && note.store().equals(knowledge.storeId()))
+            var everywhere = captured.stored();
+            // Not asked before the first note, because until then the vault may not exist.
+            var here = knowledge == null || everywhere.isEmpty() ? null : knowledge.storeId();
+            var stored = everywhere.stream()
+                    .filter(note -> note.store().equals(here))
                     .collect(Collectors.toMap(StoredCapture::pageId, Function.identity()));
             var missingBefore = missingLastTime;
             missingLastTime = Set.of();

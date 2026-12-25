@@ -201,9 +201,12 @@ class AssistantTools {
             var written = store.pages(PipelineConfiguration.PIPELINE_ID);
             var knowledge = ProviderSet.required(
                     providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
-            // One from before T24 does not say where it is, so it is listed, and reading it may say it has gone.
+            // Without one that says where it is there is nothing to ask, and the vault may not exist yet.
+            var current = written.stream().allMatch(page -> page.store() == null) ? null : knowledge.storeId();
+            // One from before T24 does not say, so it is listed, and reading it may say it has gone. So may reading
+            // any other, while something in the store cannot be read.
             var here = written.stream()
-                    .filter(page -> page.store() == null || page.store().equals(knowledge.storeId()))
+                    .filter(page -> page.store() == null || page.store().equals(current))
                     .toList();
             var ids = here.stream()
                     .filter(page -> page.store() != null)
