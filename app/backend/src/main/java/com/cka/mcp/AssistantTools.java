@@ -15,7 +15,6 @@ import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.ProviderSet;
-import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.capture.PollingStatus;
 import com.cka.provider.capture.UnstoredCapture;
@@ -23,7 +22,6 @@ import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
-import com.cka.provider.triage.TriagedMeeting;
 import com.cka.provider.triage.UnmatchedMention;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
@@ -31,6 +29,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -69,7 +68,6 @@ class AssistantTools {
 
     private static final String MEETING_ID = "A meetingId from another CKA tool";
 
-    private final CapturedItems captured;
     private final FailedSteps failed;
     private final PipelineProviders providers;
     private final Meetings meetings;
@@ -200,27 +198,26 @@ class AssistantTools {
                     String title) {
         var wanted = title.toLowerCase(Locale.ROOT);
         return answer(() -> {
-            // People keep notes of their own in the same place, and those are not the assistant's to see.
-            var ours = captured.allTitles();
-            if (ours.isEmpty()) {
-                // Nothing to find, and the vault may not exist yet, which reading it would report as an error.
-                return new Notes(List.of(), true, false);
-            }
+            var written = store.pages(PipelineConfiguration.PIPELINE_ID);
             var knowledge = ProviderSet.required(
                     providers.current(PipelineConfiguration.PIPELINE_ID).knowledge(), "cka.provider.knowledge");
-            var stored = knowledge.storedTitles(PipelineConfiguration.PIPELINE_ID);
-            // Newest first, so a meeting captured twice is its later capture, whose note is the one there.
-            var ids = store.meetings(PipelineConfiguration.PIPELINE_ID, Integer.MAX_VALUE).stream()
-                    .filter(meeting -> meeting.state() == TriagedMeeting.State.STORED)
-                    .collect(Collectors.toMap(TriagedMeeting::title, TriagedMeeting::chainId, (newer, older) -> newer));
-            var found = stored.titles().stream()
-                    .filter(ours::contains)
-                    .filter(candidate -> candidate.toLowerCase(Locale.ROOT).contains(wanted))
-                    .map(candidate -> FoundNote.of(candidate, ids.get(candidate)))
-                    .sorted(Comparator.comparing(FoundNote::capturedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                            .thenComparing(FoundNote::quotedTitle))
+            // Without one that says where it is there is nothing to ask, and the vault may not exist yet.
+            var current = written.stream().allMatch(page -> page.store() == null) ? null : knowledge.storeId();
+            // One from before T24 does not say, so it is listed, and reading it may say it has gone. So may reading
+            // any other, while something in the store cannot be read.
+            var here = written.stream()
+                    .filter(page -> page.store() == null || page.store().equals(current))
                     .toList();
-            return new Notes(first(found, Function.identity()), stored.complete(), found.size() > MOST);
+            var ids = here.stream()
+                    .filter(page -> page.store() != null)
+                    .map(TriageStore.Page::id)
+                    .collect(Collectors.toSet());
+            var deleted = ids.isEmpty() ? Set.of() : knowledge.deleted(PipelineConfiguration.PIPELINE_ID, ids);
+            var found = here.stream()
+                    .filter(page -> page.title().toLowerCase(Locale.ROOT).contains(wanted))
+                    .filter(page -> !deleted.contains(page.id()))
+                    .toList();
+            return new Notes(first(found, FoundNote::of), found.size() > MOST);
         });
     }
 
@@ -271,8 +268,8 @@ class AssistantTools {
             description = "Lists what went wrong, or may have. failedSteps: steps CKA could not finish for a meeting,"
                     + " which are summarise, knowledge (writing the note), action (looking for tickets), audit and"
                     + " triage (recording what happened). failedItems: comments and closes that did not reach the"
-                    + " ticket, or may not have. meetingsWithoutNotes: captured, with no note seen and no known"
-                    + " failure. A recent one may still be being summarised, or just have its note; an old one probably failed, or"
+                    + " ticket, or may not have. meetingsWithoutNotes: captured, with no note yet and no known"
+                    + " failure. A recent one may still be being summarised; an old one probably failed, or"
                     + " summarising was switched off. Use it when somebody asks what failed or why a meeting is"
                     + " missing. It does not say why a step failed, and leaves out a note deleted later and a failure"
                     + " whose meeting is unknown: CKA itself keeps both." + QUOTED,
@@ -451,21 +448,13 @@ class AssistantTools {
         }
     }
 
-    /** @param everyNoteWasRead false when a note could not be read, so a missing title proves nothing */
-    record Notes(List<FoundNote> notes, boolean everyNoteWasRead, boolean thereAreMore) {}
+    record Notes(List<FoundNote> notes, boolean thereAreMore) {}
 
-    /** @param meetingId missing for a meeting captured before CKA kept a list of them */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    record FoundNote(
-            String quotedTitle,
-            @Nullable UUID meetingId,
-            @Nullable Instant capturedAt) {
+    record FoundNote(String quotedTitle, UUID meetingId, Instant capturedAt) {
 
-        static FoundNote of(String title, UUID chainId) {
+        static FoundNote of(TriageStore.Page page) {
             return new FoundNote(
-                    title,
-                    chainId,
-                    chainId == null ? null : Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(chainId)));
+                    page.title(), page.chainId(), Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(page.chainId())));
         }
     }
 
