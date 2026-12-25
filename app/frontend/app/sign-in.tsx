@@ -96,7 +96,7 @@ export function SignIn() {
         <button
           className="btn"
           onClick={() => {
-            says.current?.focus(); // The button is about to go, and the keyboard's place with it.
+            says.current?.focus(); // The button is about to go, and in Safari the keyboard's place with it.
             refresh();
           }}
         >

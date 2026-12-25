@@ -294,7 +294,7 @@ test('a touch that the back end did not hear of is told again', async ({ page })
   await told;
 });
 
-test('a touch from before the page was hidden does not count when it comes back', async ({ page }) => {
+test('a touch counts as the page is hidden, and not when it comes back', async ({ page }) => {
   const told: string[] = [];
   page.on('request', (request) => saysActive(request) && told.push(request.url()));
   await page.goto('/');
@@ -305,8 +305,18 @@ test('a touch from before the page was hidden does not count when it comes back'
       Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
+  // Told as the page goes, or it would count for nothing.
   await page.keyboard.press('Control');
   await show(true);
+  await expect.poll(() => told.length).toBe(1);
+
+  await page.route(`${BACK_END}/**`, (route) => route.abort());
+  await show(false);
+  await page.keyboard.press('Control');
+  await show(true);
+  await settle(page);
+  await page.unroute(`${BACK_END}/**`);
+  told.length = 0;
   await page.clock.runFor(60_000);
   const asked = page.waitForRequest(ME);
   await show(false);

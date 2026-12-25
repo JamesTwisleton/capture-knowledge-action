@@ -232,7 +232,8 @@ class SignInLimitsTest {
 
         new SignInLimits(clock).start(session);
 
-        assertThat(Duration.ofSeconds(session.getMaxInactiveInterval())).isGreaterThan(SignInLimits.LONGEST);
+        assertThat(Duration.ofSeconds(session.getMaxInactiveInterval()))
+                .isGreaterThan(Duration.ofDays(3)); // A long weekend.
     }
 
     @Test

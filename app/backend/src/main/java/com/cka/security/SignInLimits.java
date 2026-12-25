@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +16,6 @@ import org.springframework.stereotype.Component;
  * <p>A session that has ended is kept, signed out, so that the page can be told why.
  */
 @Component
-@ConditionalOnWebApplication
 @RequiredArgsConstructor
 public class SignInLimits {
 

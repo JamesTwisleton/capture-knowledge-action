@@ -147,6 +147,10 @@ if (typeof window !== 'undefined') {
   for (const touch of ['pointerdown', 'click', 'keydown', 'wheel']) {
     window.addEventListener(touch, () => (touchedAt = Date.now()), { capture: true, passive: true });
   }
+  // A hidden page asks nothing, so a touch just before would count for nothing.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && touchedAt) request('/api/me').catch(() => {});
+  });
 }
 
 function learn(now: Me | null, because?: Limit) {
@@ -205,7 +209,6 @@ export class NotSent extends NoAccess {}
 /** Asks the back end. What it throws has a message a person can read. Given a body, it is a change. */
 export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS, method = 'POST'): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
-  // The back end signs out somebody who does nothing. Pages ask by themselves, so it has to be told who did.
   const touch = touchedAt;
   touchedAt = 0;
   let response: Response;
