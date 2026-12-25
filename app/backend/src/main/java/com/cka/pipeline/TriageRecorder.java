@@ -1,5 +1,6 @@
 package com.cka.pipeline;
 
+import com.cka.core.Action;
 import com.cka.core.Mention;
 import com.cka.core.event.ActionApplied;
 import com.cka.core.event.ActionFailed;
@@ -39,6 +40,15 @@ public class TriageRecorder {
         } catch (RuntimeException e) {
             log.warn("Could not list an unmatched mention [chain {}]", about.chainId(), e);
         }
+    }
+
+    /** Whether a person's "no" stands in the way. Throws if that cannot be read, so that nothing is posted. */
+    public boolean turnedDown(KnowledgeStored stored, Action action) {
+        return triage.turnedDown(
+                stored.pipelineId(),
+                stored.chainId(),
+                stored.knowledge().content().title(),
+                action);
     }
 
     private void record(PipelineEvent event) {
