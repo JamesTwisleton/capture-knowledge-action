@@ -81,7 +81,7 @@ test('nobody can move a line before they have seen what it would have changed', 
   await expect(button(page)).toBeDisabled();
   answer();
   await expect(line(page)).toContainText(
-    'In the last 30 days, what scored from 70% up to 90% was these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. CKA would have posted them all without asking, the rejected ones too, up to its limit for each meeting.',
+    'Comments that scored from 70% up to 90% in the last 30 days: 36 accepted, 2 rejected, 1 waiting, 4 posted without asking. CKA would have posted them all without asking, the rejected ones too, up to its limit for each meeting.',
   );
   await expect(button(page)).toBeEnabled();
   expect(state.asked).toEqual(['mention=0.7']);
@@ -90,7 +90,7 @@ test('nobody can move a line before they have seen what it would have changed', 
   // Another choice has another answer, and until that comes nothing can be pressed.
   state.held = new Promise(() => {});
   await choice(page).selectOption('75%');
-  await expect(line(page)).not.toContainText('In the last 30 days');
+  await expect(line(page)).not.toContainText('in the last 30 days');
   await expect(button(page)).toBeDisabled();
 });
 
@@ -109,7 +109,7 @@ test('a line is moved from where it was seen, and can be moved back', async ({ p
   await page.clock.runFor(600);
   await choice(page).selectOption('90%');
   await expect(line(page)).toContainText(
-    'what scored from 70% up to 90% was 4 comments that CKA posted, or tried to post, without asking. They would have waited for a person.',
+    'Comments that CKA posted without asking in the last 30 days, and that would have waited for a person: 4.',
   );
   await page.clock.runFor(600);
   await button(page).click();
@@ -125,15 +125,20 @@ test('raising the floor says what nobody would have seen, and lowering it what C
   await open(page, '/triage');
   await choice(page, FLOOR).selectOption('60%');
   await expect(line(page, FLOOR)).toContainText(
-    'In the last 30 days, what scored from 50% up to 60% was these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. And these unmatched mentions: 5 linked, 6 dismissed and 3 open. Nobody would have seen any of them, nor a spoken request to close one of those tickets.',
+    'Nobody would have seen these in the last 30 days, nor a spoken request to close one of their tickets. Comments: 36 accepted, 2 rejected, 1 waiting, 4 posted without asking. Unmatched mentions: 5 linked, 6 dismissed, 3 open.',
   );
   await choice(page, FLOOR).selectOption('30%');
-  await expect(line(page, FLOOR)).toContainText(`what scored from 30% up to 50% was, at least, these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. And these unmatched mentions: 5 linked, 6 dismissed and 3 open. CKA proposed only`);
+  await expect(line(page, FLOOR)).toContainText('CKA cannot say how many more it would show you, because it kept only what reached the line at the time. It may be many: every open ticket that scores 30% or more gets a proposal, after every meeting. From when the line was lower, it knows of these in the last 30 days. Comments: 36 accepted, 2 rejected, 1 waiting, 4 posted without asking. Unmatched mentions: 5 linked, 6 dismissed, 3 open.');
   state.counts = NONE;
   await choice(page, FLOOR).selectOption('25%');
-  await expect(line(page, FLOOR)).not.toContainText('at least');
+  await expect(line(page, FLOOR)).not.toContainText('From when');
+  await expect(line(page, FLOOR)).toContainText('It may be many: every open ticket that scores 25%');
+  await choice(page, FLOOR).selectOption('60%');
+  await expect(line(page, FLOOR)).toContainText('Nothing scored from 50% up to 60% in the last 30 days, so CKA cannot say what this would change.');
+  state.counts = { ...NONE, mentions: COUNTS.mentions };
+  await choice(page).selectOption('80%');
+  await expect(line(page)).toContainText('Nothing scored from 80% up to 90% in the last 30 days');
   await choice(page, FLOOR).selectOption('30%');
-  await expect(line(page, FLOOR)).toContainText('CKA proposed only what reached the line at the time, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores 30% or more gets a proposal');
   await page.clock.runFor(600);
   await button(page, FLOOR).click();
   await expect(line(page, FLOOR).getByRole('status')).toHaveText('It was set to 30%.');
@@ -154,7 +159,7 @@ test('when somebody else moves the line, what was chosen is forgotten', async ({
   await expect(button(page)).toBeDisabled();
 });
 
-test('a choice that the other line has passed is forgotten', async ({ page }) => {
+test('a choice that the other line has passed cannot be sent', async ({ page }) => {
   const state = await backEnd(page);
   await open(page, '/triage');
   await choice(page).selectOption('55%');
@@ -162,7 +167,7 @@ test('a choice that the other line has passed is forgotten', async ({ page }) =>
   state.lines = { ...state.lines, mentionFloor: 0.6 };
   await later(page);
   await expect(button(page)).toBeDisabled();
-  await expect(line(page)).not.toContainText('In the last 30 days');
+  await expect(line(page)).not.toContainText('in the last 30 days');
 });
 
 test('a move whose reply is lost is not called a failure once the line has moved', async ({ page }) => {

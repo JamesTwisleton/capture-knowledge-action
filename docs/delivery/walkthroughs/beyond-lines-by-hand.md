@@ -60,7 +60,7 @@ turned into advice.
 
 ## Still weak
 
-- **It counts answers given through an assistant** together with people's own, and says so.
+- **It counts answers given through an assistant** as that person's own, and says so.
 - **A recording captured again counts twice**, because CKA judged it twice.
 - **It counts every model's scores**, so after a change of model, part of the look back is about the old one.
 - **Moving a line starts the count for suggestions again**, so CKA is quiet about that line for a while.

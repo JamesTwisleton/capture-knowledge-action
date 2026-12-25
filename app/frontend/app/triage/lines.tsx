@@ -20,6 +20,9 @@ export function Lines() {
           <p className="muted">A close always waits for a person, however sure CKA is. Nothing here changes that.</p>
           <Line name="mention" title="To comment without asking" lines={now} refresh={lines.refresh} />
           <Line name="mentionFloor" title="To show you anything at all" lines={now} refresh={lines.refresh} />
+          <p className="muted small">
+            “Posted” includes what CKA tried to post and could not. An answer given through an assistant counts as that person’s.
+          </p>
         </>
       )}
     </Section>
@@ -107,19 +110,21 @@ function usePreview(name: Name, now: number, to?: number) {
 }
 
 function wouldHave(name: Name, { from, to, windowDays, comments, mentions }: MovePreview) {
-  const { accepted, rejected, waiting, automatic } = comments;
   const [low, high] = [from, to].sort((a, b) => a - b).map((line) => percent.format(line));
-  const scored = `In the last ${windowDays} days, what scored from ${low} up to ${high} was`;
-  const became = `these comments: ${accepted} accepted and ${rejected} rejected by people or their assistants, ${waiting} still waiting, and ${automatic} that CKA posted, or tried to post, without asking.`;
-  const unmatched = `And these unmatched mentions: ${mentions.linked} linked, ${mentions.dismissed} dismissed and ${mentions.open} open.`;
-  if (name === 'mention') {
-    return to < from
-      ? `${scored} ${became} CKA would have posted them all without asking${rejected ? ', the rejected ones too' : ''}, up to its limit for each meeting.`
-      : `${scored} ${automatic} comments that CKA posted, or tried to post, without asking. They would have waited for a person.`;
+  const days = `in the last ${windowDays} days`;
+  const counted = `${comments.accepted} accepted, ${comments.rejected} rejected, ${comments.waiting} waiting, ${comments.automatic} posted without asking`;
+  const both = `Comments: ${counted}. Unmatched mentions: ${mentions.linked} linked, ${mentions.dismissed} dismissed, ${mentions.open} open.`;
+  const nothing = ![...Object.values(comments), ...(name === 'mention' ? [] : Object.values(mentions))].some(Boolean);
+
+  if (name === 'mentionFloor' && to < from) {
+    const known = nothing ? '' : ` From when the line was lower, it knows of these ${days}. ${both}`;
+    return `CKA cannot say how many more it would show you, because it kept only what reached the line at the time. It may be many: every open ticket that scores ${low} or more gets a proposal, after every meeting.${known}`;
   }
-  // From before the line was raised to where it is.
-  const known = [...Object.values(comments), ...Object.values(mentions)].some(Boolean) ? `${scored}, at least, ${became} ${unmatched} ` : '';
-  return to > from
-    ? `${scored} ${became} ${unmatched} Nobody would have seen any of them, nor a spoken request to close one of those tickets.`
-    : `${known}CKA proposed only what reached the line at the time, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores ${low} or more gets a proposal, after every meeting.`;
+  if (nothing) return `Nothing scored from ${low} up to ${high} ${days}, so CKA cannot say what this would change.`;
+  if (name === 'mentionFloor') {
+    return `Nobody would have seen these ${days}, nor a spoken request to close one of their tickets. ${both}`;
+  }
+  return to < from
+    ? `Comments that scored from ${low} up to ${high} ${days}: ${counted}. CKA would have posted them all without asking${comments.rejected ? ', the rejected ones too' : ''}, up to its limit for each meeting.`
+    : `Comments that CKA posted without asking ${days}, and that would have waited for a person: ${comments.automatic}.`;
 }
