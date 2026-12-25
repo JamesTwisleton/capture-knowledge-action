@@ -1,0 +1,38 @@
+# Added to app/docker-compose.yml by the workflow. Gives the names of the services CKA calls to stand-ins, and
+# makes the back end trust only their certificate, so that it cannot reach a real one.
+services:
+  backend:
+    depends_on:
+      stand-ins:
+        condition: service_started
+    volumes:
+      - ./frontend/rehearsal/certificates:/certificates:ro
+    healthcheck:
+      start_period: 300s # Maven compiles first, and a slow computer took longer than the usual minute.
+    # The image's own command without its debugger, and with whom to trust. Google's library has a list of its own of whom to
+    # trust, in its jar: a file of that name earlier on the class path replaces it.
+    command:
+      - mvn
+      - spring-boot:run
+      - -Dspring-boot.run.additional-classpath-elements=/certificates
+      - >-
+        -Dspring-boot.run.jvmArguments=--enable-native-access=ALL-UNNAMED
+        -Djavax.net.ssl.trustStore=/certificates/com/google/api/client/googleapis/google.p12
+        -Djavax.net.ssl.trustStorePassword=notasecret
+
+  stand-ins:
+    image: node:24-alpine
+    command: node /rehearsal/stand-ins.mjs /rehearsal/certificates /meeting-script.md
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - ./frontend/rehearsal:/rehearsal:ro
+      - ../docs/prd/meeting-script.md:/meeting-script.md:ro
+    networks:
+      cka-network:
+        aliases:
+          - oauth2.googleapis.com
+          - www.googleapis.com
+          - api.anthropic.com
+          - api.typesafe.ai
+          - api.github.com
