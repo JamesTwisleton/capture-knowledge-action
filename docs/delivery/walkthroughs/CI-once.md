@@ -14,6 +14,11 @@ checked twice: once for the push and once for the PR.
 
 A branch gets this once it has merged this commit. `Java formatting (Spotless)`, the check `main` requires, keeps its name and still reports on every PR.
 
+Maven's files are now downloaded once per PR and shared, not once in each job. On 25 December eighteen new PRs at once
+made Maven Central refuse our downloads, and three PRs went red with nothing wrong in them. The formatting job downloads first,
+the other CI jobs wait for it (they still run if the formatting is wrong), and a refused download is retried for 10 minutes instead of 4.5.
+Tests are never retried.
+
 ## Still weak
 
 - **A new PR downloads Maven's and npm's packages again until one of its runs finishes.** GitHub lets a PR read only its own saved packages, its base
