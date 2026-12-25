@@ -3,10 +3,16 @@ name: CI
 # Every ticket's acceptance criteria get a test that runs here. Unit tests prove the
 # code; verify-acceptance.sh proves the thing the ticket actually promised.
 
+# Once for each push to a PR, whatever its base. A branch without a PR gets no run: open a draft.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+
+# A new push to a PR cancels the run for the commit it replaces. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   formatting:
@@ -53,13 +59,13 @@ jobs:
       # (pom.xml configures that), so the check run reads as sentences and failures are
       # annotated on the diff itself.
       #
-      # if: always() because the only run that matters is the one where `mvn test` just failed
+      # if: !cancelled() because the only run that matters is the one where `mvn test` just failed
       # — the default would skip the reporter exactly then. fail-on-error: false so a problem
       # publishing results cannot turn a green build red; the test step already owns that
       # verdict.
       - name: Publish test results
         uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: Backend test results
           path: app/backend/target/surefire-reports/*.xml
@@ -122,3 +128,17 @@ jobs:
       - run: mkdir -p ~/.m2/repository && ./app/scripts/verify-acceptance.sh
         env:
           COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
+
+  production:
+    name: Production images, backup and restore (T27)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
+      - run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
+      - run: ./app/scripts/verify-production.sh
+      - run: ./app/scripts/verify-backup.sh

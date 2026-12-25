@@ -12,6 +12,7 @@ const EXAMPLES: Action[] = JSON.parse(readFileSync('../backend/src/test/resource
 const example = (id: number) => EXAMPLES.find((action) => action.id === id)!;
 const COMMENT = example(1); // on 149
 const CLOSE = example(2); // of 142
+const [MENTION] = JSON.parse(readFileSync('../backend/src/test/resources/api/unmatched-mentions.json', 'utf8'));
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date(NOW.getTime() - 1_000) });
@@ -104,7 +105,7 @@ test('a comment held back by the limit says so', async ({ page }) => {
   await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   const why =
-    'CKA is 95.5% sure this ticket was discussed. It comments by itself from 90%, but this meeting had used up its automatic comments.';
+    'CKA is 95.5% sure this ticket was discussed. It comments by itself from 90%, but it held this one back for a person.';
   await expect(comment).toContainText(why);
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText(/^Comment posted/);
@@ -561,15 +562,18 @@ test('the track record shows its evidence, and offers no switch', async ({ page 
   await expect(record).not.toContainText('Automatic closing');
 });
 
-test('a long passage is shortened until asked for', async ({ page }) => {
-  const excerpt = `${'Tom: it is slow.\n'.repeat(40)}Priya: do not close it.`;
+test('a passage is shown whole, however long, before anybody can accept it', async ({ page }) => {
+  // CKA keeps up to 1,000 letters, or one sentence that is longer.
+  const excerpt = `${'Tom: it is slow.\n'.repeat(57)}Priya: do not touch it.`;
   await backEnd(page, [{ ...COMMENT, excerpt }]);
+  await page.route(`${BACK_END}/api/unmatched-mentions`, (route) => route.fulfill({ json: [{ ...MENTION, state: 'OPEN', excerpt }] }));
   await open(page, '/triage');
-  const passage = waiting(page).getByRole('blockquote');
-  expect(await passage.innerText()).toContain('Tom: it is slow.\nTom');
-  await expect(passage).not.toContainText('Priya');
-  await passage.getByRole('button', { name: 'Show more' }).click();
-  await expect(passage).toContainText('Priya: do not close it.');
+  for (const name of ['Waiting for an answer', 'Unmatched mentions']) {
+    const passage = section(page, name).getByRole('blockquote');
+    expect(await passage.innerText()).toBe(excerpt);
+    // Nothing is cut off by the box round it.
+    expect(await passage.evaluate(({ scrollHeight, clientHeight }) => scrollHeight - clientHeight)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('words from a meeting, a model or a ticket are shown, never run', async ({ page }) => {

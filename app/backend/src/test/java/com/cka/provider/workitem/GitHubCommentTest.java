@@ -7,14 +7,21 @@ import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("A comment as GitHub shows it")
 class GitHubCommentTest {
 
     private static final UUID CHAIN = UUID.fromString("019b45f0-0000-7000-8000-000000000000");
 
-    /** {@code printf 'Sprint Refinement' | shasum -a 256} */
+    /** {@code printf 'google-drive:Sprint Refinement' | shasum -a 256} */
     private static final String MARKER =
+            "<!-- cka-meeting:75b1d443a0ca39845dc086df9cfd2c99b2cd0dd72745a697b28de87e55242fa8 cka-chain:" + CHAIN
+                    + " -->";
+
+    /** What CKA wrote before T24: {@code printf 'Sprint Refinement' | shasum -a 256} */
+    private static final String OLD_MARKER =
             "<!-- cka-meeting:07d95f0a689de61fa8080d4785007aef6e8502bb596cbc66ba0ec1aad295b33b cka-chain:" + CHAIN
                     + " -->";
 
@@ -64,7 +71,7 @@ class GitHubCommentTest {
                 .startsWith("This item was discussed in `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`, ")
                 .contains("\n\nNotes: `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`\n\n")
                 .contains("\n```\n--> '@octocat'\n'''\n@octocat <!-- cka-meeting:x -->\n~~~\n```\n");
-        assertThat(GitHubComment.isAbout(hostile, text)).isTrue();
+        assertThat(GitHubComment.isAbout(comment(hostile, null), text)).isTrue();
     }
 
     @Test
@@ -72,16 +79,76 @@ class GitHubCommentTest {
     void isAboutItsOwnMeeting() {
         var text = GitHubComment.text(comment("Sprint Refinement", null));
 
-        assertThat(GitHubComment.isAbout("Sprint Refinement", text)).isTrue();
-        assertThat(GitHubComment.isAbout("Sprint Refinement", text + "\n")).isTrue();
-        assertThat(GitHubComment.isAbout("Retrospective", text)).isFalse();
-        assertThat(GitHubComment.isAbout("Sprint Refinement", "from a person")).isFalse();
+        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), text))
+                .isTrue();
+        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), text + "\n"))
+                .isTrue();
+        assertThat(GitHubComment.isAbout(comment("Retrospective", null), text)).isFalse();
+        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), "from a person"))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("Is about no other meeting with its title, unless it is from before T24, when only the title was kept")
+    void anotherMeetingMayShareItsTitle() {
+        var meeting = comment("Sprint Refinement", null);
+        var another = meeting.toBuilder().sourceId("google-drive:another").build();
+
+        assertThat(GitHubComment.isAbout(another, GitHubComment.text(meeting))).isFalse();
+        assertThat(GitHubComment.isAbout(meeting, OLD_MARKER)).isTrue();
+        assertThat(GitHubComment.isAbout(another, OLD_MARKER)).isTrue();
+        // An event from before the upgrade may still be waiting when the new version starts.
+        var waiting = meeting.toBuilder().sourceId("Sprint Refinement").build();
+        assertThat(GitHubComment.isAbout(meeting, GitHubComment.text(waiting))).isTrue();
+        assertThat(GitHubComment.isAbout(waiting, OLD_MARKER)).isTrue();
+        assertThat(GitHubComment.isAbout(waiting, GitHubComment.text(meeting))).isFalse();
+        assertThat(GitHubComment.isAbout(comment("Retrospective", null), OLD_MARKER))
+                .isFalse();
+        assertThat(GitHubComment.isCkas(OLD_MARKER)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://acme.atlassian.net/wiki/spaces/CKA/pages/123/Sprint+Refinement",
+                "https://notes.example:8443/a?b=c&d=e%20f#g"
+            })
+    @DisplayName("A note on the web is a link")
+    void aWebAddressIsALink(String address) {
+        assertThat(notes(address)).isEqualTo("Notes: <" + address + ">");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "file:///data/vault/Retro.md",
+                "http://notes.example/a",
+                "javascript:alert(1)",
+                "https://notes.example/a> @octocat <b",
+                "https://notes.example/a b",
+                "https://notes.example/a)[x](https://evil.example",
+                "https://notes.example@evil.example/",
+                "https://notes.example/\n@octocat"
+            })
+    @DisplayName(
+            "An address of a file on CKA's machine, or one that could mean more than itself, is shown and is no link")
+    void anyOtherAddressIsText(String address) {
+        assertThat(notes(address)).startsWith("Notes: `").endsWith("`");
+    }
+
+    private static String notes(String address) {
+        var text = GitHubComment.text(
+                comment("Retro", null).toBuilder().pageLocation(address).build());
+        return text.lines()
+                .filter(line -> line.startsWith("Notes: "))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
     @DisplayName("A marker quoted inside somebody's comment does not make it CKA's")
     void onlyATrailingMarkerCounts() {
-        assertThat(GitHubComment.isAbout("Sprint Refinement", MARKER + " is what CKA writes"))
+        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), MARKER + " is what CKA writes"))
                 .isFalse();
     }
 
@@ -99,6 +166,7 @@ class GitHubCommentTest {
     static MeetingComment comment(String meeting, String excerpt) {
         return MeetingComment.builder()
                 .chainId(CHAIN)
+                .sourceId("google-drive:" + meeting)
                 .meeting(meeting)
                 .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
                 .pageLocation("file:///data/vault/Sprint%20Refinement.md")
