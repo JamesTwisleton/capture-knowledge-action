@@ -15,7 +15,6 @@ import com.cka.core.Summary;
 import com.cka.core.event.ActionProposed;
 import com.cka.pipeline.AuditTrail;
 import com.cka.provider.audit.AuditStore;
-import com.cka.provider.capture.SqlCapturedItems;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -85,10 +84,6 @@ final class DemoHistory {
                 .decider(Decider.system())
                 .build());
         var note = note(meeting, at);
-        // Without this an assistant's search leaves the note out, as one a person wrote.
-        var captured = new SqlCapturedItems(PIPELINE_ID, jdbc, clock);
-        captured.remember(note.content().title());
-        captured.confirmStored(note.content().title());
         triage.addNote(PIPELINE_ID, chain, note);
         for (var comment : meeting.comments()) {
             var action = Action.builder()

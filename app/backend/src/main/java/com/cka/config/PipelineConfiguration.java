@@ -118,7 +118,7 @@ public class PipelineConfiguration {
                 audit.start();
                 log.info("Audit trail listening");
             }
-            var triage = new TriageRecorder(triageStore, bus);
+            var triage = new TriageRecorder(triageStore, capturedItems, bus);
             triage.start();
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
             // published before the next stage has ever listened goes to nobody. Each stage is still
@@ -142,14 +142,9 @@ public class PipelineConfiguration {
 
             failedQueue.ifAvailable(FailedQueueReader::start);
 
-            // Needs both halves, and is off if either is absent: there is nothing to reconcile
-            // without something that captures and something that stores.
-            //
-            // It keeps the store it started with. In a new one, every note so far would look deleted (T24).
-            var store = atStart.knowledge();
-            if (listener != null && store != null) {
-                var reconciler = new RecaptureDeletedNotes(
-                        PIPELINE_ID, capturedItems, store, reconcileInterval, recaptureDeletedNotes);
+            // Nothing would capture a forgotten meeting again without a listener.
+            if (listener != null && recaptureDeletedNotes) {
+                var reconciler = new RecaptureDeletedNotes(PIPELINE_ID, capturedItems, providers, reconcileInterval);
                 reconciler.start();
                 // Tied to this context's close, because the reconciler is not a bean and so has
                 // no lifecycle of its own. Without it, DevTools closing a context on a class
