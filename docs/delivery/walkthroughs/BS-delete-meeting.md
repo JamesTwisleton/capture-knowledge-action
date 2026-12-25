@@ -83,7 +83,7 @@ The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, 
   | Afterwards | Still in RabbitMQ's files? |
   |---|---|
   | 200 more messages handled | Yes |
-  | 0, 1 or 20 more, then a restart | Yes |
+  | 1 or 20 more, then a restart | Yes |
   | 200 more, then a restart | No |
   | With a limit of 1 MB on its log: 60 more, then a restart | Yes |
   | With the older kind of queue: 40 more, then a restart | Yes |
@@ -96,7 +96,8 @@ The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, 
 - **A transcript waiting for a provider that is switched off stays in RabbitMQ** until that provider is on again.
 - **A new meeting with a deleted title is never captured.** Rename its files first.
 - **Deleted is not shredded.** The disk may keep old blocks until they are used again.
-- **Only the vault that is set up now is searched**, and only for notes CKA wrote that still have their title. A person's own note that quotes the
+- **Only the vault that is set up now is searched**, and only for notes CKA wrote that still have their title. A person's
+  own note that quotes the
   meeting stays.
 - **The production setup (PR 56) and the restore script (PR 68) are not on this line.** The first needs the new folder
   mounted, or a restored backup is not noticed there.
