@@ -158,6 +158,8 @@ fresh
 echo SPRING_PROFILES_ACTIVE=production >"$app/.env"
 answer
 check "nothing is made for the production profile" [ -z "$(ls "$secrets")" ]
+check "start.sh refuses production settings" not "$app/start.sh" >"$app/shown" 2>&1
+check "it names the guide to follow" grep -q production-environment.md "$app/shown"
 
 # --- A real terminal, which shows what is typed unless told not to.
 fresh

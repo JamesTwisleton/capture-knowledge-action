@@ -23,28 +23,42 @@ public final class GitHubComment {
     private static final Pattern MARKER =
             Pattern.compile("(?m)^<!-- cka-meeting:([0-9a-f]{64}) cka-chain:[0-9a-f-]{36} -->\\s*\\z");
 
+    /**
+     * The only addresses made into links, with nothing in them that means something in Markdown. A note in a
+     * vault has the address of a file on CKA's own machine, which no reader of the ticket can open.
+     */
+    private static final Pattern WEB_ADDRESS =
+            Pattern.compile("https://[a-zA-Z0-9.-]+(:\\d+)?(/[a-zA-Z0-9/._~%+=&?#-]*)?");
+
     private GitHubComment() {}
 
     static String text(MeetingComment comment) {
         return "This item was discussed in " + inline(comment.meeting()) + ", captured on "
                 + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
-                + "Notes: " + inline(comment.pageLocation()) + "\n\n"
+                + "Notes: " + link(comment.pageLocation()) + "\n\n"
                 + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
                 + "<!-- cka-meeting:" + comment.meetingHash() + " cka-chain:" + comment.chainId() + " -->";
     }
 
     /**
-     * Whether this text ends in this meeting's marker. The chain is ignored, because capturing a
-     * meeting again starts a new one. It does not prove CKA wrote it: a marker can be copied.
+     * Whether this text ends in the marker of the meeting this comment is about. The chain is ignored, because
+     * capturing a meeting again starts a new one. The title's hash will do too: before T24 nothing else was kept.
+     * It does not prove CKA wrote it, because a marker can be copied.
      */
-    static boolean isAbout(String meeting, String text) {
+    static boolean isAbout(MeetingComment comment, String text) {
         var marker = MARKER.matcher(text);
-        return marker.find() && marker.group(1).equals(MeetingComment.hash(meeting));
+        return marker.find()
+                && (marker.group(1).equals(comment.meetingHash())
+                        || marker.group(1).equals(MeetingComment.hash(comment.meeting())));
     }
 
     /** Whether CKA wrote this text, about any meeting. T19's reset deletes the comments this accepts. */
     public static boolean isCkas(String text) {
         return MARKER.matcher(text).find();
+    }
+
+    private static String link(String location) {
+        return WEB_ADDRESS.matcher(location).matches() ? "<" + location + ">" : inline(location);
     }
 
     private static String inline(String text) {

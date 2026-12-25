@@ -16,7 +16,7 @@ bus exists — which is what lets any stage be swapped, run alone, or driven by 
 | `TriageService` | a person's click, through `com.cka.api`, or an assistant's call, through `com.cka.mcp` | `TriageStore`, `AuditTrail`, `WorkItemProvider` | nothing |
 | `FailedSteps` | the same | `FailedEvents`, `AuditTrail`, then the step that failed | whatever that step publishes |
 | `Meetings` | a person's or an assistant's question, through `com.cka.api` or `com.cka.mcp` | `TriageStore`, `AuditStore`, `KnowledgeProvider`, `CapturedItems`, `FailedSteps` | nothing; it only reads |
-| `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was seen and is now gone |
+| `RecaptureDeletedNotes` | its own timer | `CapturedItems`, `KnowledgeProvider` | nothing; forgets a meeting whose note was written and is now gone |
 | `CalibrationService` | a person's request, through `com.cka.api` | `Calibration`, `SqlThresholds`, `Verdicts`, `AuditTrail` | nothing; returns suggestions, and moves a mention line when asked |
 
 ## Conventions specific to this package
@@ -47,6 +47,9 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **At most ten automatic comments per meeting** (`CKA_MAX_AUTOMATIC_COMMENTS`), highest score first.
   The rest are proposed, and one `COMMENTS_HELD_BACK` entry says how many. A comment that fails still
   uses its place, because it may have been posted before the error.
+- **A comment somebody rejected, or gave up after it failed, is never posted automatically for that meeting**, however it
+  comes to be judged again. `ActionStage` asks just before each comment and proposes it instead. The row that is there
+  wins, so a person is asked again only when the meeting was captured again. It still uses one of the ten places.
 - **Below the mention floor is not a mention.** Without it, one question per ticket proposes a
   comment on every ticket in the repository. What was ignored is one audit entry per meeting.
 - **Check 2 is code.** `TriggerPhrase` finds the phrase and the id in one sentence before a model is
@@ -159,9 +162,9 @@ The rules and who chose them are in the [T23 brief](../../../../../../../../docs
   reconciler, and starts them on `ApplicationReadyEvent`;
   the classes themselves keep no annotations, which is what lets `PipelineWiringTest` assemble
   the whole chain from mocks with no container.
-- **A missing note means deleted only once it has been seen.** A meeting is recorded as captured
-  when it is handed on and its note appears after summarising, so `RecaptureDeletedNotes` forgets
-  only rows whose `stored_at` it has set. Reading "not written yet" as "deleted" recaptured every
+- **A missing note means deleted only once it was written, and to the store in use.** A meeting is recorded as
+  captured when it is handed on and its note appears after summarising. `TriageRecorder` records where, so
+  `RecaptureDeletedNotes` asks only about those. Reading "not written yet" as "deleted" recaptured every
   meeting on every poll.
 - **More than three notes missing means the wrong folder, not a person deleting.** A volume that
   did not mount reads as an empty vault. The reconciler warns and forgets nothing for as long as

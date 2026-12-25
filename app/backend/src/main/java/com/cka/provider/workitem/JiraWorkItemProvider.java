@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import io.micrometer.core.instrument.Metrics;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -120,6 +121,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
                         .post()
                         .uri(uri("/issue/" + workItemId + "/comment"))
                         .body(JiraComment.of(comment)));
+        Metrics.counter("cka.comments.posted").increment();
     }
 
     /** Listing an issue's comments leaves out their properties, so those are asked for by the comments' ids. */

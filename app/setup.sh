@@ -163,6 +163,8 @@ fi
 
 cat <<'TXT'
 
+docs/setup.md explains each of these, step by step.
+
 1 of 5. Summaries, by Claude
   Make a key at https://platform.claude.com/settings/keys
 TXT
@@ -209,12 +211,12 @@ ask_setting CKA_TRIGGER_PHRASE "Phrase" "^()([^'\\\\[:cntrl:]]+)\$"
 cat <<'TXT'
 
 5 of 5. Meetings, from Google Drive
-  At https://console.cloud.google.com make a project, and in it:
-  - switch on the Google Drive API
-  - under Audience, choose Internal if you can. If not, choose External and publish the app, or
-    Google disconnects CKA after a week
-  - under Clients, make one of the type "Desktop app". It has the ID and secret
-  The folder is Meet's, "Google Meet". Open it in Drive and copy the address.
+  - at https://console.cloud.google.com/auth/overview/personal make a client of the type
+    "Desktop app". It has the ID and secret, and works for your account only. The guide says how
+    to make one that colleagues can use
+  - in the same project, switch on the Google Drive API
+  Then open the folder in Drive and copy its address. CKA reads every meeting already in it, so begin
+  with a new, empty one. Meet's own is "Google Meet".
 TXT
 google=cka.capture.google-drive
 # Google's permission belongs to one client, so with another it is asked for again. Until then capture

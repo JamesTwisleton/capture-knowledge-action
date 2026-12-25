@@ -137,7 +137,7 @@ class JiraWorkItemProviderTest extends WorkItemContract {
                              "marks": [{"type": "code"}]}]},
                           {"type": "codeBlock", "content": [{"type": "text", "text": "we said\\nthis"}]}]},
                          "properties": [{"key": "cka-meeting", "value": {
-                           "meeting": "07d95f0a689de61fa8080d4785007aef6e8502bb596cbc66ba0ec1aad295b33b",
+                           "meeting": "75b1d443a0ca39845dc086df9cfd2c99b2cd0dd72745a697b28de87e55242fa8",
                            "chain": "019b45f0-0000-7000-8000-000000000000"}}]}
                         """));
     }
@@ -355,7 +355,9 @@ class JiraWorkItemProviderTest extends WorkItemContract {
         assertThat(provider.checkHealth().up()).isFalse();
         assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
         assertThatThrownBy(() -> provider.close("CKA-1", false)).hasMessageStartingWith("Could not close CKA-1 in CKA");
-        jira.failWith(200, "{\"issues\":[{\"key\":\"CKA-1\",\"fields\":{\"summary\":\"No type\"}}]}");
+        jira.failWith(
+                200,
+                "{\"issues\":[{\"key\":\"CKA-1\",\"fields\":{\"status\":{\"name\":\"To Do\",\"statusCategory\":{\"key\":\"new\"}}}}]}");
         assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
     }
 

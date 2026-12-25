@@ -22,6 +22,7 @@ import com.cka.provider.workitem.GitHubWorkItemProvider;
 import com.cka.provider.workitem.JiraWorkItemProvider;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -276,7 +277,7 @@ class ProvidersConfigurationTest {
                 List.of(
                         () -> set.knowledge().store("default", null, null),
                         () -> set.knowledge().read("default", null, null),
-                        () -> set.knowledge().storedTitles("default"));
+                        () -> set.knowledge().deleted("default", Set.of()));
             case "decision" ->
                 List.of(
                         () -> set.decision().scoreMentions("", List.of()),
