@@ -28,5 +28,13 @@ class SubscribeAgainTest {
             assertThatThrownBy(() -> bus.subscribe("action", KnowledgeStored.class, _ -> {}))
                     .hasMessage("No broker");
         }
+
+        // Declared, and then the listener cannot start: it was given no connections.
+        var unconnected = new RabbitEventBus(
+                mock(RabbitTemplate.class), mock(AmqpAdmin.class), null, null, new TopicExchange("cka"), null, null);
+        for (var attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> unconnected.subscribe("action", KnowledgeStored.class, _ -> {}))
+                    .hasMessageContaining("ConnectionFactory");
+        }
     }
 }

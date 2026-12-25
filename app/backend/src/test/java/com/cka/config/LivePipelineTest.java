@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.BeforeEach;
@@ -314,7 +315,8 @@ class LivePipelineTest {
 
             broken.set(false);
             seen.clear();
-            doThrow(new IllegalStateException("Disk full")).when(versions).add(any(), any(), any(), any());
+            // An Error too: it must not leave settings in use that nothing records.
+            doThrow(new NoClassDefFoundError("Disk full")).when(versions).add(any(), any(), any(), any());
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
@@ -358,7 +360,7 @@ class LivePipelineTest {
                 List.of(
                         () -> set.knowledge().store("default", null, null),
                         () -> set.knowledge().read("default", null, null),
-                        () -> set.knowledge().storedTitles("default"));
+                        () -> set.knowledge().deleted("default", Set.of()));
             case "decision" ->
                 List.of(
                         () -> set.decision().scoreMentions("", List.of()),

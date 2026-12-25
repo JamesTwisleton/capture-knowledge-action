@@ -112,7 +112,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
         var issue = issue(workItemId, doing);
-        if (hasComment(workItemId, doing, text -> GitHubComment.isAbout(comment.meeting(), text))) {
+        if (hasComment(workItemId, doing, text -> GitHubComment.isAbout(comment, text))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }

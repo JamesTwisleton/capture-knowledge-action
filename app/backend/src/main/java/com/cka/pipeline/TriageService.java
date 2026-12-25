@@ -124,8 +124,18 @@ public class TriageService {
         if (!mention.state().equals(UnmatchedMention.OPEN)) {
             return mention;
         }
+        // By when it was found, because a mention does not say which tracker CKA looked in.
+        if (!sameTracker.test(using.settings(), mention.foundAt())) {
+            nameOf(tracker); // A misspelt one is another reason.
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "This was said about a ticket in the tracker CKA used before its settings changed. Change them"
+                            + " back, or dismiss this",
+                    "This was said about a ticket in the tracker CKA used before. Tell the user, who decides what"
+                            + " becomes of it");
+        }
         // A mention is linked once, so what is known to stop the comment is looked for before anything is saved.
-        if (triage.pageLocation(mention.chainId()).isEmpty()) {
+        if (triage.noted(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
         requireOpenTicket(workItemId, tracker);
@@ -261,9 +271,13 @@ public class TriageService {
         if (recorded.isEmpty()) {
             return sameTracker.test(using.settings(), action.createdAt());
         }
+        return recorded.get().equals(nameOf(using.workItems()));
+    }
+
+    private static String nameOf(WorkItemProvider tracker) {
         try {
-            return recorded.get().equals(using.workItems().tracker());
-        } catch (IllegalStateException e) { // The tracker's name is misspelt, and this says so.
+            return tracker.tracker();
+        } catch (IllegalStateException e) { // Its name is misspelt in the settings, and this says so.
             throw new Refused(Refused.Why.NOT_CONFIGURED, reason(e));
         }
     }
@@ -436,7 +450,7 @@ public class TriageService {
     }
 
     private void comment(TriagedAction action, ProviderSet using) {
-        var notes = triage.pageLocation(action.chainId());
+        var notes = triage.noted(action.chainId());
         if (notes.isEmpty()) {
             throw new IllegalStateException(NO_NOTES);
         }
@@ -445,7 +459,12 @@ public class TriageService {
                         action.workItemId(),
                         MeetingRules.from(using.settings())
                                 .comments()
-                                .comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
+                                .comment(
+                                        action.chainId(),
+                                        notes.get().sourceId(),
+                                        action.meetingTitle(),
+                                        notes.get().pageLocation(),
+                                        action.excerpt()));
     }
 
     /** How it went and its audit entry, together. */

@@ -29,6 +29,7 @@ import com.cka.provider.Provider;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.UnknownProvider;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
@@ -83,7 +84,7 @@ class ProvidersPerEventTest {
                         Duration.ofMinutes(1),
                         bus,
                         audit,
-                        new TriageRecorder(mock(TriageStore.class), bus))
+                        new TriageRecorder(mock(TriageStore.class), mock(CapturedItems.class), bus))
                 .start();
     }
 

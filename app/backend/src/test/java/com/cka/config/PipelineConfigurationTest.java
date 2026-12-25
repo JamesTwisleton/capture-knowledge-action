@@ -2,6 +2,7 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -24,7 +25,6 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
-import com.cka.provider.knowledge.KnowledgeProvider.StoredTitles;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -115,14 +115,11 @@ class PipelineConfigurationTest {
     }
 
     @Test
-    @DisplayName("Switched off, stored meetings are still confirmed and deleted ones left alone")
-    void switchedOffStoredMeetingsAreStillConfirmed() {
+    @DisplayName("Switched off, a deleted note is left alone")
+    void switchedOffADeletedNoteIsLeftAlone() {
         aDeletedNote();
 
-        started(false, _ -> {
-            verify(captured, timeout(5_000).atLeast(2)).confirmStored("Stored");
-            verify(captured, never()).forget(any());
-        });
+        started(false, _ -> verify(captured, after(300).never()).forget(any()));
     }
 
     @Test
@@ -130,16 +127,16 @@ class PipelineConfigurationTest {
     void theStoreInUse(CapturedOutput log) {
         aDeletedNote();
         var other = mock(KnowledgeProvider.class);
-        when(other.storedTitles("default")).thenReturn(new StoredTitles(Set.of("Stored"), true));
+        when(other.storeId()).thenReturn("vault");
 
-        started(false, _ -> {
-            verify(vault, timeout(5_000).atLeastOnce()).storedTitles("default");
+        started(true, _ -> {
+            verify(vault, timeout(5_000).atLeastOnce()).deleted("default", Set.of("page"));
             vault = null;
             Mockito.clearInvocations(captured);
-            verify(captured, timeout(5_000).atLeast(3)).allTitles();
+            verify(captured, timeout(5_000).atLeast(3)).stored();
             assertThat(log).doesNotContain("Could not reconcile");
             vault = other;
-            verify(other, timeout(5_000).atLeastOnce()).storedTitles("default");
+            verify(other, timeout(5_000).atLeastOnce()).deleted("default", Set.of("page"));
         });
     }
 
@@ -153,13 +150,14 @@ class PipelineConfigurationTest {
 
         Thread.sleep(200);
 
-        verify(captured, never()).allTitles();
+        verify(captured, never()).stored();
     }
 
     private void aDeletedNote() {
-        when(captured.allTitles()).thenReturn(Set.of("Deleted", "Stored"));
-        when(captured.confirmedStored()).thenReturn(Set.of("Deleted"));
-        when(vault.storedTitles("default")).thenReturn(new StoredTitles(Set.of("Stored"), true));
+        when(vault.storeId()).thenReturn("vault");
+        when(captured.stored())
+                .thenReturn(List.of(new CapturedItems.StoredCapture("Deleted", "Retro", "vault", "page")));
+        when(vault.deleted("default", Set.of("page"))).thenReturn(Set.of("page"));
     }
 
     private void started(boolean recapture, ContextConsumer<ConfigurableApplicationContext> check) {

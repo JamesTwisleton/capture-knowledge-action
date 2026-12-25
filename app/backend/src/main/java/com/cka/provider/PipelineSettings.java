@@ -53,12 +53,18 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.jev.api-key");
 
     /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final Pattern A_KEY = Pattern.compile("(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
+    private static final String START = "(sk-ant-|gh[pousr]_|github_pat_|GOCSPX-|1//)";
+
+    /** Long enough inside other text, because a repository can be called gho_st. */
+    private static final Pattern A_KEY = Pattern.compile("^" + START + "|(?<![A-Za-z0-9])" + START + "[\\w-]{16,}");
 
     private final Map<String, String> values;
+    private final Map<String, List<String>> providers;
     private final PropertyResolver secrets;
 
-    private PipelineSettings(Map<String, String> values, PropertyResolver secrets) {
+    private PipelineSettings(
+            Map<String, String> values, Map<String, List<String>> providers, PropertyResolver secrets) {
+        this.providers = providers;
         this.values = Collections.unmodifiableMap(values);
         this.secrets = secrets;
     }
@@ -74,23 +80,24 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         for (var setting : PLAIN) {
             var value = installation.getProperty(setting);
             if (setting.startsWith(PROVIDER)) {
-                values.put(
-                        setting,
-                        providerName(value, providers.getOrDefault(setting.substring(PROVIDER.length()), List.of())));
+                values.put(setting, providerName(setting, value, providers));
             } else if (value != null) {
                 refuseSecret(setting, value, installation);
                 values.put(setting, value);
             }
         }
         SECRET.forEach(setting -> values.put(setting, setting));
-        return new PipelineSettings(values, installation);
+        return new PipelineSettings(values, providers, installation);
     }
 
-    private static String providerName(String name, List<String> providers) {
+    private static String providerName(String setting, String name, Map<String, List<String>> providers) {
         if (ProviderFactory.isNone(name)) {
             return "none";
         }
-        return providers.stream().filter(name::equalsIgnoreCase).findFirst().orElse("unknown");
+        return providers.getOrDefault(setting.substring(PROVIDER.length()), List.of()).stream()
+                .filter(name::equalsIgnoreCase)
+                .findFirst()
+                .orElse("unknown");
     }
 
     private static void refuseSecret(String setting, String value, PropertyResolver installation) {
@@ -98,7 +105,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
                 .map(secret -> secret(secret, installation).strip())
                 // A shorter one is no real key: perhaps a dummy value, used for several settings.
                 .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));
-        if (holdsOne || A_KEY.matcher(value).lookingAt()) {
+        if (holdsOne || A_KEY.matcher(value).find()) {
             throw new IllegalStateException(setting + " holds what looks like a key. CKA keeps this setting in its "
                     + "database, where no key may be. Correct it: it is in app/data/secrets/" + setting
                     + " if there is such a file, and otherwise in app/.env");
@@ -122,12 +129,16 @@ public final class PipelineSettings extends AbstractPropertyResolver {
      */
     public PipelineSettings with(Map<String, String> values) {
         var known = new TreeMap<String, String>();
-        PLAIN.stream().filter(values::containsKey).forEach(setting -> {
-            refuseSecret(setting, values.get(setting), secrets);
-            known.put(setting, values.get(setting));
-        });
+        for (var setting : PLAIN) {
+            if (setting.startsWith(PROVIDER)) {
+                known.put(setting, providerName(setting, values.get(setting), providers));
+            } else if (values.containsKey(setting)) {
+                refuseSecret(setting, values.get(setting), secrets);
+                known.put(setting, values.get(setting));
+            }
+        }
         SECRET.forEach(setting -> known.put(setting, setting));
-        return new PipelineSettings(known, secrets);
+        return new PipelineSettings(known, providers, secrets);
     }
 
     /** What is stored: the value of each setting, and the name of each secret. */
