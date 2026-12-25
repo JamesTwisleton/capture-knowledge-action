@@ -94,7 +94,7 @@ class LocalFolderSource implements MeetingSource {
      * A link that leads out of the folder is refused, because what is read here is sent to the LLM provider. So
      * is anything but a file: reading a pipe would wait for ever.
      */
-    private boolean isAllowed(Path file) throws IOException {
+    private boolean isAllowed(Path file) {
         String why;
         try {
             var real = file.toRealPath();
@@ -110,6 +110,8 @@ class LocalFolderSource implements MeetingSource {
             }
         } catch (NoSuchFileException e) {
             why = "it is a link that leads nowhere";
+        } catch (IOException e) {
+            why = e.getClass().getSimpleName();
         }
         if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && refused.add(file)) {
             log.warn("\"{}\" is not read: {}", file.getFileName(), why);

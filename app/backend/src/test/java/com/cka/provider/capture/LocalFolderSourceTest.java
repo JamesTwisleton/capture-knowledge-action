@@ -154,6 +154,7 @@ class LocalFolderSourceTest {
         Files.createSymbolicLink(folder.resolve("Out.txt"), outside);
         Files.createSymbolicLink(folder.resolve("Up.txt"), Path.of("../private.txt"));
         Files.createSymbolicLink(folder.resolve("Nowhere.txt"), temp.resolve("nothing"));
+        Files.createSymbolicLink(folder.resolve("Loop.txt"), folder.resolve("Loop.txt"));
         Files.createDirectory(folder.resolve("Folder.txt"));
         new ProcessBuilder("mkfifo", folder.resolve("Pipe.txt").toString())
                 .start()
@@ -168,7 +169,7 @@ class LocalFolderSourceTest {
         lookTwice();
 
         assertThat(captured).extracting(CapturedContent::transcript).containsExactly("Priya: 142 is merged.");
-        for (var name : List.of("Out.txt", "Up.txt", "Nowhere.txt", "Folder.txt", "Pipe.txt", "Big.txt")) {
+        for (var name : List.of("Out.txt", "Up.txt", "Nowhere.txt", "Loop.txt", "Folder.txt", "Pipe.txt", "Big.txt")) {
             assertThat(log.getOut()).containsOnlyOnce("\"" + name + "\" is not read");
         }
         assertThat(log).doesNotContain("Hidden", "Recording.mp4", "password");
