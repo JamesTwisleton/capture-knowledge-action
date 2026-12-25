@@ -1,7 +1,6 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
@@ -39,6 +38,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -406,8 +406,11 @@ class MeetingDeletionTest {
         deletion.start();
         assertThat(deletion.all()).extracting(DeletedMeeting::chainId).containsExactly(chain);
 
-        Files.write(file(), new byte[] {(byte) 0xff, (byte) 0xfe});
-        assertThatCode(deletion::start).doesNotThrowAnyException();
+        jdbc.update("DELETE FROM deleted_meeting");
+        Files.write(file(), new byte[] {(byte) 0xff, '\n'});
+        Files.writeString(file(), line, StandardOpenOption.APPEND);
+        deletion.start();
+        assertThat(deletion.all()).extracting(DeletedMeeting::chainId).containsExactly(chain);
     }
 
     @Test
@@ -465,7 +468,7 @@ class MeetingDeletionTest {
             assertThat(deletion.delete(TITLE, true, PERSON).toCheck())
                     .singleElement()
                     .asString()
-                    .contains("could not delete the meeting's note", "Send this again");
+                    .contains("could not look for the meeting's note, or delete it", "Send this again");
         } finally {
             Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
         }
@@ -491,7 +494,7 @@ class MeetingDeletionTest {
         assertThat(deletion.delete("Unmounted", true, PERSON).toCheck())
                 .singleElement()
                 .asString()
-                .contains("could not delete the meeting's note");
+                .contains("could not look for the meeting's note, or delete it");
 
         captured.remember("Not written again");
         var cannotCompact = new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), "") {
@@ -525,10 +528,7 @@ class MeetingDeletionTest {
 
         deletion.start();
 
-        assertThat(file())
-                .as("a line here would delete it at the next start")
-                .content()
-                .isEmpty();
+        assertThat(file()).as("a line here would delete it at the next start").doesNotExist();
         assertThat(deletion.all()).isEmpty();
         assertThat(captured.allTitles()).containsExactly(TITLE);
     }

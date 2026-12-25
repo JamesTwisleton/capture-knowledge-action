@@ -12,12 +12,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -169,7 +169,15 @@ public class DeletedMeetings {
      * @throws UncheckedIOException if the file is there and cannot be read
      */
     public void readFile() {
-        inFile().forEach(this::insert);
+        var lines = lines();
+        var rows = lines.stream().flatMap(line -> parsed(line).stream()).toList();
+        if (rows.size() < lines.size()) {
+            log.warn(
+                    "{} lines in {} are damaged, so CKA may not know of a deleted meeting",
+                    lines.size() - rows.size(),
+                    file);
+        }
+        rows.forEach(this::insert);
     }
 
     /**
@@ -182,7 +190,10 @@ public class DeletedMeetings {
         if (file == null) {
             return;
         }
-        var known = inFile().stream().map(Row::chainId).collect(Collectors.toSet());
+        var known = lines().stream()
+                .flatMap(line -> parsed(line).stream())
+                .map(Row::chainId)
+                .collect(Collectors.toSet());
         var missing = jdbc
                 .query(
                         "SELECT * FROM deleted_meeting ORDER BY deleted_at",
@@ -204,6 +215,9 @@ public class DeletedMeetings {
                                 row.deletedBy,
                                 Instant.ofEpochMilli(row.deletedAt).toString()))
                 .collect(Collectors.joining());
+        if (missing.isEmpty()) {
+            return;
+        }
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(
@@ -213,31 +227,29 @@ public class DeletedMeetings {
         }
     }
 
-    private List<Row> inFile() {
+    /** Decoded leniently, so that a damaged byte costs one line and not all of them. */
+    private List<String> lines() {
         if (file == null || Files.notExists(file)) {
             return List.of();
         }
         try {
-            var rows = new ArrayList<Row>();
-            for (var line : Files.readAllLines(file)) {
-                try {
-                    var fields = line.split("\t", -1);
-                    if (!line.isBlank()) {
-                        rows.add(new Row(
-                                UUID.fromString(fields[0]),
-                                fields[1],
-                                fields[2],
-                                fields[3],
-                                // A time that was cut off has no Z at its end, and is refused.
-                                Instant.parse(fields[4]).toEpochMilli()));
-                    }
-                } catch (IllegalArgumentException | IndexOutOfBoundsException | DateTimeException e) {
-                    log.warn("A line in {} is damaged, so CKA may not know of one deleted meeting", file);
-                }
-            }
-            return rows;
+            return new String(Files.readAllBytes(file), StandardCharsets.UTF_8)
+                    .lines()
+                    .filter(line -> !line.isBlank())
+                    .toList();
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read which meetings were deleted, from " + file, e);
+        }
+    }
+
+    private static Optional<Row> parsed(String line) {
+        try {
+            var fields = line.split("\t", -1);
+            // A time that was cut off has no Z at its end, and is refused.
+            var at = Instant.parse(fields[4]).toEpochMilli();
+            return Optional.of(new Row(UUID.fromString(fields[0]), fields[1], fields[2], fields[3], at));
+        } catch (IllegalArgumentException | IndexOutOfBoundsException | DateTimeException e) {
+            return Optional.empty();
         }
     }
 

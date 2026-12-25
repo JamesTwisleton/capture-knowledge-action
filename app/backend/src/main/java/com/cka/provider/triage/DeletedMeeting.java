@@ -8,6 +8,6 @@ import java.util.UUID;
  *
  * @param cameBackAs the meeting's title if CKA holds it again, for example from a restored backup, and
  *                   otherwise {@code null}: the title is not kept.
- *                   Also {@code null} while the vault cannot be read
+ *                   A note that came back goes unnoticed while the vault cannot be read
  */
 public record DeletedMeeting(UUID chainId, String deletedBy, Instant deletedAt, String cameBackAs) {}

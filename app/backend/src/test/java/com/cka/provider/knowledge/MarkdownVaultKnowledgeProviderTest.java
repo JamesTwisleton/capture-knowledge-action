@@ -274,13 +274,17 @@ class MarkdownVaultKnowledgeProviderTest {
         Files.createSymbolicLink(vault.resolve("Elsewhere"), elsewhere);
         Files.writeString(vault.resolve(".cka-writing-1.tmp"), "---\ntitle: Re");
 
+        Files.createFile(vault.resolve("Retro.md")); // a name CKA claimed, and was cut off
+
         var pages = provider().delete("default", "Retro");
 
         assertThat(pages.deleted()).isEqualTo(1);
-        assertThat(pages.left())
-                .containsExactlyInAnyOrder(".cka-writing-1.tmp", "Elsewhere/note.md, a link out of the vault");
+        assertThat(pages.left()).containsExactlyInAnyOrder(".cka-writing-1.tmp", "Elsewhere/note.md", "Retro.md");
         assertThat(vault.resolve("Filed/note.md")).doesNotExist();
         assertThat(outside).exists();
+        assertThat(provider().writtenTitles("default"))
+                .as("what an administrator can delete")
+                .isEmpty();
     }
 
     @Test

@@ -74,7 +74,7 @@ class DeletedMeetingsControllerTest {
                 .thenReturn(new Deleted(
                         List.of(CHAIN),
                         List.of("142"),
-                        List.of("CKA could not read Archive/broken.md, which may be its note"),
+                        List.of("CKA did not delete Archive/broken.md, which may be its note"),
                         List.of("Comments already on tickets")));
 
         var reply = browser.post(

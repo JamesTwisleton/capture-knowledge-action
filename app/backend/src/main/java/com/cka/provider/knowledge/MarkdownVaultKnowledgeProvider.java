@@ -235,9 +235,13 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     public DeletedPages delete(String pipelineId, String title) {
         var notes = new ArrayList<Path>();
         var left = new ArrayList<String>();
+        var emptyNote = filenameFor(title).replaceFirst("\\.md$", "");
         var unreadable = readNotes(true, (note, properties) -> {
-            if (isAbout(properties, pipelineId) && title.equals(String.valueOf(properties.get("title")))) {
-                if (properties.containsKey(SUMMARISED_BY)) {
+            // CKA claims a name with an empty note, and may have been cut off then.
+            var claimed = note.getFileName().toString().startsWith(emptyNote)
+                    && note.toFile().length() == 0;
+            if (claimed || isAbout(properties, pipelineId) && title.equals(String.valueOf(properties.get("title")))) {
+                if (isOurs(note, properties)) {
                     notes.add(note);
                 } else {
                     left.add(vault.relativize(note).toString());
@@ -249,10 +253,6 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         try {
             for (var note : notes) {
                 // Two paths can lead to one note, so it may be gone already.
-                if (Files.exists(note) && !note.toRealPath().startsWith(vault.toRealPath())) {
-                    left.add(vault.relativize(note) + ", a link out of the vault");
-                    continue;
-                }
                 if (Files.deleteIfExists(note)) {
                     deleted++;
                 }
@@ -263,11 +263,20 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         return new DeletedPages(deleted, left);
     }
 
+    /** Whether CKA wrote it, and it is in the vault itself and not behind a link that leads out. */
+    private boolean isOurs(Path note, Map<?, ?> properties) {
+        try {
+            return properties.containsKey(SUMMARISED_BY) && note.toRealPath().startsWith(vault.toRealPath());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     @Override
     public Set<String> writtenTitles(String pipelineId) {
         var titles = new HashSet<String>();
-        readNotes(true, (_, properties) -> {
-            if (isAbout(properties, pipelineId) && properties.containsKey(SUMMARISED_BY)) {
+        readNotes(true, (note, properties) -> {
+            if (isAbout(properties, pipelineId) && isOurs(note, properties)) {
                 titles.add(String.valueOf(properties.get("title")));
             }
         });

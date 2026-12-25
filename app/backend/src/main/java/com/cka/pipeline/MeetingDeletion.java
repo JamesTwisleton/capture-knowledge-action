@@ -36,12 +36,14 @@ public class MeetingDeletion {
 
     /** What a person must be told, because CKA cannot do it for them. */
     static final List<String> NOT_DELETED = List.of(
-            "The recording, transcript and notes in the source folder. CKA will not capture them again",
-            "Comments already on tickets",
+            "The recording, transcript and notes in the source folder. CKA will not capture them again, unless"
+                    + " somebody renames them",
+            "Comments already on tickets. CKA names the tickets it knows of",
             "Backups made before now, for as long as they are kept",
             "RabbitMQ's files, which keep messages CKA has finished with until it needs the space",
             "What was sent to the companies that run the models and people's assistants",
-            "CKA's logs, which can hold the title, and copies of the notes that people made elsewhere");
+            "CKA's logs, which can hold the title and error texts, and copies of the notes elsewhere, such as those"
+                    + " Obsidian keeps for itself");
 
     private final String pipelineId;
     private final DeletedMeetings deleted;
@@ -117,9 +119,9 @@ public class MeetingDeletion {
                             + " confirm. Nothing was deleted");
         }
         synchronized (working) {
-            Set<UUID> chains;
+            Rows rows;
             try {
-                chains = transaction.execute(_ -> deleteRows(title, person));
+                rows = transaction.execute(_ -> deleteRows(title, person));
             } catch (DataAccessException | TransactionException e) {
                 log.warn("Could not delete a meeting", e);
                 throw new Refused(
@@ -127,19 +129,16 @@ public class MeetingDeletion {
                         "Nothing was deleted, because the database refused it. CKA's log says why");
             }
             // Only now: with the deletion recorded, a missing note does not make CKA capture the meeting again.
-            var toCheck = new ArrayList<>(deleteNotes(title));
+            var toCheck = new ArrayList<String>();
             writeFile().ifPresent(toCheck::add);
+            toCheck.addAll(deleteNotes(title));
             compact().ifPresent(toCheck::add);
-            log.info("Deleted a meeting {}", chains);
-            var tickets = chains.stream()
-                    .flatMap(chain -> audit.commentedOn(chain).stream())
-                    .distinct()
-                    .toList();
-            return new Deleted(List.copyOf(chains), tickets, toCheck, NOT_DELETED);
+            log.info("Deleted a meeting {}", rows.chains);
+            return new Deleted(List.copyOf(rows.chains), rows.tickets, toCheck, NOT_DELETED);
         }
     }
 
-    private Set<UUID> deleteRows(String title, String person) {
+    private Rows deleteRows(String title, String person) {
         var chains = deleted.chains(pipelineId, title, AuditTrail.captured(title));
         if (chains.isEmpty()) {
             if (!deleted.isCaptured(pipelineId, title) && !notesInVault().contains(title)) {
@@ -156,7 +155,11 @@ public class MeetingDeletion {
         }
         chains.forEach(chain -> audit.meetingDeleted(pipelineId, chain, person));
         deleted.delete(pipelineId, title, chains, person);
-        return chains;
+        var tickets = chains.stream()
+                .flatMap(chain -> audit.commentedOn(chain).stream())
+                .distinct()
+                .toList();
+        return new Rows(chains, tickets);
     }
 
     private List<String> deleteNotes(String title) {
@@ -168,13 +171,15 @@ public class MeetingDeletion {
             var pages = knowledge.delete(pipelineId, title);
             var toCheck = new ArrayList<String>();
             if (pages.deleted() == 0) {
-                toCheck.add("CKA found no note with this title. Look for one whose title somebody changed");
+                toCheck.add("CKA found no note with this title. If an earlier try did not delete it,"
+                        + " look for one whose title somebody changed");
             }
             pages.left().forEach(page -> toCheck.add("CKA did not delete " + page + ", which may be its note"));
             return toCheck;
         } catch (UncheckedIOException e) {
             log.warn("Could not delete the note of a deleted meeting", e);
-            return List.of("CKA could not delete the meeting's note. Send this again when the vault can be written to");
+            return List.of(
+                    "CKA could not look for the meeting's note, or delete it. Send this again when the vault can be written to");
         }
     }
 
@@ -199,6 +204,8 @@ public class MeetingDeletion {
             return Optional.of("The words may still be in unused parts of the database file. Send this again");
         }
     }
+
+    private record Rows(Set<UUID> chains, List<String> tickets) {}
 
     private boolean isBeingWorkedOn(String title, Set<UUID> chains) {
         return working.stream()

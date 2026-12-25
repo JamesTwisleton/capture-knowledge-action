@@ -7,50 +7,45 @@ Beyond scope: no ticket asks for it now. T29 (data protection) would otherwise d
 **Purpose.** A business will be asked to remove what a recording holds. Today nobody can: deleting the note makes CKA
 capture the meeting again, and copies stay in the database. Now an administrator can delete one meeting.
 
-**What changes when this merges.** Two new requests, both for administrators. There is no button yet.
+**What changes when this merges.** Two new requests, for administrators only. There is no button yet.
 
-- `POST /api/deleted-meetings` with `{"title": "…", "cannotBeUndone": true}`. The title must be exact, and without the
-  second part nothing happens. The answer lists what CKA could not delete.
-- `GET /api/deleted-meetings` lists what was deleted, by whom and when, and warns if a meeting has come back.
+- `POST /api/deleted-meetings` with `{"title": "…", "cannotBeUndone": true}` deletes. Without the second part it does
+  nothing. The answer says what is left.
+- `GET /api/deleted-meetings` lists who deleted what and when, and shows a meeting that has come back.
 
 **Where a meeting's words are kept, and what happens to them**
 
 | Place | After deleting |
 |---|---|
-| The note in the vault, wherever it was filed, with copies in hidden folders such as Obsidian's `.trash` | Deleted, with anything people added to it |
-| Database: the meeting's title and addresses, passages behind comments, closes and unmatched mentions, a failed step's copy | Rows deleted |
-| Database: the audit chain, which quotes passages, the title, addresses and error texts | Every recorded step stays, with its time, person, score and model. The words are replaced by "removed" |
-| Database file: SQLite leaves deleted text in the file | The file is written again without it |
-| Messages waiting in RabbitMQ, or set aside there | Thrown away when their turn comes, before any step sees them |
+| Notes in the vault, wherever they were filed, and in hidden folders such as Obsidian's trash | Deleted, with anything people added |
+| Database: title, addresses, quoted passages, failed steps | Deleted, and the file is written again without them |
+| Database: the history of what CKA did (the audit chain) | Every recorded step stays, with its time, person, score and model. The words become "removed" |
+| Messages waiting in RabbitMQ | Thrown away before any step sees them |
 
-**The audit chain is not tamper-evident**, before this or after it: anybody who can write to the database file can change
-it unnoticed. Nothing in CKA checks it.
+**What CKA cannot delete.** The answer says this too.
 
-**What CKA cannot delete.** The answer to the request says this too.
-
-- Comments already on tickets. It names the tickets.
-- The recording and transcript in Google Drive.
-- Backups made before the deletion, for as long as they are kept: 14 days, with PR 68's script.
+- Comments already on tickets, and the recording in Google Drive.
 - What Anthropic, TypeSafe and people's own assistants were sent.
-- **RabbitMQ's own files.** I checked: a message CKA has finished with stays in them, even after a restart, until
-  RabbitMQ needs the space. So a whole transcript can stay there for months.
-- CKA's logs, which hold titles and error texts, and copies of the vault that people synced elsewhere.
+- Earlier backups: 14 days, with PR 68's script.
+- **RabbitMQ's own files.** I checked: a message CKA has finished with stays in them until RabbitMQ needs the space. So
+  a whole transcript can stay there for months.
+- CKA's logs, which hold titles and error texts, and copies of the notes that people or Obsidian keep elsewhere.
 
 **Risks, and what limits each**
 
 | Risk | Limit |
 |---|---|
-| The wrong meeting is deleted | The exact title must be sent, and only an administrator can. **It cannot be undone** |
-| It comes back from Drive, a retry or a waiting message | CKA keeps a fingerprint of the title and refuses all three |
-| It comes back from a restored backup | The fingerprints are also in a file outside the database and the vault. At the next start CKA logs a warning and lists the meeting as back. Whatever waited for a decision is deleted at once, so nobody acts on it by accident. The rest waits for an administrator |
-| CKA is working on the meeting at that moment | Refused, and nothing is deleted. Try again when it has finished |
-| Its note cannot be deleted, or was renamed inside | The rest is deleted, and the answer says what to look for |
-| Two meetings have the same title | Both go. CKA has always treated them as one |
+| The wrong meeting is deleted. **It cannot be undone** | The title must be exact. Two meetings with one title both go: CKA has always treated them as one |
+| It comes back from Drive or a waiting message | CKA keeps a **fingerprint** of the title: a code made from it, which cannot be turned back into it. It refuses whatever matches |
+| It comes back from a restored backup | The fingerprints are also in a file of their own. The next start warns, and nobody can act on the meeting |
+| CKA is working on the meeting | Refused. Try again later |
+
+The history is not tamper-evident, before this or after it: whoever can write to the database file can change it unnoticed.
 
 **One question for you.** Should CKA keep the title of a deleted meeting? **Suggested: no**, because a title can itself be
-private ("Dismissing …"). The list then shows only who deleted it, and when. Built that way.
+private ("Dismissing …"). The list then shows only who deleted a meeting, and when. Built that way.
 
-**Say it in your own words to merge:** why the fingerprints are kept outside the database.
+**Say it in your own words to merge:** why the fingerprints are also kept outside the database.
 
 # The walkthrough
 
@@ -66,8 +61,7 @@ private ("Dismissing …"). The list then shows only who deleted it, and when. B
 
 If step 3, 4 or 5 fails, the answer says what is left, and sending the request again finishes it.
 
-A **fingerprint** is a SHA-256 of the title. CKA can check whether a title was deleted, but cannot read the title back.
-Somebody who guesses the title can check the guess, so it is not a secret.
+The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, so it is not a secret.
 
 ## Reading order
 
