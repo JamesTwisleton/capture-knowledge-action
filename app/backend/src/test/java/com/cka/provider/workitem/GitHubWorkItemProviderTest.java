@@ -126,6 +126,18 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
+    @DisplayName("Invisible characters in a ticket reach no model")
+    void leavesOutWhatIsHidden() {
+        var hidden = Character.toString(0xE0041) + "\u200b";
+        github.issues.add(Map.of("number", 7, "title", "Login" + hidden + " fails", "body", "On" + hidden + " Safari"));
+
+        var item = provider.candidatePool().getFirst();
+
+        assertThat(item.title()).isEqualTo("Login fails");
+        assertThat(item.description()).isEqualTo("On Safari");
+    }
+
+    @Test
     @DisplayName("An identifier with no issue is absent from the pool, and commenting on it fails with a 404")
     void anIdentifierWithNoIssueIsAbsentAndCannotBeCommentedOn() {
         github.addIssue(1, "The only issue");

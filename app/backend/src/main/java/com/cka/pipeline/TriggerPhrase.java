@@ -10,6 +10,14 @@ import java.util.stream.Collectors;
  */
 public final class TriggerPhrase {
 
+    /** So that 142 is not found in what a reader sees as 1142. */
+    private static final Pattern UNSEEN =
+            Pattern.compile("[\\p{Cf}\\p{Cc}\\x{34f}\\x{17b4}\\x{17b5}\\x{180b}-\\x{180f}\\x{2065}"
+                    + "\\x{fe00}-\\x{fe0f}\\x{e0100}-\\x{e01ef}&&[^\\s]]");
+
+    /** A mark that changes direction between two digits: a reader sees them in another order. */
+    private static final Pattern TURNED = Pattern.compile("\\p{N}\\p{Cf}*[\\x{200e}\\x{200f}\\x{61c}]\\p{Cf}*\\p{N}");
+
     private final Pattern phrase;
 
     /** A blank phrase matches nothing, which leaves state changes off. */
@@ -32,7 +40,11 @@ public final class TriggerPhrase {
             return false;
         }
         // Without the phrase, so that a number inside the phrase is never read as a ticket.
-        var rest = phrase.matcher(sentence).replaceAll(" ");
+        var spoken = phrase.matcher(sentence).replaceAll(" ");
+        if (TURNED.matcher(spoken).find()) {
+            return false;
+        }
+        var rest = UNSEEN.matcher(spoken).replaceAll("");
         // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142.
         return Pattern.compile(
                         "(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:])" + Pattern.quote(workItemId)

@@ -1,5 +1,6 @@
 package com.cka.provider.workitem;
 
+import com.cka.core.HiddenCharacters;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -14,7 +15,7 @@ import java.util.regex.Pattern;
  *
  * <p>The meeting's name and the excerpt are other people's words, so both are shown as code,
  * where Markdown makes {@code @name} and {@code -->} plain characters. Only a backtick ends code,
- * so backticks are replaced.
+ * so backticks are replaced. What nobody could see is left out.
  */
 public final class GitHubComment {
 
@@ -33,7 +34,7 @@ public final class GitHubComment {
         return "This item was discussed in " + inline(comment.meeting()) + ", captured on "
                 + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
                 + "Notes: " + inline(comment.pageLocation()) + "\n\n"
-                + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
+                + (comment.excerpt() == null ? "" : "```\n" + shown(comment.excerpt()) + "\n```\n\n")
                 + "<!-- cka-meeting:" + hash(comment.meeting()) + " cka-chain:" + comment.chainId() + " -->";
     }
 
@@ -62,10 +63,10 @@ public final class GitHubComment {
     }
 
     private static String inline(String text) {
-        return "`" + withoutBackticks(text).replaceAll("\\s+", " ") + "`";
+        return "`" + shown(text).replaceAll("\\s+", " ") + "`";
     }
 
-    private static String withoutBackticks(String text) {
-        return text.replace('`', '\'');
+    private static String shown(String text) {
+        return HiddenCharacters.removedFrom(text).replace('`', '\'');
     }
 }

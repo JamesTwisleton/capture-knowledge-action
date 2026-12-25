@@ -14,6 +14,7 @@ payloads that carry these between stages are in [`event/`](event/AGENTS.md).
   on these types.
 - **No behaviour beyond what a value can answer about itself** — `ActionType.automatic()` is fine;
   anything that needs a provider is a stage's job ([`pipeline`](../pipeline/AGENTS.md)).
+- **`HiddenCharacters` is the one exception,** because two capabilities have to leave out the same characters.
 
 ## Conventions specific to this package
 

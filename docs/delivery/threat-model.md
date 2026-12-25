@@ -38,6 +38,8 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 
 ## Attacks
 
+[Safety evidence](safety-evidence.md) lists the attacks that tests make on every push, and their results.
+
 **1. Someone on the same machine takes the credentials.**
 - *How:* attach to the Java debugger (`docker-compose.yml`, `backend/Dockerfile:49`) or the Node one (`docker-compose.yml`, `frontend/package.json:6`). A debugger can run code and read environment variables.
 - *Stops some of it:* Compose publishes these ports to this computer only, so nobody else on the network can reach them.

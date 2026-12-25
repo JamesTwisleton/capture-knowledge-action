@@ -10,3 +10,7 @@ test('no page puts raw HTML on the screen', () => {
   expect(files).toContain('app/page.tsx');
   expect(files.filter((file) => /innerHTML|rehype-raw/i.test(readFileSync(file, 'utf8')))).toEqual([]);
 });
+
+test('no other website can show CKA inside its own page, over a button of its own', async ({ request }) => {
+  expect((await request.get('/triage')).headers()['content-security-policy']).toBe("frame-ancestors 'none'");
+});
