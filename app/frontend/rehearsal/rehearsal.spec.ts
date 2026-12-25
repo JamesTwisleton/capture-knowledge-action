@@ -204,6 +204,8 @@ test('11. A reset puts everything back', async () => {
   await expect(part('Meetings').getByRole('listitem').first()).toBeVisible();
   await expect(page.getByRole('button', { name: /reset/i })).toHaveCount(0);
 
+  expect(await reset(), 'CKA would only capture it again').toMatch(/^409 .*watched folder/);
+  await fetch(`${STAND_INS}/take-out`);
   expect(await reset()).toBe('204 ');
   expect(await commentedOn()).toEqual([]);
   expect(await closed()).toEqual(closedInTheSeed);

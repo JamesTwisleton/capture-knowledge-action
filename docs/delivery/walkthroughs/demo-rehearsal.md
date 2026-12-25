@@ -1,0 +1,52 @@
+# The demo, rehearsed by a machine
+
+**[Beyond scope]** No ticket asked for this, and none depends on it. Without it, James loses the pictures, and the only
+check that all the parts work together before the real demo. To remove it, delete `app/frontend/rehearsal/` and
+`.github/workflows/rehearsal.yml`.
+
+## The brief
+
+**Purpose.** Each part of CKA has tests, but nothing had ever carried one meeting through all of them. This performs the
+[demo script](../../prd/demo-script.md) on every pull request: the whole stack in demo mode, a browser pressing the real
+buttons, and a picture at each beat. If a beat cannot be performed, the check fails and names it.
+
+**What is real and what is not**
+
+| Real | A stand-in |
+|---|---|
+| CKA, unchanged: front end, back end, message queue, database and vault | Google Drive, GitHub, Anthropic and Jev |
+| Sign-in, polling, triage, the audit trail, the reset | The scores. They are a table, taken from the meeting script |
+| The [meeting script](../../prd/meeting-script.md), word for word | The two pictures of "GitHub" and "Google Drive", which say so at the top |
+
+**So it does not prove** that a real model finds the same tickets, that Google or GitHub answer as the stand-ins do, or
+that Meet writes "37" in digits. Only the rehearsal with real accounts does (T22).
+
+**The beats CKA cannot perform as the script tells them**
+
+| Beat | What is missing | What the rehearsal does |
+|---|---|---|
+| 11, the reset | A button. There is only the request behind it | Sends that request, and fails once a button exists, so that somebody changes it to press it |
+| Trust, told between 8 and 9 | An offer to close tickets automatically, or to stop. The page shows only how often people agreed | Nothing. The script now says "later" |
+
+Beat 10 also takes more than the script shows. A new GitHub token counts only after the back end restarts, which signs
+everybody out, so allow a minute for it, twice. And beat 11 needs the recording taken out of the folder first.
+
+**Where the pictures are.** On the pull request, open *Checks*, then *Demo rehearsal*, then *Summary*, and download
+*demo-pictures*. GitHub keeps them for 90 days.
+
+**Say it in your own words to merge:** what a green rehearsal does not tell you about the real demo.
+
+## How the stand-ins get in
+
+CKA has no setting for this, and did not get one. Docker gives the services' names to one container, and CKA is started
+trusting that container's certificate and no other. So nothing in the rehearsal can reach a real service, even by mistake.
+Google's library keeps its own list of whom to trust, which a file of the same name replaces.
+
+`run.sh` refuses to start outside CI, or where `app/.env` or `app/data` exists.
+
+## Reading order
+
+1. The pictures.
+2. `rehearsal.spec.ts`: one test for each beat.
+3. `stand-ins.mjs`: the table of scores first.
+4. `run.sh` and `docker-compose.yml`.

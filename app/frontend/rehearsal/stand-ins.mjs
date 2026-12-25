@@ -3,7 +3,7 @@
 //
 //     node stand-ins.mjs <certificate folder> <meeting script>
 //
-// 443 is what CKA talks to. 4000 is for the rehearsal: pages to look at, and /drop, which records the meeting.
+// 443 is what CKA talks to. 4000 is for the rehearsal: pages to look at, and /drop and /take-out for the recording.
 import { createServer as createHttps } from 'node:https';
 import { createServer as createHttp } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -224,6 +224,7 @@ function issuePage(number) {
 const pages = {
   '/drive': () => page('Google Drive', `<h1>CKA demo</h1><ul>${dropped ? files.map(({ name }) => `<li>${escaped(name)}`).join('') : '<li>This folder is empty.'}</ul>`),
   '/drop': () => ((dropped = true), 'Dropped'),
+  '/take-out': () => ((dropped = false), 'Taken out'),
   '/state': () => JSON.stringify({ issues: issues.map(({ number, state }) => ({ number, state })), comments }),
 };
 createHttp((request, response) => {
