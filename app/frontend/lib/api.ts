@@ -179,6 +179,9 @@ export function useMay() {
 /** Refused because of who is asking, so nothing was done. */
 export class NoAccess extends Error {}
 
+/** Nobody knows whether a change was made. */
+export class NoAnswer extends Error {}
+
 /** Somebody else is signed in now, or nobody, so the change was not sent. */
 export class NotSent extends NoAccess {}
 
@@ -202,10 +205,10 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
     text = await response.text();
   } catch {
     // This one question may hang while the others are answered. Safari does not name the error for it.
-    if (signal.aborted) throw new Error('The back end did not answer in time.');
+    if (signal.aborted) throw new NoAnswer('The back end did not answer in time.');
     // A stopped back end and one whose CORS headers block the read look the same from here, so this
     // claims no more than it knows.
-    throw new Error(CANNOT_CONNECT);
+    throw new NoAnswer(CANNOT_CONNECT);
   }
   const answer = parse(text);
   if (response.status === 401) {

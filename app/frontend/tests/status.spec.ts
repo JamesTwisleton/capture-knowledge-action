@@ -195,6 +195,28 @@ test('a retry with no answer fails after 10 seconds, and trying again clears the
   await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveCount(0);
 });
 
+test('Enter that is held down presses once', async ({ page }) => {
+  let sent = 0;
+  await page.route(`${UNSTORED}/retry`, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.continue();
+    sent++;
+    return route.fulfill({ status: 500, json: { detail: 'The disk is full' } });
+  });
+  await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
+  await open(page);
+  await section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Stand-up' }).focus();
+  await page.keyboard.down('Enter');
+  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('The disk is full');
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(50);
+  }
+  expect(sent).toBe(1);
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent).toBe(2);
+});
+
 test('a retry that fails says why, and can be tried again', async ({ page }) => {
   await answer(page, UNSTORED, [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }]);
   await page.route(`${UNSTORED}/retry`, (route) =>

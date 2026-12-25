@@ -134,12 +134,19 @@ test('a refusal says why, and keeps the name', async ({ page }) => {
   await expect(demo(page).getByRole('alert')).toHaveCount(0);
 });
 
-test('no answer is not called a failure', async ({ page }) => {
-  await backEnd(page, 'lost');
+for (const [how, answer, says] of [
+  ['a lost one', 'lost', 'Cannot connect to the back end.'],
+  ['one that never comes', new Promise(() => {}), 'The back end did not answer in time.'],
+] as const) test(`no answer is not called a failure: ${how}`, async ({ page }) => {
+  const sent = await backEnd(page, answer);
   await open(page, '/');
   await name(page).fill('pat/cka-demo');
   await button(page).click();
+  if (answer !== 'lost') {
+    await expect.poll(() => sent.length).toBe(1);
+    await page.clock.runFor(10 * 60_000);
+  }
   await expect(demo(page).getByRole('alert')).toHaveText(
-    'Cannot connect to the back end. If the reset had started, it is still going. Wait two minutes before you reset again.',
+    `${says} If the reset had started, it is still going. Wait two minutes before you reset again.`,
   );
 });

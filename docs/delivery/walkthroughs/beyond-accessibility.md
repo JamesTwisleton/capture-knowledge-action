@@ -12,7 +12,7 @@ tickets, so they must know which ticket they are answering, and what became of i
 | Before | Now |
 |---|---|
 | Every page had the same title, so a screen reader said nothing when you changed page | Each has its own, and it is said. A meeting's name is said when it has loaded |
-| A list that could not be read said so only on the screen | It is said aloud, and a lost connection is said once for the whole page |
+| A list that could not be read said so only on the screen | It is said aloud, and when CKA has stopped, that is said once for the whole page |
 | A new proposal arrived in silence | "1 more under Waiting for an answer" is said aloud |
 | After "Accept 3 comments", "Dismiss" on a message, a stuck meeting's "Try again" or a failed "Save", the keyboard lost its place | It stays beside what was pressed |
 | Ticket links were 18 points high, and "Sign in" 20 | At least 44 on a touch screen |
@@ -28,6 +28,7 @@ state shown by colour alone. Nothing on the pages moves, so there is nothing to 
 |---|---|
 | A bigger target makes a mistaken press easier | Only links to a ticket, "Sign in" and the fold-outs grew. None of them changes anything. No button that decides moved or grew |
 | Moving the focus scrolls the page under a finger | It never scrolls |
+| Holding Enter presses a button that no longer goes away, again and again | A held key presses once; tested |
 | A screen reader is told too much | Only news is said: a new thing once, and a failure once until it changes |
 | A later page forgets all this | The check finds pages by their folders, so a new one fails until it passes |
 
@@ -79,6 +80,7 @@ Nothing new. The check uses axe-core, which is a test tool under the MPL 2.0 lic
   VoiceOver may say nothing there. If you meet one in the list above, note it.
 - **A long ticket title is cut after two lines**, sooner when zoomed. The whole of it is on the ticket. Showing it all
   would push the buttons down when it arrives, under a finger.
+- **A network that hangs, and does not refuse,** is said once for each part of the page: up to seven times in a row.
 - **"Try again" on an iPad**: if you swipe on to plain text before CKA has answered, you are taken to the answer.
 - **The exact time of "5 minutes ago"** shows only under a mouse.
 - **A meeting that becomes stuck** is not announced; proposals, failures and unmatched mentions are.
