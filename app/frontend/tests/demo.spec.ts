@@ -57,7 +57,7 @@ test('it says what it deletes, and needs the repository’s name', async ({ page
   const sent = await backEnd(page);
   await open(page, '/');
   await expect(button(page)).toHaveAccessibleDescription(/puts its GitHub tickets back .* deletes CKA’s comments/);
-  await expect(button(page)).toHaveAccessibleDescription(/deletes every meeting, decision and note here, and every changed prompt and line/);
+  await expect(button(page)).toHaveAccessibleDescription(/deletes every meeting, decision and note here, and every change to the prompts and to how sure CKA must be/);
   await expect(button(page)).toHaveAccessibleDescription(/cannot be undone.*First move the recording out.*asks the AI/);
   for (const no of ['', ' ', 'cka-demo', 'pat/', '/cka-demo', 'pat/cka demo', 'https://github.com/pat/cka-demo']) {
     await name(page).fill(no);
@@ -69,6 +69,7 @@ test('it says what it deletes, and needs the repository’s name', async ({ page
   await name(page).fill(' pat/cka-demo ');
   await button(page).click();
   await expect(demo(page).getByRole('status')).toHaveText('Done. The demo is back as it was at the start.');
+  await expect(demo(page).getByRole('status')).toBeInViewport();
   expect(sent).toEqual([{ repository: 'pat/cka-demo' }]);
   await expect(name(page)).toHaveValue(''); // So that one more press does not do it again.
 });
@@ -79,7 +80,7 @@ test('it can be sent once at a time, and a minute is not too long', async ({ pag
   await open(page, '/');
   await name(page).fill('pat/cka-demo');
   await button(page).click();
-  await expect(demo(page).getByRole('status')).toHaveText('Resetting. You can leave this page, and it will carry on.');
+  await expect(demo(page).getByRole('status')).toHaveText('Resetting. You can leave this page, and it will carry on. Do not reset again until the invented meetings are back.');
   await expect(demo(page).getByRole('status')).toBeFocused();
   await expect(button(page)).toHaveCount(0);
   await page.clock.runFor(120_000);
@@ -96,6 +97,7 @@ test('a refusal says why, and keeps the name', async ({ page }) => {
   await name(page).fill('pat/cka-demo');
   await button(page).click();
   await expect(demo(page).getByRole('alert')).toHaveText(detail);
+  await expect(demo(page).getByRole('alert')).toBeInViewport(); // The form comes back, and must not push it off a phone's screen.
   await expect(name(page)).toHaveValue('pat/cka-demo');
 
   await page.clock.runFor(600);
@@ -110,6 +112,6 @@ test('no answer is not called a failure', async ({ page }) => {
   await name(page).fill('pat/cka-demo');
   await button(page).click();
   await expect(demo(page).getByRole('alert')).toHaveText(
-    'Cannot connect to the back end. It may still be resetting. Wait a minute, then reset again.',
+    'Cannot connect to the back end. It may be resetting. Wait a minute, then reset again.',
   );
 });
