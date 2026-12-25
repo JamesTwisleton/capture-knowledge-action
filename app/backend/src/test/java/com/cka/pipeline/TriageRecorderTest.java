@@ -202,7 +202,7 @@ class TriageRecorderTest {
     }
 
     @Test
-    @DisplayName("A no is for the meeting with that source ID, or one from before T24 with that title")
+    @DisplayName("A no is for the meeting with that source ID, and for any with that title")
     void whichMeetingANoIsAbout() {
         var monday = content("Stand-up", "drive:monday");
         triage.addMeeting("default", REFINEMENT, monday);
@@ -212,14 +212,12 @@ class TriageRecorderTest {
         assertThat(triage.turnedDown("default", ChainId.next(), content("Renamed", "drive:monday"), comment))
                 .as("the same meeting, renamed and captured again")
                 .isTrue();
-        assertThat(triage.turnedDown("default", ChainId.next(), content("Stand-up", "drive:tuesday"), comment))
-                .as("another meeting with the same title")
-                .isFalse();
-
-        jdbc.update("UPDATE meeting SET source_id = title"); // As V20 leaves a meeting captured before it.
-        assertThat(triage.turnedDown("default", ChainId.next(), monday, comment))
-                .as("captured before T24, and again since")
+        assertThat(triage.turnedDown("default", ChainId.next(), content("Stand-up", "drive:moved"), comment))
+                .as("its files moved, or another meeting with the same title")
                 .isTrue();
+        assertThat(triage.turnedDown("default", ChainId.next(), content("Planning", "drive:tuesday"), comment))
+                .as("another meeting")
+                .isFalse();
     }
 
     private boolean turnedDown(String pipeline, UUID chainId, String title, String ticket) {
