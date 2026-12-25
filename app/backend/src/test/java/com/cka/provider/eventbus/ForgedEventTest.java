@@ -12,7 +12,7 @@ import org.springframework.amqp.core.MessageProperties;
 class ForgedEventTest {
 
     @ParameterizedTest
-    @DisplayName("A message can become one of CKA's own events, and no other object")
+    @DisplayName("A type outside CKA's events is refused")
     @ValueSource(
             strings = {
                 "org.springframework.context.support.FileSystemXmlApplicationContext",

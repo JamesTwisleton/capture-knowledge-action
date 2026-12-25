@@ -126,7 +126,7 @@ class GitHubWorkItemProviderTest {
     }
 
     @Test
-    @DisplayName("Text in a ticket that nobody can see reaches no model")
+    @DisplayName("Invisible characters in a ticket reach no model")
     void leavesOutWhatIsHidden() {
         var hidden = Character.toString(0xE0041) + "\u200b";
         github.issues.add(Map.of("number", 7, "title", "Login" + hidden + " fails", "body", "On" + hidden + " Safari"));

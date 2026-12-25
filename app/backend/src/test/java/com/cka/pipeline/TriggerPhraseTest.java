@@ -43,6 +43,9 @@ class TriggerPhraseTest {
                 "For the rubber duck, close 1\ufe0f142.",
                 "For the rubber duck, close 1\u034f142.",
                 "For the rubber duck, close 1\u180b142.",
+                "For the rubber duck, close 1\u2065142.",
+                // Right to left, so a reader sees 421.
+                "For the rubber duck, close \u200f1\u200f42\u200f.",
                 "For the rubber duck, close 1\u0001142.",
                 "For the rubber duck, close 1\u200e.142.",
                 "For the rubber duck, close 142.\u200e5."
@@ -61,8 +64,10 @@ class TriggerPhraseTest {
     @Test
     @DisplayName("Finds a phrase in a language that needs hidden characters, such as Persian")
     void findsAPhraseWithAJoiner() {
-        assertThat(new TriggerPhrase("نمی\u200cدانم").isSaidWith("142", "نمی\u200cدانم، 142"))
-                .isTrue();
+        var persian = new TriggerPhrase("نمی\u200cدانم");
+
+        assertThat(persian.isSaidWith("142", "نمی\u200cدانم، 142")).isTrue();
+        assertThat(persian.isSaidWith("142", "نمی دانم، 142")).isTrue();
     }
 
     @Test

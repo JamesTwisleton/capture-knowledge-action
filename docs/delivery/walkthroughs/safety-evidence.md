@@ -11,7 +11,7 @@ holes closed.
 
 | Hole | Now | Code from |
 |---|---|---|
-| "Close 1142" with a hidden character inside read as ticket 142 | It matches no ticket | T08 |
+| "Close 1142" with a hidden character inside read as ticket 142 | It is read as 1142, as people see it | T08 |
 | A transcript or meeting title could hold words that people cannot see and assistants can | Taken out as the folder is read | T09 |
 | So could a ticket, and a GitHub comment CKA writes | Taken out both ways | T13 |
 | A title could show a ticket's number backwards, and a note could still do it to a link | Taken out before the page shows them | T14 |
@@ -24,7 +24,8 @@ holes closed.
 3. **A meeting already captured whose title holds such a character is captured once more,** under the clean title. If it was stuck,
    its old entry on the page cannot be retried. Its tickets can get a second comment, since CKA goes by the title. Such titles
    are rare.
-4. **The flags of England, Scotland and Wales become a black flag.** They are spelled with hidden letters.
+4. **Two recordings whose names differ only by a hidden character are one meeting,** and the second is not captured.
+5. **The flags of England, Scotland and Wales become a black flag.** They are spelled with hidden letters.
 
 **For you to decide**
 

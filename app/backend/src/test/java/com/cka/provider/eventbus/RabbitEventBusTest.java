@@ -320,14 +320,12 @@ class RabbitEventBusTest {
     @DisplayName("A message that names another Java type reaches no subscriber, and does not stop the next event")
     void aForgedTypeReachesNobody() throws Exception {
         var inbox = subscribeTo(ContentCaptured.class);
-        // Spring makes the first, because it trusts java.util, and refuses the second.
-        for (var type : List.of("java.util.HashMap", "org.springframework.context.support.GenericApplicationContext")) {
-            rabbitTemplate.convertAndSend(
-                    exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), aCapture(), message -> {
-                        message.getMessageProperties().setHeader("__TypeId__", type);
-                        return message;
-                    });
-        }
+        // Spring makes this one, because it trusts java.util. ForgedEventTest has those it refuses.
+        rabbitTemplate.convertAndSend(
+                exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), aCapture(), message -> {
+                    message.getMessageProperties().setHeader("__TypeId__", "java.util.HashMap");
+                    return message;
+                });
         var real = aCapture();
         bus.publish(real);
 

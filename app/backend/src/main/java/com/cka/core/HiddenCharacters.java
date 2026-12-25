@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
  */
 public final class HiddenCharacters {
 
-    private static final Pattern HIDDEN = Pattern.compile("[\\u00ad\\u034f\\u200b\\u202a-\\u202e\\u2060-\\u2064"
-            + "\\u2066-\\u2069\\ufe00-\\ufe0d\\ufeff\\x{e0000}-\\x{e0fff}]");
+    private static final Pattern HIDDEN = Pattern.compile(
+            "[\\u00ad\\u034f\\u200b\\u202a-\\u202e\\u2060-\\u2069" + "\\ufe00-\\ufe0d\\ufeff\\x{e0000}-\\x{e0fff}]");
 
     private HiddenCharacters() {}
 

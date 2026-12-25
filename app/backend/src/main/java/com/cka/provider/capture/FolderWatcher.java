@@ -424,6 +424,7 @@ public class FolderWatcher implements ContentListener {
                 var title = HiddenCharacters.removedFrom(
                         file.name().substring(0, file.name().length() - suffix.length()));
                 if (title.isBlank()) {
+                    log.warn("Skipped a file in the recordings folder whose name holds no title");
                     return;
                 }
                 var meeting = meetings.computeIfAbsent(title, t -> new Meeting(t, null, null, null));
