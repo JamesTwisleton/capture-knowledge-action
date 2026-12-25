@@ -1,0 +1,7 @@
+[Unit]
+Description=Back CKA up every night
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

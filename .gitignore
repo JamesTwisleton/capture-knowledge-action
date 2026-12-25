@@ -36,3 +36,7 @@ test-results/
 
 # Changes to the Compose file that are yours alone, such as publishing RabbitMQ's page.
 app/docker-compose.override.yml
+
+# Terraform
+.terraform/
+*.tfstate*
