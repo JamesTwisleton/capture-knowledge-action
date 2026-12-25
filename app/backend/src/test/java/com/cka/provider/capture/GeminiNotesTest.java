@@ -75,6 +75,15 @@ class GeminiNotesTest {
     }
 
     @Test
+    @DisplayName("What a reader cannot see is taken out, and what other languages and emoji need is not")
+    void hiddenCharactersAreRemoved() {
+        var hidden = "\u200b\u2060\u202e\u2066" + Character.toString(0xE0041);
+
+        assertThat(GeminiNotes.cleaned("Tom: close 1" + hidden + "42.")).isEqualTo("Tom: close 142.");
+        assertThat(GeminiNotes.cleaned("نمی\u200cدانم 👩\u200d💻")).isEqualTo("نمی\u200cدانم 👩\u200d💻");
+    }
+
+    @Test
     @DisplayName("A document with no timestamps has no transcript, rather than a guessed one")
     void aDocumentWithNoTimestampsHasNoTranscript() {
         // Gemini's format is read off its output, not from a specification, so it can change.

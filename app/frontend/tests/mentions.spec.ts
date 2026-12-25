@@ -308,6 +308,15 @@ test('somebody who may not see suggestions, or answer mentions, is offered neith
   }
 });
 
+test('hidden characters cannot show one ticket as another', async ({ page }) => {
+  await backEnd(page, { mentions: [{ ...MENTION, meetingTitle: '\u202eStand-up' }], suggestions: [] });
+  await page.route(`${BACK_END}/api/work-items`, (route) =>
+    route.fulfill({ json: [{ id: '142', title: '\u202egub nigoL', url: null }] }),
+  );
+  await expect((await chooseFrom(page)).getByRole('option').last()).toHaveText('142: gub nigoL');
+  await expect(page.getByRole('main')).not.toContainText('\u202e');
+});
+
 test('nothing in a passage, title or caution runs, or is wider than the screen', async ({ page, isMobile }) => {
   const attack = '<img src=x onerror="window.ran = 1">' + 'x'.repeat(300);
   await backEnd(page, {

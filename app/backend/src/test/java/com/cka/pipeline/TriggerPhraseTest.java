@@ -37,7 +37,9 @@ class TriggerPhraseTest {
                 "For the rubber duck, close CKA-142.",
                 "For the rubber duck, close 1.142.",
                 "For the rubber duck, close 142.5.",
-                "For the rubber duck, close 142-3."
+                "For the rubber duck, close 142-3.",
+                // With a character nobody can see, so a reader sees 1142.
+                "For the rubber duck, close 1\u200b142."
             })
     void fails(String sentence) {
         assertThat(phrase.isSaidWith("142", sentence)).isFalse();

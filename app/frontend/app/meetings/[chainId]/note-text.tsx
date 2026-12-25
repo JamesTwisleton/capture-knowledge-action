@@ -17,9 +17,6 @@ const SHOWN: Components = {
 /** CKA's own headings over what was said and what the meeting platform wrote. Neither is Markdown. */
 const PLAIN_TEXT = /^# (The platform's own summary|Transcript)[ \t]*$/m;
 
-/** Characters that show the words after them backwards, and so could disguise where a link goes. */
-const REVERSERS = /[\u202a-\u202e\u2066-\u2069]/g;
-
 /**
  * A stored note. People and an AI model wrote it, so it is untrusted: react-markdown shows HTML in it as
  * text. Kept between refreshes, because a transcript is long and rarely changes.
@@ -28,7 +25,7 @@ export const NoteText = memo(function NoteText({ title, markdown }: { title: str
   const heading = `# ${title}\n`; // The page has it already.
   const note = markdown.startsWith(heading) ? markdown.slice(heading.length) : markdown;
   // [the summary, a heading, its text, a heading, its text]
-  const [summary, ...plain] = note.replace(REVERSERS, '').split(PLAIN_TEXT);
+  const [summary, ...plain] = note.split(PLAIN_TEXT);
   return (
     <div className="card note">
       <Markdown components={SHOWN} remarkPlugins={[asWritten]}>

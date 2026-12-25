@@ -1,5 +1,6 @@
 package com.cka.provider.capture;
 
+import com.cka.core.HiddenCharacters;
 import java.util.regex.Pattern;
 
 /**
@@ -62,8 +63,8 @@ record GeminiNotes(String summary, String transcript) {
     }
 
     /**
-     * Drive's plain-text export, as plain text: without the byte-order mark it begins with, which
-     * would otherwise sit inside the first heading (and make a transcript of nothing but that mark
+     * Drive's plain-text export, as plain text: without {@link HiddenCharacters}, such as the
+     * byte-order mark it begins with, which would otherwise sit inside the first heading (and make a transcript of nothing but that mark
      * look non-blank), and with {@code \n} for the {@code \r\n} it ends each line with. Empty for
      * nothing at all, so a caller can ask {@code isBlank} of a document that could not be read.
      */
@@ -71,7 +72,7 @@ record GeminiNotes(String summary, String transcript) {
         if (exported == null) {
             return "";
         }
-        return String.join("\n", exported.replace("\uFEFF", "").lines().toList());
+        return String.join("\n", HiddenCharacters.removedFrom(exported).lines().toList());
     }
 
     boolean hasTranscript() {

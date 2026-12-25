@@ -33,10 +33,11 @@ public final class TriggerPhrase {
         }
         // Without the phrase, so that a number inside the phrase is never read as a ticket.
         var rest = phrase.matcher(sentence).replaceAll(" ");
-        // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142.
+        // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142, even if what joins them
+        // cannot be seen.
         return Pattern.compile(
-                        "(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:])" + Pattern.quote(workItemId)
-                                + "(?![\\p{L}\\p{N}_]|[-.,:]\\p{N})",
+                        "(?<![\\p{L}\\p{N}\\p{Cf}_-])(?<!\\p{N}[.,:])" + Pattern.quote(workItemId)
+                                + "(?![\\p{L}\\p{N}\\p{Cf}_]|[-.,:]\\p{N})",
                         Pattern.CASE_INSENSITIVE)
                 .matcher(rest)
                 .find();

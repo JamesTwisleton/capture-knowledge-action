@@ -79,6 +79,15 @@ class GitHubCommentTest {
     }
 
     @Test
+    @DisplayName("Nothing a reader of the ticket cannot see is posted")
+    void nothingHidden() {
+        var hidden = "\u202e\u200b\u2066" + Character.toString(0xE0041);
+
+        assertThat(GitHubComment.text(comment("Stand" + hidden + "-up", "we" + hidden + " said")))
+                .contains("`Stand-up`", "\nwe said\n");
+    }
+
+    @Test
     @DisplayName("A marker quoted inside somebody's comment does not make it CKA's")
     void onlyATrailingMarkerCounts() {
         assertThat(GitHubComment.isAbout("Sprint Refinement", MARKER + " is what CKA writes"))
