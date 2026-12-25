@@ -82,7 +82,7 @@ test('an administrator writes a prompt, changes it, and puts the first text back
 
   await mine.getByText('Earlier versions (1)').click();
   await page.waitForTimeout(600);
-  await mine.getByRole('button', { name: 'Use version 1 again' }).click();
+  await mine.getByRole('button', { name: 'Use this text again: version 1' }).click();
   await save();
   await expect(mine).toContainText('Version 3 is in use');
 });

@@ -86,7 +86,7 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
               <h4>Version {old.version}</h4>
               <p className="plain prompt">{old.instructions}</p>
               {mayEdit && !startFrom && (
-                <button className="btn" onClick={() => edit(old)} aria-label={`Use version ${old.version} again: ${contentType}`}>
+                <button className="btn" onClick={() => edit(old)} aria-label={`Use this text again: version ${old.version} of ${contentType}`}>
                   Use this text again
                 </button>
               )}
