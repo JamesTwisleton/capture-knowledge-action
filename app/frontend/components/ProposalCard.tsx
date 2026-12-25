@@ -1,10 +1,7 @@
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Tickets } from '../lib/use-tickets';
 import type { Action, Ticket } from '../lib/api';
 import { Age } from './Age';
-
-const LONG_PASSAGE = 600;
-const SHOWN = 300;
 
 export const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 
@@ -33,7 +30,8 @@ export function ProposalCard({
       <p className="ticket-title two-lines">
         {ticket ? <TicketTitle ticket={ticket} /> : <span className="muted">{tickets.missing(action.workItemId)}</span>}
       </p>
-      <Passage text={action.excerpt} />
+      {/* All of it, however long. A "show more" would let somebody accept without the words that say no. */}
+      <blockquote>{action.excerpt}</blockquote>
       <p>{why(action, waited)}</p>
       <p className="p-meta">
         From {action.meetingTitle ?? 'a meeting CKA could not record'}. Suggested by {action.provider}, {action.model}.
@@ -53,22 +51,6 @@ export function TicketTitle({ ticket: { title, url } }: { ticket: Ticket }) {
     <a href={url} target="_blank" rel="noreferrer">
       {title}
     </a>
-  );
-}
-
-export function Passage({ text }: { text: string }) {
-  const [all, setAll] = useState(false);
-  const short = !all && text.length > LONG_PASSAGE;
-  return (
-    <blockquote>
-      {short ? `${text.slice(0, SHOWN)}…` : text}
-      {/* No "Show less": it would pull the buttons below up, under a finger that taps twice. */}
-      {short && (
-        <button className="btn" onClick={() => setAll(true)}>
-          Show more
-        </button>
-      )}
-    </blockquote>
   );
 }
 
