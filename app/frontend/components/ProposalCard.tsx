@@ -6,7 +6,7 @@ import { Age } from './Age';
 const LONG_PASSAGE = 600;
 const SHOWN = 300;
 
-const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
+export const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 
 /** One thing CKA proposed or tried, with what a person needs to judge it. `children` is what can be done about it. */
 export function ProposalCard({
@@ -56,7 +56,7 @@ export function TicketTitle({ ticket: { title, url } }: { ticket: Ticket }) {
   );
 }
 
-function Passage({ text }: { text: string }) {
+export function Passage({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const short = !all && text.length > LONG_PASSAGE;
   return (
