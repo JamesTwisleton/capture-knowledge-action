@@ -1,6 +1,7 @@
 package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +67,19 @@ class OperatorMetricsTest {
         metrics.refresh(waiting, failures);
 
         assertThat(numbers("failed")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Both are published under their names as soon as CKA starts")
+    void theyArePublished() {
+        metrics.bindTo(registry);
+
+        try {
+            await().until(() -> numbers("cka.events.failed").equals(Map.of("summarise", 0.0, "action", 2.0)));
+            assertThat(numbers("cka.events.waiting")).isEqualTo(Map.of("summarise", 3.0, "action", 0.0));
+        } finally {
+            metrics.stop();
+        }
     }
 
     private Map<String, Double> numbers(String name) {

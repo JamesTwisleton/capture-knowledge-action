@@ -37,10 +37,10 @@ type, a vendor or a kind of error.
 | How many meetings wait? | `cka_events_waiting`, by `step`. Each meeting is one event in the queue of `summarise`, then `knowledge`, then `action`. `audit` and `triage` see every event, so do not add them |
 | How many are being handled? | `cka_step_active_seconds_count`, by `step` |
 | How many have failed and need a person? | `cka_events_failed`, by `step`. It includes one being retried |
-| How long does a step take? | `rate(cka_step_seconds_sum[1h]) / rate(cka_step_seconds_count[1h])`, by `step`. `cka_step_seconds_max` is the slowest of the last few minutes |
+| How long does a step take? | `sum by (step) (increase(cka_step_seconds_sum[1d])) / sum by (step) (increase(cka_step_seconds_count[1d]))`. `cka_step_seconds_max` is the slowest of the last few minutes |
 | How often does a step fail? | `cka_step_seconds_count{error!="none"}` |
-| How many meetings were captured, summarised, stored? | `cka_events_published_total`, by `event`: `ContentCaptured`, `ContentSummarised`, `KnowledgeStored` |
-| How many calls to a model, and how many failed? | `cka_model_calls_seconds_count`, by `vendor` and `error`. `CONTENT_FILTER` is a refusal and `LENGTH` an answer cut short |
+| How many meetings were captured, summarised, stored? | `cka_events_published_total`, by `event`: `ContentCaptured`, `ContentSummarised`, `KnowledgeStored`. A meeting captured twice counts twice, and a result that a retry only had to hand on is not counted |
+| How many calls to a model, and how many failed? | `cka_model_calls_seconds_count`, by `vendor` and `error`. `OTHER` is how a refusal by Claude appears, and `LENGTH` is an answer cut short. CKA's own checks of the connection are calls too, about 24 a day |
 | How many tokens? | `cka_model_tokens_total`, by `vendor` and `direction` (`input`, `output`) |
 | How many comments were posted? | `cka_comments_posted_total`, automatic and approved together |
 | Does each connection work? | `cka_connection_up`, and `time() - cka_connection_last_success_timestamp_seconds` |
@@ -54,8 +54,9 @@ Micrometer adds the usual ones for Java's memory, the database connection, web r
 | Alert | When | For |
 |---|---|---|
 | A meeting needs a person | `sum(cka_events_failed) > 0` | 0 minutes |
+| CKA cannot count failures | `absent(cka_events_failed)` | 5 minutes |
 | Meetings are piling up | `sum(cka_events_waiting{step=~"summarise\|knowledge\|action"}) > 10` | 1 hour |
-| CKA cannot count what waits, so RabbitMQ is probably down | `absent(cka_events_waiting)` | 5 minutes |
+| CKA cannot count what waits, so RabbitMQ is probably down, or a queue is missing | `absent(cka_events_waiting) or count(cka_events_waiting) < 5` | 5 minutes |
 | A connection is down | `cka_connection_up == 0` | 10 minutes |
 | No good backup for over a day | `time() - cka_backup_last_success_timestamp_seconds > 93600` | 0 minutes |
 
@@ -64,9 +65,11 @@ Micrometer adds the usual ones for Java's memory, the database connection, web r
 - **A time of 0 means never**, so its age is over 50 years and the alert goes off.
 - **A connection that costs money to check starts at 0** until five minutes after CKA starts, and is then checked
   once an hour. That is why its alert waits ten minutes.
-- **Counters start again at 0 when CKA restarts.** Prometheus' `rate` and `increase` allow for that.
+- **A counter is missing until its first event, and again after each restart.** So `increase` misses that first one.
+  Meetings that failed are a number and not a counter, so their alert misses none.
 - **One call to Claude can be several requests.** The library repeats a timeout, a 429 or a 5xx twice by itself, and
-  counts the call once. Each request to Jev is counted.
+  counts the call once. Each request to Jev is counted. An answer from
+  Jev that CKA cannot use has the error `none`, because the request worked, and the meeting is among the failed.
 - **The model's name is not a label.** A person types it, and could paste a key there. The audit trail has it.
 - **The backup time is 0 until `backup.sh` marks each good backup.** That script is in
   [PR 68](https://github.com/JamesTwisleton/capture-knowledge-action/pull/68), which needs this line after its last

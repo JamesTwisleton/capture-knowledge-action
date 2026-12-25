@@ -48,11 +48,11 @@ class ModelCallsTest {
     }
 
     @Test
-    @DisplayName("A refusal is a failure, and its tokens were still used")
+    @DisplayName("A refusal, which LangChain4j calls OTHER, is a failure, and its tokens were still used")
     void aRefusal() {
-        model(() -> answer(FinishReason.CONTENT_FILTER)).chat("hello");
+        model(() -> answer(FinishReason.OTHER)).chat("hello");
 
-        assertThat(calls("CONTENT_FILTER")).isEqualTo(1);
+        assertThat(calls("OTHER")).isEqualTo(1);
         assertThat(tokens("input")).isEqualTo(277);
     }
 

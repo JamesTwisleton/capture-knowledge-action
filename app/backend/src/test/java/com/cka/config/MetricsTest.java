@@ -210,6 +210,7 @@ class MetricsTest {
         assertThat(scrape())
                 .contains("http_server_requests")
                 .doesNotContain(PRIVATE)
+                .doesNotContain(System.getProperty("user.dir"))
                 .doesNotContain(KEY);
     }
 
