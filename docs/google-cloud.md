@@ -35,7 +35,7 @@ About **$40 a month plus VAT**, before what Anthropic charges for summaries. Goo
 |---|---|
 | Set it up, change a setting or key, update CKA, restart it, see why it did not start | Any browser: only forms and buttons |
 | Restore a backup, go back a version, read the full logs | Cloud Shell, a terminal in the browser. Google supports it in Safari and says nothing about iPads, so try it before you need it |
-| **Let CKA read Google Drive** (step 6) | **A computer with Docker, once.** Google sends its answer to a program on the same device |
+| Let CKA read Google Drive, once | Cloud Shell too, with [a detour](#letting-cka-read-google-drive), because Google expects a program on the device you approve it on. **If the detour fails, you need a computer with Docker** |
 
 On a small screen, ask the browser for the desktop site. Nobody has tried these pages on an iPad for CKA.
 
@@ -78,7 +78,7 @@ You need a Google account with billing, and a domain name whose DNS you can chan
    | `cka-llm-api-key` | From [Anthropic](https://platform.claude.com/settings/keys) |
    | `cka-workitem-github-token` | [Limited to one repository](https://github.com/settings/personal-access-tokens/new), with Issues: Read and write |
    | `cka-jev-api-key` | Only if you use Jev |
-   | `cka-capture-google-drive-…`, three | On a computer, run `./app/setup.sh` and answer only its part 5. Then paste the three files of the same names from `app/data/secrets` |
+   | `cka-capture-google-drive-…`, three | [Below](#letting-cka-read-google-drive). Leave them empty until CKA runs |
 
 7. **Settings.** The eighth, `cka-settings`, takes lines like these. Any other from
    [`.env.example`](../app/.env.example) can be added; leave out paths, ports and keys.
@@ -98,13 +98,43 @@ You need a Google account with billing, and a domain name whose DNS you can chan
    ```
 
    **Read this first.** With these on, CKA sends what is said in your meetings to Anthropic and comments on tickets by
-   itself. Leave out the last six lines to look around first. A provider that is on without its key stops CKA starting.
+   itself. Leave out the last six lines to look around first, and the last two until CKA may read Google Drive. A provider that is on without its key stops CKA starting.
 
 8. **Restart:** Compute Engine → `cka` → Stop, then Start. The first start takes about ten minutes. Then open
    `https://<hostname>` and sign in.
 
 9. **Check the alerts.** Between steps 3 and 8 you should have had an email that CKA does not answer. If not, look
    in spam, and at Monitoring → Alerting. Then look in Cloud Storage → `<project>-cka-backups`: there should be one file.
+
+## Letting CKA read Google Drive
+
+Do this once CKA runs. First make a folder and a client as in [the setup guide's Google part](setup.md#google).
+
+1. Open Cloud Shell (the `>_` button at the top of the console) and run these. Press Enter at each question except
+   Google's client ID, client secret and folder.
+
+   ```bash
+   git clone https://github.com/JamesTwisleton/capture-knowledge-action.git && ./capture-knowledge-action/app/setup.sh
+   ```
+
+2. It shows a long address. Open it in a new tab and approve. **The next page fails to open: that is expected.** Copy its
+   whole address, which starts with `http://127.0.0.1`.
+3. Within five minutes of step 2's address, open a second Cloud Shell tab with `+`, and give it that address between quotes:
+
+   ```bash
+   curl '<the address>'
+   ```
+
+4. The first tab says that CKA is connected. In it, store the three keys and delete the copy:
+
+   ```bash
+   cd ~/capture-knowledge-action/app/data/secrets && for key in cka.capture.google-drive.*; do gcloud secrets versions add "${key//./-}" --data-file="$key"; done; cd ~ && rm -rf capture-knowledge-action
+   ```
+
+5. Add the last two lines of step 7's settings, and restart.
+
+On a computer with Docker, do the same in its terminal, without step 3: the page opens. Then paste the three files into
+Secret Manager.
 
 ## Changing something
 
