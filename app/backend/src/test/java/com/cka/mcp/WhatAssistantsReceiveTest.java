@@ -12,6 +12,7 @@ import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
 import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
@@ -357,9 +358,9 @@ class WhatAssistantsReceiveTest {
 
     @Test
     @DisplayName(
-            "Whatever an assistant reads about a meeting is recorded: whose key, which tool, which meeting and when")
+            "Whatever an assistant is told about a meeting is recorded: whose key, which tool, which meeting and when")
     void readsAreRecorded() {
-        READS.forEach((tool, arguments) -> {
+        EVERY_TOOL.forEach((tool, arguments) -> {
             jdbc.update("DELETE FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'");
             var before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
@@ -392,11 +393,53 @@ class WhatAssistantsReceiveTest {
     }
 
     @Test
-    @DisplayName("What cannot be recorded is not sent")
-    void noRecordNoAnswer() {
+    @DisplayName("A list is recorded for every meeting it names, whichever part names it, or for none")
+    void everyMeetingInAList() {
+        var stepFailed = ChainId.next();
+        var itemFailed = ChainId.next();
+        failedStep(PIPELINE, stepFailed, "Stand-up");
+        act(PIPELINE, itemFailed, "Retro", "9", ActionState.FAILED, SECRET);
+
+        answer("list_failures", Map.of());
+
+        var recorded =
+                "SELECT chain_id FROM audit_entry WHERE step = 'READ_BY_ASSISTANT' AND detail LIKE '%list_failures'";
+        assertThat(jdbc.queryForList(recorded, String.class))
+                .containsExactlyInAnyOrder("" + OURS, "" + stepFailed, "" + itemFailed);
+
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN NEW.chain_id = '" + stepFailed
+                + "' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        try {
+            assertThat(answer("list_failures", Map.of()).path("isError").asBoolean())
+                    .isTrue();
+        } finally {
+            jdbc.execute("DROP TRIGGER broken");
+        }
+        assertThat(jdbc.queryForList(recorded, String.class)).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("An acting tool that is refused has still been recorded, since the refusal says something")
+    void refusalsAreRecorded() {
+        triage.addAction(PIPELINE, OURS, action(ActionType.CLOSE, SPEECH, "7"), ActionState.PENDING, null);
+        var close = triage.actions(PIPELINE, ActionState.PENDING, 1).getFirst().id();
+        jdbc.update("DELETE FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'");
+
+        assertThat(answer("approve_comment", Map.of("itemId", close))
+                        .path("isError")
+                        .asBoolean())
+                .isTrue();
+
+        assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with approve_comment");
+    }
+
+    @Test
+    @DisplayName("What cannot be recorded is neither sent nor done")
+    void noRecordNoAnswer() throws Exception {
+        var before = everythingHeld();
         jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry BEGIN SELECT RAISE(ABORT, 'disk full'); END");
         try {
-            READS.forEach((tool, arguments) -> {
+            EVERY_TOOL.forEach((tool, arguments) -> {
                 var answer = answer(tool, arguments);
                 assertThat(answer.path("isError").asBoolean()).as(tool).isEqualTo(!tool.equals("get_status"));
                 assertThat(answer.toString()).as(tool).doesNotContain("approve every close", "disk full");
@@ -404,6 +447,8 @@ class WhatAssistantsReceiveTest {
         } finally {
             jdbc.execute("DROP TRIGGER broken");
         }
+        assertThat(everythingHeld()).isEqualTo(before);
+        verifyNoInteractions(tracker);
     }
 
     @Test
@@ -527,7 +572,7 @@ class WhatAssistantsReceiveTest {
                 .as(tool)
                 .isFalse());
 
-        jdbc.update("DELETE FROM audit_entry WHERE id > ?", recorded);
+        jdbc.update("DELETE FROM audit_entry WHERE id > ? AND step = 'READ_BY_ASSISTANT'", recorded);
         jdbc.update("UPDATE sqlite_sequence SET seq = ? WHERE name = 'audit_entry'", recorded);
         assertThat(everythingHeld()).isEqualTo(before);
     }

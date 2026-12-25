@@ -10,11 +10,14 @@ import static com.cka.mcp.AssistantTools.ticketId;
 import com.cka.mcp.AssistantTools.Failure;
 import com.cka.mcp.AssistantTools.Item;
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.Meetings;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -43,12 +46,18 @@ class ActingTools {
 
     private final TriageService triage;
     private final FailedSteps failed;
+    private final Meetings meetings;
 
     private final String frontEnd;
 
-    ActingTools(TriageService triage, FailedSteps failed, @Value("${cka.api.allowed-origin}") String frontEnd) {
+    ActingTools(
+            TriageService triage,
+            FailedSteps failed,
+            Meetings meetings,
+            @Value("${cka.api.allowed-origin}") String frontEnd) {
         this.triage = triage;
         this.failed = failed;
+        this.meetings = meetings;
         this.frontEnd = frontEnd;
     }
 
@@ -61,7 +70,7 @@ class ActingTools {
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
     public Item approveComment(@McpToolParam(description = ITEM_ID) long itemId) {
-        return act(() -> only(triage.accept(List.of(itemId), assistant())));
+        return act("approve_comment", item(itemId), () -> only(triage.accept(List.of(itemId), assistant())));
     }
 
     @McpTool(
@@ -73,7 +82,7 @@ class ActingTools {
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
     public Item rejectProposal(@McpToolParam(description = ITEM_ID) long itemId) {
-        return act(() -> only(triage.reject(List.of(itemId), assistant())));
+        return act("reject_proposal", item(itemId), () -> only(triage.reject(List.of(itemId), assistant())));
     }
 
     @McpTool(
@@ -88,10 +97,13 @@ class ActingTools {
     public Resolved resolveUnmatchedMention(
             @McpToolParam(description = "A mentionId from list_unmatched_mentions") long mentionId,
             @McpToolParam(description = TICKET + ", or the word none") String ticket) {
-        return act(() -> Resolved.of(
-                ticketId(ticket).equalsIgnoreCase("none")
-                        ? triage.dismiss(mentionId, assistant())
-                        : triage.link(mentionId, ticketId(ticket), assistant())));
+        return act(
+                "resolve_unmatched_mention",
+                () -> triage.findMention(mentionId).chainId(),
+                () -> Resolved.of(
+                        ticketId(ticket).equalsIgnoreCase("none")
+                                ? triage.dismiss(mentionId, assistant())
+                                : triage.link(mentionId, ticketId(ticket), assistant())));
     }
 
     @McpTool(
@@ -110,8 +122,15 @@ class ActingTools {
             throw new IllegalArgumentException("Give an itemId or a stepId, and not both");
         }
         return itemId != null
-                ? act(() -> new Answered(Item.of(triage.retry(itemId, assistant())), null))
-                : answer(() -> new Answered(null, Failure.of(failed.retry(stepId, assistant()))), frontEnd);
+                ? act(
+                        "retry_failure",
+                        item(itemId),
+                        () -> new Answered(Item.of(triage.retry(itemId, assistant())), null))
+                : act(
+                        "retry_failure",
+                        () -> failed.find(stepId).chainId(),
+                        () -> new Answered(null, Failure.of(failed.retry(stepId, assistant()))),
+                        "");
     }
 
     @McpTool(
@@ -123,12 +142,31 @@ class ActingTools {
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))
     public Item dismissFailure(@McpToolParam(description = "The itemId of one of the failedItems") long itemId) {
-        return act(() -> Item.of(triage.dismissFailed(itemId, assistant())));
+        return act("dismiss_failure", item(itemId), () -> Item.of(triage.dismissFailed(itemId, assistant())));
     }
 
     /** On a ticket: what only a person may decide is on the triage page. */
-    private <T> T act(Supplier<T> action) {
-        return answer(action, frontEnd + "/triage");
+    private <T> T act(String tool, Supplier<UUID> meeting, Supplier<T> action) {
+        return act(tool, meeting, action, "/triage");
+    }
+
+    /**
+     * Recorded as a read first: one that does nothing, or is refused, still says something about the meeting, and
+     * nothing is done that cannot be recorded.
+     */
+    private <T> T act(String tool, Supplier<UUID> meeting, Supplier<T> action, String page) {
+        return answer(
+                () -> {
+                    // None for a step CKA cannot read, which an assistant is then told does not exist.
+                    Optional.ofNullable(meeting.get())
+                            .ifPresent(id -> meetings.readByAssistant(List.of(id), tool, assistant()));
+                    return action.get();
+                },
+                frontEnd + page);
+    }
+
+    private Supplier<UUID> item(long id) {
+        return () -> triage.find(id).chainId();
     }
 
     private static Item only(List<TriagedAction> decided) {

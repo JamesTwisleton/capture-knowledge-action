@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.support.TransactionOperations;
 
-/** What CKA holds about one pipeline's meetings, for the web API and for assistants. It changes nothing but the record of who read. */
+/** What CKA holds about one pipeline's meetings, for the web API and for assistants. */
 @RequiredArgsConstructor
 public class Meetings {
 
@@ -30,6 +31,7 @@ public class Meetings {
 
     private final CapturedItems captured;
     private final FailedSteps failed;
+    private final TransactionOperations transaction;
 
     /** A meeting's note, which holds its transcript. */
     public Note note(UUID chainId) {
@@ -54,13 +56,18 @@ public class Meetings {
         return steps;
     }
 
-    /** Called before an assistant is answered: what cannot be recorded is not sent. */
+    /** Called before an assistant is answered: what cannot be recorded is not sent. All of them, or none. */
     public void readByAssistant(Collection<UUID> chainIds, String tool, Decider by) {
-        if (trail == null) {
-            throw new IllegalStateException(
-                    "An assistant may read about meetings only while there is an audit log: set cka.provider.audit");
+        if (chainIds.isEmpty()) {
+            return;
         }
-        chainIds.forEach(chainId -> trail.readByAssistant(pipelineId, chainId, tool, by));
+        if (trail == null) {
+            throw new Refused(
+                    Refused.Why.NOT_CONFIGURED,
+                    "An assistant can read about no meeting while CKA_PROVIDER_AUDIT is none");
+        }
+        transaction.executeWithoutResult(
+                _ -> chainIds.forEach(chainId -> trail.readByAssistant(pipelineId, chainId, tool, by)));
     }
 
     /** Captured with no note seen, except those that {@link FailedSteps} lists with the step that failed. */

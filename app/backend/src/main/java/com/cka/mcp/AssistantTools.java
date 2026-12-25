@@ -469,7 +469,7 @@ class AssistantTools {
         /** No default, so that a new step does not compile until somebody has decided. */
         private static @Nullable String fitToSend(AuditEntry entry) {
             return switch (entry.step()) {
-                // An address, a path, or a setting that belongs to no meeting.
+                // An address, a path, a setting that belongs to no meeting, or a read, which is left out.
                 case CONTENT_CAPTURED, KNOWLEDGE_STORED, THRESHOLD_CHANGED, READ_BY_ASSISTANT -> null;
                 case JUDGING_FAILED, STEP_DISMISSED, REQUEST_NOT_PROPOSED, ACTION_DISMISSED, ACTION_FAILED ->
                     withoutReason(entry.detail());

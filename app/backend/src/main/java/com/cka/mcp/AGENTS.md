@@ -34,7 +34,7 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
 - **A tool that says anything about a meeting uses `read(...)`**, and names every meeting it says something of. That records
   the read in each one's history first, and an answer that cannot be recorded is not sent. Never put a search or an
   answer in the record: either can hold what people said.
-- **Wrap any other work in `answer(...)`, or `act(...)` in `ActingTools`.** Spring AI sends an exception's message to the assistant, paths and SQL
+- **One that acts uses `act(...)`**, which records the read before it acts. Wrap anything else in `answer(...)`. Spring AI sends an exception's message to the assistant, paths and SQL
   included. A `Refused` passes in the words of its `forAssistants()`.
 - **No tool may close a ticket, move a line or switch provider** (T18, 1A). An assistant reads what people said,
   and somebody can say "close everything". A description does not stop that, so the rule is in the services: a

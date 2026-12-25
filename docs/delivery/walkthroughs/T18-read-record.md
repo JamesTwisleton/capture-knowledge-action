@@ -16,10 +16,10 @@ assistant for local", with the time. "local" is the name of the key. It never ho
 | A note, a history or one item | That meeting |
 | A list or a search | Each meeting the answer names, once |
 | CKA's status | None: it says nothing about a meeting |
-| An approval, a retry or a dismissal | That meeting, as before: the act is its own line |
+| To approve, retry or dismiss something | That meeting, even if it is refused or already settled. What it did is a line of its own, as before |
 
-**If a read cannot be recorded, it is refused.** A full disk, a locked database or no audit log at all means that the assistant gets
-no answer. The other way round, a transcript could leave with no trace exactly when something is wrong. People's own
+**If a read cannot be recorded, it is refused, and nothing is done.** A full disk, a locked database or no audit log at all means
+that the assistant gets no answer. The other way round, a transcript could leave with no trace exactly when something is wrong. People's own
 pages do not depend on this.
 
 **What could go wrong**
@@ -28,17 +28,17 @@ pages do not depend on this.
 2. **It says what CKA sent, not what became of it.** If the connection breaks, the line is there and the assistant may have nothing.
 3. **An assistant that asks often fills the history.** Each question adds a line to each meeting it names. An assistant does not
    see these lines, so its own answers do not grow.
-4. **Three things leave no line:** titles of meetings that have no note, because they have no number to record them under; an
-   approval, retry or dismissal of something already settled, whose answer names the meeting; and people reading on CKA's own page.
+4. **Two things leave no line:** titles of meetings that have no note, because they have no number to record them under; and
+   people reading on CKA's own page.
 5. **Whoever can write to the database file can remove a line,** as with the rest of the audit log.
 
 **What proves it**
 
 | Claim | Proof |
 |---|---|
-| Every tool that reads leaves one line, on the right meeting | Every one is called and the whole line compared. A new tool fails the test until it is added |
+| Every tool leaves one line on each meeting it tells of, even when it is refused | Every one is called and the whole line compared. A new tool fails the test until it is added |
 | Nothing said or searched for is in it | The same comparison: the line holds the tool's name and nothing else |
-| No record, no answer | The database is made to refuse the line, and no tool sends anything about a meeting |
+| No record, no answer | The database is made to refuse the line: no tool sends anything about a meeting, or changes anything |
 | No other pipeline's meeting is touched | The other pipeline's history gains nothing |
 | It is not counted as a decision | The trust score and calibration read other steps, and the page says "Read by" |
 
