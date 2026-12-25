@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."   # app/
 source deploy/gcp/google.sh
 umask 077
 say() { echo "CKA: $*"; }
+trap 'say "stopped by an error at line $LINENO of apply.sh. Whatever ran before still runs."' ERR
 
 # All of them or none, so that a failure leaves the keys in use as they are.
 rm -rf /srv/cka/keys.new && mkdir /srv/cka/keys.new
@@ -24,18 +25,24 @@ install -d -o 1000 -g 1000 -m 755 /srv/cka/{db,vault,caddy}
   echo "CKA_KEYS_FOLDER=/srv/cka/keys"
 } >.env
 
+compose() { docker compose -f docker-compose.production.yml "$@"; }
+# Compose's own message would show the line.
+compose config -q 2>/dev/null || { say "the settings cannot be read, so nothing was started. Look for a line that is not NAME=value"; exit 1; }
+
 install -m 644 deploy/gcp/units/* /etc/systemd/system/
 systemctl daemon-reload
 
 say "starting version $(git rev-parse --short HEAD). The first time takes about ten minutes"
-rm -f /srv/cka/running
-if ! docker compose --progress quiet -f docker-compose.production.yml up -d --build --force-recreate --wait; then
-  # Not the whole log, which holds meeting titles.
-  say "CKA did not start. $(docker compose -f docker-compose.production.yml logs --no-color backend 2>&1 | grep -o 'Caused by: .*' | tail -1 | cut -c1-400)"
+git rev-parse HEAD >/srv/cka/version
+if ! compose --progress quiet up -d --build --force-recreate --wait; then
+  # Not the whole log, which can hold meeting titles. A back end that works has nothing to say about this.
+  reason=""
+  compose ps backend --format '{{.Health}}' | grep -qx healthy \
+    || reason=$(compose logs --no-color backend 2>&1 | grep -o 'Caused by: .*' | tail -1 | cut -c1-400)
+  say "CKA did not start. ${reason:-The reason is above.}"
   exit 1
 fi
-git rev-parse HEAD >/srv/cka/running
-docker image prune -f >/dev/null
-docker builder prune -f --keep-storage 5GB >/dev/null
+docker image prune -f >/dev/null || true
+docker builder prune -f --keep-storage 5GB >/dev/null || true
 [ -e /srv/cka/last-backup ] || systemctl start cka-backup || say "the first backup failed"
 say "ready at https://$(metadata instance/attributes/cka-hostname)"

@@ -9,8 +9,19 @@ last=/srv/cka/last-backup
 
 if [ "${1:-}" != --report ]; then
   install -d -m 700 /srv/cka/backups
-  scripts/backup.sh /srv/cka/backups
-  backup=$(ls -t /srv/cka/backups/cka-*.tar.gz | head -1)
+  if [ "${1:-}" = --before-update ]; then
+    # Stopped and copied directly, because backup.sh cannot pause a back end that keeps restarting or never started.
+    backend=$(docker ps -q --filter label=com.docker.compose.project=cka-production --filter label=com.docker.compose.service=backend)
+    backup=/srv/cka/backups/cka-$(date -u +%Y%m%dT%H%M%SZ).tar.gz
+    trap '[ $? = 0 ] || { rm -f $backup.partial; [ -z "$backend" ] || docker start $backend >/dev/null; }' EXIT
+    [ -z "$backend" ] || docker stop -t 60 $backend >/dev/null
+    (umask 077 && tar -C /srv/cka -czf $backup.partial db vault)
+    scripts/restore.sh --check $backup.partial
+    mv $backup.partial $backup
+  else
+    scripts/backup.sh /srv/cka/backups
+    backup=$(ls -t /srv/cka/backups/cka-*.tar.gz | head -1)
+  fi
   google -f -o /dev/null -X POST -T "$backup" -H 'Content-Type: application/gzip' \
     "https://storage.googleapis.com/upload/storage/v1/b/$(metadata instance/attributes/cka-bucket)/o?uploadType=media&name=$(basename "$backup")"
   touch $last

@@ -124,7 +124,7 @@ on touch /google/state/broken/storage.googleapis.com
 on sh -c 'echo kept >/srv/cka/vault/note.md && cd /code && git commit -q --allow-empty -m two && git tag two'
 version() { on git -C /opt/cka log -1 --format=%s; }
 settings two
-! starts && has 'so CKA was not updated' <"$WORK/output" && [ "$(version)" = one ] \
+! starts && has 'so CKA was not updated' <"$WORK/output" && [ "$(version)" = one ] && wait_for 120 healthy_again \
   && pass "an update waits for a backup, and without one the old version stays" || fail "after a failed backup it is on version $(version)"
 on rm /google/state/broken/storage.googleapis.com
 starts && [ "$(version)" = two ] && [ "$(bucket | wc -l)" -eq 2 ] && on grep -q kept /srv/cka/vault/note.md && healthy_again \
@@ -138,14 +138,23 @@ starts && healthy_again && on grep -q kept /srv/cka/vault/note.md && wait_for 60
   && pass "after the machine is stopped and started CKA is back, and makes the backup it missed" || fail "after a restart: $(tail -5 "$WORK/output"; bucket)"
 [ "$(on df --output=size -BG /srv/cka | tail -1 | tr -dc 0-9)" -gt 12 ] && pass "a disk made larger is used" || fail "the disk is still $(on df -h /srv/cka | tail -1)"
 
-# "three" cannot start. The bucket refuses files as well, so that a backup before the next change would fail.
+# "three" cannot start.
 on sh -c 'cd /code && git checkout -qb three && git rm -q app/Caddyfile && git commit -qm three && git checkout -q main'
 settings three
 starts && fail "a version without its Caddyfile started"
-on touch /google/state/broken/storage.googleapis.com
+before=$(bucket | wc -l)
 settings two
-starts && healthy_again && [ "$(version)" = two ] && pass "a version that did not start can be changed for one that does" || fail "after a bad version: $(tail -5 "$WORK/output")"
-on rm /google/state/broken/storage.googleapis.com
+starts && healthy_again && [ "$(version)" = two ] && [ "$(bucket | wc -l)" -eq $((before + 1)) ] \
+  && pass "a version that did not start can be changed for one that does, after a backup" || fail "after a bad version: $(tail -5 "$WORK/output")"
+
+settings two 'pasted without a name'
+! starts && has 'Look for a line' <"$WORK/output" && ! has 'pasted without' <"$WORK/output" && healthy_again \
+  && pass "a line that is no setting is refused without showing it, and CKA keeps running" || fail "a bad line: $(tail -5 "$WORK/output")"
+settings two CKA_PROVIDER_WORKITEM=github GITHUB_ISSUES_REPOSITORY=owner/name
+! starts && has 'CKA: CKA did not start. Caused by: .*token' <"$WORK/output" \
+  && pass "a provider that is on without its key stops CKA, and the reason can be read in the browser" || fail "without a key: $(tail -5 "$WORK/output")"
+settings two
+starts || fail "it did not start again: $(tail -5 "$WORK/output")"
 
 on rm /google/state/secrets/cka-llm-api-key
 starts && [ "$(keys)" = "${two_keys#*$'\n'}" ] && pass "a key that is switched off in the browser is gone from the machine" || fail "the keys: $(keys)"

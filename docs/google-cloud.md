@@ -50,7 +50,7 @@ You need a Google account with billing, and a domain name whose DNS you can chan
    roles **Owner** and **Cloud Infrastructure Manager Agent**. Owner because it has to give the machine its own,
    much smaller, rights. You can take the role away afterwards, until the next time.
 
-3. **Build it.** Infrastructure Manager → Create a deployment, called `cka`. This starts the monthly cost.
+3. **Build it.** Infra Manager → Create a deployment, called `cka`. Enable the API if it asks. This starts the monthly cost.
 
    | Field | Value |
    |---|---|
@@ -58,7 +58,7 @@ You need a Google account with billing, and a domain name whose DNS you can chan
    | Terraform version | `1.5.7` |
    | Service account | `builder` |
    | Source | Git, `https://github.com/JamesTwisleton/capture-knowledge-action.git`, directory `app/deploy/gcp`, reference `main` |
-   | Inputs | `project_id`, `hostname` such as `cka.example.com`, and `alert_email` |
+   | Inputs, on the next page | `project_id`, `hostname` such as `cka.example.com`, and `alert_email` |
 
    If it fails because an API was only just switched on, or a metric cannot be found, wait five minutes and deploy again.
    Its outputs hold an `address`.
@@ -111,13 +111,14 @@ You need a Google account with billing, and a domain name whose DNS you can chan
 Every change is the same: Secret Manager → the secret → New version → paste → Add. Then stop and start `cka`
 in Compute Engine. CKA is away for a few minutes.
 
-- **To update CKA,** change `CKA_VERSION`. It makes a backup first, and if that fails it stays as it was. Use a commit, not
+- **To update CKA,** change `CKA_VERSION`. It makes a backup first, and if that fails it stays as it was. **If the new version does not start, do not
+  just put the old one back:** follow [going back](#backups-and-restoring). Use a commit, not
   `main`: with `main`, any restart can bring a new version.
 - **To switch a key off,** disable its newest version, and switch its provider to `none` in the settings.
 - **Once a month,** stop and start it anyway. Security updates install by themselves, but one to the system's core
   only takes effect then.
 - **Something in `app/deploy/gcp` changed, or you want a larger disk or machine:** give `builder` Owner again, then
-  Infrastructure Manager → `cka` → Edit → Update, with the new values. Then restart the machine.
+  Infra Manager → `cka` → Edit → Update, with the new values. Then restart the machine.
 
 ## When an email arrives
 
@@ -126,14 +127,14 @@ no key and no meeting.
 
 | Email | Usual causes |
 |---|---|
-| CKA does not answer | A wrong setting or a missing key: the serial port names it. The DNS record. The machine is stopped |
+| CKA does not answer | You have just updated it: see above. A wrong setting or a missing key: the serial port names it. The DNS record. The machine is stopped |
 | CKA has not been backed up | The disk is full, or CKA keeps restarting. It comes at about 04:30 UTC after one failed night, and about four hours after the machine falls silent |
 
 ## Backups and restoring
 
 Each night at 02:00 UTC the machine pauses CKA for a few seconds and makes [one file](production-environment.md#backups) with every
 note, decision and setting made in CKA. It keeps 14 days of them on its own disk and 14 days in
-the bucket, in the same region. **They hold every transcript.** Anybody with a role on the project's storage can read them. The
+the bucket, in the same region. After 14 days with no new backup, for example with the machine stopped, the bucket is empty. **They hold every transcript.** Anybody with a role on the project's storage can read them. The
 machine can add and read them, but not delete or replace them.
 
 Not in them: the secrets, which stay in Secret Manager, and events still waiting.
@@ -161,12 +162,12 @@ CKA now runs **with capture off**. Look at the notes, and read [what capture wil
 again](production-environment.md#restoring). Then stop and start the machine, which turns capture and the nightly backup
 back on. Delete the `replaced-` folder once you are happy.
 
-- **If the disk is lost,** first add `CKA_PROVIDER_CAPTURE=none` to the settings, or CKA starts empty and captures and
-  pays for every meeting again. Then Infrastructure Manager → `cka` → Edit → Update makes a new one. Restart. Copy
+- **If the disk is lost,** first change `CKA_PROVIDER_CAPTURE` to `none` in the settings, or CKA starts empty and captures and
+  pays for every meeting again. Then give `builder` Owner again, and Infra Manager → `cka` → Edit → Update makes a new disk. Restart. Copy
   the newest file **from before the loss** with
-  `gcloud storage cp gs://<project>-cka-backups/<file> /srv/cka/backups/`, and name it in the block's first line.
+  `gcloud storage cp gs://<project>-cka-backups/<file> /srv/cka/backups/`, and name it in the block's first line. At the end, change the setting back and restart.
 - **To go back a version,** put the old one in `CKA_VERSION`, but do not restart. Sign in as above, then, before the block:
-  `git -C /opt/cka checkout -q --detach <old version> && git -C /opt/cka rev-parse HEAD >/srv/cka/running`. In its first line
+  `git -C /opt/cka checkout -q --detach <old version> && git -C /opt/cka rev-parse HEAD >/srv/cka/version`. In its first line
   name the backup made just before the update, not the newest. [Why](production-environment.md#going-back-to-an-older-version).
 
 ## Who can reach what
@@ -179,8 +180,8 @@ back on. Delete the `replaced-` folder once you are happy.
 
 ## Removing it
 
-Export or copy what you want to keep. Then IAM & Admin → Settings → Shut down. Google deletes the project after 30
-days, and the cost stops at once. Terraform refuses to delete the data disk, so that no deployment can.
+Export or copy what you want to keep. Then IAM & Admin → Settings → Shut down. That stops everything. The project
+can be brought back for 30 days, but the backups may go at once, and Google may charge until the end of the billing period. Terraform refuses to delete the data disk, so that no deployment can.
 
 ## Checking the files
 

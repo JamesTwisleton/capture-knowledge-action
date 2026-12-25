@@ -51,7 +51,7 @@ systemctl start docker
 umask 077   # the settings
 settings=/srv/cka/settings
 secret cka-settings $settings.new || {
-  [ $? = 2 ] || exit 1
+  [ $? = 2 ] || { say "could not get the settings, so nothing was changed"; exit 1; }
   say "it is waiting for its settings: add them to the secret cka-settings, then stop and start this machine"
   exit 0
 }
@@ -66,12 +66,10 @@ git -C $code fetch -q --tags origin || say "could not ask for newer versions"
 wanted=$(git -C $code rev-parse -q --verify "origin/$version^{commit}" || git -C $code rev-parse -q --verify "$version^{commit}") \
   || { say "there is no version called $version"; exit 1; }
 git -C $code cat-file -e "$wanted:app/deploy/gcp/apply.sh" 2>/dev/null || { say "version $version is too old to run on Google Cloud"; exit 1; }
-# The last one that started, or nothing: a version that never started has made nothing to back up.
-running=$(cat /srv/cka/running 2>/dev/null || true)
-if [ -n "$running" ] && [ "$running" != "$wanted" ]; then
+# Whether or not the last version worked: an update can change the database.
+if [ -e /srv/cka/db/cka.db ] && [ "$(cat /srv/cka/version 2>/dev/null)" != "$wanted" ]; then
   say "making a backup before the update"
-  systemctl start cka-backup || { say "the backup failed, so CKA was not updated"; exit 1; }
+  $code/app/deploy/gcp/nightly.sh --before-update >/dev/null || { say "the backup failed, so CKA was not updated"; exit 1; }
 fi
 git -C $code checkout -q --detach "$wanted"
-trap - ERR   # apply.sh says itself what went wrong
 $code/app/deploy/gcp/apply.sh
