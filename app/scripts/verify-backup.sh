@@ -74,11 +74,12 @@ class Meetings {
             }
             // Takes a second to copy, in which an unpaused back end would store meetings that only the notes show.
             db.createStatement().execute("CREATE TABLE IF NOT EXISTS filler AS SELECT randomblob(30000000) AS bytes");
-            var capture = db.prepareStatement("INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES ('default', ?, ?)");
+            var capture = db.prepareStatement("INSERT INTO captured_item (pipeline_id, source_id, title, captured_at) VALUES ('default', ?, ?, ?)");
             var stored = db.prepareStatement("UPDATE captured_item SET stored_at = ? WHERE title = ?");
             for (int n = from; n <= to && Files.notExists(Path.of("/tmp/t/stop")); n++) {
-                capture.setString(1, "Meeting " + n);
-                capture.setInt(2, n);
+                capture.setString(1, "made-up:" + n);
+                capture.setString(2, "Meeting " + n);
+                capture.setInt(3, n);
                 capture.executeUpdate();
                 Path partial = Files.writeString(Path.of("/data/vault/.writing.tmp"), ("Said in meeting " + n + ".\n").repeat(200));
                 Files.move(partial, Path.of("/data/vault/Meeting " + n + ".md"), StandardCopyOption.ATOMIC_MOVE);
@@ -97,6 +98,7 @@ docker run --rm -i cka-backup-check-tools sh -c 'mkdir /t && cd /t && cat >Meeti
   tar -c *.jar *.class' <"$WORK/Meetings.java" | compose exec -T backend sh -c 'mkdir /tmp/t && tar -xC /tmp/t'
 meetings() { compose exec "$1" backend java --enable-native-access=ALL-UNNAMED -cp '/tmp/t:/tmp/t/*' Meetings "$2" "$3"; }
 written() { in_data 'ls vault | grep -c "^Meeting "'; }
+marked() { in_data 'stat -c %Y db/cka.db.backed-up 2>/dev/null || echo 0'; }
 
 meetings -T 1 1000 2>/dev/null   # SQLite's driver complains that it has no logger
 # What a person adds: a folder, a name with an accent and a space, their own account, a private file.
@@ -133,6 +135,7 @@ aged() { # minutes, then file names
   || fail "a failed backup: $(cat "$WORK/full.log"; ls "$WORK/backups")"
 after=$(written)
 wait_for 20 growing "$after" && pass "the back end continues after a failed backup" || fail "a failed backup left the back end paused"
+[ "$(marked)" = 0 ] && pass "and is not taken for a good one in the metrics" || fail "a failed backup was marked as good"
 
 backend=$(compose ps -q backend)
 docker pause "$backend" >/dev/null
@@ -153,6 +156,7 @@ scripts/backup.sh "$WORK/backups" || { fail "the backup failed"; exit 1; }
 after=$(written)
 backup=$WORK/backups/$(ls -t "$WORK/backups" | head -1)
 wait_for 20 growing "$after" && pass "the back end continues after a backup" || fail "a backup left the back end paused"
+[ "$(marked)" -ge "$since" ] && pass "the metrics have the time of a good backup" || fail "marked at $(marked), and the backup began at $since"
 
 # Compose finds containers by a label that the image carries too.
 created=$(docker events --since "$since" --until "$(($(date +%s) + 1))" --filter event=create --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME)
