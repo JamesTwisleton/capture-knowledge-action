@@ -137,6 +137,7 @@ class McpSpecTest {
         assertThat(GENERATED.matcher(document).results().map(block -> block.group(2)))
                 .as("the generated parts")
                 .containsExactlyElementsOf(blocks.keySet());
+        assertThat(document).as("the words CKA looks for in a failure").contains(WorkItemProvider.MAY_BE_DONE);
         var current = GENERATED
                 .matcher(document)
                 .replaceAll(block -> Matcher.quoteReplacement(

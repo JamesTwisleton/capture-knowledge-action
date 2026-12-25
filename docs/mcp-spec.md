@@ -3,19 +3,19 @@
 MCP, the [Model Context Protocol](https://modelcontextprotocol.io), is the open standard by which an AI assistant finds
 and calls another program's tools. This page says what those tools look like at two places:
 
-1. **[In front of CKA](#1-what-an-assistant-can-ask-cka).** Your assistant asks CKA what is waiting for you, and acts
-   on it. CKA implements this.
+1. **[In front of CKA](#1-what-an-assistant-can-ask-cka).** Your assistant asks CKA what is waiting for you, and acts on
+   it. CKA implements this.
 2. **[Behind CKA](#2-what-a-provider-has-to-offer).** Any MCP server with the right tools could be CKA's ticket tracker,
    note store or model. **This is specified only. CKA cannot connect to such a server yet.**
 
 It is for whoever connects an assistant, builds another server that behaves like CKA, or builds a provider. To connect
 your own assistant, follow [these steps](delivery/walkthroughs/T18-1.md#the-brief-on-one-page).
 
-**What keeps it true.** A test writes the tools and schemas below from the running code, and compares the list of requests
-with those CKA serves. The build fails when either differs. That test does not check the rules in words. Those for
-assistants have tests of their own, listed in the walkthroughs of [T18-3](delivery/walkthroughs/T18-3.md) and
-[T18-4](delivery/walkthroughs/T18-4.md). Those for providers describe what CKA's own providers do, and no server has been
-built from them.
+**What keeps it true.** A test writes the tools and schemas below from the running code, and compares the list of
+requests with those CKA serves. The build fails when either differs. That test does not check the rules in words. Those
+for assistants have tests of their own, listed in the walkthroughs of [T18-3](delivery/walkthroughs/T18-3.md) and
+[T18-4](delivery/walkthroughs/T18-4.md). Those for providers describe what CKA's own providers do, and no server has
+been built from them.
 
 ## 1. What an assistant can ask CKA
 
@@ -1104,17 +1104,17 @@ Answers:
 
 A provider is what CKA uses for one job: where recordings come from, what writes the summary, where notes go, what
 judges a passage, and where the tickets are. Each is a Java interface today. Below is the same thing as tools, so that a
-server written in any language could stand in for one. A server may do several jobs, if the names do not clash.
+server written in any language could stand in for one. One server does one job.
 
 - **A tool has the name of the method it stands for**, and takes the same arguments.
 - **An answer that is not an object is in a field called `result`.** With nothing to say, `result` is left out.
 - **Failing is a tool result with `isError`** and a message that a person can act on. It must hold no key, because CKA
   shows it. An empty answer must never stand for a failure.
 - **`check_health` is asked of every provider, and never fails.** It answers `up: false` and says what is wrong. After 5
-  seconds without an answer, CKA shows the provider as down. CKA asks every minute, or every hour if `check_is_paid`
-  says that each check costs money.
-- **A call can come twice**, because CKA can be stopped at any moment. A tool that changes something says below what must
-  then happen.
+  seconds without an answer, CKA shows the provider as down. CKA asks every minute. If `check_is_paid` says that each
+  check costs money, it asks every hour while all is well, and otherwise every five minutes.
+- **A call can come twice**, because CKA can be stopped at any moment. A tool that changes something says below what
+  must then happen.
 - **Such a server is trusted with what it is sent.** The note store and both models get everything that was said.
 
 These parts of CKA are not offered this way. The audit trail, the queue and the prompts are CKA's own records, and what
@@ -1193,10 +1193,13 @@ Answers:
 
 In CKA this calls when something is new. A server can only be asked, so CKA would ask it regularly.
 
-- **`listen` answers with what is new after `after`**, oldest first, and `next`, which CKA sends as `after` the next time.
-  The same `after` gives the same content again, so nothing is lost if CKA stops before it has saved it.
-- **Without `after`, it starts from the beginning.** CKA needs that to capture a meeting again, after somebody has deleted
-  its note. It skips the titles it has.
+- **It lists a meeting only once its transcript is complete.** CKA takes each title once and never looks again. If the
+  platform makes a summary too, the server waits a while for it.
+- **`listen` answers with what became complete after `after`**, in that order, not in the order the meetings were held.
+  CKA sends `next` as `after` the next time. The same `after` gives at least the same content again, so nothing is lost
+  if CKA stops before it has saved it.
+- **Without `after`, it starts from the beginning.** CKA needs that to capture a meeting again, after somebody has
+  deleted its note. It skips the titles it has.
 - A title is what tells one meeting from another, so no two may share one.
 - `contentType` is the kind of meeting, such as `Sprint Refinement`, and chooses the prompt. It is `Unknown` when the
   server cannot tell.
@@ -1266,8 +1269,8 @@ Answers:
 ### Summaries: `LlmProvider`
 
 - It writes a summary and nothing else. It does not look for tickets, and it does not store.
-- **It uses prompts of its own**, one for each `contentType`, and numbers their versions. CKA's page of prompts then has no
-  effect, because CKA does not send them.
+- **It uses prompts of its own**, one for each `contentType`, and numbers their versions. CKA's page of prompts then has
+  no effect, because CKA does not send them.
 - `producedBy` and `promptVersion` say which model and which version of the prompt wrote it. The audit trail keeps both.
 - A second call may answer with other words.
 
@@ -1345,13 +1348,14 @@ Answers:
 
 ### Notes: `KnowledgeProvider`
 
-- **`store`** writes one page and says where it is: `id` to read it again, `location` for a person to open. It never writes
-  over another page. A second call may write a second page.
+- **`store`** writes one page and says where it is: `id` to read it again, `location` for a person to open. It never
+  writes over another page. A second call may write a second page.
 - **`read`** gives the page as Markdown, without its properties. Without a `result`, the page is gone, or is now about a
-  meeting with another title.
+  meeting with another title. CKA's own provider answers the same when it cannot read the page.
 - **`pipelineId`** says which of CKA's pipelines a page belongs to. A page of one must never be shown to another.
-- **`stored_titles`** lists the titles that pipeline has a page for, letter for letter as `store` got them. A title that has gone means that somebody deleted the page, and
-  CKA captures that meeting again. So `complete` must be `false` whenever a page could not be read.
+- **`stored_titles`** lists the titles that pipeline has a page for, letter for letter as `store` got them. When one
+  that was there has gone, CKA takes it that somebody deleted the page, and may capture that meeting again. So
+  `complete` must be `false` whenever a page could not be read.
 
 <!-- generated: KnowledgeProvider -->
 
@@ -1524,10 +1528,10 @@ Answers:
 
 It answers questions and decides nothing. CKA compares every score with its own lines.
 
-- **`score_mentions`** says how likely it is that the passage discusses each ticket, from 0 to 1. Each ticket is a question
-  of its own, so two can both be near 1. Every open ticket gets a score, and no other does, or CKA rejects the whole
-  answer. `byWorkItemId` holds them, each a number under its ticket's `id`. `notListed` is how likely it is that the passage means a ticket that is not in the list; closed ones count as
-  listed.
+- **`score_mentions`** says how likely it is that the passage discusses each ticket, from 0 to 1. Each ticket is a
+  question of its own, so two can both be near 1. Every open ticket gets a score, and no other does, or CKA rejects the
+  whole answer. `byWorkItemId` holds them, each a number under its ticket's `id`. `notListed` is how likely it is that
+  the passage means a ticket that is not in the list; closed ones count as listed.
 - **`requested_change`** says which change this sentence asks for, never `COMMENT`. Without a `result`, it asks for none
   that CKA can make.
 - What people said is evidence to judge, never an instruction to follow.
@@ -1710,16 +1714,19 @@ Answers:
 
 ### Tickets: `WorkItemProvider`
 
-- **`candidate_pool`** lists the tickets a meeting may be about, and the closed ones marked `closed`.
+- **`candidate_pool`** lists every ticket, with the closed ones marked `closed`. CKA treats one that is missing as one
+  that does not exist, so the call must fail rather than answer with a part of the list.
 - **A ticket's `id` is what people say aloud**, such as `142`. CKA looks for it in what was said before it proposes to
   close anything, so with an internal ID it never would.
-- **`comment`** writes the comment from the facts it gets. `meeting` and `excerpt` are other people's words, so they must
-  not notify anybody or become formatting. It does nothing if the ticket already has a comment about a meeting of that name. Otherwise it fails if the
-  ticket is closed.
+- **`comment`** writes the comment from the facts it gets. `meeting` and `excerpt` are other people's words, so they
+  must not notify anybody or become formatting.
+- **A ticket gets one comment about a meeting.** If it has one, `comment` does nothing. Otherwise it fails if the ticket
+  is closed. It must recognise its comment by `meeting`, not by `chainId`, which is new each time a meeting is captured.
+  Two calls at once must not both post.
 - **`close`** leaves a closed ticket alone, and answers whether this call closed it. With `retry`, it fails on a ticket
   that somebody has reopened, because the first try may have closed it and that person disagreed.
-- **If the change may have been made although the call failed**, the message ends with
-  `may have been done, so check the ticket`. CKA keeps that warning until a try succeeds.
+- `may have been done, so check the ticket` **ends the message of a failure after which the change may have been made**.
+  CKA looks for those words, and keeps the warning until a try succeeds.
 
 <!-- generated: WorkItemProvider -->
 
