@@ -79,7 +79,7 @@ flowchart LR
 | Notification | Alert humans | Email, Slack | Supporting |
 | Cloud | Hosting via Terraform (an infrastructure-as-code tool) | Google Cloud (GCP) — the target host for the public demo — Amazon Web Services (AWS), Microsoft Azure | Supporting |
 
-**Built so far:** the ones marked as the MVP reference implementation, both decision providers, Claude, and SQLite. The others in the table are not, including Ollama.
+**Built so far:** the ones marked as the MVP reference implementation, both decision providers, Claude, and SQLite. Nothing else in the table is, Ollama included, apart from the in-memory event bus used in tests.
 
 **Every provider exposes a connection/health check.** It is a required operation on each interface, not an optional extra, and it is what the front end's provider status view and the wizard's connection tester are built on.
 

@@ -59,7 +59,7 @@ Here's the note it wrote. Let me open it — you can see the summary, the transc
 
 With your capture source, work item provider, candidate pool and trigger phrase all configured, and knowledge now sitting in the vault, we're ready for the decision service to spring into action.
 
-The decision service listens for the knowledge-stored event. It takes the knowledge and passes it to Jev, a decision-oriented AI, or your LLM of choice, to work out whether any actions need to be taken, based on the knowledge, your configured work items, and your trigger phrase.
+The decision service listens for the knowledge-stored event. It takes the knowledge and passes it to Jev, a decision-oriented AI, or to Claude, to work out whether any actions need to be taken, based on the knowledge, your configured work items, and your trigger phrase.
 
 For example, someone in the meeting says, "I completed ticket one-two-three today," and later, "for the rubber duck, please close ticket seven-eight-nine." That goes to Jev, which determines: was a ticket mentioned, and was any ticket action requested?
 
