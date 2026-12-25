@@ -26,7 +26,7 @@ public class KnowledgeStage {
                     providers.current(summarised.pipelineId()).knowledge(), "CKA_PROVIDER_KNOWLEDGE");
             var page = knowledge.store(summarised.pipelineId(), summarised.content(), summarised.summary());
             // Where it landed, because that is the one thing a person goes and opens.
-            log.info("Stored \"{}\" [chain {}]", page.id(), summarised.chainId());
+            log.info("Stored \"{}\" [chain {}]", page.location(), summarised.chainId());
             EventBus.handOver(
                     bus,
                     KnowledgeStored.builder()

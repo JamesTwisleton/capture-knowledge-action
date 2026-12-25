@@ -35,6 +35,8 @@ type (PRD 8.2). `LangChain4jLlmProvider` (T12) is the implementation.
 - **Summarising is the whole job.** It does not extract work item ids — mention detection is the
   decision provider's, against the real candidate pool — and it does not write to the knowledge
   provider. `SummariseStage` publishes its result; the knowledge provider picks it up from the bus.
+- **`ModelCalls` counts every call**, its tokens and its failures, as a LangChain4j listener. A new vendor in
+  `LangChain4jConfiguration` must add it too.
 - **Always fill `Summary.producedBy`** with the provider and the exact model. The audit trail and
   cost tracking attribute by it.
 - **Don't widen this interface for the decision fallback.** T08's fallback is

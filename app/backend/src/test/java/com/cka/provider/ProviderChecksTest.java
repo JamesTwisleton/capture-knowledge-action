@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -164,6 +166,23 @@ class ProviderChecksTest {
         }
 
         assertThat(timer.isShutdown()).isTrue();
+    }
+
+    @Test
+    @DisplayName("When one last worked is remembered while it is down, and is the epoch if it never has (T27)")
+    void remembersTheLastSuccess() {
+        var answers = new ArrayDeque<>(List.of(ProviderHealth.down("no"), ProviderHealth.up("yes")));
+        checks.add("llm", new Counted(false, () -> answers.isEmpty() ? ProviderHealth.down("no") : answers.pop()));
+
+        tickAfter(Duration.ofMinutes(1));
+        assertThat(checks.lastSuccess("llm")).isEqualTo(Instant.EPOCH);
+        tickAfter(Duration.ofMinutes(1));
+        var worked = now;
+        assertThat(checks.isUp("llm")).isTrue();
+        tickAfter(Duration.ofMinutes(1));
+
+        assertThat(checks.isUp("llm")).isFalse();
+        assertThat(checks.lastSuccess("llm")).isEqualTo(worked);
     }
 
     @Test
