@@ -3,6 +3,7 @@ package com.cka.provider.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,11 @@ class WebVttTest {
 
                         2
                         00:00:04.500 --> 00:00:06.000
-                        Sam: Then it can be closed.
+                        Sam: Then it can
+
+                        3
+                        00:00:06.000 --> 00:00:07.000
+                        Sam: be closed.
                         """)).isEqualTo("""
                         Priya Shah: 142 is merged.
                         Sam: Then it can be closed.""");
@@ -66,7 +71,7 @@ class WebVttTest {
                         <i>Kill</i> the job if a <b there> &lt; b &amp;lt; c
                         on two lines
                         """.replace("\n", "\r\n")))
-                .isEqualTo("Kill the job if a  < b &lt; c on two lines");
+                .isEqualTo("Kill the job if a <b there> < b &lt; c on two lines");
     }
 
     @Test
@@ -107,15 +112,58 @@ class WebVttTest {
 
                         3
                         00:03.000 --> 00:04.000
-                        Priya: three
-                        """)).isEqualTo("Priya: two\nPriya: three");
+                        Sam: three
+                        """)).isEqualTo("Priya: two\nSam: three");
     }
 
     @Test
-    @DisplayName("One in which nobody has spoken yet is blank")
+    @DisplayName("What an exporter gets wrong about empty lines loses nobody's words")
+    void untidy() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT
+                        1
+                        00:01.000 --> 00:02.000
+
+                        Priya: one
+                        2
+                        00:02.000 --> 00:03.000
+                        Sam: two
+
+                        and a half
+
+                        a name, 3
+                        00:03.000 --> 00:04.000
+                        Tom: three
+                        """)).isEqualTo("Priya: one\nSam: two and a half\nTom: three");
+        assertThat(WebVtt.transcript(
+                        "WEBVTT\n \n00:01.000 --> 00:02.000\nPriya: one\n \n00:02.000 --> 00:03.000\nSam: two"))
+                .isEqualTo("Priya: one\nSam: two");
+    }
+
+    @Test
+    @DisplayName("A colon at the start of a line names nobody where voice tags do")
+    void aColonInAVoice() {
+        assertThat(
+                        WebVtt.transcript(
+                                "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Priya>For the rubber duck: we have one\nproblem: close 142</v>"))
+                .isEqualTo("Priya: For the rubber duck: we have one problem: close 142");
+    }
+
+    @Test
+    @DisplayName("Spaces that do not break, and marks for the direction of text, are not in the words")
+    void invisible() {
+        assertThat(WebVtt.transcript("WEBVTT\n\n00:01.000 --> 00:02.000\n\u200EPriya:\u00A0one&nbsp;two\u200F"))
+                .isEqualTo("Priya: one two");
+    }
+
+    @Test
+    @DisplayName("One in which nobody speaks is refused, so that somebody reads why it is not captured")
     void nothingSaid() {
-        assertThat(WebVtt.transcript("WEBVTT\n\n1\n00:01.000 --> 00:02.000\n")).isBlank();
-        assertThat(WebVtt.transcript("WEBVTT")).isBlank();
+        for (var silent : List.of("WEBVTT", "WEBVTT\n\n1\n00:01.000 --> 00:02.000\n<v Priya> </v>\n")) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> WebVtt.transcript(silent))
+                    .withMessage("Nobody says anything in it");
+        }
     }
 
     @Test

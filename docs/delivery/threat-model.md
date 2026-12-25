@@ -9,6 +9,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Data | Where | Protection today |
 |---|---|---|
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
+| Whole transcripts, if capture is `local-folder` | The files a person puts in `data/transcripts`. CKA cannot write there, so it never deletes one | None from CKA |
 | Meeting titles, prompts, passages quoted from meetings, and the audit table, with the email address of whoever decided | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, on disk until handled. If a step fails, until a person retries or dismisses it, even if the meeting is deleted meanwhile | RabbitMQ messages, then `failed_event` in the database | A password RabbitMQ makes for itself (`scripts/start-broker.sh`). File permissions for the database |
 | Google, LLM, GitHub, identity provider and broker credentials, the laptop account's password, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
