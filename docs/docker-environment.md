@@ -5,6 +5,8 @@
 Three containers on one network: a Spring Boot **backend**, a Next.js **frontend**, and RabbitMQ
 as the **event bus**. Everything runnable lives in `app/`, so that is where you work from.
 
+Setting CKA up for the first time? Follow the [setup guide](setup.md).
+
 You need [Docker](https://docs.docker.com/get-docker/) and nothing else. Once, from the repository's root:
 
 ```bash
