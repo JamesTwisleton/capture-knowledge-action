@@ -38,9 +38,9 @@ async function backEnd(page: Page) {
     if (request.method() === 'OPTIONS') return route.fallback();
     if (request.method() === 'GET') return route.fulfill({ json: state.prompts });
     state.sent.push(request.postDataJSON());
-    await state.slow;
     if (state.refused) return route.fulfill({ status: 500, json: { detail: state.refused } });
     const saved = save(request.postDataJSON());
+    await state.slow;
     return state.lost ? route.abort() : route.fulfill({ status: 201, json: saved });
   });
   return { state, save };
@@ -113,10 +113,47 @@ test('the editor and what became of it are on the screen, however long the promp
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toBeInViewport({ ratio: 0.5 });
   await page.clock.runFor(600);
+  await field(page).fill(`${long('mine')}\n${long('mine')}`);
   await button(page, 'Save').click();
   await expect(card(page).getByRole('status')).toContainText('Saved as version 4.');
+  await expect(card(page).getByText('- mine 59')).toBeVisible(); // The longer text is there.
   await page.clock.runFor(100);
   await expect(card(page).getByRole('status')).toBeInViewport();
+
+  // A new one gets a card of its own, which must not push the answer away.
+  await page.clock.runFor(600);
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Retro');
+  await field(page).fill(long('new'));
+  await page.clock.runFor(600);
+  await button(page, 'Save').click();
+  await expect(card(page, 'Retro')).toBeVisible();
+  await page.clock.runFor(100);
+  await expect(another(page).getByRole('status')).toContainText('Saved.');
+  await expect(another(page).getByRole('status')).toBeInViewport();
+});
+
+test('“Saved” goes once somebody else has saved a newer one', async ({ page }) => {
+  const { save } = await backEnd(page);
+  await edit(page);
+  await field(page).fill('Mine');
+  await button(page, 'Save').click();
+  await expect(card(page).getByRole('status')).toContainText('Saved as version 3.');
+  save({ contentType: 'Stand-up', version: 0, instructions: 'Theirs' });
+  await later(page);
+  await expect(card(page)).toContainText('Version 4 is in use');
+  await expect(card(page).getByRole('status')).toBeEmpty();
+
+  await button(page, 'Add a prompt').click();
+  await another(page).getByRole('combobox').fill('Retro');
+  await field(page).fill('What went well?');
+  await page.clock.runFor(600);
+  await button(page, 'Save').click();
+  await expect(another(page).getByRole('status')).toContainText('Saved.');
+  save({ contentType: 'Retro', version: 0, instructions: 'Theirs' });
+  await later(page);
+  await expect(card(page, 'Retro')).toContainText('Version 2 is in use');
+  await expect(another(page).getByRole('status')).toBeEmpty();
 });
 
 test('an earlier text that is the same as the one in use says so', async ({ page }) => {
@@ -241,6 +278,8 @@ test('a double press saves once', async ({ page }) => {
   state.slow = new Promise((resolve) => (answer = resolve));
   await button(page, 'Save').dblclick();
   await expect(field(page)).not.toBeEditable(); // What was typed now would be lost.
+  await later(page); // The list may have it before the reply comes.
+  await expect(card(page).getByRole('alert')).toHaveCount(0);
   answer();
   await expect(card(page).getByRole('status')).toContainText('Saved as version 3.');
   expect(state.sent).toHaveLength(1);

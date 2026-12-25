@@ -55,7 +55,7 @@ export function Editor({
         Sent to the AI model with the transcript of each meeting that uses it, so a long one costs a little more every time.
         Saving counts from the next summary. It changes no note that is already written, and keeps every earlier version.
       </p>
-      {now && (same ? now.version !== start?.version : now.version !== based) && (
+      {now && !sending && (same ? now.version !== start?.version : now.version !== based) && (
         <p className="problem" role="alert">
           {same && `This text is in use now, as version ${now.version}.`}
           {!same && taken && `${contentType} has a prompt already, which is below. Copy what you want to keep, cancel, and edit that one.`}
