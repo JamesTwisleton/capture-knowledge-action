@@ -20,6 +20,8 @@ claim would stop trusting the rest.
 | README 2, what exists | Nobody has combined model gateways with a workflow | CKA uses such a gateway, and concentrates on what to change and why | We cannot show that nobody has |
 | README 2, last part | A list of swappable platforms, as the gap CKA fills | What exists today, and what is unproven | Separates plan from fact |
 | README 3 and J1 | CKA writes to any store and updates any tracker; any combination "works the same way" | It is designed to. Today: a Markdown vault and GitHub Issues | As above |
+| README 3, on MCP | "Any provider can be satisfied by an MCP-conformant server" | An assistant can use CKA through MCP. CKA cannot use an MCP server as a provider yet | Only the first half is built |
+| 8.1 and 10, on MCP | A provider "can be" an MCP server | It could be one day; not yet | The same |
 | README J2 | Can run with no hosted service beyond the meeting platform | The summary still needs Claude | Only Claude is connected |
 | 7.2 | A table of providers, built and not | The same table, and a line saying which are built | |
 | 8.1 | Local models are "first-class with no extra work" | A small change, but not built or tested | |
@@ -34,7 +36,8 @@ claim would stop trusting the rest.
 
 1. **The live site** makes both old claims, in its "problem" section, its privacy warning and the click-through demo.
    *Suggested: correct it next, before you share the link.*
-2. **The demo script still says CKA can reassign a ticket or change its status.** It can only comment and close.
+2. **The demo script still says CKA can reassign a ticket or change its status.** It can only comment and close. It also says a provider
+   can be an MCP server, which is not built. Those are your words, so neither is changed.
    *Suggested: correct it when you next read the script aloud.*
 3. **The principles, most journeys and the 8.1 diagram still describe the full design**, such as Teams with Confluence and Jira. Section 2 now says what
    exists. *Suggested: leave them.*
