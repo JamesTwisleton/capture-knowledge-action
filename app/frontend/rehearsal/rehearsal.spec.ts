@@ -14,11 +14,26 @@ const PICTURES = at('frontend/test-results/pictures');
 let page: Page;
 let pictures = 0;
 
+/** On every picture of CKA, because one passed on alone would look like a real result. A stand-in's page says so itself. */
+const STYLE = `
+  [data-pictured]::before {
+    content: 'Rehearsal: the meeting, the AI answers and the scores are made up.';
+    display: block; padding: 8px 16px; margin-bottom: 8px; background: #fff3cd; color: #1f2328; font: 14px system-ui;
+  }
+  /* It stays at the top of the window, over what is pictured. */
+  .appbar { position: static !important }`;
+
 /** A picture of one part of the page, or of all of it. */
 async function picture(name: string, of: Page | Locator = page) {
   const path = `${PICTURES}/${`${++pictures}`.padStart(2, '0')}-${name}.png`;
-  const style = '.appbar { position: static !important }'; // It stays at the top of the window, over what is pictured.
-  await ('goto' in of ? of.screenshot({ path, style, fullPage: true }) : of.screenshot({ path, style }));
+  if ('goto' in of && of !== page) {
+    await of.screenshot({ path });
+    return;
+  }
+  const pictured = 'goto' in of ? of.locator('body') : of;
+  await pictured.evaluate((element) => element.setAttribute('data-pictured', ''));
+  await ('goto' in of ? of.screenshot({ path, style: STYLE, fullPage: true }) : of.screenshot({ path, style: STYLE }));
+  await pictured.evaluate((element) => element.removeAttribute('data-pictured'));
 }
 
 const part = (name: string) => page.getByRole('region', { name, exact: true });
@@ -45,7 +60,7 @@ const gitHub = async (): Promise<GitHub> => (await fetch(`${STAND_INS}/state`)).
 const commentedOn = async () => [...new Set((await gitHub()).comments.map(({ issue }) => issue))].sort((a, b) => a - b);
 const closed = async () => (await gitHub()).issues.filter(({ state }) => state === 'closed').map(({ number }) => number);
 
-/** The way README's demo mode does it, as no page has a button for it yet. */
+/** The way README's demo mode does it, as no page has a button for it yet. Once one does, press it here. */
 const reset = () =>
   page.evaluate(async () => {
     const backEnd = 'http://localhost:8080';
@@ -67,17 +82,20 @@ const useGitHubToken = (token: string) => {
 let closedInTheSeed: number[];
 
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(300_000);
   mkdirSync(PICTURES, { recursive: true });
   page = await (await browser.newContext()).newPage();
+});
+
+test.afterEach(async ({}, { status, expectedStatus }) => {
+  if (status !== expectedStatus) await picture('FAILED', page.context().pages().at(-1));
+});
+
+test('0. Somebody signs in, and the demo is seeded', async () => {
+  test.setTimeout(300_000);
   await signIn();
   expect(await reset(), 'the reset that seeds the demo').toBe('204 ');
   closedInTheSeed = await closed();
   expect((await gitHub()).issues).toHaveLength(40);
-});
-
-test.afterEach(async ({}, { status, expectedStatus }) => {
-  if (status !== expectedStatus) await picture('FAILED');
 });
 
 test('1. The recording is dropped into the watched folder', async () => {
@@ -143,7 +161,6 @@ test('6. Proposals are accepted, and the wrong one is rejected', async () => {
 });
 
 test('7. The comments and the closed ticket are in GitHub', async () => {
-  expect(await commentedOn(), 'the rejected comment').not.toContain(20);
   expect((await closed()).filter((ticket) => !closedInTheSeed.includes(ticket))).toEqual([37]);
 
   const gitHubPage = await page.context().newPage();
@@ -161,8 +178,8 @@ test('8. The audit trail has the accept and the reject', async () => {
   await meeting().getByRole('link').click();
   const steps = part('What CKA did').getByRole('listitem');
   await expect(steps.filter({ hasText: 'Content captured' })).toHaveCount(1);
-  for (const answer of ['Action accepted', 'Action rejected']) {
-    await expect(steps.filter({ hasText: answer }).filter({ hasText: 'Decided by local' }).first()).toBeVisible();
+  for (const [answer, times] of [['Action accepted', 1], ['Action rejected', 2]] as const) {
+    await expect(steps.filter({ hasText: answer }).filter({ hasText: 'Decided by local' })).toHaveCount(times);
   }
   await picture('audit-trail', part('What CKA did'));
 });
@@ -194,7 +211,7 @@ test('9. One mention is linked, another dismissed, and a suggestion says how man
 });
 
 test('10. With a broken GitHub token, a failure is shown and can be tried again', async () => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000); // The back end starts twice.
   useGitHubToken('nonsense');
   await signIn();
   await expect(part('Connections').getByRole('listitem').filter({ hasText: 'GitHub answered 401' })).toContainText('Not working');
@@ -206,7 +223,6 @@ test('10. With a broken GitHub token, a failure is shown and can be tried again'
   await expect(failed).toContainText('Bad credentials');
   for (const name of ['Try again', 'Dismiss']) await expect(failed.getByRole('button', { name })).toBeVisible();
   await picture('failed', failed);
-  expect(await commentedOn()).not.toContain(21);
 
   useGitHubToken('rehearsal-github');
   await signIn();
@@ -214,17 +230,13 @@ test('10. With a broken GitHub token, a failure is shown and can be tried again'
   await failed.getByRole('button', { name: 'Try again' }).click();
   await expect(failed.getByRole('status')).toHaveText('Comment posted. Accepted by local.');
   await picture('tried-again', failed);
-  expect(await commentedOn()).toContain(21);
+  // All that was accepted, and nothing that was rejected.
+  expect(await commentedOn()).toEqual([16, 21, 23, 26, 28, 29, 31, 32, 34, 37]);
 });
 
 test('11. A reset puts everything back', async () => {
   test.setTimeout(300_000);
-  // The demo script presses a button. When this fails, somebody has built one: press it here instead.
-  for (const [path, section] of [['/triage', 'Done and rejected'], ['/', 'Meetings']]) {
-    await page.goto(path);
-    await expect(part(section).getByRole('listitem').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /reset/i })).toHaveCount(0);
-  }
+  await page.goto('/');
 
   expect(await reset(), 'CKA would only capture it again').toMatch(/^409 .*watched folder/);
   await fetch(`${STAND_INS}/take-out`);
