@@ -4,7 +4,9 @@ Tests for [`main/.../provider/capture`](../../../../../../main/java/com/cka/prov
 
 | Class | Covers |
 |---|---|
-| `FolderWatcherTest` | what the watcher decides, over a hand-written `RecordingFolder` |
+| `CaptureContract` | what every source must do. Abstract: each source has a test that extends it |
+| `GoogleMeetSourceContractTest` | the same for Meet, with Google's own client over a made-up Drive |
+| `FolderWatcherTest` | what the watcher and Meet's source decide, over a hand-written `RecordingFolder` |
 | `GeminiNotesTest` | splitting a real notes export into its summary and transcript |
 | `SqlCapturedItemsTest` | the capture record against a real SQLite file of its own |
 | `GoogleConsentTest` | the consent flow against a fake Google that ties a code to its request |

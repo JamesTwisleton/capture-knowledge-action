@@ -27,12 +27,13 @@ class GoogleDriveConfiguration {
         return new ProviderFactory<>(
                 "google-drive",
                 settings -> new FolderWatcher(
-                        new GoogleDriveRecordingFolder(
-                                drive(credentials(settings)),
-                                settings.getProperty("cka.capture.google-drive.folder-id")),
+                        new GoogleMeetSource(
+                                new GoogleDriveRecordingFolder(
+                                        drive(credentials(settings)),
+                                        settings.getProperty("cka.capture.google-drive.folder-id")),
+                                duration(settings, "cka.capture.notes-wait")),
                         captured,
-                        duration(settings, "cka.capture.poll-interval"),
-                        duration(settings, "cka.capture.notes-wait")));
+                        duration(settings, "cka.capture.poll-interval")));
     }
 
     private static Duration duration(PropertyResolver settings, String name) {

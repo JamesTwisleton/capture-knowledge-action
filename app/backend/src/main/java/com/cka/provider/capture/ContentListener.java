@@ -2,7 +2,7 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.Provider;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -12,15 +12,15 @@ import java.util.function.Consumer;
  */
 public interface ContentListener extends Provider {
 
-    /** Starts listening; {@code onContent} is called once for each new item found. Can follow {@link #stop}. */
+    /** Starts listening; {@code onContent} is called once for each new item found. */
     void listen(Consumer<CapturedContent> onContent);
 
     /** Stops listening (T25). An item being handed on is finished, and no other is begun. */
     void stop();
 
     /**
-     * The meetings already there to be captured, by title, whether or not CKA has captured them. Throws if that
-     * cannot be found out.
+     * The titles, by source ID, of the meetings that are there already and that CKA has not captured. Those it skipped
+     * count. Throws if that cannot be found out.
      */
-    Set<String> ready();
+    Map<String, String> notCaptured();
 }

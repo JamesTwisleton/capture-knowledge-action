@@ -277,7 +277,7 @@ class DemoResetTest {
     }
 
     private static FailedEvent aStep(FailedEvent.State state) {
-        return new FailedEvent(1L, null, null, "summarise", "x", false, Instant.EPOCH, state);
+        return new FailedEvent(1L, null, null, null, "summarise", "x", false, Instant.EPOCH, state);
     }
 
     @Test

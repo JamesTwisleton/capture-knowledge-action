@@ -1,6 +1,9 @@
 package com.cka.provider.capture;
 
+import com.cka.core.CapturedContent;
+import com.cka.core.PageReference;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -11,15 +14,13 @@ import java.util.Set;
  * summary, and comments on every work item again. It outlives the process, because DevTools
  * restarts the backend on every class change.
  *
- * <p>Each instance belongs to one pipeline, and sees only that pipeline's meetings.
- *
- * <p>An interface rather than a repository used directly, because the watcher should not know
- * whether this is a table, a file or a set — and because a test wants a trivial one.
+ * <p>Each instance belongs to one pipeline, and sees only that pipeline's meetings. A meeting is known by
+ * its {@link CapturedContent#sourceId}, never by its title, which another meeting may share.
  */
 public interface CapturedItems {
 
     /** Whether this meeting has been handed on before, or is not to be. */
-    boolean alreadyCaptured(String title);
+    boolean alreadyCaptured(String sourceId);
 
     /**
      * Claims a meeting: records it as handed on, and says whether this call is the one that did.
@@ -27,50 +28,46 @@ public interface CapturedItems {
      * <p>Called before the meeting is handed on, so that a record that cannot be written costs
      * nothing — claimed afterwards, every poll handed the same meeting on and paid for it again.
      * The answer matters because two polls can overlap across a DevTools restart and both read a
-     * title as new; only the one told {@code true} may hand it on.
+     * meeting as new; only the one told {@code true} may hand it on.
      */
-    boolean remember(String title);
+    boolean remember(String sourceId, String title);
 
     /**
      * Records meetings as already dealt with, so that none is captured (T25): they were in the folder before CKA
      * began to watch it. One that was captured stays as it is. A skipped meeting is in none of the lists below.
+     *
+     * @param titles by source ID
      */
-    void skip(Set<String> titles);
+    void skip(Map<String, String> titles);
+
+    boolean isSkipped(String sourceId);
 
     /** Undoes {@link #skip}, so that the next poll captures them. One that was captured stays as it is. */
-    void include(Set<String> titles);
+    void include(Set<String> sourceIds);
 
-    /** Everything remembered, so something else can work out what is no longer wanted. */
-    Set<String> allTitles();
+    /** Records where this meeting's note was written. The latest counts. Does nothing for a meeting not remembered. */
+    void confirmStored(String sourceId, PageReference page);
 
-    /**
-     * Records that this meeting's note has been seen in the knowledge store. Kept apart from
-     * {@link #remember} because the two happen at different times — a meeting is remembered when
-     * it is handed on, and its note exists only once summarising has finished — and a note that
-     * has not been written yet must not read as one that was deleted. Doing nothing for a title
-     * that is not remembered, or already confirmed, is correct for the same reason as
-     * {@link #forget}.
-     */
-    void confirmStored(String title);
+    /** The remembered meetings whose note was written, and where. Without those from before T24, which did not say. */
+    List<StoredCapture> stored();
 
-    /** The remembered meetings whose note has been seen in the store at least once. */
-    Set<String> confirmedStored();
-
-    /** The remembered meetings whose note has never been seen in the store. */
+    /** The remembered meetings whose note has not been written. */
     List<UnstoredCapture> unstored();
 
     /**
-     * Forgets a meeting whose note has never been seen, so the next poll captures it again — a
+     * Forgets a meeting whose note was never written, so the next poll captures it again — a
      * person's way out of {@link #unstored}. Returns whether there was one to forget. A meeting
-     * whose note <em>has</em> been seen is left alone: retrying it would write a second note,
+     * whose note <em>was</em> written is left alone: retrying it would write a second note,
      * and deleting the first already asks for it again.
      */
-    boolean retry(String title);
+    boolean retry(String sourceId);
 
     /**
-     * Drops one, so the next poll treats the meeting as new again. Doing nothing for a title
+     * Drops one, so the next poll treats the meeting as new again. Doing nothing for one
      * that was never remembered is correct rather than an error: the caller is expressing what
      * should be true afterwards, not asserting what was true before.
      */
-    void forget(String title);
+    void forget(String sourceId);
+
+    record StoredCapture(String sourceId, String title, String store, String pageId) {}
 }

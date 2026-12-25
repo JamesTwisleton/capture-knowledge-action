@@ -15,11 +15,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -53,7 +51,7 @@ public class ConfigurationProposals {
 
     /**
      * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; and where
-     * notes are kept, because every note there would look deleted (T24).
+     * notes are kept, which has one choice until T24 adds Confluence.
      */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
             entry("cka.provider.capture", new Allowed(".*", null)),
@@ -95,7 +93,7 @@ public class ConfigurationProposals {
     /** For all the connections together. */
     private final Duration limit;
 
-    /** How many are really being checked, whatever the database says. For a moment one can be ending as another begins. */
+    /** How many are really being checked, whatever the database says. */
     private int checking;
 
     /** @param expected in words, or {@code null} for a choice, whose refusal lists what there is to choose from */
@@ -327,20 +325,19 @@ public class ConfigurationProposals {
      */
     public int olderRecordings(long id) {
         try {
-            var older = older(withChangesOf(find(id)));
-            older.removeAll(captured.allTitles());
-            return older.size();
+            return older(withChangesOf(find(id))).size();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Refused(Why.CONFLICT, "CKA is stopping");
         }
     }
 
-    private Set<String> older(ProviderSet next) throws InterruptedException {
+    /** The titles by source ID. */
+    private Map<String, String> older(ProviderSet next) throws InterruptedException {
         if (next.capture() == null || next.capture() == pipeline.current(ID).capture()) {
-            return new HashSet<>();
+            return Map.of();
         }
-        var listing = new FutureTask<>(() -> new HashSet<>(next.capture().ready()));
+        var listing = new FutureTask<>(next.capture()::notCaptured);
         Thread.ofPlatform().daemon().name("older-recordings").start(listing);
         try {
             return listing.get(limit.toNanos(), TimeUnit.NANOSECONDS);
@@ -366,7 +363,7 @@ public class ConfigurationProposals {
                 return;
             }
             // Listed before the switch: whatever arrives from here on is new.
-            Set<String> older;
+            Map<String, String> older;
             try {
                 older = older(next);
             } catch (Refused e) {
@@ -385,7 +382,7 @@ public class ConfigurationProposals {
                             throw new IllegalStateException("There is no such proposal any more");
                         }
                         if (includeOlder) {
-                            captured.include(older);
+                            captured.include(older.keySet());
                         } else {
                             captured.skip(older);
                         }
@@ -414,6 +411,7 @@ public class ConfigurationProposals {
     }
 
     private void fail(long id, String reason) {
+        // Not one that was switched to: what follows the switch can go wrong too.
         jdbc.update(
                 "UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ? AND state = 'CHECKING'",
                 reason,

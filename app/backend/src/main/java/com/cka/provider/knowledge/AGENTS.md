@@ -19,20 +19,28 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   written them.
 - **`PageReference.location` is what a person clicks** in the stored knowledge view (T16) — make
   it something that opens, not an internal key.
+- **A new store passes `KnowledgeContract`**, in the tests of this package. Extend it, and supply only how a
+  person moves and deletes a page there.
+- **A page has an ID that survives a move and a new title**, and a `storeId` that says which product and
+  folder it is in (T24). CKA asks only the store in use, and only about pages that are in it. That is why
+  changing the notes product makes nothing look deleted.
+- **`deleted` answers only what is certain.** It pays for another summary. What cannot be read may be the
+  page that seems to be missing, so then nothing is deleted. A store out of reach throws.
 - **`read` hands a page to a person, and trusts nothing about where it is.** It refuses a page that is
-  outside the vault once links are resolved, or that is about another meeting now. A hard link to an
-  outside file cannot be told apart from a note.
-- **CKA itself uses only the front matter's `title` and `cka-pipeline`, in `storedTitles`.** A
-  page with no pipeline is the first one's, because every page written before T30 is. The
-  reconciler compares that against the capture record, so a note whose title cannot be read back
-  exactly is a note it treats as deleted. Everything else about the page serves people and their
-  tools rather than the pipeline — mention detection works from the `Knowledge` on the event —
-  and is safe to change. Values are read as plain text, because YAML turns an unquoted `1:1` into
-  61. A note that cannot be read makes the answer incomplete, and nothing counts as deleted until
-  it is fixed.
+  outside the vault once links are resolved. A hard link to an outside file cannot be told apart from a note.
 
 ## The Markdown vault
 
+- **CKA itself uses only `cka-id` and `cka-pipeline` in the front matter.** Take `cka-id` out of a note and it
+  counts as deleted. A note with no pipeline is the first one's, because every note written before T30 is.
+  Values are read as plain text, because YAML turns an unquoted `1:1` into 61.
+- **A note from before T24 has no `cka-id`.** It is read by its path, if its title still matches, and deleting
+  it no longer asks for its meeting again.
+- **The vault knows its own ID**, in `.cka-vault-id`. Its path would not do: one vault has another path inside a
+  container, and another folder mounted by mistake has the same one. That folder gets a new ID, so its missing
+  notes are nobody's deletion. If the file is lost, CKA no longer opens the notes written before that.
+- **`location` is a file on CKA's machine.** No reader of a ticket can open it, so `GitHubComment` makes a
+  link only of a plain `https://` address.
 - **Nothing here knows Obsidian exists.** The output is plain Markdown that happens to follow
   conventions Obsidian understands: YAML front matter at the very top, which it reads as a note's
   properties, and `[[Sprint Refinement]]` for the content type, which gives every type a page

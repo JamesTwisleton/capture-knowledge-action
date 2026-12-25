@@ -1,26 +1,32 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.Decider;
+import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.capture.SqlCapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -104,12 +110,13 @@ class PipelineIdTest {
         assertThat(audit.chain(CHAIN)).containsExactly(decision);
         assertThat(audit.decisions("default", ActionType.CLOSE, Instant.EPOCH)).containsExactly(decision);
 
-        assertThat(captured.allTitles()).contains("Stored", "Never stored");
+        assertThat(List.of("Stored", "Never stored")).allMatch(captured::alreadyCaptured);
         // The times themselves, because the other test would confirm a meeting that had lost its own.
         assertThat(jdbc.queryForMap("SELECT captured_at, stored_at FROM captured_item WHERE title = 'Stored'"))
                 .hasToString("{captured_at=1000, stored_at=2000}");
-        assertThat(captured.unstored()).contains(new UnstoredCapture("Never stored", Instant.ofEpochMilli(3000)));
-        assertThat(vault.storedTitles("default").titles()).contains("Stored");
+        assertThat(captured.unstored())
+                .contains(new UnstoredCapture("Never stored", "Never stored", Instant.ofEpochMilli(3000)));
+        assertThat(vault.read("default", "Stored.md", "Stored")).contains("Body.\n");
     }
 
     @Test
@@ -118,12 +125,18 @@ class PipelineIdTest {
         var others = new SqlCapturedItems("team-b", jdbc, Clock.systemUTC());
         var ours = noteOf("default", captured);
         noteOf("team-b", others);
-        var ourCheck = new RecaptureDeletedNotes("default", captured, () -> vault, Duration.ofMinutes(1), true);
-        var theirCheck = new RecaptureDeletedNotes("team-b", others, () -> vault, Duration.ofMinutes(1), true);
-        ourCheck.reconcileOnce();
-        theirCheck.reconcileOnce();
+        var ourCheck = new RecaptureDeletedNotes(
+                "default",
+                captured,
+                _ -> new ProviderSet(mock(ContentListener.class), null, vault, null, null, null),
+                Duration.ofMinutes(1));
+        var theirCheck = new RecaptureDeletedNotes(
+                "team-b",
+                others,
+                _ -> new ProviderSet(mock(ContentListener.class), null, vault, null, null, null),
+                Duration.ofMinutes(1));
 
-        Files.delete(vaultFolder.resolve(ours));
+        Files.delete(Path.of(URI.create(ours.location())));
         // A note has to be missing twice before it counts as deleted.
         for (var time = 1; time <= 2; time++) {
             ourCheck.reconcileOnce();
@@ -131,28 +144,29 @@ class PipelineIdTest {
         }
 
         assertThat(captured.alreadyCaptured("Stand-up")).isFalse();
-        assertThat(others.confirmedStored()).containsExactly("Stand-up");
+        assertThat(others.alreadyCaptured("Stand-up")).isTrue();
     }
 
-    /** Captures and stores a meeting both pipelines have, and says which file its note is. */
-    private String noteOf(String pipelineId, CapturedItems items) {
-        items.remember("Stand-up");
-        return vault.store(
-                        pipelineId,
-                        CapturedContent.builder()
-                                .sourceUri("memory://stand-up")
-                                .title("Stand-up")
-                                .contentType("Stand-up")
-                                .transcript("Tom: hello.")
-                                .build(),
-                        Summary.builder()
-                                .text("Hello.")
-                                .producedBy(Provenance.builder()
-                                        .provider("test")
-                                        .model("test")
-                                        .build())
-                                .promptVersion(1)
+    /** Captures and stores a meeting both pipelines have, and says where its note is. */
+    private PageReference noteOf(String pipelineId, CapturedItems items) {
+        items.remember("Stand-up", "Stand-up");
+        var page = vault.store(
+                pipelineId,
+                CapturedContent.builder()
+                        .sourceUri("memory://stand-up")
+                        .title("Stand-up")
+                        .contentType("Stand-up")
+                        .transcript("Tom: hello.")
+                        .build(),
+                Summary.builder()
+                        .text("Hello.")
+                        .producedBy(Provenance.builder()
+                                .provider("test")
+                                .model("test")
                                 .build())
-                .id();
+                        .promptVersion(1)
+                        .build());
+        items.confirmStored("Stand-up", page);
+        return page;
     }
 }

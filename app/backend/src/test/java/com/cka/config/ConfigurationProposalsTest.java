@@ -33,6 +33,8 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
+import org.mockito.stubbing.Answer;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -126,7 +129,7 @@ class ConfigurationProposalsTest {
     private ContentListener anotherFolder(String... titles) {
         var another = mock(ContentListener.class);
         when(another.checkHealth()).thenReturn(ProviderHealth.up("fine"));
-        when(another.ready()).thenReturn(Set.of(titles));
+        when(another.notCaptured()).thenReturn(Stream.of(titles).collect(Collectors.toMap("drive:"::concat, t -> t)));
         when(pipeline.build(any()))
                 .thenReturn(new ProviderSet(another, llm, null, decision, tracker, TestSettings.rules(10, false)));
         return another;
@@ -136,21 +139,20 @@ class ConfigurationProposalsTest {
     @DisplayName("What a new folder holds already is skipped, unless the person who approves asks for it")
     void olderRecordings() {
         anotherFolder("Retro", "Planning");
-        when(captured.allTitles()).thenReturn(Set.of("Planning", "Elsewhere"));
         var id = proposed("new");
-        assertThat(proposals.olderRecordings(id)).isEqualTo(1);
+        assertThat(proposals.olderRecordings(id)).isEqualTo(2);
         verify(captured, never()).skip(any());
 
         proposals.approve(id, "Sam", false);
         waiting.remove().run();
-        verify(captured).skip(Set.of("Retro", "Planning"));
+        verify(captured).skip(Map.of("drive:Retro", "Retro", "drive:Planning", "Planning"));
         verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were skipped"));
         verify(captured, never()).include(any());
 
         Mockito.clearInvocations(captured);
         proposals.approve(proposed("newer"), "Sam", true);
         waiting.remove().run();
-        verify(captured).include(Set.of("Retro", "Planning"));
+        verify(captured).include(Set.of("drive:Retro", "drive:Planning"));
         verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were included"));
         verify(captured, never()).skip(any());
     }
@@ -163,14 +165,14 @@ class ConfigurationProposalsTest {
         waiting.remove().run();
 
         assertThat(proposals.find(1).state()).isEqualTo(State.SWITCHED);
-        verify(folder, never()).ready();
-        verify(captured).skip(Set.of());
+        verify(folder, never()).notCaptured();
+        verify(captured).skip(Map.of());
     }
 
     @Test
     @DisplayName("If CKA cannot see what a new folder holds, it does not switch")
     void aFolderThatCannotBeListed() {
-        when(anotherFolder().ready()).thenThrow(new IllegalStateException("Drive said no"));
+        when(anotherFolder().notCaptured()).thenThrow(new IllegalStateException("Drive said no"));
         approved();
 
         assertThat(proposals.find(1).reason()).isEqualTo("capture: The folder cannot be read");
@@ -198,15 +200,22 @@ class ConfigurationProposalsTest {
     @DisplayName("One that never answers is given up, and the next proposal can be approved")
     void oneThatHangs() {
         var never = new CountDownLatch(1);
-        when(decision.checkHealth()).thenAnswer(_ -> {
+        Answer<ProviderHealth> hangs = _ -> {
             never.await();
             return null;
-        });
-        proposals = proposals(audit, Duration.ofSeconds(1));
+        };
+        when(decision.checkHealth()).thenAnswer(hangs);
+        when(tracker.checkHealth()).thenAnswer(hangs);
+        proposals = proposals(audit, Duration.ofSeconds(2));
+        var start = System.nanoTime();
 
         approved();
 
-        assertThat(proposals.find(1).reason()).isEqualTo("decision: No answer in 1 seconds");
+        assertThat(Duration.ofNanos(System.nanoTime() - start))
+                .as("for both together")
+                .isLessThan(Duration.ofSeconds(4));
+        assertThat(proposals.find(1).reason())
+                .isEqualTo("decision: No answer in 2 seconds. workitem: No answer in 2 seconds");
         assertThat(proposals.approve(proposed("other"), "Sam", false).state()).isEqualTo(State.CHECKING);
         never.countDown();
     }
@@ -230,6 +239,7 @@ class ConfigurationProposalsTest {
         waiting.remove().run();
         assertThat(proposals.find(first).state()).isEqualTo(State.SWITCHED);
         verify(pipeline).use(any(), eq("Sam"), any());
+        verify(audit).settingsChanged(any(), any(), eq("Pat"), eq("Sam"), eq(""));
     }
 
     @Test

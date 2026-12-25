@@ -44,7 +44,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -404,8 +403,8 @@ class PipelineRestartTest {
         public void stop() {}
 
         @Override
-        public Set<String> ready() {
-            return Set.of();
+        public Map<String, String> notCaptured() {
+            return Map.of();
         }
 
         @Override
@@ -475,7 +474,7 @@ class PipelineRestartTest {
                 var result = call.proceed();
                 return result instanceof ProviderSet set
                         ? new ProviderSet(
-                                null,
+                                set.capture(),
                                 set.llm(),
                                 after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
                                 set.decision(),

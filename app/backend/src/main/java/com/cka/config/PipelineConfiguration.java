@@ -106,7 +106,7 @@ public class PipelineConfiguration {
                 audit.start();
                 log.info("Audit trail listening");
             }
-            var triage = new TriageRecorder(triageStore, bus);
+            var triage = new TriageRecorder(triageStore, capturedItems, bus);
             triage.start();
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
             // published before the next stage has ever listened goes to nobody. Each stage is still
@@ -129,12 +129,16 @@ public class PipelineConfiguration {
                         "cka.provider.llm",
                         () -> new SummariseStage(providers, bus).start());
             };
-            var capture = new Capture(providers, bus, capturedItems);
+            var capture = new Capture(providers, bus);
             // One that had no provider when CKA started may have one later. None ever stops listening: the bus
             // cannot do that, so a meeting that reaches a step switched off since is set aside as failed. So is
             // one that reaches a step which began listening for a change that then failed.
             providers.onEachChange(startStages, capture::follow);
-            // Tied to this context's close, because it is not a bean and so has no lifecycle of its own. Without
+            var reconciler = new RecaptureDeletedNotes(PIPELINE_ID, capturedItems, providers, reconcileInterval);
+            if (recaptureDeletedNotes) {
+                reconciler.start();
+            }
+            // Tied to this context's close, because neither is a bean and so has a lifecycle of its own. Without
             // it, DevTools closing a context on a class change leaves the old threads polling a connection pool
             // that has shut down, and two more on the next change.
             //
@@ -144,6 +148,7 @@ public class PipelineConfiguration {
                 @Override
                 public void onApplicationEvent(ContextClosedEvent closed) {
                     capture.stop();
+                    reconciler.stop();
                 }
             });
 
@@ -151,25 +156,20 @@ public class PipelineConfiguration {
         };
     }
 
-    /** What finds meetings, and what looks for deleted notes to find them again. */
+    /** What finds meetings. It can change while CKA runs. */
     @RequiredArgsConstructor
-    private class Capture {
+    private static class Capture {
 
         private final PipelineProviders providers;
         private final EventBus bus;
-        private final CapturedItems captured;
 
         private ContentListener listening;
-        private RecaptureDeletedNotes reconciler;
         private boolean stopped;
 
         /** Goes over to the listener in use now. The old one hands nothing more on. */
         synchronized void follow() {
             var next = providers.current(PIPELINE_ID).capture();
-            if (stopped || next == listening) {
-                if (next == null) {
-                    log.info("Capture stage not started: no provider (cka.provider.capture)");
-                }
+            if (stopped || next != null && next == listening) {
                 return;
             }
             if (listening != null) {
@@ -177,32 +177,17 @@ public class PipelineConfiguration {
             }
             listening = next;
             if (next == null) {
-                log.info("Capture has stopped (cka.provider.capture)");
+                log.info("Capture is off (cka.provider.capture)");
                 return;
             }
             new CaptureStage(PIPELINE_ID, next, bus).start();
             log.info("Capture stage listening");
-            // There is nothing to reconcile without something that captures. A second kind of store must not
-            // be chosen while CKA runs before T24 records which one holds each note: in a new store, every
-            // note so far would look deleted.
-            if (reconciler == null) {
-                reconciler = new RecaptureDeletedNotes(
-                        PIPELINE_ID,
-                        captured,
-                        () -> providers.current(PIPELINE_ID).knowledge(),
-                        reconcileInterval,
-                        recaptureDeletedNotes);
-                reconciler.start();
-            }
         }
 
         synchronized void stop() {
             stopped = true;
             if (listening != null) {
                 listening.stop();
-            }
-            if (reconciler != null) {
-                reconciler.stop();
             }
         }
     }

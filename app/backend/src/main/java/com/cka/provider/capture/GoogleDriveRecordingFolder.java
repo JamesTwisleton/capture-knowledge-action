@@ -6,14 +6,17 @@ import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import org.springframework.core.NestedExceptionUtils;
 
 /**
- * One Google Drive folder, as {@link FolderWatcher} sees it (T09, second pass). Everything that
- * knows Drive exists is here; everything that decides anything is in the watcher.
+ * One Google Drive folder, as {@link GoogleMeetSource} sees it (T09, second pass). Everything that
+ * knows Drive exists is here; nothing here decides anything.
  *
  * <p>Read-only, and one folder with the folders directly inside it. The OAuth scope is
  * {@code drive.readonly} and every query is fenced to those, so the worst a bug here can do is
@@ -34,8 +37,8 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      * as {@code null} rather than as an error — an omission here would surface as a
      * {@code NullPointerException} in the watcher, a layer away from its cause.
      */
-    private static final String FIELDS =
-            "nextPageToken, files(id, name, mimeType, webViewLink, shortcutDetails(targetId, targetMimeType))";
+    private static final String FIELDS = "nextPageToken, files(id, name, parents, mimeType, createdTime, webViewLink, "
+            + "shortcutDetails(targetId, targetMimeType))";
 
     private static final String FOLDER = "application/vnd.google-apps.folder";
 
@@ -91,7 +94,7 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
             // Unchecked, because ContentListener's contract has no checked exception and the
             // watcher is the one place that decides what a failed look means — it logs and polls
             // again. Wrapping here keeps that decision in one place rather than two.
-            throw new IllegalStateException("Could not list the Drive folder " + folderId, e);
+            throw failed("Could not list the Drive folder " + folderId, e);
         }
     }
 
@@ -128,9 +131,19 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      */
     private FolderFile folderFile(File file) {
         var shortcut = file.getShortcutDetails();
+        var parent = file.getParents() == null ? "" : file.getParents().getFirst();
+        var created = file.getCreatedTime() == null
+                ? null
+                : Instant.ofEpochMilli(file.getCreatedTime().getValue());
         return shortcut == null
-                ? new FolderFile(file.getId(), file.getName(), linkFor(file), file.getMimeType())
-                : new FolderFile(shortcut.getTargetId(), file.getName(), linkFor(file), shortcut.getTargetMimeType());
+                ? new FolderFile(file.getId(), parent, file.getName(), linkFor(file), file.getMimeType(), created)
+                : new FolderFile(
+                        shortcut.getTargetId(),
+                        parent,
+                        file.getName(),
+                        linkFor(file),
+                        shortcut.getTargetMimeType(),
+                        created);
     }
 
     /**
@@ -152,8 +165,24 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
             }
         } catch (IOException e) {
             // Thrown, not reported as empty, so the watcher can tell a failure from no text.
-            throw new IllegalStateException("Could not read \"" + file.name() + "\" from Drive", e);
+            throw failed("Could not read \"" + file.name() + "\" from Drive", e);
         }
+    }
+
+    private static IllegalStateException failed(String what, IOException e) {
+        return refusal(e)
+                .map(refusal -> new IllegalStateException(what + ": " + refusal))
+                .orElseGet(() -> new IllegalStateException(what, e));
+    }
+
+    /**
+     * A refusal in CKA's words, because Google's go to the log and the status page, and may quote the token. One
+     * of the sign-in, such as a refresh token that has been withdrawn, comes wrapped.
+     */
+    private static Optional<String> refusal(Exception e) {
+        return NestedExceptionUtils.getMostSpecificCause(e) instanceof HttpResponseException refused
+                ? Optional.of("Google answered " + refused.getStatusCode() + (refused == e ? "" : " to CKA's sign-in"))
+                : Optional.empty();
     }
 
     /**
@@ -166,11 +195,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         try {
             var folder = drive.files().get(folderId).setFields("id, name").execute();
             return ProviderHealth.up("watching the Drive folder \"" + folder.getName() + "\"");
-        } catch (HttpResponseException e) {
-            return ProviderHealth.down(
-                    "cannot reach the Drive folder " + folderId + ": Google answered " + e.getStatusCode());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach the Drive folder " + folderId, e);
+            var what = "cannot reach the Drive folder " + folderId;
+            return refusal(e)
+                    .map(refusal -> ProviderHealth.down(what + ": " + refusal))
+                    .orElseGet(() -> ProviderHealth.down(what, e));
         }
     }
 

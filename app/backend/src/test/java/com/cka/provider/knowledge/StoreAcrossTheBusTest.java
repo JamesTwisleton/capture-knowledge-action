@@ -12,6 +12,7 @@ import com.cka.provider.ProviderSet;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -82,7 +83,8 @@ class StoreAcrossTheBusTest {
         assertThat(announced.knowledge().summary()).isEqualTo(summary);
 
         // The criterion says "readable", so the assertion is on the file a person would open.
-        var note = Files.readString(vault.resolve(announced.knowledge().page().id()));
+        var note =
+                Files.readString(Path.of(URI.create(announced.knowledge().page().location())));
         assertThat(note)
                 .contains("- #142 — agreed done, to be closed.")
                 .contains("Priya: #142 is merged and verified, so it can be closed.")
@@ -98,7 +100,7 @@ class StoreAcrossTheBusTest {
         // subscriber is never called: the test would pass for a stage that published nothing.
         var delivered = new ArrayList<KnowledgeStored>();
         bus.subscribe("test", KnowledgeStored.class, event -> {
-            assertThat(vault.resolve(event.knowledge().page().id()))
+            assertThat(Path.of(URI.create(event.knowledge().page().location())))
                     .as("the note, at the moment the event is delivered")
                     .isRegularFile();
             delivered.add(event);

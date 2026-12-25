@@ -200,14 +200,14 @@ class ConfigurationControllerTest {
             spring.datasource.password          | rabbit               | a setting that cannot be proposed
             cka.provider.workitem               | sk-ant-pasted-here   | one of: none, github
             cka.workitem.github.repository      | https://evil.example | owner/name
-            cka.llm.model                       | a-synthetic-github-token | looks like a key
-            cka.decision.trigger-phrase         | sk-ant-pasted-here   | looks like a key
+            cka.llm.model                       | a-synthetic-github-token | may not be proposed
+            cka.decision.trigger-phrase         | sk-ant-pasted-here   | may not be proposed
             cka.decision.trigger-phrase         | 'hey\u202EAKC'       | letters, digits and punctuation
             cka.decision.max-automatic-comments | -1                   | a number from 0
             cka.decision.trigger-phrase         | 'hey CKA\u3164'     | letters, digits and punctuation
             cka.decision.trigger-phrase         | 'he\u034Fy CKA'     | letters, digits and punctuation
-            cka.decision.trigger-phrase         | hey sk-ant-api03-0123456789abcdef | looks like a key
-            cka.workitem.github.repository      | acme/ghp_0123456789abcdefghij     | looks like a key
+            cka.decision.trigger-phrase         | hey sk-ant-api03-0123456789abcdef | may not be proposed
+            cka.workitem.github.repository      | acme/ghp_0123456789abcdefghij     | may not be proposed
             cka.workitem.github.repository      | ../..                | owner/name
             cka.workitem.github.repository      | acme/..              | owner/name
             cka.llm.max-tokens                  | 999                  | a number from 1000

@@ -203,7 +203,10 @@ class WhatAssistantsReceiveTest {
         triage.addNote(pipeline, chain, stored.knowledge());
         for (var title : List.of(content.title(), content.title() + " with no note")) {
             jdbc.update(
-                    "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, 0)", pipeline, title);
+                    "INSERT INTO captured_item (pipeline_id, source_id, title, captured_at) VALUES (?, ?, ?, 0)",
+                    pipeline,
+                    title,
+                    title);
         }
 
         act(pipeline, chain, speech, "1", ActionState.PENDING, null);
@@ -232,7 +235,8 @@ class WhatAssistantsReceiveTest {
         trail.dismissed(proposal, SECRET, Decider.human(PERSON));
         trail.stepDismissed(
                 pipeline,
-                new FailedEvent(1, chain, speech, "action", SECRET, false, Instant.EPOCH, FailedEvent.State.FAILED),
+                new FailedEvent(
+                        1, chain, speech, speech, "action", SECRET, false, Instant.EPOCH, FailedEvent.State.FAILED),
                 Decider.human(PERSON));
         var worded = audit.chain(chain).stream().map(AuditEntry::step).toList();
         for (var step : AuditStep.values()) {
@@ -242,7 +246,10 @@ class WhatAssistantsReceiveTest {
                         .chainId(chain)
                         .step(step)
                         .recordedAt(Instant.now())
-                        .detail(step == AuditStep.THRESHOLD_CHANGED ? SECRET : speech)
+                        .detail(
+                                (step == AuditStep.THRESHOLD_CHANGED || step == AuditStep.SETTINGS_CHANGED)
+                                        ? SECRET
+                                        : speech)
                         .decider(Decider.human(PERSON))
                         .build());
             }
@@ -414,6 +421,7 @@ class WhatAssistantsReceiveTest {
                 .containsEntry("CONTENT_CAPTURED", "")
                 .containsEntry("KNOWLEDGE_STORED", "")
                 .containsEntry("THRESHOLD_CHANGED", "")
+                .containsEntry("SETTINGS_CHANGED", "")
                 .containsEntry("JUDGING_FAILED", "Could not judge the meeting")
                 .containsEntry("REQUEST_NOT_PROPOSED", "A request about 142 was not proposed")
                 .containsEntry("ACTION_FAILED", "Failed CLOSE on 142")
