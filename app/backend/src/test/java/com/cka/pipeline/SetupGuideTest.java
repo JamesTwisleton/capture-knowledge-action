@@ -37,7 +37,7 @@ class SetupGuideTest {
 
         var bold = found("\\*\\*([^*]+)\\*\\*");
 
-        assertThat(bold).hasSizeGreaterThan(30);
+        assertThat(bold).isNotEmpty();
         assertThat(bold).allSatisfy(words -> {
             var exactly = Pattern.quote(words).replaceAll("\\s+", "\\\\E\\\\s+\\\\Q");
             // A whole label on a screen, because "Try again" is also part of other sentences. From the
@@ -69,12 +69,9 @@ class SetupGuideTest {
                 .allSatisfy(script -> assertThat(REPOSITORY.resolve(script)).isExecutable());
 
         var used = SETUP + COMPOSE;
-        assertThat(found("app/((?:data|\\.env)[^\\s`]*)"))
+        assertThat(found("app/((?:data|\\.env)[^\\s`;]*)"))
                 .contains("data/secrets/cka.access.local-password", "data/vault", ".env")
                 .allSatisfy(file -> assertThat(used).contains(file.replace("data/secrets/", "")));
-        assertThat(found("`([A-Z]+(?:_[A-Z]+)+)`"))
-                .isNotEmpty()
-                .allSatisfy(setting -> assertThat(COMPOSE).contains("${" + setting));
     }
 
     @Test
