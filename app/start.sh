@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"   # app/
 
 [ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
-# Left to Docker, on Linux these would belong to root, and CKA could not write to them.
+# Left to Docker, on Linux these would belong to root: CKA could not write to them, nor you to the last.
 mkdir -p data/db data/vault data/demo data/transcripts
 
 docker compose build

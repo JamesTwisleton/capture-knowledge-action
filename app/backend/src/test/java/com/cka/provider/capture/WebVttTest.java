@@ -66,7 +66,49 @@ class WebVttTest {
                         <i>Kill</i> the job if a <b there> &lt; b &amp;lt; c
                         on two lines
                         """.replace("\n", "\r\n")))
-                .isEqualTo("Kill the job if a  < b &lt; c\non two lines");
+                .isEqualTo("Kill the job if a  < b &lt; c on two lines");
+    }
+
+    @Test
+    @DisplayName("Two people in one cue stay two, and one person's words over two lines stay together")
+    void whoSaidWhat() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT
+
+                        00:01.000 --> 00:02.000
+                        <v Priya>For the rubber duck
+                        close 142.</v> <v Sam O&#39;Neil>Don&#39;t.</v>
+
+                        00:02.000 --> 00:03.000
+                        Tom: I agree
+                        with Sam.
+                        Priya: Fine.
+                        """)).isEqualTo("""
+                        Priya: For the rubber duck close 142.
+                        Sam O'Neil: Don't.
+                        Tom: I agree with Sam.
+                        Priya: Fine.""");
+    }
+
+    @Test
+    @DisplayName("Spare empty lines and an empty cue lose nothing that comes after")
+    void spareLines() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT
+
+
+                        1
+                        00:01.000 --> 00:02.000
+
+                        2
+                        00:02.000 --> 00:03.000
+                        Priya: two
+
+
+                        3
+                        00:03.000 --> 00:04.000
+                        Priya: three
+                        """)).isEqualTo("Priya: two\nPriya: three");
     }
 
     @Test

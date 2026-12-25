@@ -14,7 +14,7 @@ docker compose version >/dev/null 2>&1 || { echo "This needs Docker Compose, ver
 [ "$(uname)" != Linux ] || [ "$(id -u)" = 1000 ] \
   || echo "On Linux, CKA works only for account number 1000 so far, and yours is $(id -u)."
 
-# Left to Docker, on Linux the last three would belong to root, and CKA could not write to them.
+# Left to Docker, on Linux these would belong to root: CKA could not write to them, nor you to the last.
 mkdir -p data/secrets data/db data/vault data/demo data/transcripts
 [ -f .env ] || cp .env.example .env
 env=$(realpath .env)   # the file itself, where .env is a link
@@ -219,7 +219,7 @@ google=cka.capture.google-drive
 # Google's permission belongs to one client, so with another it is asked for again. Until then capture
 # stays off, because the backend does not start with it on and no permission.
 disconnect() {
-  off CKA_PROVIDER_CAPTURE || set_setting CKA_PROVIDER_CAPTURE none
+  [ "$(setting CKA_PROVIDER_CAPTURE)" != google-drive ] || set_setting CKA_PROVIDER_CAPTURE none
   rm -f data/secrets/$google.refresh-token
 }
 if ask_key $google.client-id "Client ID"; then

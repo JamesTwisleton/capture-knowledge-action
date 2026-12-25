@@ -50,7 +50,7 @@ happens when that fails is `FolderWatcher`'s, for every source.
   on Google or on Meet's file names. It says nothing about another vendor's sign-in or API.
 - **A file's contents are its ID**, as a hash. Files get renamed, copied and downloaded twice, and next week's
   often has last week's name. The price: a corrected transcript is another meeting, with a summary of its own.
-- **A file is read once two looks in a row find its size and time the same.** It appears as soon as copying starts,
+- **A file is read once its size and time have been the same for `cka.capture.poll-interval`.** It appears as soon as copying starts,
   and nothing in it says where it ends. A program that pauses for longer than a look while it writes is captured early.
 - **A link that leads out of the folder is refused**, because what is read here goes to the LLM provider. So are pipes,
   folders and anything over 10 MB. Each refusal is logged once. CKA never writes here, and Compose mounts it read-only.

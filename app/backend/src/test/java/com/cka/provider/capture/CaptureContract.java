@@ -74,6 +74,10 @@ abstract class CaptureContract {
             assertThat(content.sourceId()).startsWith(providerName() + ":");
             assertThat(content.sourceUri()).isNotBlank();
         });
+        assertThat(source().meetings())
+                .extracting(MeetingSource.Found::sourceId)
+                .as("the listing gives the same ID, so what was captured is not read again")
+                .containsExactly(handedOn.getFirst().sourceId());
     }
 
     @Test

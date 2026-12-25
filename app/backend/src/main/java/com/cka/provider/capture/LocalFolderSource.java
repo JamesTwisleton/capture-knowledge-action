@@ -15,7 +15,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -41,21 +43,31 @@ class LocalFolderSource implements MeetingSource {
 
     private final Path folder;
 
-    /** Each file as the last look found it. In memory: a restart only means one more look. */
-    private Map<Path, Seen> lastLook = Map.of();
+    /** How long a file must stay the same: the time between two looks. */
+    private final Duration quiet;
 
-    /** So that a file nobody touches is not read again at every look. */
-    private final Map<Path, Known> known = new HashMap<>();
+    /** Each file since it was last seen to change. In memory: a restart only means one more look. */
+    private final Map<Path, Known> known = new ConcurrentHashMap<>();
 
     /** Said once each, not at every look. */
     private final Set<Path> refused = new TreeSet<>();
 
     private record Seen(long size, FileTime modified) {}
 
-    private record Known(Seen as, String sourceId) {}
+    /** A file nobody touches keeps its ID, so it is not read again at every look. */
+    private static final class Known {
+        private final Seen seen;
+        private final long since = System.nanoTime();
+        private String sourceId;
 
-    LocalFolderSource(String folder) {
+        private Known(Seen seen) {
+            this.seen = seen;
+        }
+    }
+
+    LocalFolderSource(String folder, Duration quiet) {
         this.folder = Path.of(folder).toAbsolutePath().normalize();
+        this.quiet = quiet;
     }
 
     /**
@@ -64,25 +76,31 @@ class LocalFolderSource implements MeetingSource {
      */
     @Override
     public synchronized List<Found> meetings() {
-        var before = lastLook;
-        var now = new HashMap<Path, Seen>();
+        var found = new ArrayList<Found>();
         try (var files = Files.list(folder)) {
-            for (var file : files.sorted().toList()) {
+            var names = files.sorted().toList();
+            for (var file : names) {
                 var name = file.getFileName().toString();
                 if (!name.startsWith(".") && isTranscript(name) && isAllowed(file)) {
-                    seen(file).ifPresent(seen -> now.put(file, seen));
+                    seen(file).ifPresent(seen -> found.add(dropped(file, seen)));
                 }
             }
+            known.keySet().retainAll(names);
+            refused.retainAll(names);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not list the folder " + folder, e);
         }
-        lastLook = now;
-        known.keySet().retainAll(now.keySet());
-        return now.keySet().stream()
-                .sorted()
-                .<Found>map(
-                        file -> new Dropped(file, now.get(file), now.get(file).equals(before.get(file))))
-                .toList();
+        return found;
+    }
+
+    private Dropped dropped(Path file, Seen seen) {
+        var before = known.get(file);
+        if (before == null || !before.seen.equals(seen)) {
+            known.put(file, new Known(seen));
+            return new Dropped(file, known.get(file), false);
+        }
+        // Not only seen twice: the demo's reset looks too, whenever a person asks for it.
+        return new Dropped(file, before, System.nanoTime() - before.since >= quiet.toNanos());
     }
 
     private static boolean isTranscript(String name) {
@@ -130,30 +148,29 @@ class LocalFolderSource implements MeetingSource {
     }
 
     /**
-     * @param settled whether it was the same at the look before this one. A file appears as soon as copying it
+     * @param settled whether it has been the same for long enough. A file appears as soon as copying it
      *                starts, and nothing in it says where it ends
      */
     private final class Dropped implements Found {
 
         private final Path file;
-        private final Seen seen;
+        private final Known known;
         private final boolean settled;
 
-        private Dropped(Path file, Seen seen, boolean settled) {
+        private Dropped(Path file, Known known, boolean settled) {
             this.file = file;
-            this.seen = seen;
+            this.known = known;
             this.settled = settled;
         }
 
         @Override
         public String sourceId() {
-            var before = known.get(file);
-            if (before != null && before.as().equals(seen)) {
-                return before.sourceId();
+            synchronized (known) {
+                if (known.sourceId == null) {
+                    known.sourceId = idOf(bytes());
+                }
+                return known.sourceId;
             }
-            var sourceId = idOf(bytes());
-            known.put(file, new Known(seen, sourceId));
-            return sourceId;
         }
 
         @Override
@@ -199,18 +216,21 @@ class LocalFolderSource implements MeetingSource {
 
         private boolean hasChanged() {
             try {
-                return !seen(file).equals(Optional.of(seen));
+                return !seen(file).equals(Optional.of(known.seen));
             } catch (IOException e) {
                 throw new UncheckedIOException("Could not look at the file", e);
             }
         }
 
-        /** Where the link led when it was checked, and nowhere else since. */
+        /** Checked again, because the file may have been swapped for a link or a pipe since it was listed. */
         private byte[] bytes() {
             try {
                 var real = file.toRealPath();
                 if (!real.startsWith(folder.toRealPath())) {
                     throw new IllegalStateException("It is a link that leads out of the folder");
+                }
+                if (!Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IllegalStateException("It is not a file");
                 }
                 try (var in = Files.newInputStream(real, LinkOption.NOFOLLOW_LINKS)) {
                     return in.readNBytes((int) MAX_BYTES);

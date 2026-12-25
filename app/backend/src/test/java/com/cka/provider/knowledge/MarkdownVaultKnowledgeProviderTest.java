@@ -315,17 +315,16 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
-    @DisplayName("A file on CKA's machine is named and is no link, because it opens nothing for whoever reads the note")
+    @DisplayName("A dropped file is named and is no link, because its address opens nothing for whoever reads the note")
     void aLocalSourceIsNoLink() throws IOException {
         var dropped = CapturedContent.builder()
-                .sourceUri("file:///data/transcripts/Retro.vtt")
+                .sourceUri("file:///data/transcripts/Sprint%20Retro.vtt")
                 .title("Retro")
                 .contentType("Retro")
                 .transcript("Priya: 142 is merged.")
                 .build();
 
-        assertThat(textOf(provider().store("default", dropped, SUMMARY)))
-                .contains("· From `file:///data/transcripts/Retro.vtt`\n");
+        assertThat(textOf(provider().store("default", dropped, SUMMARY))).contains("· From `Sprint Retro.vtt`\n");
     }
 
     @Test

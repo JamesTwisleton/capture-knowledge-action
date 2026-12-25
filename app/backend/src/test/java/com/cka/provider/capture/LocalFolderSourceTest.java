@@ -1,6 +1,7 @@
 package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.CapturedContent;
@@ -42,7 +43,7 @@ class LocalFolderSourceTest {
     void watchAnEmptyFolder() throws Exception {
         folder = Files.createDirectory(temp.resolve("transcripts"));
         watcher = new FolderWatcher(
-                new LocalFolderSource(folder.toString()),
+                new LocalFolderSource(folder.toString(), Duration.ZERO),
                 new SqlCapturedItems("default", EmptyDatabase.in(temp), Clock.systemUTC()),
                 Duration.ofHours(1));
     }
@@ -107,6 +108,38 @@ class LocalFolderSourceTest {
     }
 
     @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("A file swapped for a pipe after it was listed is not waited for")
+    void swappedForAPipe() throws Exception {
+        var file = drop("Retro.txt", "Priya: 142 is merged.");
+        var found = new LocalFolderSource(folder.toString(), Duration.ZERO)
+                .meetings()
+                .getFirst();
+        Files.delete(file);
+        assertThat(new ProcessBuilder("mkfifo", file.toString()).start().waitFor())
+                .isZero();
+
+        assertThatThrownBy(found::sourceId).hasMessage("It is not a file");
+    }
+
+    @Test
+    @DisplayName("Looking twice in quick succession is not waiting")
+    void lookedAtTwiceAtOnce() throws Exception {
+        drop("Retro.txt", "Priya: 142 ");
+        var source = new LocalFolderSource(folder.toString(), Duration.ofMillis(200));
+        source.meetings();
+        assertThat(source.meetings())
+                .singleElement()
+                .satisfies(found -> assertThat(found.read()).isEmpty());
+
+        Thread.sleep(250);
+
+        assertThat(source.meetings())
+                .singleElement()
+                .satisfies(found -> assertThat(found.read()).isPresent());
+    }
+
+    @Test
     @DisplayName("A file that changes without growing has changed")
     void changedInPlace() throws Exception {
         var file = drop("Retro.txt", "Priya: 142.");
@@ -147,7 +180,8 @@ class LocalFolderSourceTest {
     }
 
     @Test
-    @Timeout(30)
+    // A thread of its own, because opening a pipe cannot be interrupted.
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @DisplayName("Anything but a transcript in the folder itself is left alone, and said once if it looks like one")
     void notATranscript(CapturedOutput log) throws Exception {
         var outside = Files.writeString(temp.resolve("private.txt"), "A password.");
@@ -180,7 +214,7 @@ class LocalFolderSourceTest {
     void theFolderIsALink() throws Exception {
         drop("Retro.txt", "Priya: 142 is merged.");
         var link = Files.createSymbolicLink(temp.resolve("link"), folder);
-        var linked = new LocalFolderSource(link.toString());
+        var linked = new LocalFolderSource(link.toString(), Duration.ZERO);
         linked.meetings();
 
         assertThat(linked.meetings())
@@ -196,8 +230,8 @@ class LocalFolderSourceTest {
 
         lookTwice();
 
-        assertThat(captured).extracting(CapturedContent::title).doesNotContain("Latin");
-        assertThat(log).contains("\"Latin\"", "UTF-8");
+        assertThat(captured).isEmpty();
+        assertThat(log).contains("\"Latin\"", "\"Windows\"", "It is not UTF-8 text");
     }
 
     @Test

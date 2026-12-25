@@ -98,9 +98,9 @@ echo "WEBVTT" > "data/transcripts/$MARK.vtt"
 docker compose exec -T backend sh -c 'cat "$TRANSCRIPTS_PATH/$0.vtt"' "$MARK" | grep -q WEBVTT \
   && pass "a transcript dropped into data/transcripts can be read by the backend" \
   || fail "data/transcripts/$MARK.vtt is not where the backend looks for transcripts"
-docker compose exec -T backend sh -c 'touch "$TRANSCRIPTS_PATH/$0"' "$MARK" 2>/dev/null \
-  && fail "the backend can write to data/transcripts" \
-  || pass "the backend cannot write to data/transcripts"
+docker compose exec -T backend sh -c '! touch "$TRANSCRIPTS_PATH/$0" 2>/dev/null' "$MARK" \
+  && pass "the backend cannot write to data/transcripts" \
+  || fail "the backend can write to data/transcripts"
 rm -f "data/transcripts/$MARK" "data/transcripts/$MARK.vtt"
 
 exit $(( FAILURES > 0 ))

@@ -2,7 +2,9 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 
 @DisplayName("The local folder as application.yaml configures it (T24)")
 class LocalFolderWiringTest {
@@ -34,6 +37,25 @@ class LocalFolderWiringTest {
                 .run(app -> assertThat(
                                 app.getBean(ContentListener.class).checkHealth().detail())
                         .contains(folder.toString()));
+    }
+
+    @Test
+    @DisplayName("A file is read once it has not changed for one poll interval")
+    void waitsForTheInterval(@TempDir Path folder) throws Exception {
+        Files.writeString(folder.resolve("Retro.txt"), "Priya: 142 is merged.");
+        var here = context.withPropertyValues("cka.provider.capture=local-folder", "TRANSCRIPTS_PATH=" + folder);
+
+        here.run(app -> assertThat(readsInTwoPolls(app)).isFalse());
+        here.withPropertyValues("cka.capture.poll-interval=0s")
+                .run(app -> assertThat(readsInTwoPolls(app)).isTrue());
+    }
+
+    private static boolean readsInTwoPolls(ApplicationContext app) {
+        var watcher = app.getBean(FolderWatcher.class);
+        watcher.pollOnce(_ -> {});
+        watcher.pollOnce(_ -> {});
+        return mockingDetails(app.getBean(CapturedItems.class)).getInvocations().stream()
+                .anyMatch(call -> call.getMethod().getName().equals("remember"));
     }
 
     @Test

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,7 +24,7 @@ class LocalFolderSourceContractTest extends CaptureContract {
 
     @Override
     MeetingSource source() {
-        return new LocalFolderSource(folder.toString());
+        return new LocalFolderSource(folder.toString(), Duration.ZERO);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.cka.core.Summary;
 import com.cka.provider.ProviderHealth;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
@@ -468,9 +469,11 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
     }
 
-    /** A file dropped into a folder is on CKA's machine, so its address is shown and does not open anything. */
+    /** Of a file dropped into a folder only the name, because its address means nothing to whoever reads the note. */
     private static String source(String uri) {
-        return uri.startsWith("https://") ? "[Recording](" + uri + ")" : "From `" + uri + "`";
+        return uri.startsWith("file:")
+                ? "From `" + Path.of(URI.create(uri)).getFileName().toString().replaceAll("[`\\s]", " ") + "`"
+                : "[Recording](" + uri + ")";
     }
 
     /**

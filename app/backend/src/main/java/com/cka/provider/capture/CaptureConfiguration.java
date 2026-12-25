@@ -29,6 +29,6 @@ class CaptureConfiguration {
             CapturedItems captured,
             @Value("${cka.capture.local-folder.path}") String folder,
             @Value("${cka.capture.poll-interval}") Duration interval) {
-        return new FolderWatcher(new LocalFolderSource(folder), captured, interval);
+        return new FolderWatcher(new LocalFolderSource(folder, interval), captured, interval);
     }
 }
