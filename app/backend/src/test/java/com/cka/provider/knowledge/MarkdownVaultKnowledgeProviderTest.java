@@ -264,6 +264,26 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("Deleting follows links inside the vault, names one that leads out, and leaves what it leads to")
+    void deletingFollowsLinks(@TempDir Path elsewhere) throws IOException {
+        var note = vault.resolve(
+                provider().store("default", content("Retro"), SUMMARY).id());
+        Files.createSymbolicLink(vault.resolve("Again"), Files.createDirectory(vault.resolve("Filed")));
+        Files.move(note, vault.resolve("Filed/note.md"));
+        var outside = Files.copy(vault.resolve("Filed/note.md"), elsewhere.resolve("note.md"));
+        Files.createSymbolicLink(vault.resolve("Elsewhere"), elsewhere);
+        Files.writeString(vault.resolve(".cka-writing-1.tmp"), "---\ntitle: Re");
+
+        var pages = provider().delete("default", "Retro");
+
+        assertThat(pages.deleted()).isEqualTo(1);
+        assertThat(pages.notRead())
+                .containsExactlyInAnyOrder(".cka-writing-1.tmp", "Elsewhere/note.md, a link out of the vault");
+        assertThat(vault.resolve("Filed/note.md")).doesNotExist();
+        assertThat(outside).exists();
+    }
+
+    @Test
     @DisplayName("A folder that cannot be opened makes the answer incomplete, unless it is a hidden one")
     void aFolderThatCannotBeOpenedMakesTheAnswerIncomplete() throws IOException {
         provider().store("default", content("Retro"), SUMMARY);

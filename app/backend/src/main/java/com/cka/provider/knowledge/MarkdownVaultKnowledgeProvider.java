@@ -232,7 +232,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * the same title, so a note has to carry a property only CKA writes.
      */
     @Override
-    public List<String> delete(String pipelineId, String title) {
+    public DeletedPages delete(String pipelineId, String title) {
         var notes = new ArrayList<Path>();
         var unreadable = readNotes(true, (note, properties) -> {
             if (isAbout(properties, pipelineId)
@@ -241,14 +241,25 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 notes.add(note);
             }
         });
+        var notRead = new ArrayList<>(unreadable.keySet());
+        var deleted = 0;
         try {
             for (var note : notes) {
-                Files.delete(note);
+                // Two paths can lead to one note, so it may be gone already.
+                if (Files.exists(note) && !note.toRealPath().startsWith(vault.toRealPath())) {
+                    notRead.add(vault.relativize(note) + ", a link out of the vault");
+                    continue;
+                }
+                if (Files.exists(note)) {
+                    Files.delete(note.toRealPath());
+                    deleted++;
+                }
+                Files.deleteIfExists(note);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not delete a note from the vault at " + vault, e);
         }
-        return List.copyOf(unreadable.keySet());
+        return new DeletedPages(deleted, notRead);
     }
 
     /**
@@ -280,7 +291,11 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                                     || all && file.getFileName().toString().startsWith(UNFINISHED);
                             if (isNote && Files.isRegularFile(file)) {
                                 try {
-                                    reader.accept(file, propertiesOf(file));
+                                    var properties = propertiesOf(file);
+                                    if (properties.isEmpty() && !file.toString().endsWith(".md")) {
+                                        throw new IOException("it was cut off before its properties");
+                                    }
+                                    reader.accept(file, properties);
                                 } catch (IOException | YAMLException e) {
                                     couldNotRead(file, e);
                                 }

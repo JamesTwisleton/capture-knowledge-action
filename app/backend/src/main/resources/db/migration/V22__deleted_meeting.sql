@@ -1,4 +1,4 @@
--- One row for each time a deleted meeting had been captured. Nothing here says what the meeting was about.
+-- One row for each chain of a deleted meeting. Nothing here says what the meeting was about.
 CREATE TABLE deleted_meeting (
     chain_id    TEXT    NOT NULL PRIMARY KEY,
     pipeline_id TEXT    NOT NULL,
@@ -7,5 +7,3 @@ CREATE TABLE deleted_meeting (
     deleted_by  TEXT    NOT NULL,
     deleted_at  INTEGER NOT NULL
 );
-
-CREATE INDEX idx_deleted_meeting_fingerprint ON deleted_meeting (pipeline_id, fingerprint);

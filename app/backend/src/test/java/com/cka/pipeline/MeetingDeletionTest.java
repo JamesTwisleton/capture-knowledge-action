@@ -3,6 +3,7 @@ package com.cka.pipeline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -37,9 +38,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,9 +52,11 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -140,31 +145,34 @@ class MeetingDeletionTest {
         assertThat(filesHolding(WORDS)).isEmpty();
         assertThat(result.chainIds()).containsExactlyInAnyOrder(first, again);
         assertThat(result.ticketsCommentedOn()).containsExactly("142", "143");
-        assertThat(result.notesNotRead()).isEmpty();
+        assertThat(result.toCheck()).isEmpty();
         assertThat(result.notDeleted()).isEqualTo(MeetingDeletion.NOT_DELETED);
     }
 
     @Test
-    @DisplayName("A table added later has to be looked at here: does it hold what people said?")
-    void everyTableIsKnown() {
-        assertThat(jdbc.queryForList(
-                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'",
-                        String.class))
+    @DisplayName("Text the database gains later has to be looked at here: does it hold what people said?")
+    void everyTextIsKnown() {
+        assertThat(jdbc.queryForList("""
+                        SELECT t.name || ': ' || group_concat(c.name, ' ') FROM sqlite_master t, pragma_table_info(t.name) c
+                        WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite%' AND c.type IN ('TEXT', 'BLOB')
+                        GROUP BY t.name""", String.class))
                 .containsExactlyInAnyOrder(
                         // Emptied of the meeting, and in the test above.
-                        "action",
-                        "audit_entry",
-                        "captured_item",
-                        "failed_event",
-                        "meeting",
-                        "unmatched_mention",
+                        "action: pipeline_id chain_id work_item_id type excerpt provider model state error decided_by",
+                        "audit_entry: chain_id step detail action_type provider model decider_kind decider_name"
+                                + " pipeline_id",
+                        "captured_item: pipeline_id title",
+                        "failed_event: pipeline_id chain_id title subscriber message_id type body unsent_type"
+                                + " unsent_body error state",
+                        "meeting: chain_id pipeline_id title content_type source_uri page_id page_location",
+                        "unmatched_mention: pipeline_id chain_id excerpt provider model state work_item_id decided_by",
                         // Never hold a meeting's words.
-                        "action_threshold",
-                        "deleted_meeting",
-                        "flyway_schema_history",
-                        "pipeline_configuration",
-                        "prompt",
-                        "started_event");
+                        "action_threshold: pipeline_id",
+                        "deleted_meeting: chain_id pipeline_id fingerprint deleted_by",
+                        "flyway_schema_history: installed_on",
+                        "pipeline_configuration: pipeline_id made_by settings",
+                        "prompt: content_type instructions",
+                        "started_event: subscriber message_id");
     }
 
     @Test
@@ -207,6 +215,10 @@ class MeetingDeletionTest {
         aMeetingWithEverything(TITLE);
         var other = aMeetingWithEverything("Planning");
         var own = Files.writeString(data.resolve("vault/mine.md"), "---\ntitle: 'Zanzibar \"review\"'\n---\nMine\n");
+        jdbc.update(
+                "UPDATE failed_event SET body = ? WHERE chain_id IS NULL AND instr(CAST(body AS TEXT), 'Planning')",
+                "{\"title\":\"Planning\",\"contentType\":\"Zanzibar \\\"review\\\"\"}"
+                        .getBytes(StandardCharsets.UTF_8));
         var history = audit.chain(other);
 
         deletion.delete(TITLE, true, PERSON);
@@ -219,6 +231,8 @@ class MeetingDeletionTest {
         assertThat(triage.actions("default", null, 10)).hasSize(3);
         assertThat(triage.unmatched("default", 10)).hasSize(1);
         assertThat(failed.open("default")).extracting(step -> step.title()).containsExactly("Planning");
+        assertThat(jdbc.queryForList("SELECT 1 FROM failed_event WHERE chain_id IS NULL"))
+                .hasSize(1);
         assertThat(captured.allTitles()).containsExactly("Planning");
         assertThat(providers
                         .current("default")
@@ -303,7 +317,7 @@ class MeetingDeletionTest {
     }
 
     @Test
-    @DisplayName("A restored backup brings it back, and the next start says so until it is deleted again")
+    @DisplayName("A restored backup brings it back: nobody can act on it, and CKA says so until it is deleted again")
     void aRestoredBackupIsNoticed() throws IOException {
         var chain = aMeetingWithEverything(TITLE);
         deletion.delete(TITLE, true, PERSON);
@@ -317,14 +331,32 @@ class MeetingDeletionTest {
         everythingAbout(chain, TITLE);
         deletion.start();
 
+        assertThat(triage.actions("default", null, 10)).isEmpty();
+        assertThat(triage.unmatched("default", 10)).isEmpty();
+        assertThat(jdbc.queryForList("SELECT 1 FROM failed_event WHERE chain_id IS NOT NULL"))
+                .isEmpty();
         assertThat(deletion.all())
                 .extracting(DeletedMeeting::chainId, DeletedMeeting::cameBackAs)
                 .containsExactly(tuple(chain, TITLE));
-        deletion.delete(TITLE, true, "grace@example.com");
+        assertThat(deletion.delete(TITLE, true, "grace@example.com").ticketsCommentedOn())
+                .containsExactly("142", "143");
         assertThat(deletion.all()).extracting(DeletedMeeting::cameBackAs).containsOnlyNulls();
         assertThat(filesHolding(WORDS)).isEmpty();
         assertThat(audit.chain(chain).getLast().decider().name()).isEqualTo("grace@example.com");
         assertThat(Files.readString(file()).strip().lines()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("One that came back only in the audit chain is noticed too")
+    void oneThatCameBackInTheChainIsNoticed() {
+        var chain = aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        jdbc.update("DELETE FROM audit_entry");
+        var bus = new InMemoryEventBus();
+        new AuditTrail(audit, bus, Clock.systemUTC()).start();
+        bus.publish(captured(chain, TITLE));
+
+        assertThat(deletion.all()).extracting(DeletedMeeting::cameBackAs).containsExactly(TITLE);
     }
 
     @Test
@@ -344,7 +376,7 @@ class MeetingDeletionTest {
         var before = filesHolding(WORDS);
         Files.writeString(file().getParent(), "a file where the folder should be");
 
-        assertRefused(TITLE, true, Refused.Why.CONFLICT, "The meeting is not deleted");
+        assertRefused(TITLE, true, Refused.Why.CONFLICT, "Nothing was deleted");
 
         assertThat(filesHolding(WORDS)).isEqualTo(before);
         assertThat(deletion.all()).isEmpty();
@@ -386,31 +418,118 @@ class MeetingDeletionTest {
     }
 
     @Test
-    @DisplayName("A meeting without a note can be deleted before there is a vault, and one with a note cannot")
-    void withoutAVault() throws IOException {
-        captured.remember("No note");
-        captured.remember("Noted");
-        captured.confirmStored("Noted");
-        FileSystemUtils.deleteRecursively(data.resolve("vault"));
+    @DisplayName(
+            "If its note cannot be deleted, the answer says so, the meeting stays out, and trying again finishes it")
+    void aNoteThatCannotBeDeleted() throws IOException {
+        aMeetingWithEverything(TITLE);
+        var folder = data.resolve("vault/Archive/2026");
+        Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("r-x------"));
+        try {
+            assertThat(deletion.delete(TITLE, true, PERSON).toCheck())
+                    .singleElement()
+                    .asString()
+                    .contains("could not delete the meeting's note", "Send this again");
+        } finally {
+            Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+        }
 
-        assertThat(deletion.delete("No note", true, PERSON).chainIds()).hasSize(1);
-        assertRefused("Noted", true, Refused.Why.CONFLICT, "not deleted");
-        assertThat(captured.allTitles()).containsExactly("Noted");
+        assertThat(captured.remember(TITLE))
+                .as("captured, and sent to the model, again")
+                .isFalse();
+        assertThat(deletion.delete(TITLE, true, PERSON).ticketsCommentedOn()).containsExactly("142", "143");
+        assertThat(filesHolding(WORDS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Whatever may be left is in the answer: no note found, no vault, or a database file not written again")
+    void whatMayBeLeft() throws IOException {
+        captured.remember("Renamed since");
+        assertThat(deletion.delete("Renamed since", true, PERSON).toCheck())
+                .singleElement()
+                .asString()
+                .contains("found no note with this title");
+
+        FileSystemUtils.deleteRecursively(data.resolve("vault"));
+        captured.remember("Unmounted");
+        assertThat(deletion.delete("Unmounted", true, PERSON).toCheck())
+                .singleElement()
+                .asString()
+                .contains("could not delete the meeting's note");
+
+        captured.remember("Not written again");
+        var cannotCompact = new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), false) {
+            @Override
+            public void compact() {
+                throw new DataAccessResourceFailureException("the disk is full");
+            }
+        };
+        assertThat(deletionWith(cannotCompact, transaction)
+                        .delete("Not written again", true, PERSON)
+                        .toCheck())
+                .anyMatch(left -> left.contains("unused parts of the database file"));
+    }
+
+    @Test
+    @DisplayName("A refused deletion is not carried out by the next start either")
+    void refusedIsRefusedForGood() {
+        aMeetingWithEverything(TITLE);
+        TransactionOperations cannotCommit = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return transaction.execute(status -> {
+                    status.setRollbackOnly();
+                    jdbc.update("DELETE FROM captured_item");
+                    throw new DataAccessResourceFailureException("the database is locked");
+                });
+            }
+        };
+        assertThatThrownBy(() -> deletionWith(deleted, cannotCommit).delete(TITLE, true, PERSON))
+                .isInstanceOf(Refused.class)
+                .hasMessageContaining("Nothing was deleted");
+
+        deletion.start();
+
+        assertThat(deletion.all()).isEmpty();
+        assertThat(captured.allTitles()).containsExactly(TITLE);
+    }
+
+    @Test
+    @DisplayName("A step that begins during a deletion waits for it, and then does nothing")
+    void aStepWaitsForADeletion() throws InterruptedException {
+        var chain = aMeetingWithEverything(TITLE);
+        var bus = new InMemoryEventBus();
+        var handled = new ArrayList<PipelineEvent>();
+        var step = new Thread(() -> bus.publish(captured(chain, TITLE)));
+        TransactionOperations slow = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                step.start();
+                await().until(() -> step.getState() == Thread.State.BLOCKED || !step.isAlive());
+                return transaction.execute(action);
+            }
+        };
+        var deleting = deletionWith(deleted, slow);
+        deleting.guarding(bus).subscribe("summarise", ContentCaptured.class, handled::add);
+
+        deleting.delete(TITLE, true, PERSON);
+        step.join();
+
+        assertThat(handled).isEmpty();
     }
 
     @Test
     @DisplayName("The demo keeps no file, because its reset brings its meetings back on purpose")
     void theDemoKeepsNoFile() {
         aMeetingWithEverything(TITLE);
-        new MeetingDeletion(
-                        "default",
-                        new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), true),
-                        providers,
-                        new AuditTrail(audit, null, Clock.systemUTC()),
-                        transaction)
+        deletionWith(new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), true), transaction)
                 .delete(TITLE, true, PERSON);
 
         assertThat(file()).doesNotExist();
+    }
+
+    private MeetingDeletion deletionWith(DeletedMeetings store, TransactionOperations transactions) {
+        return new MeetingDeletion(
+                "default", store, providers, new AuditTrail(audit, null, Clock.systemUTC()), transactions);
     }
 
     private void assertRefused(String title, boolean confirmed, Refused.Why why, String says) {
@@ -462,7 +581,8 @@ class MeetingDeletionTest {
                 "INSERT INTO failed_event (subscriber, message_id, type, body, error, decision_failed, failed_at, state)"
                         + " VALUES ('action', ?, 'OldEvent', ?, 'x', 0, 0, 'DISMISSED')",
                 UUID.randomUUID().toString(),
-                new JsonMapper().writeValueAsBytes(List.of(title, "pangolin")));
+                new JsonMapper()
+                        .writeValueAsBytes(Map.of("content", Map.of("title", title, "transcript", "pangolin"))));
         assertThat(jdbc.queryForList("SELECT state FROM action WHERE chain_id = ?", String.class, chain.toString()))
                 .containsExactlyInAnyOrder(
                         ActionState.APPLIED.name(), ActionState.FAILED.name(), ActionState.PENDING.name());

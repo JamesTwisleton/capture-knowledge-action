@@ -56,8 +56,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **To apply a suggestion, send its `to` and `from` back exactly as they came**: `to` as `mention` for
   `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
 - **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
-- **Before deleting a meeting, show its title and what CKA cannot delete, and ask.** It cannot be undone. `notesNotRead`
-  names files CKA could not read, so a person has to look at them. `cameBackAs` is a deleted meeting's title if CKA
+- **Before deleting a meeting, show its title and what CKA cannot delete, and ask.** It cannot be undone. `toCheck`
+  says what may be left, so show all of it. `cameBackAs` is a deleted meeting's title if CKA
   holds it again.
 - **A field is always present**, and `null` when it does not apply.
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** Somebody may

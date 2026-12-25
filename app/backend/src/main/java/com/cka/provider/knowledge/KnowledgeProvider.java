@@ -31,10 +31,12 @@ public interface KnowledgeProvider extends Provider {
      * Deletes every page this store wrote for a meeting, and any copy it can find. A page somebody else wrote
      * stays, whatever its title.
      *
-     * @return pages that could not be read, so that one of them may be this meeting's
-     * @throws java.io.UncheckedIOException if a page is there and cannot be deleted
+     * @throws java.io.UncheckedIOException if a page is there and cannot be deleted, or the store cannot be read
      */
-    List<String> delete(String pipelineId, String title);
+    DeletedPages delete(String pipelineId, String title);
+
+    /** @param notRead pages that could not be read, or are not this store's to delete. One may be this meeting's */
+    record DeletedPages(int deleted, List<String> notRead) {}
 
     /**
      * The titles this store currently holds a page for in one pipeline.

@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import com.cka.core.Action;
+import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.ChainId;
@@ -19,6 +20,7 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,8 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public class AuditTrail {
+
+    private static final String FROM = " from ";
 
     private final AuditStore audit;
     private final EventBus bus;
@@ -202,7 +206,22 @@ public class AuditTrail {
 
     /** How the entry about capturing a meeting begins. */
     static String captured(String title) {
-        return "Captured \"" + title + "\" from ";
+        return "Captured \"" + title + "\"" + FROM;
+    }
+
+    /** The title in such an entry, unless its meeting was deleted. */
+    static Optional<String> titleIn(String detail) {
+        var end = detail.lastIndexOf("\"" + FROM);
+        return end < 0 ? Optional.empty() : Optional.of(detail.substring("Captured \"".length(), end));
+    }
+
+    /** The tickets this meeting put a comment on, or may have: one that failed can have arrived. */
+    List<String> commentedOn(UUID chainId) {
+        return audit.chain(chainId).stream()
+                .filter(entry -> entry.actionType() == ActionType.COMMENT)
+                .filter(entry -> entry.step() == AuditStep.ACTION_APPLIED || entry.step() == AuditStep.ACTION_FAILED)
+                .map(entry -> entry.detail().replaceFirst("(?s)^.*? on ", "").replaceFirst("(?s): .*", ""))
+                .toList();
     }
 
     private static String inWords(String step) {

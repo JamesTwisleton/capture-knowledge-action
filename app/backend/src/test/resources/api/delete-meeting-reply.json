@@ -1,6 +1,6 @@
 {
   "chainIds": ["019b4c11-7a00-7c3e-9d52-2f1b6a4c8e10"],
   "ticketsCommentedOn": ["142"],
-  "notesNotRead": ["Archive/broken.md"],
+  "toCheck": ["CKA could not read Archive/broken.md, which may be its note"],
   "notDeleted": ["Comments already on tickets"]
 }

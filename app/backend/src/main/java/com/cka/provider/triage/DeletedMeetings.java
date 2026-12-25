@@ -28,7 +28,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Which meetings were deleted, and the only place that knows every table holding a meeting's words.
+ * Which meetings were deleted, and the only place that knows every table holding a meeting's words, except the
+ * audit chain, which {@code AuditTrail} rewrites.
  *
  * <p>A title may itself be private, so a deleted one is kept as a fingerprint. Whoever guesses a title can
  * check the guess, so it is not a secret.
@@ -38,6 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class DeletedMeetings {
+
+    /** Where something waits for a person, with the words it is about. */
+    private static final List<String> HOLD_WORDS = List.of("action", "unmatched_mention", "failed_event");
 
     private final JdbcOperations jdbc;
     private final Clock clock;
@@ -70,7 +74,7 @@ public class DeletedMeetings {
         return !jdbc.queryForList(
                         "SELECT 1 FROM deleted_meeting WHERE chain_id = ? OR (pipeline_id = ? AND fingerprint = ?)",
                         Integer.class,
-                        chainId == null ? null : chainId.toString(),
+                        chainId.toString(),
                         pipelineId,
                         title == null ? null : fingerprint(pipelineId, title))
                 .isEmpty();
@@ -117,17 +121,6 @@ public class DeletedMeetings {
         return titles(pipelineId).contains(title);
     }
 
-    /** Whether a note was ever seen or announced, so that one has to be found. */
-    public boolean hadNote(String pipelineId, String title, Collection<UUID> chains) {
-        return anyRow("meeting", "page_id IS NOT NULL", chains)
-                || !jdbc.queryForList(
-                                "SELECT 1 FROM captured_item WHERE pipeline_id = ? AND title = ? AND stored_at IS NOT NULL",
-                                Integer.class,
-                                pipelineId,
-                                title)
-                        .isEmpty();
-    }
-
     private boolean anyRow(String table, String which, Collection<UUID> chains) {
         return chains.stream()
                 .anyMatch(chain -> !jdbc.queryForList(
@@ -137,17 +130,6 @@ public class DeletedMeetings {
                         .isEmpty());
     }
 
-    /** The tickets that carry this meeting's comment, or may: a comment that failed can have arrived. */
-    public List<String> ticketsCommentedOn(Collection<UUID> chains) {
-        return chains.stream()
-                .flatMap(chain -> jdbc.queryForList("""
-                                SELECT work_item_id FROM action WHERE chain_id = ? AND type = 'COMMENT'
-                                    AND state IN ('APPLIED', 'FAILED', 'DISMISSED')""", String.class, chain.toString()).stream())
-                .distinct()
-                .sorted()
-                .toList();
-    }
-
     /** Deletes every row that holds the meeting's words, except the audit chain, and records the deletion. */
     public void delete(String pipelineId, String title, Collection<UUID> chains, String person) {
         var fingerprint = fingerprint(pipelineId, title);
@@ -155,16 +137,25 @@ public class DeletedMeetings {
         // An event from an older version cannot be read, so nothing but its text says whose it is.
         jdbc.update(
                 "DELETE FROM failed_event WHERE chain_id IS NULL AND instr(CAST(body AS TEXT), ?) > 0",
-                new JsonMapper().writeValueAsString(title));
+                "\"title\":" + new JsonMapper().writeValueAsString(title));
         for (var chain : chains) {
-            for (var table : List.of("meeting", "action", "unmatched_mention", "failed_event")) {
+            for (var table : HOLD_WORDS) {
                 jdbc.update("DELETE FROM " + table + " WHERE chain_id = ?", chain.toString());
             }
-            var row = new Row(chain.toString(), pipelineId, fingerprint, person, clock.millis());
-            if (insert(row)) {
-                append(row);
-            }
+            jdbc.update("DELETE FROM meeting WHERE chain_id = ?", chain.toString());
         }
+        // The file last: a line for a meeting that was not deleted would keep a live one out.
+        chains.stream()
+                .map(chain -> new Row(chain.toString(), pipelineId, fingerprint, person, clock.millis()))
+                .filter(this::insert)
+                .toList()
+                .forEach(this::append);
+    }
+
+    /** Deletes what a person could still act on, for meetings a restored database brought back. */
+    public void deleteWaiting() {
+        HOLD_WORDS.forEach(table ->
+                jdbc.update("DELETE FROM " + table + " WHERE chain_id IN (SELECT chain_id FROM deleted_meeting)"));
     }
 
     /** Writes the database again without what was deleted, which SQLite otherwise leaves in the file. */
@@ -192,9 +183,16 @@ public class DeletedMeetings {
         }
     }
 
-    /** Newest first. @param inVault the titles of the notes there are now */
-    public List<DeletedMeeting> all(String pipelineId, Set<String> inVault) {
-        Map<String, String> held = Stream.concat(inVault.stream(), titles(pipelineId).stream())
+    /** What the audit chain says about capturing meetings that were deleted. */
+    public List<String> capturesInAudit(String pipelineId) {
+        return jdbc.queryForList("""
+                SELECT detail FROM audit_entry WHERE pipeline_id = ? AND step = ?
+                    AND chain_id IN (SELECT chain_id FROM deleted_meeting)""", String.class, pipelineId, AuditStep.CONTENT_CAPTURED.name());
+    }
+
+    /** Newest first. @param elsewhere the titles of the meetings that the vault and the audit chain hold */
+    public List<DeletedMeeting> all(String pipelineId, Set<String> elsewhere) {
+        Map<String, String> held = Stream.concat(elsewhere.stream(), titles(pipelineId).stream())
                 .distinct()
                 .collect(Collectors.toMap(title -> fingerprint(pipelineId, title), Function.identity()));
         return jdbc.query(

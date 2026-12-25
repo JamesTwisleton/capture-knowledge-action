@@ -7,18 +7,20 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvents;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.DeletedMeeting;
 import com.cka.provider.triage.DeletedMeetings;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -35,7 +37,8 @@ public class MeetingDeletion {
     static final List<String> NOT_DELETED = List.of(
             "The recording, transcript and notes in the source folder. CKA will not capture them again",
             "Comments already on tickets",
-            "Backups made before now. They are kept for 14 days",
+            "Backups made before now, for as long as they are kept",
+            "RabbitMQ's files, which keep messages CKA has finished with until it needs the space",
             "What was sent to the companies that run the models and people's assistants",
             "CKA's logs, which can hold the title, and copies of the notes that people made elsewhere");
 
@@ -112,43 +115,32 @@ public class MeetingDeletion {
                     "Deleting a meeting cannot be undone. Send its exact title, and \"cannotBeUndone\": true to"
                             + " confirm. Nothing was deleted");
         }
-        Deleted result;
         synchronized (working) {
+            Set<UUID> chains;
             try {
-                result = transaction.execute(_ -> deleteNow(title, person));
-            } catch (UncheckedIOException e) {
+                chains = transaction.execute(_ -> deleteRows(title, person));
+            } catch (UncheckedIOException | DataAccessException | TransactionException e) {
+                log.warn("Could not delete a meeting", e);
                 throw new Refused(
                         Refused.Why.CONFLICT,
-                        "The meeting is not deleted, though its note may be. Try again: " + e.getMessage());
+                        "Nothing was deleted, because the deletion could not be recorded. CKA's log says why");
             }
+            // Only now: with the deletion recorded, a missing note does not make CKA capture the meeting again.
+            var toCheck = new ArrayList<>(deleteNotes(title));
+            compact().ifPresent(toCheck::add);
+            log.info("Deleted a meeting {}", chains);
+            var tickets = chains.stream()
+                    .flatMap(chain -> audit.commentedOn(chain).stream())
+                    .distinct()
+                    .toList();
+            return new Deleted(List.copyOf(chains), tickets, toCheck, NOT_DELETED);
         }
-        try {
-            // Not in the transaction, where SQLite refuses it.
-            deleted.compact();
-        } catch (DataAccessException e) {
-            throw new Refused(
-                    Refused.Why.CONFLICT,
-                    "The meeting is deleted, but its words may still be in the database file. Send this again: "
-                            + e.getMessage());
-        }
-        log.info("Deleted a meeting {}", result.chainIds());
-        return result;
     }
 
-    private Deleted deleteNow(String title, String person) {
-        var knowledge = providers.current(pipelineId).knowledge();
+    private Set<UUID> deleteRows(String title, String person) {
         var chains = deleted.chains(pipelineId, title, AuditTrail.captured(title));
-        var hadNote = deleted.hadNote(pipelineId, title, chains);
-        // There is no vault before the first note, and that must not stop a deletion.
-        var canHaveNote =
-                hadNote || knowledge != null && knowledge.checkHealth().up();
-        if (hadNote && knowledge == null) {
-            throw new Refused(
-                    Refused.Why.NOT_CONFIGURED,
-                    "This meeting has a note, which CKA cannot delete while CKA_PROVIDER_KNOWLEDGE is none");
-        }
         if (chains.isEmpty()) {
-            if (!deleted.isCaptured(pipelineId, title) && !(canHaveNote && hasNote(knowledge, title))) {
+            if (!deleted.isCaptured(pipelineId, title) && !titlesInVault().contains(title)) {
                 throw new Refused(Refused.Why.UNKNOWN, "There is no meeting with exactly this title");
             }
             // So that there is a chain to say who deleted it. Its own may be on an event still waiting.
@@ -157,19 +149,41 @@ public class MeetingDeletion {
         if (deleted.isBeingWorkedOn(chains) || isBeingWorkedOn(title, chains)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
-                    "CKA is working on this meeting now. Nothing was deleted. Try again when it has finished,"
-                            + " which can take up to 25 minutes");
+                    "CKA is working on this meeting now. Nothing was deleted. Try again when it has finished");
         }
-        var tickets = deleted.ticketsCommentedOn(chains);
-        deleted.delete(pipelineId, title, chains, person);
         chains.forEach(chain -> audit.meetingDeleted(pipelineId, chain, person));
-        // Last, because files do not come back if the rest fails.
-        var notRead = canHaveNote ? knowledge.delete(pipelineId, title) : List.<String>of();
-        return new Deleted(List.copyOf(chains), tickets, notRead, NOT_DELETED);
+        deleted.delete(pipelineId, title, chains, person);
+        return chains;
     }
 
-    private boolean hasNote(KnowledgeProvider knowledge, String title) {
-        return knowledge.storedTitles(pipelineId).titles().contains(title);
+    private List<String> deleteNotes(String title) {
+        var knowledge = providers.current(pipelineId).knowledge();
+        if (knowledge == null) {
+            return List.of("CKA_PROVIDER_KNOWLEDGE is none, so CKA did not look for the meeting's note");
+        }
+        try {
+            var pages = knowledge.delete(pipelineId, title);
+            var toCheck = new ArrayList<String>();
+            if (pages.deleted() == 0) {
+                toCheck.add("CKA found no note with this title. Look for one whose title somebody changed");
+            }
+            pages.notRead().forEach(page -> toCheck.add("CKA could not read " + page + ", which may be its note"));
+            return toCheck;
+        } catch (UncheckedIOException e) {
+            log.warn("Could not delete the note of a deleted meeting", e);
+            return List.of("CKA could not delete the meeting's note. Send this again when the vault can be written to");
+        }
+    }
+
+    /** Not in the transaction, where SQLite refuses it. */
+    private Optional<String> compact() {
+        try {
+            deleted.compact();
+            return Optional.empty();
+        } catch (DataAccessException e) {
+            log.warn("Could not write the database again after a deletion", e);
+            return Optional.of("The words may still be in unused parts of the database file. Send this again");
+        }
     }
 
     private boolean isBeingWorkedOn(String title, Set<UUID> chains) {
@@ -177,9 +191,13 @@ public class MeetingDeletion {
                 .anyMatch(event -> chains.contains(event.chainId()) || title.equals(FailedEvents.title(event)));
     }
 
-    /** For startup: a database restored from a backup may hold a meeting that was deleted since. */
+    /**
+     * For startup: a database restored from a backup may hold a meeting that was deleted since. Nobody may act on
+     * it by accident, so what waited for a person goes at once. The rest is for an administrator to delete again.
+     */
     public void start() {
         deleted.readFile();
+        deleted.deleteWaiting();
         var back =
                 all().stream().filter(meeting -> meeting.cameBackAs() != null).count();
         if (back > 0) {
@@ -192,19 +210,32 @@ public class MeetingDeletion {
 
     /** Newest first. */
     public List<DeletedMeeting> all() {
+        var titles = new HashSet<>(titlesInVault());
+        deleted.capturesInAudit(pipelineId).stream()
+                .map(AuditTrail::titleIn)
+                .flatMap(Optional::stream)
+                .forEach(titles::add);
+        return deleted.all(pipelineId, titles);
+    }
+
+    /** None if the vault cannot be read. There is no vault before the first note. */
+    private Set<String> titlesInVault() {
         var knowledge = providers.current(pipelineId).knowledge();
-        return deleted.all(
-                pipelineId,
-                knowledge != null && knowledge.checkHealth().up()
-                        ? knowledge.storedTitles(pipelineId).titles()
-                        : Set.of());
+        try {
+            return knowledge == null
+                    ? Set.of()
+                    : knowledge.storedTitles(pipelineId).titles();
+        } catch (UncheckedIOException e) {
+            log.warn("Could not look for deleted meetings in the vault", e);
+            return Set.of();
+        }
     }
 
     /**
-     * @param ticketsCommentedOn those that carry this meeting's comment, or may. Empty if it was deleted before
-     * @param notesNotRead       files in the vault that CKA could not read, so one may be this meeting's
+     * @param ticketsCommentedOn those that carry this meeting's comment, or may, as far as the audit chain knows
+     * @param toCheck            what may be left, in words for a person. Empty if all of it went
      * @param notDeleted         what CKA cannot delete, in words for a person
      */
     public record Deleted(
-            List<UUID> chainIds, List<String> ticketsCommentedOn, List<String> notesNotRead, List<String> notDeleted) {}
+            List<UUID> chainIds, List<String> ticketsCommentedOn, List<String> toCheck, List<String> notDeleted) {}
 }
