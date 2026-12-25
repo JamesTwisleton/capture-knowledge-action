@@ -75,8 +75,8 @@ Staying signed in ([PR 46](https://github.com/JamesTwisleton/capture-knowledge-a
 
 What an assistant reads ([PR 79](https://github.com/JamesTwisleton/capture-knowledge-action/pull/79)):
 
-- An assistant with the key can read whole transcripts, which go to the company that runs the assistant. CKA does not
-  record those reads. *Suggested: record each read, with the key's name and the meeting, never the text.*
+- An assistant with the key can read whole transcripts, which go to the company that runs the assistant. Each read is now
+  recorded, and one that cannot be is refused ([brief](walkthroughs/T18-read-record.md)). *Suggested: right.*
 
 Every other answer is recorded in its [brief](briefs/).
 
