@@ -39,7 +39,7 @@ fi
 
 # --- the version of CKA -----------------------------------------------------------------
 
-umask 077
+umask 077   # the settings
 settings=/srv/cka/settings
 secret cka-settings $settings.new || {
   [ $? = 2 ] || exit 1
@@ -47,6 +47,7 @@ secret cka-settings $settings.new || {
   exit 0
 }
 mv $settings.new $settings
+umask 022   # the containers' account has to read some of the code
 version=$(sed -n 's/^CKA_VERSION=//p' $settings | tail -1)
 [ -n "$version" ] || { say "the settings have no line CKA_VERSION=<a version, or a commit>"; exit 1; }
 
