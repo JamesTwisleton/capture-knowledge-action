@@ -32,6 +32,7 @@ import com.cka.core.Summary;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
@@ -55,7 +56,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -91,7 +92,7 @@ class TriageServiceTest {
     private final UUID chain = ChainId.next();
     private TriageStore store;
     private TriageService triage;
-    private Predicate<Instant> sameTracker = _ -> true;
+    private BiPredicate<PipelineSettings, Instant> sameTracker = (_, _) -> true;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) throws IOException {
@@ -140,7 +141,7 @@ class TriageServiceTest {
         store.addAction("default", chain, action(ActionType.CLOSE, "149"), ActionState.FAILED, "Timed out");
         // Only the first is from after the change.
         jdbc.update("UPDATE action SET created_at = 1000 WHERE id > 1");
-        sameTracker = at -> at.toEpochMilli() > 1000;
+        sameTracker = (_, at) -> at.toEpochMilli() > 1000;
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.accept(List.of(1L, 2L), "Sam"))
@@ -170,7 +171,7 @@ class TriageServiceTest {
     @DisplayName("An action says which tracker it is about, which counts more than when it was recorded (T25)")
     void anActionSaysWhichTracker() {
         when(tracker.tracker()).thenReturn("github acme/shop");
-        sameTracker = _ -> {
+        sameTracker = (_, _) -> {
             throw new AssertionError("asked by time");
         };
         triage = service(entries, tracker);
@@ -195,12 +196,17 @@ class TriageServiceTest {
     void aProposalInAnotherTracker() {
         store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
         store.addAction("default", chain, about("149", "github acme/other"), ActionState.PENDING, null);
-        assertThat(store.tracker(1)).contains("github acme/other");
+        // A page that still shows the first must not accept the second, which nobody has read.
+        assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).hasMessage("There is no action 1");
+        assertThat(store.tracker(2)).contains("github acme/other");
 
-        store.decide("default", 1, false, Decider.human("Sam"), false);
+        store.addAction("default", chain, about("150", "github acme/shop"), ActionState.FAILED, "Timed out");
+        store.addAction("default", chain, about("150", "github acme/other"), ActionState.PENDING, null);
+        assertThat(store.tracker(4)).contains("github acme/other");
+
+        store.decide("default", 2, false, Decider.human("Sam"), false);
         store.addAction("default", chain, about("149", "github acme/shop"), ActionState.PENDING, null);
-        assertThat(store.tracker(1)).contains("github acme/other");
-        assertThat(triage.find(1).state()).isEqualTo(ActionState.REJECTED);
+        assertThat(states()).containsExactlyInAnyOrder(ActionState.REJECTED, ActionState.PENDING);
     }
 
     private static Action about(String ticket, String tracker) {
@@ -220,7 +226,7 @@ class TriageServiceTest {
     void aLinkIsNotTakenForAnOldComment() {
         store.addAction("default", chain, action(ActionType.COMMENT, "149"), ActionState.APPLIED, null);
         store.addUnmatched("default", chain, mentioned("the flaky one"), 0.5);
-        sameTracker = _ -> false;
+        sameTracker = (_, _) -> false;
         triage = service(entries, tracker);
 
         assertThatThrownBy(() -> triage.link(1, "149", "Sam"))

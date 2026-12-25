@@ -16,6 +16,7 @@ import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -175,6 +176,28 @@ class ConfigurationVersionsTest {
         }
     }
 
+    @Test
+    @DisplayName("What a person approved is still in use after every restart with the same settings file")
+    void approvedAndRestarted() {
+        start("acme/shop", TOKEN, app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            var values = new HashMap<>(pipeline.current("default").settings().values());
+            values.put("cka.workitem.github.repository", "acme/approved");
+            pipeline.use(pipeline.build(values), "sam@example.com");
+        });
+        // The second start shows that the first did not take what is in use for what the file says.
+        for (var restart = 0; restart < 2; restart++) {
+            start("acme/shop", TOKEN, app -> {
+                assertThat(app.getBean(LivePipeline.class)
+                                .current("default")
+                                .workItems()
+                                .tracker())
+                        .endsWith(" acme/approved");
+                assertThat(versions(app)).hasSize(2);
+            });
+        }
+    }
+
     /** On the same database, without the application. */
     private ConfigurationVersions versionsAt(long now) {
         Flyway.configure().dataSource(url, null, null).load().migrate();
@@ -262,6 +285,14 @@ class ConfigurationVersionsTest {
         assertThat(sameTracker(4999)).isFalse();
         use(7000, "another", "github.com", "acme/shop", "two");
         assertThat(sameTracker(4999)).isFalse();
+
+        // While a change is being made, a request can still go by the settings from before it.
+        var versions = versionsAt(0);
+        var before = versions.all("default").get(1).settings();
+        assertThat(versions.sameTracker("default", before, Instant.ofEpochMilli(6000)))
+                .isTrue();
+        assertThat(versions.sameTracker("default", before, Instant.ofEpochMilli(7000)))
+                .isFalse();
     }
 
     private void use(long at, String tracker, String address, String repository, String model) {
@@ -275,6 +306,8 @@ class ConfigurationVersionsTest {
     }
 
     private boolean sameTracker(long recorded) {
-        return versionsAt(0).sameTracker("default", Instant.ofEpochMilli(recorded));
+        var versions = versionsAt(0);
+        var using = versions.all("default").getFirst().settings();
+        return versions.sameTracker("default", using, Instant.ofEpochMilli(recorded));
     }
 }

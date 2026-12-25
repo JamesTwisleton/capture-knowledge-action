@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -274,7 +275,7 @@ class LivePipelineTest {
             var pipeline = app.getBean(LivePipeline.class);
             var before = pipeline.current("default");
             var seen = new ArrayList<ProviderSet>();
-            pipeline.afterChange(() -> seen.add(pipeline.current("default")));
+            pipeline.onEachChange(() -> seen.add(pipeline.current("default")));
 
             var next = pipeline.build(with(pipeline, Map.of("cka.workitem.github.repository", "acme/other")));
             assertThat(pipeline.current("default")).isSameAs(before);
@@ -283,7 +284,7 @@ class LivePipelineTest {
             pipeline.use(next, "sam@example.com");
             assertThat(pipeline.current("default")).isSameAs(next);
             assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
-            assertThat(seen).containsExactly(next);
+            assertThat(seen).containsExactly(before, next);
             // The second is what the file still says.
             verify(versions)
                     .add("default", next.settings().values(), before.settings().values(), "sam@example.com");
@@ -298,17 +299,25 @@ class LivePipelineTest {
             var before = pipeline.current("default");
             var next =
                     pipeline.build(with(pipeline, Map.of("cka.provider.llm", "none", "cka.provider.decision", "none")));
-            pipeline.afterChange(() -> {
-                throw new IllegalStateException("No broker");
+            var seen = new ArrayList<ProviderSet>();
+            var broken = new AtomicBoolean();
+            pipeline.onEachChange(() -> {
+                seen.add(pipeline.current("default"));
+                if (broken.get()) {
+                    throw new IllegalStateException("No broker");
+                }
             });
+            broken.set(true);
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("No broker");
             assertThat(pipeline.current("default")).isSameAs(before);
             verify(versions, never()).add(any(), any(), any(), eq("sam@example.com"));
 
-            pipeline.afterChange(() -> {});
+            broken.set(false);
+            seen.clear();
             doThrow(new IllegalStateException("Disk full")).when(versions).add(any(), any(), any(), any());
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
+            assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
         });
     }
 

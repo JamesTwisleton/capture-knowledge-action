@@ -74,7 +74,8 @@ class LivePipeline implements PipelineProviders {
     }
 
     @Override
-    public void afterChange(Runnable listener) {
+    public synchronized void onEachChange(Runnable listener) {
+        listener.run();
         afterChange = listener;
     }
 
@@ -107,6 +108,11 @@ class LivePipeline implements PipelineProviders {
             versions.add(ID, next.settings().values(), file.values(), madeBy);
         } catch (RuntimeException e) {
             inUse = before;
+            try {
+                afterChange.run();
+            } catch (RuntimeException again) {
+                e.addSuppressed(again);
+            }
             throw e;
         }
     }

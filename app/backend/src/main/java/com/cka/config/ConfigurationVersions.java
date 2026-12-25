@@ -112,14 +112,14 @@ class ConfigurationVersions {
     }
 
     /**
-     * Whether the tickets of an action recorded then are in the tracker that is in use now, for an action
+     * Whether the tickets of an action recorded then are in the tracker these settings name, for an action
      * from before each said so itself. One from before there were versions counts as the first tracker's.
+     *
+     * @param using what the request goes by, which during a change is not yet, or no longer, the newest version
      */
-    boolean sameTracker(String pipelineId, Instant then) {
-        var versions = all(pipelineId);
-        var newest = tracker(versions.getFirst());
+    boolean sameTracker(String pipelineId, Map<String, String> using, Instant then) {
         // With no tracker, or a misspelt one, nothing can have been proposed.
-        var withOne = versions.stream()
+        var withOne = all(pipelineId).stream()
                 .filter(version ->
                         !List.of("none", "unknown").contains(version.settings().get("cka.provider.workitem")))
                 .toList();
@@ -127,14 +127,14 @@ class ConfigurationVersions {
                 .filter(version -> !version.madeAt().isAfter(then))
                 .findFirst()
                 .or(() -> withOne.reversed().stream().findFirst())
-                .map(used -> tracker(used).equals(newest))
+                .map(used -> tracker(used.settings()).equals(tracker(using)))
                 .orElse(true);
     }
 
     /** Its own settings, whose names begin with the tracker's, so two trackers never have the same. */
-    private static Map<String, String> tracker(Version version) {
-        var own = "cka.workitem." + version.settings().get("cka.provider.workitem") + ".";
-        return version.settings().entrySet().stream()
+    private static Map<String, String> tracker(Map<String, String> settings) {
+        var own = "cka.workitem." + settings.get("cka.provider.workitem") + ".";
+        return settings.entrySet().stream()
                 .filter(setting -> setting.getKey().startsWith(own))
                 // GitHub does not mind which case a repository is written in.
                 .collect(Collectors.toMap(

@@ -62,6 +62,15 @@ public class TriageStore {
 
     /** @param error what went wrong, or {@code null} unless it failed */
     public void addAction(String pipelineId, UUID chainId, Action action, ActionState state, String error) {
+        // About another tracker's ticket of this number, so nobody can accept or retry it now. Not edited: a page
+        // that still shows it would accept the new one, which nobody has read.
+        jdbc.update(
+                "DELETE FROM action WHERE chain_id = ? AND work_item_id = ? AND type = ? AND tracker <> ?"
+                        + " AND decided_by IS NULL AND state IN ('PENDING', 'FAILED')",
+                chainId.toString(),
+                action.workItemId(),
+                action.type().name(),
+                action.tracker());
         jdbc.update(
                 """
                 INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
@@ -72,8 +81,7 @@ public class TriageStore {
                     confidence = excluded.confidence, threshold = excluded.threshold,
                     provider = excluded.provider, model = excluded.model, tracker = excluded.tracker
                 WHERE action.decided_by IS NULL
-                    AND (excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')
-                        OR action.state = 'PENDING' AND action.tracker <> excluded.tracker)""",
+                    AND excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')""",
                 pipelineId,
                 chainId.toString(),
                 action.workItemId(),

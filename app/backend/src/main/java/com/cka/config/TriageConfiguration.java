@@ -42,7 +42,7 @@ class TriageConfiguration {
                 triage,
                 auditTrail(auditStore, clock),
                 providers,
-                madeAt -> versions.sameTracker(PipelineConfiguration.PIPELINE_ID, madeAt),
+                (using, madeAt) -> versions.sameTracker(PipelineConfiguration.PIPELINE_ID, using.values(), madeAt),
                 transaction);
     }
 

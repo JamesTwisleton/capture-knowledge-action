@@ -11,6 +11,11 @@ public interface PipelineProviders {
      */
     ProviderSet current(String pipelineId);
 
-    /** Has this run after every change, before the change counts as made: if it throws, there is no change. */
-    default void afterChange(Runnable listener) {}
+    /**
+     * Runs this now and after every change, before the change counts as made: if it throws, there is no change, and
+     * it is run once more with the settings from before.
+     */
+    default void onEachChange(Runnable listener) {
+        listener.run();
+    }
 }
