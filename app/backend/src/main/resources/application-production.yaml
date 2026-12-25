@@ -1,0 +1,6 @@
+# Used when SPRING_PROFILES_ACTIVE=production, which docker-compose.production.yml sets.
+server:
+  # Caddy ends HTTPS and passes plain HTTP on, so without this CKA thinks its own address starts
+  # with http:// and gives an identity provider the wrong one to return to. "native" believes the
+  # forwarded headers only from a private network address, and the backend publishes no port.
+  forward-headers-strategy: native

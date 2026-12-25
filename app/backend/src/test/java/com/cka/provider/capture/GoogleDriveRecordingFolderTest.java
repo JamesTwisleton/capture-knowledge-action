@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.provider.ProviderHealth;
 import com.google.api.client.http.LowLevelHttpRequest;
@@ -11,6 +12,8 @@ import com.google.api.client.testing.http.MockHttpTransport;
 import com.google.api.client.testing.http.MockLowLevelHttpRequest;
 import com.google.api.client.testing.http.MockLowLevelHttpResponse;
 import com.google.api.services.drive.Drive;
+import com.google.auth.http.HttpCredentialsAdapter;
+import com.google.auth.oauth2.UserCredentials;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -43,7 +46,12 @@ class GoogleDriveRecordingFolderTest {
             asked.add(readable);
             if (readable.contains("in parents")) {
                 // Drive returns only the fields asked for; the answers below would hide a missing one.
-                assertThat(readable).contains("nextPageToken", "shortcutDetails(targetId, targetMimeType)", "mimeType");
+                assertThat(readable)
+                        .contains(
+                                "nextPageToken",
+                                "name, parents,",
+                                "shortcutDetails(targetId, targetMimeType)",
+                                "mimeType");
             }
             return new MockLowLevelHttpRequest(url) {
                 @Override
@@ -85,13 +93,40 @@ class GoogleDriveRecordingFolderTest {
     }
 
     @Test
+    @DisplayName("So is a refused sign-in, which Google's library wraps in an exception of its own")
+    void aRefusedSignInIsNotQuoted() throws Exception {
+        answers.put(
+                "/token", new MockLowLevelHttpResponse().setStatusCode(400).setContent("{\"error\": \"1//made-up\"}"));
+        var credentials = UserCredentials.newBuilder()
+                .setClientId("client")
+                .setClientSecret("secret")
+                .setRefreshToken("1//made-up")
+                .setHttpTransportFactory(() -> transport)
+                .build();
+        var signedOut = new GoogleDriveRecordingFolder(
+                new Drive.Builder(transport, GsonFactory.getDefaultInstance(), new HttpCredentialsAdapter(credentials))
+                        .setApplicationName("test")
+                        .build(),
+                "google-meet");
+
+        assertThat(signedOut.checkHealth())
+                .isEqualTo(ProviderHealth.down(
+                        "cannot reach the Drive folder google-meet: Google answered 400 to CKA's sign-in"));
+        assertThatThrownBy(signedOut::list)
+                .hasNoCause()
+                .hasMessage("Could not list the Drive folder google-meet: Google answered 400 to CKA's sign-in");
+    }
+
+    @Test
     @DisplayName("Every page is read, and nothing in the bin is asked for")
     void everyPageIsReadAndNothingInTheBin() {
         answer("pageToken=second", "{'files': [{'id': '2', 'name': 'Retro - Transcript'}]}");
         answer("'google-meet' in parents", """
-                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript'}]}""");
+                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript', 'parents': ['f']}]}""");
 
-        assertThat(folder.list()).extracting(FolderFile::id).containsExactly("1", "2");
+        assertThat(folder.list())
+                .extracting(FolderFile::id, FolderFile::folderId)
+                .containsExactly(tuple("1", "f"), tuple("2", ""));
         assertThat(asked).hasSize(2).allMatch(url -> url.contains("trashed = false"));
     }
 
@@ -155,9 +190,10 @@ class GoogleDriveRecordingFolderTest {
         answers.put("/files/doc/export", new MockLowLevelHttpResponse().setContent("exported"));
         answers.put("/files/text", new MockLowLevelHttpResponse().setContent("downloaded"));
 
-        assertThat(folder.read(new FolderFile("doc", "a", "", MEET_DOC))).isEqualTo("exported");
+        assertThat(folder.read(new FolderFile("doc", "", "a", "", MEET_DOC))).isEqualTo("exported");
         assertThat(asked.getLast()).contains("mimeType=text/plain");
-        assertThat(folder.read(new FolderFile("text", "b", "", "text/plain"))).isEqualTo("downloaded");
+        assertThat(folder.read(new FolderFile("text", "", "b", "", "text/plain")))
+                .isEqualTo("downloaded");
     }
 
     @Test
@@ -166,7 +202,7 @@ class GoogleDriveRecordingFolderTest {
         answers.put(
                 "/files/doc", new MockLowLevelHttpResponse().setStatusCode(500).setContent("backend error"));
 
-        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "Retro - Transcript", "", MEET_DOC)))
+        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "", "Retro - Transcript", "", MEET_DOC)))
                 .hasMessageContaining("Retro - Transcript");
     }
 }
