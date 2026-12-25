@@ -138,8 +138,8 @@ class ScreensTest {
     private void add(String ticket, ActionState state, String error) {
         var meeting = ChainId.next();
         jdbc.update("""
-                INSERT INTO meeting (pipeline_id, chain_id, title, content_type, source_uri, page_id, page_location)
-                VALUES ('default', ?, 'Stand-up', 'Unknown', 'x', 'a.md', 'a')""", meeting.toString());
+                INSERT INTO meeting (pipeline_id, chain_id, source_id, title, content_type, source_uri, page_id, page_location)
+                VALUES ('default', ?, 'stand-up', 'Stand-up', 'Unknown', 'x', 'a.md', 'a')""", meeting.toString());
         store.addAction(
                 "default",
                 meeting,

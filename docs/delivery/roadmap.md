@@ -4,8 +4,8 @@
 
 A business has meetings in one vendor's product, documents in another's and tickets in a third's,
 and little joining them across vendors. CKA is being built to join them, on the business's own
-infrastructure, with any one of the three replaceable. **Today** it captures from Google Meet and
-writes notes; it does not act on tickets yet.
+infrastructure, with any one of the three replaceable. **Today** it captures from Google Meet,
+writes notes, and comments on and closes GitHub issues.
 
 ### Checked against what exists (22 December 2026)
 

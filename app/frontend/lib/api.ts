@@ -24,7 +24,8 @@ export type Status = {
   providers: Provider[];
 };
 
-export type UnstoredCapture = { title: string; capturedAt: string };
+/** Two meetings may share a title, so `sourceId` is what says which one. */
+export type UnstoredCapture = { sourceId: string; title: string; capturedAt: string };
 
 export type Meeting = {
   chainId: string;

@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -364,7 +365,8 @@ class RabbitEventBusTest {
                 rabbitTemplate, amqpAdmin, connectionFactory, messageConverter, exchange, startedEvents, failedEvents);
         var started = new CountDownLatch(1);
         var finish = new CountDownLatch(1);
-        own.subscribe(aName(), ContentCaptured.class, _ -> {
+        var name = aName();
+        own.subscribe(name, ContentCaptured.class, _ -> {
             started.countDown();
             try {
                 finish.await();
@@ -383,6 +385,7 @@ class RabbitEventBusTest {
         own.stopListening();
         own.publish(aCapture());
         await().atMost(Duration.ofSeconds(WAIT_SECONDS)).until(own::isBusy);
+        assertThat(own.waiting()).isEqualTo(Map.of(name, 1L));
     }
 
     @Test
