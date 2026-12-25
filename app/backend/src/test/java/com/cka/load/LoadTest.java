@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.cka.CaptureKnowledgeActionApplication;
 import com.cka.core.CapturedContent;
 import com.cka.pipeline.FailedSteps;
-import com.cka.pipeline.PipelineProviders;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.llm.ChatModels;
