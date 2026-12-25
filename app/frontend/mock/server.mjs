@@ -16,6 +16,7 @@ const ANSWERS = {
   'GET /api/meetings': 'meetings.json',
   [`GET /api/meetings/${CHAIN}/note`]: 'note.json',
   [`GET /api/meetings/${CHAIN}/chain`]: 'chain.json',
+  'GET /api/failed-steps': 'failed-steps.json',
   'GET /api/captures/unstored': 'unstored.json',
   'POST /api/captures/unstored/retry': 204,
   'GET /api/actions': 'actions.json',
@@ -26,6 +27,7 @@ const ANSWERS = {
   'GET /api/trust': 'trust.json',
   'GET /api/suggestions': 'suggestions.json',
   'GET /api/thresholds': 'thresholds.json',
+  'PUT /api/thresholds': 'thresholds.json',
 };
 
 createServer(async (request, response) => {
@@ -33,6 +35,7 @@ createServer(async (request, response) => {
   // As the real one does, it lets only the front end's address read its answers.
   response.setHeader('Access-Control-Allow-Origin', process.env.FRONT_END ?? 'http://localhost:3100');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT');
   response.setHeader('Access-Control-Allow-Credentials', 'true');
   if (request.method === 'OPTIONS') return response.writeHead(204).end();
 
@@ -40,7 +43,14 @@ createServer(async (request, response) => {
   if (pathname === '/actuator/health') return response.end('{"status":"UP"}');
   if (pathname === '/api/me') {
     const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
-    return response.end(JSON.stringify({ name: `${name}@example.com`, role: 'ADMINISTRATOR', csrfToken: 'mock-token' }));
+    const me = JSON.parse(await readFile(new URL('me.json', EXAMPLES)));
+    return response.end(JSON.stringify({ ...me, name: `${name}@example.com` }));
+  }
+  // One thing somebody retried, switched, dismissed or linked. The reply is that thing, unchanged.
+  const one = request.method === 'POST' && /^(.*)\/(\d+)\/\w+$/.exec(pathname);
+  if (one) {
+    const things = JSON.parse(await readFile(new URL(ANSWERS[`GET ${one[1]}`], EXAMPLES)));
+    return response.end(JSON.stringify(things.find(({ id }) => id === Number(one[2]))));
   }
   const answer = ANSWERS[`${request.method} ${pathname}`] ?? 404;
   if (typeof answer === 'number') return response.writeHead(answer).end();

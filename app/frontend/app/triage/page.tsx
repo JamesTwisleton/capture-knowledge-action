@@ -1,20 +1,23 @@
 'use client';
 
-import { ProposalCard } from '../../components/ProposalCard';
 import { Section } from '../../components/Section';
-import { type Action, type Trust, usePolled } from '../../lib/api';
+import { type Action, type Mention, type Trust, useMay, usePolled } from '../../lib/api';
+import { Failed } from './failed';
 import { History } from './history';
-import { outcome } from './outcome';
+import { Suggestions } from './suggestions';
 import { TrackRecord } from './track-record';
 import { useTickets } from '../../lib/use-tickets';
+import { Unmatched } from './unmatched';
 import { Waiting } from './waiting';
 
 export default function TriagePage() {
   // By state, because the plain list is the newest 100, and an old one may still wait behind those.
   const waiting = usePolled<Action[]>('/api/actions?state=PENDING&limit=1000');
-  const failed = usePolled<Action[]>('/api/actions?state=FAILED');
+  const failed = usePolled<Action[]>('/api/actions?state=FAILED&limit=1000');
   const newest = usePolled<Action[]>('/api/actions');
+  const mentions = usePolled<Mention[]>('/api/unmatched-mentions');
   const trust = usePolled<Trust[]>('/api/trust');
+  const may = useMay();
   // Once both have been answered, so that opening the page asks for the titles once.
   const listed = [waiting, failed].every(({ data, problem }) => data || problem);
   const shown = listed ? [...(waiting.data ?? []), ...(failed.data ?? [])] : [];
@@ -41,18 +44,23 @@ export default function TriagePage() {
       </Section>
 
       <Section title="Failed" polled={failed}>
-        {(actions) =>
-          actions.length ? (
-            actions.map((action) => (
-              <ProposalCard key={action.id} action={action} tickets={tickets}>
-                <p className="problem">{outcome(action)}</p>
-              </ProposalCard>
-            ))
-          ) : (
-            <p className="muted">None.</p>
-          )
-        }
+        {(actions) => <Failed failed={actions} newest={newest.data} tickets={tickets} refresh={refresh} />}
       </Section>
+
+      <Section title="Unmatched mentions" polled={mentions}>
+        {/* A link makes a comment, which is in the other lists. */}
+        {(list) => (
+          <Unmatched
+            mentions={list}
+            refresh={() => {
+              mentions.refresh();
+              refresh();
+            }}
+          />
+        )}
+      </Section>
+
+      {may('GET /api/suggestions') && <Suggestions />}
 
       <Section title="Closing tickets: how often people agreed" polled={trust}>
         {(records) => <TrackRecord records={records} />}

@@ -8,6 +8,7 @@ detail of one implementation, while this package is the composition of the whole
 | | |
 |---|---|
 | `ProvidersConfiguration` | Builds the one pipeline's providers by the names in the settings (T25) |
+| `ConfigurationVersions` | Every version of a pipeline's settings, in the database (T25) |
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
 | `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
@@ -18,6 +19,8 @@ detail of one implementation, while this package is the composition of the whole
 
 - **The running pipeline's ID is `PipelineConfiguration.PIPELINE_ID`.** The application's own messages
   do not mention it while there is one pipeline.
+- **A new pipeline setting goes in `PipelineSettings`**, under `PLAIN` or `SECRET`, or no version records it. A
+  provider that reads one that is missing fails; one read with `@Value` does not, so look there yourself.
 - **Stages are constructed here, not annotated there.** `com.cka.pipeline` classes carry no
   Spring annotations at all, which is what lets `PipelineWiringTest` assemble the entire chain
   from mocks with no container. Adding `@Component` to a stage would take that away for nothing.

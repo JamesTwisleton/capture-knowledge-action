@@ -1,10 +1,10 @@
 package com.cka.provider.decision.questions;
 
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.ChatModels;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class OtherQuestionProvider {
 
-    private final Environment settings;
+    private final PipelineSettings settings;
     private final ChatModels models;
 
     /**

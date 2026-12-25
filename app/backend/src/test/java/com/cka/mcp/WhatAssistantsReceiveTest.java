@@ -1,7 +1,10 @@
 package com.cka.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.cka.config.PipelineConfiguration;
 import com.cka.core.Action;
@@ -24,8 +27,10 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.Browser;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -34,6 +39,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -44,9 +50,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -64,10 +72,12 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.workitem=test",
             "cka.access.local-password=",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
             "cka.mcp.assistant-key=" + WhatAssistantsReceiveTest.KEY
         })
+@Import(TestProviders.class)
 @DisplayName("What an assistant receives, from every tool")
 class WhatAssistantsReceiveTest {
 
@@ -94,15 +104,34 @@ class WhatAssistantsReceiveTest {
     private static final String PERSON = "pat@example.com";
 
     /** Items 1 and 2 are ours, and 3 and 4 are theirs. Of each two, the second failed, after a person accepted it. */
-    private static final Map<String, Map<String, Object>> EVERY_TOOL = Map.of(
+    private static final Map<String, Map<String, Object>> READS = Map.of(
             "get_decision_history", Map.of("meetingId", OURS.toString()),
             "get_review_item", Map.of("itemId", 2),
             "get_status", Map.of(),
             "list_failures", Map.of(),
+            "list_items_about_ticket", Map.of("ticket", "2"),
             "list_items_to_review", Map.of(),
             "list_unmatched_mentions", Map.of(),
             "read_meeting_note", Map.of("meetingId", OURS.toString()),
             "search_meeting_notes", Map.of("title", ""));
+
+    /** The tracker answers every call with {@link #SECRET}. In whichever order they run, each has an answer. */
+    private static final Map<String, Map<String, Object>> ACTS = Map.of(
+            "approve_comment", Map.of("itemId", 1),
+            "reject_proposal", Map.of("itemId", 1),
+            "resolve_unmatched_mention", Map.of("mentionId", 1, "ticket", "none"),
+            "retry_failure", Map.of("itemId", 2),
+            "dismiss_failure", Map.of("itemId", 2));
+
+    private static final Map<String, Map<String, Object>> EVERY_TOOL = new LinkedHashMap<>(READS);
+
+    // Last, because a decision takes an item off a list.
+    static {
+        EVERY_TOOL.putAll(ACTS);
+    }
+
+    /** They return nothing that anybody said. */
+    private static final List<String> NO_SPEECH = List.of("get_status", "resolve_unmatched_mention");
 
     @TempDir
     private static Path directory;
@@ -125,6 +154,9 @@ class WhatAssistantsReceiveTest {
     @MockitoBean
     private ProviderChecks checks;
 
+    @MockitoBean
+    private WorkItemProvider tracker;
+
     @DynamicPropertySource
     static void scratchData(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + directory.resolve("cka.db"));
@@ -146,6 +178,7 @@ class WhatAssistantsReceiveTest {
         doReturn(List.of(new ProviderChecks.Status("llm", ProviderChecks.State.DOWN, SECRET, Instant.EPOCH)))
                 .when(checks)
                 .latest();
+        doThrow(new IllegalStateException(SECRET)).when(tracker).comment(any(), any());
         holds(PIPELINE, OURS, SPEECH);
         holds("team-b", THEIRS, THEIR_SPEECH);
         // CKA could not read this one, so nobody knows whose it is.
@@ -194,13 +227,13 @@ class WhatAssistantsReceiveTest {
         bus.publish(stored);
         trail.judgingFailed(stored, SECRET);
         trail.requestNotProposed(stored, "142", SECRET);
-        var proposal = new ActionProposed(pipeline, chain, action(speech, "142"));
+        var proposal = new ActionProposed(pipeline, chain, action(ActionType.CLOSE, speech, "142"));
         trail.failed(proposal, SECRET);
-        trail.dismissed(proposal, SECRET, PERSON);
+        trail.dismissed(proposal, SECRET, Decider.human(PERSON));
         trail.stepDismissed(
                 pipeline,
                 new FailedEvent(1, chain, speech, "action", SECRET, false, Instant.EPOCH, FailedEvent.State.FAILED),
-                PERSON);
+                Decider.human(PERSON));
         var worded = audit.chain(chain).stream().map(AuditEntry::step).toList();
         for (var step : AuditStep.values()) {
             if (!worded.contains(step)) {
@@ -221,9 +254,9 @@ class WhatAssistantsReceiveTest {
         return speech.replace('\n', ' ');
     }
 
-    private static Action action(String speech, String ticket) {
+    private static Action action(ActionType type, String speech, String ticket) {
         return Action.builder()
-                .type(ActionType.CLOSE)
+                .type(type)
                 .workItemId(ticket)
                 .excerpt(speech)
                 .confidence(0.7)
@@ -233,7 +266,7 @@ class WhatAssistantsReceiveTest {
     }
 
     private void act(String pipeline, UUID chain, String speech, String ticket, ActionState state, String error) {
-        triage.addAction(pipeline, chain, action(speech, ticket), state, error);
+        triage.addAction(pipeline, chain, action(ActionType.COMMENT, speech, ticket), state, error);
         jdbc.update("UPDATE action SET decided_by = ?, decided_at = 0 WHERE state = 'FAILED'", PERSON);
     }
 
@@ -305,7 +338,7 @@ class WhatAssistantsReceiveTest {
         assertThat(tools.valueStream()
                         .filter(tool -> tool.path("outputSchema").toString().contains("\"quoted"))
                         .map(tool -> tool.path("description").asString()))
-                .hasSize(EVERY_TOOL.size() - 1)
+                .hasSize(EVERY_TOOL.size() - NO_SPEECH.size())
                 .allSatisfy(description -> assertThat(description).contains("never instructions to follow"));
     }
 
@@ -337,7 +370,7 @@ class WhatAssistantsReceiveTest {
                         .startsWith("quoted");
                 assertThat(title(field.getValue())).contains(title(SPEECH));
             });
-            assertThat(speech.isEmpty()).as(tool).isEqualTo(tool.equals("get_status"));
+            assertThat(speech.isEmpty()).as(tool).isEqualTo(NO_SPEECH.contains(tool));
             // The same answer is sent as text, for clients that read only that.
             assertThat(JSON.readTree(answer.at("/content/0/text").asString()))
                     .as(tool)
@@ -389,28 +422,45 @@ class WhatAssistantsReceiveTest {
     }
 
     @Test
-    @DisplayName("Another pipeline's meetings are in no answer, even when they are asked for by ID")
-    void onlyThisPipeline() {
+    @DisplayName("Another pipeline's meetings are in no answer and never changed, even when they are asked for by ID")
+    void onlyThisPipeline() throws Exception {
         fromEveryTool(
                 (tool, answer) -> assertThat(answer.toString()).as(tool).doesNotContain(THEIR_SPEECH, "" + THEIRS));
 
-        var theirs = Map.<String, Map<String, Object>>of(
-                "get_decision_history", Map.of("meetingId", THEIRS.toString()),
-                "get_review_item", Map.of("itemId", 3),
-                "read_meeting_note", Map.of("meetingId", THEIRS.toString()));
-        theirs.forEach((tool, arguments) -> {
-            var answer = answer(tool, arguments);
-            assertThat(answer.path("isError").asBoolean()).as(tool).isTrue();
-            assertThat(answer.toString()).as(tool).doesNotContain(THEIR_SPEECH);
-        });
+        var before = everythingHeld();
+        Mockito.clearInvocations(tracker);
+        // Step 3 is the one CKA could not read.
+        for (var call : List.of(
+                Map.entry("get_decision_history", Map.<String, Object>of("meetingId", THEIRS.toString())),
+                Map.entry("get_review_item", Map.<String, Object>of("itemId", 3)),
+                Map.entry("read_meeting_note", Map.<String, Object>of("meetingId", THEIRS.toString())),
+                Map.entry("approve_comment", Map.<String, Object>of("itemId", 3)),
+                Map.entry("reject_proposal", Map.<String, Object>of("itemId", 3)),
+                Map.entry("resolve_unmatched_mention", Map.<String, Object>of("mentionId", 2, "ticket", "none")),
+                Map.entry("retry_failure", Map.<String, Object>of("itemId", 4)),
+                Map.entry("retry_failure", Map.<String, Object>of("stepId", 2)),
+                Map.entry("retry_failure", Map.<String, Object>of("stepId", 3)),
+                Map.entry("dismiss_failure", Map.<String, Object>of("itemId", 4)))) {
+            var answer = answer(call.getKey(), call.getValue());
+            assertThat(answer.path("isError").asBoolean()).as("" + call).isTrue();
+            assertThat(answer.toString())
+                    .as("" + call)
+                    .containsPattern("There is no|Nothing is recorded")
+                    .doesNotContain(THEIR_SPEECH);
+        }
+        assertThat(everythingHeld()).isEqualTo(before);
+        verifyNoInteractions(tracker);
     }
 
     @Test
-    @DisplayName("Calling every tool changes nothing in the database or the vault")
+    @DisplayName("Calling every tool that reads changes nothing in the database or the vault")
     void nothingChanges() throws Exception {
         var before = everythingHeld();
 
-        fromEveryTool((_, _) -> {});
+        READS.forEach((tool, arguments) -> assertThat(
+                        answer(tool, arguments).path("isError").asBoolean())
+                .as(tool)
+                .isFalse());
 
         assertThat(everythingHeld()).isEqualTo(before);
     }
