@@ -29,7 +29,9 @@ export function Lines() {
 function Line({ name, title, lines, refresh }: { name: Name; title: string; lines: Thresholds; refresh: () => void }) {
   const now = lines[name];
   const id = useId();
-  const [to, setTo] = useState<number>();
+  const [chosen, setTo] = useState<number>();
+  const offered = places(name, lines);
+  const to = offered.find((place) => place === chosen); // The other line may have moved past it.
   const { preview, problem } = usePreview(name, now, to);
   // Moved, by this person or another: what was chosen was chosen against the old place.
   useEffect(() => setTo(undefined), [now]);
@@ -51,14 +53,18 @@ function Line({ name, title, lines, refresh }: { name: Name; title: string; line
             disabled: !preview,
           },
         ]}
-        say={(reply) => ({ text: `It is ${percent.format(reply[name])} now.`, buttons: 'now' })}
-        refresh={refresh}
+        say={(reply) => ({ text: `It was set to ${percent.format(reply[name])}.`, buttons: 'now' })}
+        carriedOut={(body) => (body as Partial<Thresholds>)[name] === now}
+        refresh={() => {
+          setTo(undefined);
+          refresh();
+        }}
       >
         <div className="choose">
           <label htmlFor={id}>Change it to</label>
           <select id={id} value={to ?? ''} onChange={(e) => setTo(e.target.value ? Number(e.target.value) : undefined)}>
             <option value="">Choose, to see what it would have changed</option>
-            {places(name, lines).map((place) => (
+            {offered.map((place) => (
               <option key={place} value={place}>
                 {percent.format(place)}
               </option>
@@ -101,15 +107,19 @@ function usePreview(name: Name, now: number, to?: number) {
 }
 
 function wouldHave(name: Name, { from, to, windowDays, comments, mentions }: MovePreview) {
+  const { accepted, rejected, waiting, automatic } = comments;
   const [low, high] = [from, to].sort((a, b) => a - b).map((line) => percent.format(line));
   const scored = `In the last ${windowDays} days, what scored from ${low} up to ${high} was`;
-  const asked = `${comments.accepted} accepted, ${comments.rejected} rejected and ${comments.waiting} still waiting`;
+  const became = `these comments: ${accepted} accepted and ${rejected} rejected by people or their assistants, ${waiting} still waiting, and ${automatic} that CKA posted, or tried to post, without asking.`;
+  const unmatched = `And these unmatched mentions: ${mentions.linked} linked, ${mentions.dismissed} dismissed and ${mentions.open} open.`;
   if (name === 'mention') {
     return to < from
-      ? `${scored} these comments: ${asked}. CKA would have posted them without asking${comments.rejected ? ', the rejected ones too' : ''}, up to its limit for each meeting.`
-      : `${scored} ${comments.automatic} comments that CKA posted without asking. They would have waited for a person.`;
+      ? `${scored} ${became} CKA would have posted them all without asking${rejected ? ', the rejected ones too' : ''}, up to its limit for each meeting.`
+      : `${scored} ${automatic} comments that CKA posted, or tried to post, without asking. They would have waited for a person.`;
   }
+  // From before the line was raised to where it is.
+  const known = [...Object.values(comments), ...Object.values(mentions)].some(Boolean) ? `${scored}, at least, ${became} ${unmatched} ` : '';
   return to > from
-    ? `${scored} these comments: ${asked}, with ${comments.automatic} posted without asking. And these unmatched mentions: ${mentions.linked} linked, ${mentions.dismissed} dismissed and ${mentions.open} open. Nobody would have seen any of them, nor a spoken request to close one of those tickets.`
-    : `CKA keeps no score below ${high}, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores ${low} or more gets a proposal, after every meeting.`;
+    ? `${scored} ${became} ${unmatched} Nobody would have seen any of them, nor a spoken request to close one of those tickets.`
+    : `${known}CKA proposed only what reached the line at the time, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores ${low} or more gets a proposal, after every meeting.`;
 }

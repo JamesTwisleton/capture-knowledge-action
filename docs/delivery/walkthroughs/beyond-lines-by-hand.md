@@ -23,10 +23,10 @@ you more or less. Your name, the old place and the new one go in the audit trail
 | Risk | Limit |
 |---|---|
 | Closes become automatic | Impossible from here. There is no control for them, the back end refuses to move their line, and a close waits for a person whatever its score; tested |
-| CKA posts bad comments that nobody checks | You see how many people rejected in that range before you can press; tested. The page does not offer less than 50% |
+| CKA posts bad comments that nobody checks | You see how many were rejected in that range before you can press; tested. The page does not offer less than 50% |
 | You hide tickets that matter | You see how many comments and mentions nobody would have seen; tested |
-| You are flooded | **CKA cannot say how many more it would show you**, because it keeps no score below the lower line. The page says so |
-| You decide from an old page | The move carries where you saw the line. If it is elsewhere now, nothing moves; tested |
+| You are flooded | **CKA cannot say how many more it would show you**, because it proposed only what reached the line at the time. The page says so, and shows what it has from when the line was lower |
+| You decide from an old page | The move carries where you saw the line. If it is elsewhere now, nothing moves; tested. The counts are as old as your choice: choose again to count again |
 
 **Proof.** Each claim marked tested has a test that was seen failing with the code broken; the table is in the PR.
 **Not run:** a real iPad or iPhone, or a real history. The numbers in the tests are invented.
@@ -60,6 +60,8 @@ turned into advice.
 
 ## Still weak
 
+- **It counts answers given through an assistant** together with people's own, and says so.
+- **A recording captured again counts twice**, because CKA judged it twice.
 - **It counts every model's scores**, so after a change of model, part of the look back is about the old one.
 - **Moving a line starts the count for suggestions again**, so CKA is quiet about that line for a while.
 - **No screen lists who moved a line.** It is in the audit table.

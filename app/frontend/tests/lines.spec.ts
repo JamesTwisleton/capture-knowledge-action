@@ -6,6 +6,7 @@ import { open, signedInAs } from './people';
 const BACK_END = 'http://localhost:8180';
 const PREVIEW: MovePreview = JSON.parse(readFileSync('../backend/src/test/resources/api/thresholds-preview.json', 'utf8'));
 const COUNTS = { comments: { accepted: 36, rejected: 2, waiting: 1, automatic: 4 }, mentions: { linked: 5, dismissed: 6, open: 3 } };
+const NONE: typeof COUNTS = { comments: { accepted: 0, rejected: 0, waiting: 0, automatic: 0 }, mentions: { linked: 0, dismissed: 0, open: 0 } };
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-22T10:15:59Z') });
@@ -25,7 +26,7 @@ const later = async (page: Page) => {
 
 /** A back end that remembers. `held` keeps the previews back until it is resolved. */
 async function backEnd(page: Page, lines: Partial<Thresholds> = {}) {
-  const state = { lines: { mention: 0.9, mentionFloor: 0.5, close: 0.9, ...lines }, sent: [] as unknown[], asked: [] as string[], refused: '', held: Promise.resolve() };
+  const state = { lines: { mention: 0.9, mentionFloor: 0.5, close: 0.9, ...lines }, sent: [] as unknown[], asked: [] as string[], refused: '', counts: COUNTS, held: Promise.resolve() };
   await page.route(/\/api\/thresholds(\/preview.*)?$/, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fallback();
@@ -36,7 +37,7 @@ async function backEnd(page: Page, lines: Partial<Thresholds> = {}) {
       const { refused } = state;
       await state.held;
       if (refused) return route.fulfill({ status: 409, json: { detail: refused } });
-      return route.fulfill({ json: { ...PREVIEW, ...COUNTS, from, to: Number(to) } });
+      return route.fulfill({ json: { ...PREVIEW, ...state.counts, from, to: Number(to) } });
     }
     if (request.method() === 'PUT') {
       state.sent.push(request.postDataJSON());
@@ -80,7 +81,7 @@ test('nobody can move a line before they have seen what it would have changed', 
   await expect(button(page)).toBeDisabled();
   answer();
   await expect(line(page)).toContainText(
-    'In the last 30 days, what scored from 70% up to 90% was these comments: 36 accepted, 2 rejected and 1 still waiting. CKA would have posted them without asking, the rejected ones too, up to its limit for each meeting.',
+    'In the last 30 days, what scored from 70% up to 90% was these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. CKA would have posted them all without asking, the rejected ones too, up to its limit for each meeting.',
   );
   await expect(button(page)).toBeEnabled();
   expect(state.asked).toEqual(['mention=0.7']);
@@ -100,7 +101,7 @@ test('a line is moved from where it was seen, and can be moved back', async ({ p
   await expect(line(page)).toContainText('counts from the next meeting. What waits still waits, and nothing is sent now. Your name is recorded with it.');
   await page.clock.runFor(600);
   await button(page).and(page.getByText('Change to 70%')).click();
-  await expect(line(page).getByRole('status')).toHaveText('It is 70% now.');
+  await expect(line(page).getByRole('status')).toHaveText('It was set to 70%.');
   await expect(line(page)).toContainText('To comment without asking: 70%');
   await expect(choice(page)).toHaveValue('');
   await expect(button(page)).toBeDisabled();
@@ -108,11 +109,11 @@ test('a line is moved from where it was seen, and can be moved back', async ({ p
   await page.clock.runFor(600);
   await choice(page).selectOption('90%');
   await expect(line(page)).toContainText(
-    'what scored from 70% up to 90% was 4 comments that CKA posted without asking. They would have waited for a person.',
+    'what scored from 70% up to 90% was 4 comments that CKA posted, or tried to post, without asking. They would have waited for a person.',
   );
   await page.clock.runFor(600);
   await button(page).click();
-  await expect(line(page).getByRole('status')).toHaveText('It is 90% now.');
+  await expect(line(page).getByRole('status')).toHaveText('It was set to 90%.');
   expect(state.sent).toEqual([
     { mention: 0.7, from: 0.9 },
     { mention: 0.9, from: 0.7 },
@@ -124,13 +125,18 @@ test('raising the floor says what nobody would have seen, and lowering it what C
   await open(page, '/triage');
   await choice(page, FLOOR).selectOption('60%');
   await expect(line(page, FLOOR)).toContainText(
-    'In the last 30 days, what scored from 50% up to 60% was these comments: 36 accepted, 2 rejected and 1 still waiting, with 4 posted without asking. And these unmatched mentions: 5 linked, 6 dismissed and 3 open. Nobody would have seen any of them, nor a spoken request to close one of those tickets.',
+    'In the last 30 days, what scored from 50% up to 60% was these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. And these unmatched mentions: 5 linked, 6 dismissed and 3 open. Nobody would have seen any of them, nor a spoken request to close one of those tickets.',
   );
   await choice(page, FLOOR).selectOption('30%');
-  await expect(line(page, FLOOR)).toContainText('CKA keeps no score below 50%, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores 30% or more gets a proposal');
+  await expect(line(page, FLOOR)).toContainText(`what scored from 30% up to 50% was, at least, these comments: 36 accepted and 2 rejected by people or their assistants, 1 still waiting, and 4 that CKA posted, or tried to post, without asking. And these unmatched mentions: 5 linked, 6 dismissed and 3 open. CKA proposed only`);
+  state.counts = NONE;
+  await choice(page, FLOOR).selectOption('25%');
+  await expect(line(page, FLOOR)).not.toContainText('at least');
+  await choice(page, FLOOR).selectOption('30%');
+  await expect(line(page, FLOOR)).toContainText('CKA proposed only what reached the line at the time, so it cannot say how many more it would have shown you. It may be many: every open ticket that scores 30% or more gets a proposal');
   await page.clock.runFor(600);
   await button(page, FLOOR).click();
-  await expect(line(page, FLOOR).getByRole('status')).toHaveText('It is 30% now.');
+  await expect(line(page, FLOOR).getByRole('status')).toHaveText('It was set to 30%.');
   expect(state.sent).toEqual([{ mentionFloor: 0.3, from: 0.5 }]);
 });
 
@@ -146,6 +152,35 @@ test('when somebody else moves the line, what was chosen is forgotten', async ({
   await expect(line(page)).toContainText('To comment without asking: 80%');
   await expect(choice(page)).toHaveValue('');
   await expect(button(page)).toBeDisabled();
+});
+
+test('a choice that the other line has passed is forgotten', async ({ page }) => {
+  const state = await backEnd(page);
+  await open(page, '/triage');
+  await choice(page).selectOption('55%');
+  await expect(button(page)).toBeEnabled();
+  state.lines = { ...state.lines, mentionFloor: 0.6 };
+  await later(page);
+  await expect(button(page)).toBeDisabled();
+  await expect(line(page)).not.toContainText('In the last 30 days');
+});
+
+test('a move whose reply is lost is not called a failure once the line has moved', async ({ page }) => {
+  const state = await backEnd(page);
+  await open(page, '/triage');
+  await choice(page).selectOption('70%');
+  await expect(button(page)).toBeEnabled();
+  await page.route(/\/api\/thresholds$/, (route) => (route.request().method() === 'PUT' ? route.abort() : route.fallback()));
+  await page.clock.runFor(600);
+  await button(page).click();
+  await expect(line(page).getByRole('alert')).toContainText('“Change to 70%” failed.');
+  await expect(button(page)).toBeDisabled(); // Nobody presses it again without looking again.
+  await later(page);
+  await expect(line(page).getByRole('alert')).toBeVisible();
+  state.lines = { ...state.lines, mention: 0.7 };
+  await later(page);
+  await expect(line(page).getByRole('alert')).toHaveCount(0);
+  await expect(line(page).getByRole('status')).toHaveText('It was set to 70%.');
 });
 
 test('a refusal says why, for a look and for a move', async ({ page }) => {

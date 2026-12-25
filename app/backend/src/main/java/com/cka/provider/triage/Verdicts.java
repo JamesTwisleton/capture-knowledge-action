@@ -8,7 +8,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
 
-/** What people, never assistants, said about each score, read back for calibration (T23). It changes nothing. */
+/**
+ * What people said about each score, read back for calibration (T23). It changes nothing. Suggestions never count
+ * what an assistant answered; a look at what lies between two scores counts everything.
+ */
 @Component
 @RequiredArgsConstructor
 public class Verdicts {

@@ -30,6 +30,7 @@ export function Answers<T>({
   choices,
   say,
   became,
+  carriedOut,
   refresh,
   children,
 }: {
@@ -42,6 +43,8 @@ export function Answers<T>({
   say: (reply: T) => Said;
   /** Said in place of the buttons, when nobody needs to do anything. */
   became?: string | false;
+  /** Whether the thing is as this body asked. Then a reply that never came was a yes. */
+  carriedOut?: (body: unknown) => boolean;
   refresh: () => void;
   /** Something to fill in first. It goes with the buttons. */
   children?: ReactNode;
@@ -51,11 +54,15 @@ export function Answers<T>({
   const status = useRef<HTMLParagraphElement>(null);
   const [sending, setSending] = useState(false);
   const [said, setSaid] = useState<Said>();
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<{ text: string; body: unknown }>();
 
   // The list is newer than "trying again". If the thing still waits after that, it failed again.
   useEffect(() => {
     setSaid((said) => (said?.buttons === 'when the list is read' ? { text: FAILED_AGAIN, buttons: 'now' } : said));
+    if (problem && carriedOut?.(problem.body)) {
+      setProblem(undefined);
+      setSaid(say(thing));
+    }
   }, [thing]);
   useEffect(() => {
     if (became) setProblem(undefined);
@@ -72,7 +79,7 @@ export function Answers<T>({
       setSaid(say(reply));
     } catch (e) {
       const unsure = e instanceof NoAccess ? '' : ' If it was carried out after all, this will say so soon.';
-      setProblem(`“${label}” failed. ${(e as Error).message.replace(/\.?$/, '.')}${unsure}`);
+      setProblem({ text: `“${label}” failed. ${(e as Error).message.replace(/\.?$/, '.')}${unsure}`, body });
     }
     setSending(false);
     refresh(); // After a failure too: it may have been done.
@@ -113,7 +120,7 @@ export function Answers<T>({
       </p>
       {problem && !over && (
         <p role="alert" className="problem">
-          {problem}
+          {problem.text}
         </p>
       )}
     </div>

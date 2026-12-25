@@ -119,7 +119,7 @@ export type MovePreview = {
   from: number;
   to: number;
   windowDays: number;
-  /** `automatic` were posted without asking. */
+  /** `automatic` were posted without asking, or failed to be. The first two are the answers of people and their assistants. */
   comments: { accepted: number; rejected: number; waiting: number; automatic: number };
   mentions: { linked: number; dismissed: number; open: number };
 };

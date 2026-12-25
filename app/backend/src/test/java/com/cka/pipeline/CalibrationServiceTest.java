@@ -345,11 +345,14 @@ class CalibrationServiceTest {
         comments(2, 0.8, 0.9, "FAILED", false, YESTERDAY, "claude-sonnet-5");
         comments(4, 0.8, 0.9, "REJECTED", false, YESTERDAY, "claude-sonnet-5");
         comments(8, 0.8, 0.9, "PENDING", false, null, "claude-sonnet-5");
-        comments(16, 0.8, 0.7, "APPLIED", false, null, "claude-sonnet-5");
+        comments(15, 0.8, 0.7, "APPLIED", false, null, "claude-sonnet-5");
+        comments(1, 0.8, 0.7, "FAILED", false, null, "claude-sonnet-5");
         mentions(1, "LINKED");
         mentions(2, "DISMISSED");
         mentions(4, "OPEN");
         jdbc.update("UPDATE unmatched_mention SET confidence = 0.8");
+        jdbc.update("UPDATE action SET decided_by_assistant = 1 WHERE state = 'REJECTED'");
+        jdbc.update("UPDATE unmatched_mention SET decided_by_assistant = 1 WHERE state = 'DISMISSED'");
         // None of these is between the two, or in the last 30 days, or a comment, or this pipeline's.
         comments(1, 0.69, 0.9, "APPLIED", false, YESTERDAY, "claude-sonnet-5");
         comments(1, 0.9, 0.9, "APPLIED", false, null, "claude-sonnet-5");
