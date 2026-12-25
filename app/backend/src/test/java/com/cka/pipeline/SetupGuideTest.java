@@ -63,7 +63,7 @@ class SetupGuideTest {
     @Test
     @DisplayName("Every script it runs is there to run, and every file it names is one CKA uses")
     void filesAreReal() {
-        var scripts = found("(?m)^\\./(\\S+)$");
+        var scripts = found("\\./(app/[a-z/-]+\\.sh)");
         assertThat(scripts).contains("app/setup.sh", "app/start.sh");
         assertThat(scripts)
                 .allSatisfy(script -> assertThat(REPOSITORY.resolve(script)).isExecutable());

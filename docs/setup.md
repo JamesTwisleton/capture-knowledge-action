@@ -20,7 +20,7 @@ renamed since this was written.
 |---|---|---|
 | [Docker](https://docs.docker.com/get-docker/), running | CKA itself | Free for personal use; large companies pay for Docker Desktop |
 | [Git](https://git-scm.com/downloads) | Downloading CKA | Free |
-| An [Anthropic API account](https://platform.claude.com) | Summaries, and deciding which tickets were discussed | You pay for each meeting. A Claude subscription does not cover it. Set a monthly limit there |
+| An [Anthropic API account](https://platform.claude.com) | Summaries, and deciding which tickets were discussed | You pay for each meeting, and a very little each hour while CKA runs. A Claude subscription does not cover it. Set a monthly limit there |
 | A GitHub account | Your tickets, which are GitHub issues | Free |
 | A Google account | The meetings, in Google Drive | See below |
 
@@ -177,13 +177,14 @@ and can be wrong.
 
 ## Using it for real meetings
 
-1. Make a GitHub token for your real repository, as in step 3.
-2. Choose where CKA reads. Either move each meeting's folder into the one it reads now, or have it read Meet's own
+1. Answer or reject what is left in **Triage** from trying it out.
+2. Make a GitHub token for your real repository, as in step 3.
+3. Choose where CKA reads. Either move each meeting's folder into the one it reads now, or have it read Meet's own
    folder, "Google Meet". Then it reads every transcript already there, pays for a summary of each, and comments on the
    tickets it finds. That includes the older ones, directly inside "Legacy Meet Recordings".
-3. Run `./app/setup.sh` again. Give the token and the repository at question 3, and the folder at question 5 if it
+4. Run `./app/setup.sh` again. Give the token and the repository at question 3, and the folder at question 5 if it
    changes. CKA does not ask you again before it comments in the new repository.
-4. Run `./app/start.sh`.
+5. Run `./app/start.sh`.
 
 CKA posts at most ten comments a meeting without asking. The rest wait in **Triage**.
 
@@ -197,7 +198,8 @@ This takes a project of its own, because Google cannot turn a personal one into 
    days. When you connect, Google will warn that it has not verified the app. It is your own, so choose *Advanced* and
    carry on.
 4. Under *Clients*, make one of the type *Desktop app*.
-5. Run `./app/setup.sh` again and give the new ID and secret at question 5. CKA then connects to Google again.
+5. Run `./app/setup.sh` again and give the new ID and secret at question 5. It connects to Google again. Answer `y` at
+   the end, then run `./app/start.sh`.
 
 ## When something is wrong
 
@@ -207,8 +209,8 @@ This takes a project of its own, because Google cannot turn a personal one into 
 | **CKA did not start.** | The reason is above that line. If it says a port is already allocated, another program uses it: change the setting with that number in `app/.env` |
 | Google says access is blocked, with `org_internal` or `client_user_mismatch` | You chose a different Google account from the one the client belongs to |
 | Google says your administrator must allow the app | Your organisation limits which apps may read Drive. Ask its Google administrator |
-| **Google is not connected.** | Run `./app/setup.sh` again and press Enter until question 5. If Google refused the ID or secret, give both again. It then asks Google again |
-| **Meeting recordings** says **Not working** | Often the Drive API is not switched on, or the folder belongs to another account. If it worked for a week and stopped, the client is still in *Testing* |
+| **Google is not connected.** | Run `./app/setup.sh` again and press Enter until question 5. If Google refused the ID or secret, give both again. It then asks Google again. Answer `y` at the end, and run `./app/start.sh` |
+| **Meeting recordings** says **Not working** | Often the Drive API is not switched on, or the folder belongs to another account. If it worked for a week and stopped, the client is still in *Testing*: publish it. If Google's permission has ended, run `./app/scripts/google-consent.sh`, then `./app/start.sh` |
 | **Tickets** says **Not working**, or comments are under **Failed** on **Triage** | The token has expired, lacks *Issues*, may only read, or is for another repository. Make a new one and run `./app/setup.sh` |
 | **Summaries** says **Not working** | The key is wrong, or the Anthropic account has no credit |
 | The meeting never appears | Its transcript must be in the folder CKA reads, or in a folder directly inside it. It is a file ending in `- Transcript`, or a tab in Gemini's notes. CKA reads each meeting name once. Folders on a shared drive do not work yet |
@@ -221,7 +223,8 @@ After changing a key or `app/.env`, run `./app/start.sh` again. It signs everybo
 
 ## Stopping, and taking it away
 
-`docker stop cka-backend cka-frontend cka-event-bus` stops CKA and keeps everything. `./app/start.sh` starts it again.
+`docker stop cka-backend cka-frontend cka-event-bus` stops CKA and keeps everything. `./app/start.sh` starts it again. After
+the computer has restarted, run that too. CKA works only while the computer is on.
 
 To cut it off for good, delete the [GitHub token](https://github.com/settings/personal-access-tokens), the
 [Anthropic key](https://platform.claude.com/settings/keys), and CKA's
