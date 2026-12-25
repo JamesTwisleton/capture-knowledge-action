@@ -25,6 +25,12 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             PROVIDER + "decision",
             PROVIDER + "workitem",
             "cka.vault.path",
+            "cka.knowledge.confluence.api-url",
+            "cka.knowledge.confluence.cloud-id",
+            "cka.knowledge.confluence.space",
+            "cka.knowledge.confluence.email",
+            "cka.knowledge.confluence.include-transcript",
+            "cka.knowledge.confluence.recapture-deleted-pages",
             "cka.capture.poll-interval",
             "cka.capture.notes-wait",
             "cka.capture.recapture-deleted-notes",
@@ -47,12 +53,13 @@ public final class PipelineSettings extends AbstractPropertyResolver {
     private static final List<String> SECRET = List.of(
             "cka.capture.google-drive.client-secret",
             "cka.capture.google-drive.refresh-token",
+            "cka.knowledge.confluence.token",
             "cka.llm.api-key",
             "cka.workitem.github.token",
             "cka.jev.api-key");
 
-    /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final Pattern A_KEY = Pattern.compile("(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)");
+    /** How the keys of the services CKA uses begin: Anthropic's, GitHub's, Google's and Atlassian's. */
+    private static final Pattern A_KEY = Pattern.compile("(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//|ATATT)");
 
     private final Map<String, String> values;
     private final PropertyResolver secrets;
@@ -135,7 +142,8 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             return value == null ? null : convertValueIfNecessary(value, type);
         } catch (ConversionException e) {
             // Without its cause, which quotes the value, and that may be a key on the wrong line.
-            throw new IllegalStateException(setting + " is not a value CKA can use: a number is expected");
+            throw new IllegalStateException(setting + " is not a value CKA can use: "
+                    + (type == Boolean.class ? "true or false" : "a number") + " is expected");
         }
     }
 

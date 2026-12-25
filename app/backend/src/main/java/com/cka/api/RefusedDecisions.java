@@ -18,7 +18,7 @@ class RefusedDecisions {
             case NEEDS_A_PERSON -> HttpStatus.FORBIDDEN;
             case CONFLICT -> HttpStatus.CONFLICT;
             case NOT_CONFIGURED -> HttpStatus.SERVICE_UNAVAILABLE;
-            case TRACKER_FAILED -> HttpStatus.BAD_GATEWAY;
+            case TRACKER_FAILED, STORE_FAILED -> HttpStatus.BAD_GATEWAY;
         };
         return ProblemDetail.forStatusAndDetail(status, refused.getMessage());
     }

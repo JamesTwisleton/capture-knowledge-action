@@ -200,6 +200,20 @@ cka:
   vault:
     path: ${VAULT_PATH:../data/vault}
 
+  # A Confluence Cloud space instead of the vault (T24).
+  knowledge:
+    confluence:
+      api-url: https://api.atlassian.com
+      cloud-id: ${CONFLUENCE_CLOUD_ID:}
+      space: ${CONFLUENCE_SPACE:}
+      email: ${CONFLUENCE_EMAIL:}
+      token: ""
+      # Everybody who can open the space could read and search what was said.
+      include-transcript: ${CONFLUENCE_INCLUDE_TRANSCRIPT:false}
+      # A colleague who tidies a wiki is not asking for a new summary. It needs
+      # cka.capture.recapture-deleted-notes as well.
+      recapture-deleted-pages: ${CONFLUENCE_RECAPTURE_DELETED_PAGES:false}
+
   # How the folder watcher reaches Google Drive (T09). The client id and secret come from a
   # published Desktop-app OAuth client; the refresh token from running GoogleConsent once, which
   # ./app/setup.sh does through scripts/google-consent.sh.

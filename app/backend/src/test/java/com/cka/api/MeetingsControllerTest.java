@@ -57,6 +57,7 @@ class MeetingsControllerTest {
     private static final UUID STAND_UP = UUID.fromString("01a29d36-9610-7000-8000-000000000002");
     private static final String PIPELINE = PipelineConfiguration.PIPELINE_ID;
     private static final Path FOLDER = temporaryFolder();
+    private static final String GONE = "The note cannot be opened. It was probably moved, renamed or deleted";
     private static final Path VAULT = FOLDER.resolve("vault");
 
     @LocalServerPort
@@ -273,9 +274,13 @@ class MeetingsControllerTest {
 
         Files.createDirectories(VAULT.resolve("Filed"));
         Files.move(file, VAULT.resolve("Filed/b.md"));
-        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
+        assertNotFound(note(), GONE + ", or the settings for notes were changed");
         Files.delete(VAULT.resolve("Filed/b.md"));
-        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
+        assertNotFound(note(), GONE + ", or the settings for notes were changed");
+
+        Files.writeString(VAULT.resolve(".cka-vault-id"), "this-one");
+        jdbc.update("UPDATE meeting SET page_store = 'markdown-vault:this-one'");
+        assertNotFound(note(), GONE);
     }
 
     @Test
@@ -323,6 +328,24 @@ class MeetingsControllerTest {
         assertNotFound(note(), "There is no note for meeting " + REFINEMENT);
     }
 
+    @Test
+    @DisplayName("While the notes cannot be reached a note is a 502, and not one that was deleted")
+    void unreachableNotes() throws Exception {
+        write(VAULT.resolve("c.md"), "Text\n");
+        noteIsAt("c.md");
+        var away = FOLDER.resolve("away");
+        Files.move(VAULT, away);
+        try {
+            var reply = note();
+
+            assertThat(reply.statusCode()).isEqualTo(502);
+            assertThat(json.readTree(reply.body()).path("detail").asString())
+                    .isEqualTo("CKA cannot reach its notes now. Try again later");
+        } finally {
+            Files.move(away, VAULT);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"../outside.md", "a/../../outside.md", "ABSOLUTE", "link.md", "linked/outside.md"})
     @DisplayName("A page ID that leads out of the vault is a 404, by path or by link, whatever the file holds")
@@ -334,7 +357,7 @@ class MeetingsControllerTest {
         linkIfMissing(VAULT.resolve("linked"), FOLDER);
         noteIsAt(pageId.equals("ABSOLUTE") ? outside.toString() : pageId);
 
-        assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
+        assertNotFound(note(), GONE + ", or the settings for notes were changed");
     }
 
     @ParameterizedTest

@@ -7,7 +7,7 @@ tickets, its implementations (PRD 7.2):
 |---|---|---|
 | [`capture`](capture/AGENTS.md) | `ContentListener` | `FolderWatcher` over a `MeetingSource`; Google Meet's (T09) or a local folder's (T24) |
 | [`llm`](llm/AGENTS.md) | `LlmProvider` | LangChain4j (T12) — **landed** |
-| [`knowledge`](knowledge/AGENTS.md) | `KnowledgeProvider` | Markdown vault (T06) — **landed** |
+| [`knowledge`](knowledge/AGENTS.md) | `KnowledgeProvider` | Markdown vault (T06), Confluence (T24) |
 | [`decision`](decision/AGENTS.md) | `DecisionProvider` | `QuestionDecisionProvider`, answered by Jev or by an LLM (T08) |
 | [`workitem`](workitem/AGENTS.md) | `WorkItemProvider`, `WorkItemMapper` | GitHub Issues (T13) — **landed** |
 | [`eventbus`](eventbus/AGENTS.md) | `EventBus` | RabbitMQ (T07) |

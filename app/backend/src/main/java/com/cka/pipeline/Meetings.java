@@ -6,15 +6,16 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
-import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.TriageStore;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** What CKA holds about one pipeline's meetings, for the web API and for assistants. It changes nothing. */
+@Slf4j
 @RequiredArgsConstructor
 public class Meetings {
 
@@ -28,26 +29,28 @@ public class Meetings {
     private final CapturedItems captured;
     private final FailedSteps failed;
 
-    /** A meeting's note, which holds its transcript. */
+    /** A meeting's note, which holds its transcript if the store keeps them. */
     public Note note(UUID chainId) {
         var page =
                 triage.page(pipelineId, chainId).orElseThrow(() -> unknown("There is no note for meeting " + chainId));
         var knowledge = Optional.ofNullable(providers.current(pipelineId).knowledge());
-        if (page.store() != null && !knowledge.map(store -> isIn(store, page)).orElse(false)) {
-            throw unknown("The note is where CKA kept notes before its settings changed, and it no longer looks there");
-        }
-        return knowledge
-                .flatMap(store -> store.read(pipelineId, page.id(), page.title()))
-                .map(markdown -> new Note(page.title(), markdown))
-                .orElseThrow(() -> unknown("The note cannot be opened. It was probably moved, renamed or deleted"));
-    }
-
-    /** Whether to look there. A store that cannot say is tried, and will say it cannot be read. */
-    private static boolean isIn(KnowledgeProvider store, TriageStore.Page page) {
         try {
-            return store.storeId().equals(page.store());
+            if (page.store() != null
+                    && knowledge
+                            .filter(store -> store.storeId().equals(page.store()))
+                            .isEmpty()) {
+                throw unknown(
+                        "The note is where CKA kept notes before its settings changed, and it no longer looks there");
+            }
+            return knowledge
+                    .flatMap(store -> store.read(pipelineId, page.id(), page.title()))
+                    .map(markdown -> new Note(page.title(), markdown))
+                    .orElseThrow(() -> unknown("The note cannot be opened. It was probably moved, renamed or deleted"
+                            // From before T24 nothing says which store a note is in.
+                            + (page.store() == null ? ", or the settings for notes were changed" : "")));
         } catch (UncheckedIOException e) {
-            return true;
+            log.warn("The notes cannot be reached: {}", e.getMessage());
+            throw new Refused(Refused.Why.STORE_FAILED, "CKA cannot reach its notes now. Try again later");
         }
     }
 

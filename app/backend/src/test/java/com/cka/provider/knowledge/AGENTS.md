@@ -1,4 +1,4 @@
-# `com.cka.provider.knowledge` — vault tests
+# `com.cka.provider.knowledge` — tests of the vault and of Confluence
 
 Tests for [`main/.../provider/knowledge`](../../../../../../main/java/com/cka/provider/knowledge/AGENTS.md).
 
@@ -7,9 +7,13 @@ Tests for [`main/.../provider/knowledge`](../../../../../../main/java/com/cka/pr
 | `KnowledgeContract` | What every store must do. Abstract: each store has a test that extends it |
 | `MarkdownVaultContractTest` | The same for the vault |
 | `MarkdownVaultKnowledgeProviderTest` | What is written, where, and what a hostile title cannot do |
+| `ConfluenceContractTest` | The same for Confluence, against `FakeConfluence` |
+| `ConfluenceKnowledgeProviderTest` | What is on a page and how it reads back, and what is asked of Confluence |
 | `StoreAcrossTheBusTest` | T06's acceptance criterion: an event in, a readable note and an event out |
 
-- **A real directory, via `@TempDir`.** Nothing is mocked because there is nothing to mock: the
+- **`FakeConfluence` follows the OpenAPI description**, and its rules for titles are assumed. It
+  proves nothing about how the real one treats our page body, its title rule or its trash.
+- **For the vault, a real directory, via `@TempDir`.** Nothing is mocked because there is nothing to mock: the
   whole of this provider is what it writes and where, so a stubbed filesystem would assert the
   test's own idea of the answer. A temp directory also makes the failure modes reachable — a
   vault that is a file rather than a folder is one line.

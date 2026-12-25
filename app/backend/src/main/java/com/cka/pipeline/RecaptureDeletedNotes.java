@@ -59,7 +59,7 @@ public class RecaptureDeletedNotes {
      */
     public void start() {
         checking.scheduleWithFixedDelay(this::reconcileOnce, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
-        log.info("Deleting a note will capture its meeting again");
+        log.info("Looking for deleted notes, whose meetings are captured again where that is on");
     }
 
     /**
@@ -99,7 +99,9 @@ public class RecaptureDeletedNotes {
             var knowledge = providers.current(pipelineId).knowledge();
             var everywhere = captured.stored();
             // Not asked before the first note, because until then the vault may not exist.
-            var here = knowledge == null || everywhere.isEmpty() ? null : knowledge.storeId();
+            var here = knowledge == null || !knowledge.deletingAsksAgain() || everywhere.isEmpty()
+                    ? null
+                    : knowledge.storeId();
             var stored = everywhere.stream()
                     .filter(note -> note.store().equals(here))
                     .collect(Collectors.toMap(StoredCapture::pageId, Function.identity()));

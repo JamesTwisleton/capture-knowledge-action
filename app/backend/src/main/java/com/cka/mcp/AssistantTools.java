@@ -224,8 +224,8 @@ class AssistantTools {
     @McpTool(
             name = "read_meeting_note",
             description = "Gives the whole note of one meeting, as Markdown: CKA's summary, then the transcript of"
-                    + " what everybody said. Use it for questions about what was discussed or decided. A long meeting"
-                    + " has a long note." + QUOTED,
+                    + " what everybody said, unless the team keeps transcripts out of its notes. Use it for"
+                    + " questions about what was discussed or decided. A long meeting has a long note." + QUOTED,
             generateOutputSchema = true,
             annotations =
                     @McpTool.McpAnnotations(

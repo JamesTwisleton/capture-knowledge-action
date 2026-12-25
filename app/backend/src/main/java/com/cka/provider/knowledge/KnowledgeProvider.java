@@ -22,7 +22,7 @@ public interface KnowledgeProvider extends Provider {
      * @param pageId {@link PageReference#id}, as {@link #store} returned it
      * @param title  the meeting's. A page from before T24 has only its file name for an ID, which may have
      *               been given to another meeting's page since
-     * @return empty if that page is not there any more
+     * @return empty if that page is not there any more, or cannot be opened. Throws if the whole store cannot be reached
      */
     Optional<String> read(String pipelineId, String pageId, String title);
 
@@ -33,8 +33,13 @@ public interface KnowledgeProvider extends Provider {
      */
     String storeId();
 
+    /** Whether somebody who deletes a page there is asking for its meeting again. */
+    default boolean deletingAsksAgain() {
+        return true;
+    }
+
     /**
-     * Those of these pages that somebody has deleted, which is how a person asks for a meeting again.
+     * Those of these pages that somebody has deleted.
      *
      * <p>Only those known to be: a page that may be behind something unreadable is left out. Throws if the
      * store cannot be reached.

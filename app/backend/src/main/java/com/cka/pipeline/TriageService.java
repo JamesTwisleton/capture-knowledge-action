@@ -455,6 +455,7 @@ public class TriageService {
             CONFLICT,
             NOT_CONFIGURED,
             TRACKER_FAILED,
+            STORE_FAILED,
             INVALID
         }
 
