@@ -14,5 +14,4 @@
   would mean rehearsing something else.
 - **The summary is written in advance, and the scores are a table** chosen to give the outcomes in the [meeting script](../../../docs/prd/meeting-script.md). So
   this proves the parts work together, and never that a real model would agree.
-- **The reset has no button yet,** so beat 11 sends the request behind it. When there is one, press it there.
 - **It is not the demo recording.** That is T21, and James's.

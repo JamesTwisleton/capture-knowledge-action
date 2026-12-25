@@ -39,12 +39,6 @@ async function picture(name: string, of: Page | Locator = page) {
 const part = (name: string) => page.getByRole('region', { name, exact: true });
 const card = (name: string, where = 'Waiting for an answer') => part(where).getByRole('article', { name, exact: true });
 
-/** A long passage is cut until somebody asks for the rest. */
-async function showAll(where: string) {
-  const more = part(where).getByRole('button', { name: 'Show more' });
-  while (await more.count()) await more.first().click();
-}
-
 async function signIn() {
   await page.goto('/');
   await page.getByRole('link', { name: 'Sign in' }).click();
@@ -60,19 +54,12 @@ const gitHub = async (): Promise<GitHub> => (await fetch(`${STAND_INS}/state`)).
 const commentedOn = async () => [...new Set((await gitHub()).comments.map(({ issue }) => issue))].sort((a, b) => a - b);
 const closed = async () => (await gitHub()).issues.filter(({ state }) => state === 'closed').map(({ number }) => number);
 
-/** The way README's demo mode does it, as no page has a button for it yet. Once one does, press it here. */
-const reset = () =>
-  page.evaluate(async () => {
-    const backEnd = 'http://localhost:8080';
-    const me = await (await fetch(`${backEnd}/api/me`, { credentials: 'include' })).json();
-    const answer = await fetch(`${backEnd}/api/demo/reset`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json', 'X-CSRF-TOKEN': me.csrfToken },
-      body: JSON.stringify({ repository: 'acme/cka-demo' }),
-    });
-    return `${answer.status} ${await answer.text()}`;
-  });
+/** Presses the button on the status page, which must be open. */
+async function reset() {
+  await part('Demo').getByLabel('To confirm, type').fill('acme/cka-demo');
+  await part('Demo').getByRole('button', { name: 'Reset the demo' }).click();
+}
+const resetIsDone = () => expect(part('Demo').getByRole('status')).toHaveText(/^Done\./, { timeout: 200_000 });
 
 const useGitHubToken = (token: string) => {
   writeFileSync(at('data/secrets/cka.workitem.github.token'), token);
@@ -93,7 +80,8 @@ test.afterEach(async ({}, { status, expectedStatus }) => {
 test('0. Somebody signs in, and the demo is seeded', async () => {
   test.setTimeout(300_000);
   await signIn();
-  expect(await reset(), 'the reset that seeds the demo').toBe('204 ');
+  await reset();
+  await resetIsDone();
   closedInTheSeed = await closed();
   expect((await gitHub()).issues).toHaveLength(40);
 });
@@ -144,7 +132,6 @@ test('5. The triage list', async () => {
   for (const name of ['Close ticket 37', 'Close ticket 28', 'Comment on ticket 21', 'Comment on ticket 20']) {
     await expect(card(name)).toBeVisible();
   }
-  await showAll('Waiting for an answer');
   await picture('triage-list', part('Waiting for an answer'));
   // Before anything is closed, because a closed ticket gets no comment.
   await expect.poll(commentedOn).toEqual([23, 26, 28, 29, 31, 32, 34, 37]);
@@ -190,7 +177,6 @@ test('9. One mention is linked, another dismissed, and a suggestion says how man
   await page.goto('/triage');
   const mentions = part('Unmatched mentions').getByRole('article');
   await expect(mentions).not.toHaveCount(0);
-  await showAll('Unmatched mentions');
   const misheard = mentions.filter({ hasText: 'What about 61' });
   const lights = mentions.filter({ hasText: 'The council have had a ticket open' });
   await expect(misheard).toBeVisible();
@@ -238,9 +224,12 @@ test('11. A reset puts everything back', async () => {
   test.setTimeout(300_000);
   await page.goto('/');
 
-  expect(await reset(), 'CKA would only capture it again').toMatch(/^409 .*watched folder/);
+  await reset();
+  await expect(part('Demo').getByRole('alert'), 'CKA would only capture it again').toContainText('watched folder');
   await fetch(`${STAND_INS}/take-out`);
-  expect(await reset()).toBe('204 ');
+  await reset();
+  await resetIsDone();
+  await picture('reset-is-done', part('Demo'));
   expect(await commentedOn()).toEqual([]);
   expect(await closed()).toEqual(closedInTheSeed);
   await expect(meeting()).toHaveCount(0);

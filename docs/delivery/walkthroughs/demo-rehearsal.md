@@ -25,7 +25,6 @@ that Meet writes "37" in digits. Only the rehearsal with real accounts does (T22
 
 | Beat | What is missing | What the rehearsal does |
 |---|---|---|
-| 11, the reset | A button. There is only the request behind it | Sends that request. Whoever builds the button should make beat 11 press it |
 | Trust, told between 8 and 9 | An offer to close tickets automatically, or to stop. The page shows only how often people agreed | Nothing. The script now says "later" |
 
 **Said in the script, possible in CKA, and not performed:** following a decision back to the recording in Drive, switching
@@ -36,8 +35,6 @@ everybody out, so allow a minute for it, twice. And beat 11 needs the recording 
 
 **What performing it showed.** Not fixed here; each is a small ticket if you want it.
 
-- **A triage card can hide the words you are asked to judge.** It shows the first 300 letters of a passage of up to 1,000.
-  For tickets 20 and 21, "the photo thing" comes later, so press *Show more* in the demo before you accept.
 - CKA's comment gives the note as a long `file:///` address with `%20` for each space. It is hard to read on a ticket.
 - "What CKA did" says "Proposed COMMENT on 20", which reads like a log.
 
