@@ -600,6 +600,14 @@ class TrialModeTest {
                 .contains(
                         "{\"workItemId\":\"1\",\"type\":\"COMMENT\",\"withoutAsking\":true,\"confidence\":0.95}",
                         "{\"workItemId\":\"3\",\"type\":\"CLOSE\",\"withoutAsking\":false,\"confidence\":0.97}");
+        // The front end's tests are built against the example.
+        var example = JSON.readTree(Path.of("src/test/resources/api/trial.json"));
+        assertThat(JSON.readTree(browser.get("/api/trial").body()).propertyNames())
+                .containsExactlyElementsOf(example.propertyNames());
+        for (var place : List.of("", "/listed", "/wouldHaveDone/0")) {
+            assertThat(after.at(place).propertyNames())
+                    .containsExactlyElementsOf(example.at("/meetings/1" + place).propertyNames());
+        }
         assertThat(browser.post(path, "{\"tickets\":[]}").statusCode()).isEqualTo(409);
         assertThat(JSON.readTree(browser.get("/api/trial").body()).at("/meetings/0"))
                 .isEqualTo(after);

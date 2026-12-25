@@ -28,6 +28,8 @@ const ANSWERS = {
   'GET /api/suggestions': 'suggestions.json',
   'GET /api/thresholds': 'thresholds.json',
   'PUT /api/thresholds': 'thresholds.json',
+  'GET /api/trial': 'trial.json',
+  'PUT /api/trial': 'trial.json',
 };
 
 createServer(async (request, response) => {

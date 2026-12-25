@@ -33,7 +33,8 @@ export function Answers<T>({
   refresh,
   children,
 }: {
-  id?: number;
+  /** Goes into the braces of `ask`. */
+  id?: number | string;
   /** As the list last had it. */
   thing: T;
   /** Names the thing for a screen reader, which meets each button without its card. */
@@ -68,7 +69,7 @@ export function Answers<T>({
     setSaid(undefined);
     const [method, path] = ask.split(' ');
     try {
-      const reply = await request<T>(path.replace('{id}', `${id}`), body, NO_ANSWER_MS, method);
+      const reply = await request<T>(path.replace(/\{\w+\}/, `${id}`), body, NO_ANSWER_MS, method);
       setSaid(say(reply));
     } catch (e) {
       const unsure = e instanceof NoAccess ? '' : ' If it was carried out after all, this will say so soon.';

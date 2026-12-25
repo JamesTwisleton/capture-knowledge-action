@@ -238,6 +238,19 @@ class DemoResetTest {
     }
 
     @Test
+    @DisplayName("In a trial, no request is sent and nothing is deleted (T28)")
+    void refusesInATrial() {
+        needsRepair();
+        var note = aNoteFromTheDemo();
+        when(trial.isOn()).thenReturn(true);
+
+        assertThatThrownBy(this::reset).hasMessageContaining("trial mode is on");
+
+        assertThat(github.reads).isEmpty();
+        assertThat(note).exists();
+    }
+
+    @Test
     @DisplayName("The vault is checked again just before the wipe, so one that became the real one meanwhile is kept")
     void checksTheVaultAgain() {
         var before = folders.realData();

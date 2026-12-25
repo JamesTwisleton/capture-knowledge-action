@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 const PAGES = [
   { href: '/', label: 'Status' },
   { href: '/triage', label: 'Triage' },
+  { href: '/trial', label: 'Trial' },
 ];
 
 export function Nav() {

@@ -5,7 +5,7 @@ export type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
 
 const EVERYTHING: string[] = JSON.parse(readFileSync('../backend/src/test/resources/api/me.json', 'utf8')).may;
 const SETTINGS = ['prompts', 'suggestions', 'thresholds', 'work-items'];
-const APPROVING = ['actions/accept', 'actions/reject', 'actions/{id}/retry', 'captures/unstored/retry', 'failed-steps/{id}/retry'];
+const APPROVING = ['actions/accept', 'actions/reject', 'actions/{id}/retry', 'captures/unstored/retry', 'failed-steps/{id}/retry', 'trial/meetings/{chainId}/tickets'];
 
 /** What each may ask for today. The back end decides, so a test of the page may give somebody more, or less. */
 const may = (role: Role) =>
@@ -21,6 +21,7 @@ export const me = (role: Role, name = 'pat@example.com', more: string[] = []) =>
   role,
   may: [...may(role), ...more],
   csrfToken: `token of ${name}`,
+  trialMode: false,
 });
 
 export const signedInAs = (page: Page, role: Role, name?: string, more?: string[]) =>

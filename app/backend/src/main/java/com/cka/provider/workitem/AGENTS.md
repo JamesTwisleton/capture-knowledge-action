@@ -9,12 +9,15 @@ converts the provider's native items to and from the core `WorkItem`.
 | `GitHubIssueMapper`, `GitHubIssue` | GitHub's JSON to and from `WorkItem` |
 | `GitHubException` | Any failure, with GitHub's status, or `null` if there was no answer |
 | `MeetingComment` | The facts a comment states, with no formatting, for any tracker |
+| `TrialGate` | Stops every change while trial mode is on (T28) |
 | `CommentPolicy` | Builds one, and is the only place that decides whether it holds the excerpt |
 | `GitHubComment` | Writes one as Markdown, ending in the hidden marker |
 
 `CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) and `TriageService` (T15)
 call this package.
 
+- **Every provider puts `TrialGate` in its HTTP client**, which is what keeps a trial from changing a ticket. One whose
+  tracker changes things with a GET, or reads with a POST, needs its own rule there.
 - **Every work item provider ships a mapper** (PRD 7.9, a named extension point). Native types
   stay inside the provider; only `WorkItem` crosses into the core.
 - **Map both type fields.** The generic `WorkItemType` for the core to reason about, and the

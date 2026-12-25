@@ -107,6 +107,7 @@ class IdentityProviderSignInTest {
             entry("GET /api/meetings/{chainId}/chain", Role.VIEWER),
             entry("GET /api/meetings/{chainId}/note", Role.VIEWER),
             entry("GET /api/status", Role.VIEWER),
+            entry("GET /api/trial", Role.VIEWER),
             entry("GET /api/trust", Role.VIEWER),
             entry("GET /api/unmatched-mentions", Role.VIEWER),
             entry("POST /api/actions/accept", Role.APPROVER),
@@ -114,6 +115,7 @@ class IdentityProviderSignInTest {
             entry("POST /api/actions/{id}/retry", Role.APPROVER),
             entry("POST /api/captures/unstored/retry", Role.APPROVER),
             entry("POST /api/failed-steps/{id}/retry", Role.APPROVER),
+            entry("POST /api/trial/meetings/{chainId}/tickets", Role.APPROVER),
             entry("GET /actuator/flyway", Role.ADMINISTRATOR),
             entry("GET /api/prompts", Role.ADMINISTRATOR),
             entry("GET /api/suggestions", Role.ADMINISTRATOR),
@@ -126,7 +128,8 @@ class IdentityProviderSignInTest {
             entry("POST /api/prompts", Role.ADMINISTRATOR),
             entry("POST /api/unmatched-mentions/{id}/dismiss", Role.ADMINISTRATOR),
             entry("POST /api/unmatched-mentions/{id}/link", Role.ADMINISTRATOR),
-            entry("PUT /api/thresholds", Role.ADMINISTRATOR));
+            entry("PUT /api/thresholds", Role.ADMINISTRATOR),
+            entry("PUT /api/trial", Role.ADMINISTRATOR));
 
     @Test
     @DisplayName("Every endpoint is reached by the role it was given and those above it, and by nobody below")

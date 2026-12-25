@@ -4,6 +4,7 @@ import { Connection } from './connection';
 import './globals.css';
 import { Nav } from './nav';
 import { ForOnePerson, SignIn } from './sign-in';
+import { TrialBanner } from './trial-banner';
 
 export const metadata = {
   title: 'Capture-Knowledge-Action',
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </header>
         <main>
           <Aim>
+            <TrialBanner />
             <ForOnePerson>{children}</ForOnePerson>
           </Aim>
         </main>

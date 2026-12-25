@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Age } from '../../components/Age';
 import { Answers, type Choice } from '../../components/Answers';
 import { Passage, percent } from '../../components/ProposalCard';
-import { type Mention, request, type Ticket, useMay } from '../../lib/api';
+import { type Mention, request, type Ticket, useMay, useMe } from '../../lib/api';
 import { useKept } from '../../lib/use-kept';
 
 const LINK = 'POST /api/unmatched-mentions/{id}/link';
@@ -45,6 +45,7 @@ function Card({
   const [ticket, setTicket] = useState('');
   const select = useRef<HTMLSelectElement>(null);
   const may = useMay();
+  const trialMode = useMe()?.trialMode;
   const from = meetingTitle ?? 'a meeting CKA could not record';
   const ask = tickets.reading ? 'Reading the open tickets…' : 'Link to a ticket…';
   useEffect(() => {
@@ -65,8 +66,9 @@ function Card({
       ask: LINK,
       label: 'Link',
       look: 'primary',
-      means:
-        'CKA comments on the ticket at once, with a link to the meeting’s note, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
+      means: trialMode
+        ? 'CKA records your answer, and comments on nothing while trial mode is on. This cannot be undone.'
+        : 'CKA comments on the ticket at once, with a link to the meeting’s note, unless it has commented there about this meeting. No AI model is asked. This cannot be undone.',
       body: { workItemId: ticket },
       disabled: !ticket,
     });

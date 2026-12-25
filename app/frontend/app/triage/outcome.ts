@@ -14,6 +14,8 @@ export function outcome({ state, type, error, decidedBy }: Action) {
       return `Failed: ${error}. ${decidedBy ? `Accepted${by}.` : 'CKA decided this by itself.'}`;
     case 'REJECTED':
       return `Rejected${by}. Nothing was done to the ticket.`;
+    case 'ACCEPTED_IN_TRIAL':
+      return `Accepted${by}. This meeting is part of a trial, so nothing is ever posted.`;
     case 'DISMISSED':
       return 'Failed, then dismissed.';
   }

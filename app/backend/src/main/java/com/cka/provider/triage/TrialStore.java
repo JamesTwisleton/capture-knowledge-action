@@ -36,7 +36,7 @@ public class TrialStore {
     public Mode mode() {
         return jdbc
                 .query(
-                        "SELECT * FROM trial_mode",
+                        "SELECT * FROM trial_mode WHERE id = 1",
                         (row, n) -> new Mode(
                                 row.getBoolean("is_on"),
                                 Instant.ofEpochMilli(row.getLong("changed_at")),

@@ -10,6 +10,9 @@ holds the ticket and the passage only as words, so it cannot answer "what is wai
 | Filled by | [`TriageRecorder`](../../pipeline/TriageRecorder.java), from the bus |
 | Read by | T15's endpoints. The records here **are** their JSON; the examples in `src/test/resources/api` are the contract, and `TriageRecorderTest` compares the two |
 
+- **`TrialStore` (T28) keeps the trial**: whether it is on, which meetings were in one, and what people say they discussed.
+  A meeting captured again has a new chain, so its title says whether it was in one, as a rejected comment's does.
+  Deleting a meeting has to delete its `trial_answer` too.
 - **There is no interface**, as with `SqlThresholds`: nobody substitutes it, and it is always on.
 - **An event never changes what a person decided.** It may arrive twice or late, and a meeting cut off
   by a restart is judged again (T27). The row that exists wins, with one exception: an applied action replaces a

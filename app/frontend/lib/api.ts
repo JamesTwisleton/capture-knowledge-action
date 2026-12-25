@@ -62,8 +62,8 @@ export type Action = {
   provider: string;
   model: string;
   createdAt: string;
-  /** ACCEPTED is being carried out now. DISMISSED failed, and somebody gave it up. */
-  state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
+  /** ACCEPTED is being carried out now. DISMISSED failed, and somebody gave it up. ACCEPTED_IN_TRIAL is never carried out. */
+  state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED' | 'ACCEPTED_IN_TRIAL';
   error: string | null;
   /** Null when nobody has decided, or when CKA acted by itself. */
   decidedBy: string | null;
@@ -113,6 +113,22 @@ export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
 
+export type TrialMeeting = {
+  chainId: string;
+  title: string;
+  capturedAt: string;
+  /** What somebody who was there says was discussed, or null until they have. */
+  listed: { tickets: string[]; by: string; at: string } | null;
+  /** Null until then too. */
+  wouldHaveDone: { workItemId: string; type: Action['type']; withoutAsking: boolean; confidence: number }[] | null;
+};
+
+export type Trial = {
+  /** `changedAt` and `changedBy` are null if nobody ever switched it. */
+  mode: { on: boolean; changedAt: string | null; changedBy: string | null };
+  meetings: TrialMeeting[];
+};
+
 /** Who is signed in. */
 export type Me = {
   name: string;
@@ -121,6 +137,8 @@ export type Me = {
   /** Each request that the back end will not refuse them, such as "POST /api/actions/{id}/retry". */
   may: string[];
   csrfToken: string;
+  /** Whether CKA changes no ticket now. */
+  trialMode: boolean;
 };
 
 // Undefined until the back end has said, and null when nobody is signed in.

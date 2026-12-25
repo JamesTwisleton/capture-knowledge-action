@@ -22,6 +22,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
+| `trial.json` | `GET /api/trial`, and the reply to `PUT /api/trial`, which takes `{"on": true}`. One of its meetings is the reply to `POST /api/trial/meetings/{chainId}/tickets`, which takes `{"tickets": ["142"]}` | T28 |
 | `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
@@ -33,8 +34,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   failed, and a third meeting's note could not be written.
 - **Accepting several at once is for comments only.** A request naming a close and anything else is a 400
   and decides nothing. Rejecting has no such rule.
-- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED` or `DISMISSED`. Two have no
-  example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
+- **An action's `state`** is `PENDING`, `ACCEPTED`, `REJECTED`, `APPLIED`, `FAILED`, `DISMISSED` or `ACCEPTED_IN_TRIAL`. Three have no
+  example. `ACCEPTED_IN_TRIAL` means a person agreed, and nothing was or will be done to the ticket. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
   count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
 - **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
   that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, which is who approved it: the chain says who retried or dismissed, and an action that has not failed is left alone.
@@ -67,4 +68,6 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is
   Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
+- **`trial.json` is what the example would be with trial mode on.** `listed` and `wouldHaveDone` are null together, until
+  somebody who was in the meeting has listed its tickets, so that they cannot see CKA's answer first.
 - Everything is invented. Never paste in a real meeting, ticket or link.
