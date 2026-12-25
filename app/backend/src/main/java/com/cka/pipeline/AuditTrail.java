@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import com.cka.core.Action;
+import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.ChainId;
@@ -19,6 +20,7 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +44,8 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public class AuditTrail {
+
+    private static final String FROM = " from ";
 
     private final AuditStore audit;
     private final EventBus bus;
@@ -159,6 +163,68 @@ public class AuditTrail {
                 .build());
     }
 
+    /** An administrator deleted this meeting: its steps stay, without what was said. Once, however often it is done. */
+    public void meetingDeleted(String pipelineId, UUID chainId, String human) {
+        audit.rewriteDetails(chainId, AuditTrail::withoutWords);
+        if (audit.chain(chainId).stream().noneMatch(entry -> entry.step() == AuditStep.MEETING_DELETED)) {
+            audit.record(entry(pipelineId, chainId, AuditStep.MEETING_DELETED)
+                    .detail("Deleted the meeting's words from the notes and the database")
+                    .decider(Decider.human(human))
+                    .build());
+        }
+    }
+
+    /**
+     * What somebody said, and an error, which can repeat it, come last and after a colon. No default, so that a
+     * new step does not compile until somebody has decided.
+     */
+    private static String withoutWords(AuditEntry entry) {
+        return switch (entry.step()) {
+            case CONTENT_CAPTURED -> "Captured a meeting";
+            case KNOWLEDGE_STORED -> "Stored its note";
+            // Written two ways, and the older one had no colon.
+            case MENTION_UNMATCHED -> "May refer to a ticket that is not listed: removed";
+            case MENTION_LINKED,
+                    MENTION_DISMISSED,
+                    JUDGING_FAILED,
+                    STEP_DISMISSED,
+                    REQUEST_NOT_PROPOSED,
+                    ACTION_APPLIED,
+                    ACTION_DISMISSED,
+                    ACTION_FAILED -> entry.detail().replaceFirst("(?s): .*", ": removed");
+            case CONTENT_SUMMARISED,
+                    MENTIONS_IGNORED,
+                    STEP_RETRIED,
+                    COMMENTS_HELD_BACK,
+                    ACTION_PROPOSED,
+                    ACTION_ACCEPTED,
+                    ACTION_REJECTED,
+                    ACTION_RETRIED,
+                    THRESHOLD_CHANGED,
+                    MEETING_DELETED -> entry.detail();
+        };
+    }
+
+    /** How the entry about capturing a meeting begins. */
+    static String captured(String title) {
+        return "Captured \"" + title + "\"" + FROM;
+    }
+
+    /** The title in such an entry, unless its meeting was deleted. */
+    static Optional<String> titleIn(String detail) {
+        var end = detail.lastIndexOf("\"" + FROM);
+        return end < 0 ? Optional.empty() : Optional.of(detail.substring("Captured \"".length(), end));
+    }
+
+    /** The tickets this meeting put a comment on, or may have: one that failed can have arrived. */
+    List<String> commentedOn(UUID chainId) {
+        return audit.chain(chainId).stream()
+                .filter(entry -> entry.actionType() == ActionType.COMMENT)
+                .filter(entry -> entry.step() == AuditStep.ACTION_APPLIED || entry.step() == AuditStep.ACTION_FAILED)
+                .map(entry -> entry.detail().replaceFirst("(?s)^.*? on ", "").replaceFirst("(?s): .*", ""))
+                .toList();
+    }
+
     private static String inWords(String step) {
         return switch (step) {
             case "summarise" -> "summarising the meeting";
@@ -220,8 +286,7 @@ public class AuditTrail {
         return switch (event) {
             case ContentCaptured e ->
                 entry(e, AuditStep.CONTENT_CAPTURED)
-                        .detail("Captured \"" + e.content().title() + "\" from "
-                                + e.content().sourceUri())
+                        .detail(captured(e.content().title()) + e.content().sourceUri())
                         .build();
             case ContentSummarised e ->
                 entry(e, AuditStep.CONTENT_SUMMARISED)

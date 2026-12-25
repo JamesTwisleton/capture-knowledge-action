@@ -277,6 +277,7 @@
                         <cka.provider.decision>none</cka.provider.decision>
                         <cka.provider.workitem>none</cka.provider.workitem>
                         <cka.vault.path>${project.build.directory}/test-vault</cka.vault.path>
+                        <cka.deleted-meetings.file>${project.build.directory}/test-deleted/meetings.tsv</cka.deleted-meetings.file>
                     </systemPropertyVariables>
                     <!-- Off even where app/.env turns it on, as it can inside the container (T19). -->
                     <environmentVariables>

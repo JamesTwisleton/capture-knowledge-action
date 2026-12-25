@@ -1,5 +1,6 @@
 package com.cka.provider.capture;
 
+import com.cka.provider.triage.DeletedMeetings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -72,25 +73,37 @@ public class SqlCapturedItems implements CapturedItems {
         jdbc.update("DELETE FROM captured_item WHERE pipeline_id = ? AND title = ?", pipelineId, title);
     }
 
+    /** A deleted meeting counts, or its files would bring it back at the next poll. */
     @Override
     public boolean alreadyCaptured(String title) {
-        var count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM captured_item WHERE pipeline_id = ? AND title = ?",
-                Integer.class,
-                pipelineId,
-                title);
-        return count != null && count > 0;
+        return !jdbc.queryForList(
+                        """
+                        SELECT 1 FROM captured_item WHERE pipeline_id = ? AND title = ?
+                        UNION SELECT 1 FROM deleted_meeting WHERE pipeline_id = ? AND fingerprint = ?""",
+                        Integer.class,
+                        pipelineId,
+                        title,
+                        pipelineId,
+                        DeletedMeetings.fingerprint(pipelineId, title))
+                .isEmpty();
     }
 
-    /** The primary key decides between two polls that both read a title as new. */
+    /**
+     * The primary key decides between two polls that both read a title as new. The meeting may also have been
+     * deleted while its files were being read.
+     */
     @Override
     public boolean remember(String title) {
         return jdbc.update(
-                        "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, ?)"
-                                + " ON CONFLICT (pipeline_id, title) DO NOTHING",
+                        """
+                        INSERT INTO captured_item (pipeline_id, title, captured_at) SELECT ?, ?, ?
+                        WHERE NOT EXISTS (SELECT 1 FROM deleted_meeting WHERE pipeline_id = ? AND fingerprint = ?)
+                        ON CONFLICT (pipeline_id, title) DO NOTHING""",
                         pipelineId,
                         title,
-                        Instant.now(clock).toEpochMilli())
+                        Instant.now(clock).toEpochMilli(),
+                        pipelineId,
+                        DeletedMeetings.fingerprint(pipelineId, title))
                 > 0;
     }
 }

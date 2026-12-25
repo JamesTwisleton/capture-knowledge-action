@@ -14,7 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 
 /**
- * The demo's own database and vault, and the only thing that deletes local data.
+ * The demo's own database and vault, and the only thing that deletes a whole one.
  *
  * <p>{@link #afterEveryCheck} is the only way to get one. It trusts no setting: SQLite says which file it
  * has open, links are followed to where they really lead, and data that reset did not mark is refused.

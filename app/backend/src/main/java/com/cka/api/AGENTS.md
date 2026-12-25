@@ -44,3 +44,5 @@ The paths are in [T15's brief](../../../../../../../../docs/delivery/briefs/T15.
   Boot's JSON: none has a `detail`.
 - **Tested over a real port** with the JDK's HTTP client, as `HealthEndpointTest` is, which
   avoids the test-autoconfigure modules Spring Boot 4 rearranged.
+- **`DeletedMeetingsController` takes a title and not a chain ID**, the one exception to the rule above: a
+  meeting captured twice has two chains, and both have to go. The title never reaches a path.

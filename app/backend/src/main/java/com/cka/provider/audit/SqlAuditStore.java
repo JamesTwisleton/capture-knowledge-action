@@ -9,6 +9,7 @@ import com.cka.provider.ProviderHealth;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,12 @@ public class SqlAuditStore implements AuditStore {
     @Override
     public void record(AuditEntry entry) {
         entries.save(AuditEntryRow.of(entry));
+    }
+
+    @Override
+    public void rewriteDetails(UUID chainId, Function<AuditEntry, String> detail) {
+        entries.findByChainIdOrderByIdAsc(chainId.toString())
+                .forEach(row -> entries.save(row.withDetail(detail.apply(row.toEntry()))));
     }
 
     @Override

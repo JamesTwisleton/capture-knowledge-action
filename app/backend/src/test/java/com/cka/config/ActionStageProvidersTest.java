@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.MeetingDeletion;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
@@ -20,6 +21,7 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.triage.DeletedMeetings;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -97,6 +99,9 @@ class ActionStageProvidersTest {
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
+                .withBean(
+                        MeetingDeletion.class,
+                        () -> new MeetingDeletion("default", mock(DeletedMeetings.class), null, null, null))
                 .withBean(Clock.class, Clock::systemUTC);
     }
 }

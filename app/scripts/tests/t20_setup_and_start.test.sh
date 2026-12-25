@@ -21,7 +21,7 @@ fresh() {
   cp setup.sh start.sh .env.example docker-compose.yml "$app/"
   cat >"$app/scripts/google-consent.sh" <<'SH'
 #!/bin/sh
-[ -d data/db ] && [ -d data/vault ] && [ -d data/demo ] || exit 1   # or Docker makes them, on Linux as root
+[ -d data/db ] && [ -d data/vault ] && [ -d data/demo ] && [ -d data/deleted ] || exit 1   # or Docker makes them, on Linux as root
 echo asked >>consent-log
 printf 1//made-up-token >data/secrets/cka.capture.google-drive.refresh-token
 SH
@@ -200,7 +200,7 @@ echo "$*" >>asked
 case "$*" in
   *printenv*) echo none ;;
   "volume rm"*) exit 1 ;;   # CKA must start even so
-  "compose up"*) [ -d data/db ] && [ -d data/vault ] && [ -d data/demo ] || echo "no data folders"; [ -z "$fail" ] ;;
+  "compose up"*) [ -d data/db ] && [ -d data/vault ] && [ -d data/demo ] && [ -d data/deleted ] || echo "no data folders"; [ -z "$fail" ] ;;
 esac
 SH
 start() { (cd "$app" && PATH="$tmp/bin:$PATH" ./start.sh) >"$app/shown" 2>&1; }

@@ -103,6 +103,7 @@ class SecurityConfiguration {
                 .requestMatchers(
                         GET,
                         "/actuator/flyway",
+                        "/api/deleted-meetings",
                         "/api/prompts",
                         "/api/suggestions",
                         "/api/thresholds",
@@ -111,6 +112,7 @@ class SecurityConfiguration {
                 .requestMatchers(
                         POST,
                         "/api/actions/{id}/dismiss",
+                        "/api/deleted-meetings",
                         "/api/demo/reset",
                         "/api/failed-steps/{id}/dismiss",
                         "/api/failed-steps/{id}/switch",

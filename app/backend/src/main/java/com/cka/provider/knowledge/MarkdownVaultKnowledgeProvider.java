@@ -24,12 +24,15 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -126,6 +129,12 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     /** Prefixed, because a person's own {@code pipeline} property would make the note seem deleted. */
     private static final String PIPELINE_PROPERTY = "cka-pipeline";
 
+    /** Written on every note, and by nothing else. */
+    private static final String SUMMARISED_BY = "summarised-by";
+
+    /** How the name of a note begins while it is being written. One cut off then is left behind. */
+    private static final String UNFINISHED = ".cka-writing-";
+
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
 
@@ -208,7 +217,80 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     @Override
     public StoredTitles storedTitles(String pipelineId) {
         var titles = new HashSet<String>();
-        var unreadable = new HashSet<Path>();
+        var unreadable = readNotes(false, (_, properties) -> {
+            if (isAbout(properties, pipelineId)) {
+                titles.add(String.valueOf(properties.get("title")));
+            }
+        });
+        unreadable.forEach((path, why) ->
+                log.warn("Could not read {}, so deleted notes go unnoticed until it is fixed: {}", path, why));
+        return new StoredTitles(Set.copyOf(titles), unreadable.isEmpty());
+    }
+
+    /**
+     * Hidden folders too: Obsidian moves a note somebody deletes to {@code .trash}. Only a note with
+     * a property that CKA writes, because a person's own may have the same title.
+     */
+    @Override
+    public DeletedPages delete(String pipelineId, String title) {
+        var notes = new ArrayList<Path>();
+        var left = new ArrayList<String>();
+        var emptyNote = filenameFor(title).replaceFirst("\\.md$", "");
+        var unreadable = readNotes(true, (note, properties) -> {
+            // CKA claims a name with an empty note, and may have been cut off then.
+            var claimed = note.getFileName().toString().startsWith(emptyNote)
+                    && note.toFile().length() == 0;
+            if (claimed || isAbout(properties, pipelineId) && title.equals(String.valueOf(properties.get("title")))) {
+                if (isOurs(note, properties)) {
+                    notes.add(note);
+                } else {
+                    left.add(vault.relativize(note).toString());
+                }
+            }
+        });
+        left.addAll(unreadable.keySet());
+        var deleted = 0;
+        try {
+            for (var note : notes) {
+                // Two paths can lead to one note, so it may be gone already.
+                if (Files.deleteIfExists(note)) {
+                    deleted++;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not delete a note from the vault at " + vault, e);
+        }
+        return new DeletedPages(deleted, left);
+    }
+
+    /** Whether CKA wrote it, and it is in the vault itself and not behind a link that leads out. */
+    private boolean isOurs(Path note, Map<?, ?> properties) {
+        try {
+            return properties.containsKey(SUMMARISED_BY) && note.toRealPath().startsWith(vault.toRealPath());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public Set<String> writtenTitles(String pipelineId) {
+        var titles = new HashSet<String>();
+        readNotes(true, (note, properties) -> {
+            if (isAbout(properties, pipelineId) && isOurs(note, properties)) {
+                titles.add(String.valueOf(properties.get("title")));
+            }
+        });
+        return titles;
+    }
+
+    /**
+     * Shows {@code reader} the properties of every note that has any.
+     *
+     * @param all whether to look in hidden folders as well, and at notes CKA was cut off while writing
+     * @return why each path that could not be read was not, by its place in the vault
+     */
+    private Map<String, String> readNotes(boolean all, BiConsumer<Path, Map<?, ?>> reader) {
+        var unreadable = new TreeMap<String, String>();
         try {
             // Links followed, because a vault or a folder in it may be one, and a note filed into
             // a folder that is not entered would read as deleted.
@@ -216,7 +298,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                     vault, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
                         @Override
                         public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) {
-                            return isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                            return !all && isHidden(folder) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                         }
 
                         @Override
@@ -226,12 +308,15 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                             if (attributes.isSymbolicLink()) {
                                 return visitFileFailed(file, new NoSuchFileException(file + " leads nowhere"));
                             }
-                            if (file.toString().endsWith(".md") && Files.isRegularFile(file)) {
+                            var isNote = file.toString().endsWith(".md")
+                                    || all && file.getFileName().toString().startsWith(UNFINISHED);
+                            if (isNote && Files.isRegularFile(file)) {
                                 try {
-                                    var title = titleOf(file, pipelineId);
-                                    if (title != null) {
-                                        titles.add(title);
+                                    var properties = propertiesOf(file);
+                                    if (properties.isEmpty() && !file.toString().endsWith(".md")) {
+                                        throw new IOException("it was cut off before its properties");
                                     }
+                                    reader.accept(file, properties);
                                 } catch (IOException | YAMLException e) {
                                     couldNotRead(file, e);
                                 }
@@ -245,7 +330,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                                 throw e;
                             }
                             // A link back to a folder already being read hides nothing.
-                            if (!isHidden(path) && !(e instanceof FileSystemLoopException)) {
+                            if ((all || !isHidden(path)) && !(e instanceof FileSystemLoopException)) {
                                 couldNotRead(path, e);
                             }
                             return FileVisitResult.CONTINUE;
@@ -257,17 +342,13 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                         }
 
                         private void couldNotRead(Path path, Exception e) {
-                            unreadable.add(path);
-                            log.warn(
-                                    "Could not read {}, so deleted notes go unnoticed until it is fixed: {}",
-                                    vault.relativize(path),
-                                    e.getMessage());
+                            unreadable.put(vault.relativize(path).toString(), String.valueOf(e.getMessage()));
                         }
                     });
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the vault at " + vault, e);
         }
-        return new StoredTitles(Set.copyOf(titles), unreadable.isEmpty());
+        return unreadable;
     }
 
     /**
@@ -279,7 +360,11 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     public Optional<String> read(String pipelineId, String pageId, String title) {
         try {
             var note = vault.resolve(pageId).toRealPath();
-            if (!note.startsWith(vault.toRealPath()) || !title.equals(titleOf(note, pipelineId))) {
+            if (!note.startsWith(vault.toRealPath())) {
+                return Optional.empty();
+            }
+            var properties = propertiesOf(note);
+            if (!isAbout(properties, pipelineId) || !title.equals(String.valueOf(properties.get("title")))) {
                 return Optional.empty();
             }
             var lines = new String(Files.readAllBytes(note), StandardCharsets.UTF_8)
@@ -298,34 +383,33 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     /**
-     * The front matter's {@code title}, or {@code null} for a note with no front matter or no
-     * title in it — somebody's own note — or for another pipeline's. Read as YAML rather than
+     * The front matter, or nothing for a note without any. Read as YAML rather than
      * matched as a line, because Obsidian rewrites the front matter whenever a property is edited
      * in its panel, and it writes a plain title unquoted.
      *
      * <p>Decoded leniently: the scan stops at a byte count, which can fall inside a character,
      * and a stray byte further down a transcript has nothing to do with the title.
      */
-    private String titleOf(Path note, String pipelineId) throws IOException {
+    private Map<?, ?> propertiesOf(Path note) throws IOException {
         String head;
         try (var in = Files.newInputStream(note)) {
             head = new String(in.readNBytes(FRONT_MATTER_SCAN_BYTES), StandardCharsets.UTF_8).replace("\uFEFF", "");
         }
         var lines = head.lines().toList();
         if (lines.isEmpty() || !lines.getFirst().strip().equals("---")) {
-            return null;
+            return Map.of();
         }
         var end = frontMatterEnd(lines);
         if (end < 0) {
-            return null;
+            return Map.of();
         }
         Object frontMatter = AS_TEXT.get().load(String.join("\n", lines.subList(1, end)));
-        if (frontMatter instanceof Map<?, ?> properties
-                && properties.get("title") != null
-                && pipelineId.equals(pipelineOf(properties))) {
-            return String.valueOf(properties.get("title"));
-        }
-        return null;
+        return frontMatter instanceof Map<?, ?> properties ? properties : Map.of();
+    }
+
+    /** Whether it is this pipeline's note about a meeting. Somebody's own usually has no title. */
+    private static boolean isAbout(Map<?, ?> properties, String pipelineId) {
+        return properties.get("title") != null && pipelineId.equals(pipelineOf(properties));
     }
 
     /** The line that closes the front matter, or -1. */
@@ -393,7 +477,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * write the moment this method's caller returns.
      */
     private Path writeToTempFile(String markdown) throws IOException {
-        var partial = Files.createTempFile(vault, ".cka-writing-", ".tmp");
+        var partial = Files.createTempFile(vault, UNFINISHED, ".tmp");
         makeReadable(partial);
         try (var channel = Files.newByteChannel(partial, StandardOpenOption.WRITE)) {
             channel.write(StandardCharsets.UTF_8.encode(markdown));
@@ -439,7 +523,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                 .append("source: ")
                 .append(yaml(content.sourceUri()))
                 .append('\n')
-                .append("summarised-by: ")
+                .append(SUMMARISED_BY + ": ")
                 .append(yaml(summary.producedBy().provider() + "/"
                         + summary.producedBy().model()))
                 .append('\n')

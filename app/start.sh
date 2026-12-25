@@ -6,7 +6,7 @@ cd "$(dirname "$0")"   # app/
 
 [ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
 # Left to Docker, on Linux these would belong to root, and CKA could not write to them.
-mkdir -p data/db data/vault data/demo
+mkdir -p data/db data/vault data/demo data/deleted
 
 docker compose build
 docker compose stop backend   # because it reads the keys only when it starts

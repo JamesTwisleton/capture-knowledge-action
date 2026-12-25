@@ -200,6 +200,11 @@ cka:
   vault:
     path: ${VAULT_PATH:../data/vault}
 
+  # Where CKA also records each deleted meeting, as a fingerprint, who and when, never the title. Keep it outside the database
+  # and the vault, and out of their backups: it is how CKA notices that a restored backup brought one back.
+  deleted-meetings:
+    file: ${DELETED_MEETINGS_PATH:../data/deleted/meetings.tsv}
+
   # How the folder watcher reaches Google Drive (T09). The client id and secret come from a
   # published Desktop-app OAuth client; the refresh token from running GoogleConsent once, which
   # ./app/setup.sh does through scripts/google-consent.sh.

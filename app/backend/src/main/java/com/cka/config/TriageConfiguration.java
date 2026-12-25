@@ -4,6 +4,7 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.Calibration;
 import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.FailedSteps;
+import com.cka.pipeline.MeetingDeletion;
 import com.cka.pipeline.Meetings;
 import com.cka.pipeline.TriageService;
 import com.cka.provider.PipelineProviders;
@@ -11,6 +12,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.FailedEvents;
+import com.cka.provider.triage.DeletedMeetings;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
@@ -75,6 +77,17 @@ class TriageConfiguration {
             FailedSteps failed) {
         return new Meetings(
                 PipelineConfiguration.PIPELINE_ID, triage, providers, auditStore.getIfAvailable(), captured, failed);
+    }
+
+    @Bean(initMethod = "start")
+    MeetingDeletion meetingDeletion(
+            DeletedMeetings deleted,
+            PipelineProviders providers,
+            ObjectProvider<AuditStore> auditStore,
+            Clock clock,
+            TransactionOperations transaction) {
+        return new MeetingDeletion(
+                PipelineConfiguration.PIPELINE_ID, deleted, providers, auditTrail(auditStore, clock), transaction);
     }
 
     @Bean

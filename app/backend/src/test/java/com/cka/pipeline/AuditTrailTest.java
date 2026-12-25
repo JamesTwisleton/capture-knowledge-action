@@ -29,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -285,6 +286,11 @@ class AuditTrailTest {
         @Override
         public void record(AuditEntry entry) {
             recorded.add(entry);
+        }
+
+        @Override
+        public void rewriteDetails(UUID chainId, Function<AuditEntry, String> detail) {
+            throw new UnsupportedOperationException("not what this test is about");
         }
 
         @Override

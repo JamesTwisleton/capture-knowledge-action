@@ -178,3 +178,8 @@ The rules and who chose them are in the [T23 brief](../../../../../../../../docs
   rule that a provider being down must not take the backend down still holds everywhere the
   degraded state can recover; this is the one place it cannot. A connection lost *after* startup
   does recover, because the bus declares its queues again.
+- **`MeetingDeletion` deletes a meeting, and is the last word on its events.** `guarding` wraps the bus. It also knows what every step is working on,
+  because deleting under a step that is running would let it write the words back. A new way to work on a meeting
+  that is not a subscription has to be covered by `DeletedMeetings.isBeingWorkedOn`.
+- **A new audit step has to say what is left of it when its meeting is deleted**, in `AuditTrail.withoutWords`. It
+  does not compile until it does. What somebody said goes last, after a colon.
