@@ -16,6 +16,7 @@ import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.WorkItemProvider;
 import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import java.lang.reflect.Method;
@@ -25,6 +26,7 @@ import java.lang.reflect.Type;
 import java.net.http.HttpRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -32,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -123,6 +127,7 @@ class McpSpecTest {
     @DisplayName("Every tool and every provider's shape is in it, as they are now")
     void theGeneratedPartsAreCurrent() throws Exception {
         var blocks = new LinkedHashMap<String, String>();
+        blocks.put("instructions", "> " + ask(McpSyncClient::getServerInstructions) + "\n");
         blocks.put("tools", offered().stream().map(McpSpecTest::describe).collect(Collectors.joining("\n")));
         SPECIFIED.forEach(provider -> blocks.put(
                 provider.getSimpleName(),
@@ -147,6 +152,15 @@ class McpSpecTest {
     }
 
     @Test
+    @DisplayName("Listening is still the one thing whose shape is written in this test")
+    void listeningHasNotChanged() {
+        assertThat(ContentListener.class.getDeclaredMethods())
+                .extracting(Method::toGenericString)
+                .containsExactly("public abstract void " + ContentListener.class.getName() + ".listen("
+                        + Consumer.class.getName() + "<" + CapturedContent.class.getName() + ">)");
+    }
+
+    @Test
     @DisplayName("Every request of the web API is in its table, with a tool that exists or a reason there is none")
     void theTableOfRequestsIsComplete() throws Exception {
         var listed = new LinkedHashMap<String, String>();
@@ -157,32 +171,39 @@ class McpSpecTest {
                         .as(row.group(1) + " is listed once")
                         .isNull());
 
-        var served = requests.getHandlerMethods().keySet().stream()
-                .flatMap(request -> request.getPatternValues().stream()
+        var served = new ArrayList<String>();
+        requests.getHandlerMethods()
+                .keySet()
+                .forEach(request -> request.getPatternValues().stream()
                         .filter(path -> path.startsWith("/api/"))
-                        .flatMap(path -> request.getMethodsCondition().getMethods().stream()
-                                .map(method -> method + " " + path)));
-        assertThat(listed.keySet()).containsExactlyInAnyOrderElementsOf(served.toList());
+                        .forEach(path -> {
+                            var methods = request.getMethodsCondition().getMethods();
+                            assertThat(methods)
+                                    .as(path + " says which methods it answers")
+                                    .isNotEmpty();
+                            methods.forEach(method -> served.add(method + " " + path));
+                        }));
+        assertThat(listed.keySet()).containsExactlyInAnyOrderElementsOf(served);
 
-        var named = listed.values().stream()
-                .filter(cell -> !cell.startsWith("None. "))
-                .flatMap(cell -> {
-                    var names = Pattern.compile("`(\\w+)`")
-                            .matcher(cell)
-                            .results()
-                            .map(name -> name.group(1))
-                            .toList();
-                    assertThat(names)
-                            .as("a tool, or \"None. \" and why: " + cell)
-                            .isNotEmpty();
-                    return names.stream();
-                })
-                .collect(Collectors.toCollection(TreeSet::new));
+        var tools = offered().stream().map(Tool::name).toList();
+        var used = new TreeSet<String>();
+        listed.forEach((request, cell) -> {
+            var names = Pattern.compile("`(\\w+)`")
+                    .matcher(cell)
+                    .results()
+                    .map(name -> name.group(1))
+                    .toList();
+            assertThat(tools).as(request).containsAll(names);
+            if (!cell.startsWith("None. ")) {
+                assertThat(names)
+                        .as(request + " has a tool, or \"None. \" and why")
+                        .isNotEmpty();
+                used.addAll(names);
+            }
+        });
         // What only an assistant can do, because the web API has no search.
-        named.add("search_meeting_notes");
-        assertThat(named)
-                .containsExactlyInAnyOrderElementsOf(
-                        offered().stream().map(Tool::name).toList());
+        used.add("search_meeting_notes");
+        assertThat(used).containsExactlyInAnyOrderElementsOf(tools);
     }
 
     @Test
@@ -214,37 +235,41 @@ class McpSpecTest {
 
     /** What a client is told, in the order of their names. */
     private List<Tool> offered() {
+        return ask(client -> client.listTools().tools()).stream()
+                .sorted(Comparator.comparing(Tool::name))
+                .toList();
+    }
+
+    private <T> T ask(Function<McpSyncClient, T> question) {
         try (var client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
                         .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + KEY))
                         .build())
                 .build()) {
             client.initialize();
-            return client.listTools().tools().stream()
-                    .sorted(Comparator.comparing(Tool::name))
-                    .toList();
+            return question.apply(client);
         }
     }
 
     private static String describe(Tool tool) {
         var hints = tool.annotations();
-        return "#### `" + tool.name() + "`\n\n"
-                + (Boolean.TRUE.equals(hints.readOnlyHint())
-                        ? "Reads only. "
-                        : "Changes something. "
-                                + (Boolean.TRUE.equals(hints.idempotentHint())
-                                        ? "Safe to repeat. "
-                                        : "**Not safe to repeat.** "))
-                + tool.description() + "\n\n"
-                + schemas(
-                        json(JSON.writeValueAsString(tool.inputSchema())),
-                        json(JSON.writeValueAsString(tool.outputSchema())));
+        return "#### `%s`\n\n%s\n\nHints: `readOnlyHint` %s, `destructiveHint` %s, `idempotentHint` %s, `openWorldHint` %s.\n\n%s"
+                .formatted(
+                        tool.name(),
+                        tool.description(),
+                        hints.readOnlyHint(),
+                        hints.destructiveHint(),
+                        hints.idempotentHint(),
+                        hints.openWorldHint(),
+                        schemas(
+                                json(JSON.writeValueAsString(tool.inputSchema())),
+                                json(JSON.writeValueAsString(tool.outputSchema()))));
     }
 
     /** What this interface itself asks for, in the order of their names. */
     private static Stream<Method> operations(Class<? extends Provider> provider) {
         var shape = provider == ContentListener.class ? Listening.class : provider;
         return Arrays.stream(shape.getDeclaredMethods())
-                .filter(method -> Modifier.isAbstract(method.getModifiers()))
+                .filter(method -> !method.isSynthetic() && !Modifier.isStatic(method.getModifiers()))
                 .sorted(Comparator.comparing(Method::getName));
     }
 
