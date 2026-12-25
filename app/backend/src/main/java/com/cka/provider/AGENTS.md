@@ -36,7 +36,8 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 
 Each implementation declares a `ProviderFactory` bean: the name that chooses it, and how to build it from
 the settings (T25). It is always registered, and building it twice with different settings gives two
-providers. `ProvidersConfiguration` builds the ones the settings name.
+providers. `ProvidersConfiguration` builds the ones the settings name. What it reads must be listed
+in `PipelineSettings`, so that a version records it.
 
 ```java
 @Bean

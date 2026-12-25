@@ -101,14 +101,14 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A human accepting a proposal in triage, which is the final approval (PRD 9.1). */
-    public void accepted(ActionProposed proposal, String human) {
-        audit.record(decision(proposal, AuditStep.ACTION_ACCEPTED, "Accepted", human));
+    /** Somebody accepting a proposal in triage, which is the final approval (PRD 9.1). */
+    public void accepted(ActionProposed proposal, Decider by) {
+        audit.record(decision(proposal, AuditStep.ACTION_ACCEPTED, "Accepted", by));
     }
 
-    /** A human rejecting one. Recorded as fully as an accept: the trust ramp counts both. */
-    public void rejected(ActionProposed proposal, String human) {
-        audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", human));
+    /** Somebody rejecting one. Recorded as fully as an accept: the trust ramp counts both. */
+    public void rejected(ActionProposed proposal, Decider by) {
+        audit.record(decision(proposal, AuditStep.ACTION_REJECTED, "Rejected", by));
     }
 
     /**
@@ -130,32 +130,32 @@ public class AuditTrail {
                 .build());
     }
 
-    /** A person had a failed action tried again. */
-    public void retried(ActionProposed failed, String human) {
-        audit.record(decision(failed, AuditStep.ACTION_RETRIED, "Retried", human));
+    /** Somebody had a failed action tried again. */
+    public void retried(ActionProposed failed, Decider by) {
+        audit.record(decision(failed, AuditStep.ACTION_RETRIED, "Retried", by));
     }
 
-    /** A person gave a failed action up. @param error the failure they gave up on, which may say it was done */
-    public void dismissed(ActionProposed failed, String error, String human) {
+    /** Somebody gave a failed action up. @param error the failure they gave up on, which may say it was done */
+    public void dismissed(ActionProposed failed, String error, Decider by) {
         audit.record(about(failed, AuditStep.ACTION_DISMISSED, failed.action())
                 .detail(describe("Dismissed", failed.action()) + ", which had failed: " + error)
-                .decider(Decider.human(human))
+                .decider(by)
                 .build());
     }
 
-    /** A person had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
-    public void stepRetried(PipelineEvent given, String step, String provider, String human) {
+    /** Somebody had a failed step tried again. @param provider the one it was sent to instead, or {@code null} */
+    public void stepRetried(PipelineEvent given, String step, String provider, Decider by) {
         audit.record(entry(given, AuditStep.STEP_RETRIED)
                 .detail("Retried " + inWords(step) + (provider == null ? "" : ", with " + provider + " instead"))
-                .decider(Decider.human(human))
+                .decider(by)
                 .build());
     }
 
-    /** A person gave a failed step up. */
-    public void stepDismissed(String pipelineId, FailedEvent step, String human) {
+    /** Somebody gave a failed step up. */
+    public void stepDismissed(String pipelineId, FailedEvent step, Decider by) {
         audit.record(entry(pipelineId, step.chainId(), AuditStep.STEP_DISMISSED)
                 .detail("Gave up " + inWords(step.subscriber()) + ", which had failed: " + step.error())
-                .decider(Decider.human(human))
+                .decider(by)
                 .build());
     }
 
@@ -170,16 +170,16 @@ public class AuditTrail {
         };
     }
 
-    /** A person said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
-    public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, String human) {
-        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, human)
+    /** Somebody said which ticket an unmatched mention meant. It has no action type: that is the comment's. */
+    public void mentionLinked(String pipelineId, UnmatchedMention mention, String workItemId, Decider by) {
+        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_LINKED, by)
                 .detail("Linked to " + workItemId + ": \"" + mention.excerpt() + "\"")
                 .build());
     }
 
-    /** A person said an unmatched mention meant no ticket. */
-    public void mentionDismissed(String pipelineId, UnmatchedMention mention, String human) {
-        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_DISMISSED, human)
+    /** Somebody said an unmatched mention meant no ticket. */
+    public void mentionDismissed(String pipelineId, UnmatchedMention mention, Decider by) {
+        audit.record(verdict(pipelineId, mention, AuditStep.MENTION_DISMISSED, by)
                 .detail("Dismissed as no ticket: \"" + mention.excerpt() + "\"")
                 .build());
     }
@@ -208,12 +208,12 @@ public class AuditTrail {
     }
 
     private AuditEntry.AuditEntryBuilder verdict(
-            String pipelineId, UnmatchedMention mention, AuditStep step, String human) {
+            String pipelineId, UnmatchedMention mention, AuditStep step, Decider by) {
         return entry(pipelineId, mention.chainId(), step)
                 .producedBy(mention.scoredBy())
                 .confidence(mention.confidence())
                 .threshold(mention.threshold())
-                .decider(Decider.human(human));
+                .decider(by);
     }
 
     private AuditEntry entryFor(PipelineEvent event) {
@@ -284,10 +284,10 @@ public class AuditTrail {
      * judged, which is what makes the history answerable: "we proposed this at 0.81 and they said
      * no" is the data the trust ramp and the J5 suggestion are built on.
      */
-    private AuditEntry decision(ActionProposed proposal, AuditStep step, String verb, String human) {
+    private AuditEntry decision(ActionProposed proposal, AuditStep step, String verb, Decider by) {
         return about(proposal, step, proposal.action())
                 .detail(describe(verb, proposal.action()))
-                .decider(Decider.human(human))
+                .decider(by)
                 .build();
     }
 

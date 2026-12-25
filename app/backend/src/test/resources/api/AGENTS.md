@@ -37,7 +37,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   example. `DISMISSED` is a failure a person gave up on. It keeps its `error`, and a meeting's `actions` do not
   count it. `ACCEPTED` means CKA is doing it now, because a person accepted or retried it, usually for about a second.
 - **Retry and dismiss answer with the action as it now stands**, unless the request itself is refused. A retry
-  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, and an action that has not failed is left alone.
+  that failed again is a 200, `FAILED` with the new reason. Neither changes `decidedBy`, which is who approved it: the chain says who retried or dismissed, and an action that has not failed is left alone.
   "Retry all" is one request for each failure on the screen.
 - **A failed step is about a whole meeting**, or one entry in a list or the audit chain, and never about one ticket.
   Its `step` is `summarise`, `knowledge` (writing the note), `action` (judging), `audit` or `triage` (listing). Its
@@ -55,7 +55,9 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   `LOWER_THRESHOLD`, as `mentionFloor` for `RAISE_FLOOR`. `CHANGE_MODEL` has neither, and is done in the settings.
 - **Show a suggestion's `caution` beside it**, as it is. It says how weak the evidence is.
 - **A field is always present**, and `null` when it does not apply.
-- **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** A person may have retried it.
+- **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** Somebody may
+  have retried it. It is words to show, not an address to match: what an assistant decided says "an assistant for"
+  and the name, here and in the chain.
   A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
   had used up its automatic comments. A close always waits, however high its score.
 - **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with

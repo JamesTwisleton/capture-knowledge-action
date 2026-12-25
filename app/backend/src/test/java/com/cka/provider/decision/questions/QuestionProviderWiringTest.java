@@ -6,10 +6,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.cka.provider.PipelineSettings;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,7 +42,10 @@ class QuestionProviderWiringTest {
         context.withPropertyValues(
                         "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "cka.jev.api-key=" + jevKey)
                 .run(it -> {
-                    var other = new OtherQuestionProvider(it.getEnvironment(), _ -> mock(ChatModel.class)).find();
+                    var names = Map.of("llm", List.of("langchain4j"), "decision", List.of("langchain4j", "jev"));
+                    var other = new OtherQuestionProvider(
+                                    PipelineSettings.from(it.getEnvironment(), names), _ -> mock(ChatModel.class))
+                            .find();
 
                     assertThat(other.name()).isEqualTo(name);
                     if (needs == null) {
