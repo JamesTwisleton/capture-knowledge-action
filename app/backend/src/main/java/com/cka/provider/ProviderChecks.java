@@ -93,15 +93,7 @@ public class ProviderChecks {
 
     /** Checks whichever providers the pipeline has now. */
     final void follow(PipelineProviders pipelines) {
-        now = () -> {
-            var chosen = pipelines.current(PipelineConfiguration.PIPELINE_ID);
-            var four = new LinkedHashMap<String, Provider>();
-            four.put("knowledge", chosen.knowledge());
-            four.put("llm", chosen.llm());
-            four.put("decision", chosen.decision());
-            four.put("workitem", chosen.workItems());
-            return four;
-        };
+        now = () -> pipelines.current(PipelineConfiguration.PIPELINE_ID).byCapability();
         now.get().forEach(this::add);
     }
 

@@ -268,7 +268,7 @@ class LivePipelineTest {
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(before.workItems().tracker()).isEqualTo("github acme/shop");
 
-            pipeline.use(next, "sam@example.com");
+            pipeline.use(next, "sam@example.com", Runnable::run);
             assertThat(pipeline.current("default")).isSameAs(next);
             assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
             assertThat(seen).containsExactly(next);
@@ -289,13 +289,15 @@ class LivePipelineTest {
             pipeline.afterChange(() -> {
                 throw new IllegalStateException("No broker");
             });
-            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("No broker");
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
+                    .hasMessage("No broker");
             assertThat(pipeline.current("default")).isSameAs(before);
             verify(versions, never()).add(any(), any(), any(), eq("sam@example.com"));
 
             pipeline.afterChange(() -> {});
             doThrow(new IllegalStateException("Disk full")).when(versions).add(any(), any(), any(), any());
-            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
+                    .hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
         });
     }

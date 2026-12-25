@@ -14,12 +14,15 @@ import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.Verdicts;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Deciding needs no event bus, so these services are beans and not stages of the pipeline. */
 @Configuration
@@ -61,6 +64,28 @@ class TriageConfiguration {
                 transaction,
                 Executors.newSingleThreadExecutor(
                         Thread.ofPlatform().name("retry").daemon().factory()));
+    }
+
+    @Bean(initMethod = "failInterrupted", destroyMethod = "stop")
+    ConfigurationProposals configurationProposals(
+            LivePipeline pipeline,
+            ConfigurationVersions versions,
+            JdbcOperations jdbc,
+            JsonMapper json,
+            ObjectProvider<AuditStore> auditStore,
+            Clock clock,
+            TransactionOperations transaction) {
+        return new ConfigurationProposals(
+                pipeline,
+                versions,
+                jdbc,
+                json,
+                auditTrail(auditStore, clock),
+                clock,
+                transaction,
+                Executors.newSingleThreadExecutor(
+                        Thread.ofPlatform().name("settings").daemon().factory()),
+                Duration.ofSeconds(30));
     }
 
     @Bean

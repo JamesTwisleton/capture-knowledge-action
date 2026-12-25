@@ -19,6 +19,7 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.triage.UnmatchedMention;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -204,6 +205,14 @@ public class AuditTrail {
                                 .map(s -> ". CKA suggested it, from %d decisions in %d days"
                                         .formatted(s.decisions(), s.windowDays()))
                                 .orElse(". CKA had not suggested it"))
+                .build());
+    }
+
+    /** Names the settings and not their values, which the versions keep. */
+    public void settingsChanged(String pipelineId, Collection<String> settings, String proposedBy, String approvedBy) {
+        audit.record(entry(pipelineId, ChainId.next(), AuditStep.SETTINGS_CHANGED)
+                .decider(Decider.human(approvedBy))
+                .detail("Changed " + String.join(", ", settings) + ". Proposed by " + proposedBy)
                 .build());
     }
 

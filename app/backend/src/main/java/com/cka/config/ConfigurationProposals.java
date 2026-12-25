@@ -1,0 +1,390 @@
+package com.cka.config;
+
+import com.cka.core.Decider;
+import com.cka.pipeline.AuditTrail;
+import com.cka.pipeline.TriageService.Refused;
+import com.cka.pipeline.TriageService.Refused.Why;
+import com.cka.provider.ProviderHealth;
+import com.cka.provider.ProviderSet;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Changing the pipeline's settings while CKA runs (T25): somebody proposes, a person approves, CKA checks every
+ * connection, and only then uses them. Until that last step nothing has changed.
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class ConfigurationProposals {
+
+    private static final String ID = PipelineConfiguration.PIPELINE_ID;
+    private static final TypeReference<Map<String, String>> CHANGES = new TypeReference<>() {};
+
+    private static final String PROVIDER = "one of the providers CKA has, or none";
+    private static final String MODEL = "a model's name";
+    private static final String SECONDS = "a number of seconds from 1 to 9999";
+
+    /**
+     * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; where
+     * notes are kept, because every note there would look deleted (T24); and capture, which cannot change yet.
+     */
+    private static final Map<String, Allowed> ALLOWED = Map.of(
+            "cka.provider.llm", new Allowed(".*", PROVIDER),
+            "cka.provider.decision", new Allowed(".*", PROVIDER),
+            "cka.provider.workitem", new Allowed(".*", PROVIDER),
+            "cka.llm.model", new Allowed("[\\w.:-]{1,100}", MODEL),
+            "cka.llm.max-tokens", new Allowed("[1-9]\\d{0,5}", "a number from 1 to 999999"),
+            "cka.llm.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS),
+            "cka.jev.model", new Allowed("[\\w.:-]{1,100}", MODEL),
+            "cka.jev.timeout-seconds", new Allowed("[1-9]\\d{0,3}", SECONDS),
+            "cka.workitem.github.repository", new Allowed("[\\w.-]{1,100}/[\\w.-]{1,100}", "owner/name"),
+            "cka.comment.include-excerpt", new Allowed("true|false", "true or false"));
+
+    /** Apart, because {@code Map.of} takes ten. */
+    private static final Map<String, Allowed> ALLOWED_RULES = Map.of(
+            // No invisible characters: what a person approves is what they see.
+            "cka.decision.trigger-phrase",
+                    new Allowed("[\\p{L}\\p{M}\\p{N}\\p{P} ]{0,100}", "up to 100 letters, digits and punctuation"),
+            "cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999"));
+
+    private final LivePipeline pipeline;
+    private final ConfigurationVersions versions;
+    private final JdbcOperations jdbc;
+    private final JsonMapper json;
+    /** {@code null} if CKA keeps no audit trail, and then nothing can be approved. */
+    private final AuditTrail audit;
+
+    private final Clock clock;
+    private final TransactionOperations transaction;
+    /** Runs one approval at a time. */
+    private final ExecutorService worker;
+    /** For all the connections together. */
+    private final Duration limit;
+
+    private record Allowed(String pattern, String expected) {}
+
+    public enum State {
+        PROPOSED,
+        CHECKING,
+        LIVE,
+        FAILED,
+        DISCARDED
+    }
+
+    /** @param settings by name, and in that order */
+    public record InUse(int version, Instant since, String approvedBy, List<Setting> settings) {}
+
+    /**
+     * @param value   {@code null} for a secret
+     * @param isSet   whether it has a value, which is all CKA says about a secret
+     * @param choices the values it can have, or {@code null} if it is not a choice
+     */
+    public record Setting(
+            String name, String value, boolean secret, boolean isSet, boolean canBeProposed, List<String> choices) {}
+
+    /**
+     * @param outOfDate whether the settings in use have changed since, so that it can no longer be approved
+     * @param decidedBy who approved or discarded it
+     * @param reason    why it failed
+     */
+    public record Proposal(
+            long id,
+            State state,
+            List<Change> changes,
+            boolean outOfDate,
+            String proposedBy,
+            Instant proposedAt,
+            String decidedBy,
+            Instant decidedAt,
+            String reason) {}
+
+    /** @param from {@code null} if it had no value */
+    public record Change(String setting, String from, String to) {}
+
+    /** What was being checked when CKA stopped was not switched to. */
+    void failInterrupted() {
+        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = 'CKA stopped while it was checking'"
+                + " WHERE state = 'CHECKING'");
+    }
+
+    void stop() {
+        worker.shutdownNow();
+    }
+
+    public InUse inUse() {
+        var newest = versions.newest(ID).orElseThrow();
+        var settings = pipeline.current(ID).settings();
+        return new InUse(
+                newest.number(),
+                newest.madeAt(),
+                newest.madeBy(),
+                newest.settings().entrySet().stream()
+                        .map(setting -> {
+                            var name = setting.getKey();
+                            var secret = settings.isSecret(name);
+                            return new Setting(
+                                    name,
+                                    secret ? null : setting.getValue(),
+                                    secret,
+                                    !(secret ? settings.getProperty(name, "") : setting.getValue()).isBlank(),
+                                    allowed(name) != null,
+                                    allowed(name) == null ? null : pipeline.choices(name));
+                        })
+                        .toList());
+    }
+
+    /**
+     * Changes nothing, so an assistant may call it.
+     *
+     * @param changes the new value of each setting that should change, by the setting's name
+     */
+    public Proposal propose(Map<String, String> changes, Decider by) {
+        var newest = versions.newest(ID).orElseThrow();
+        var checked = new TreeMap<String, String>();
+        changes.forEach((name, value) -> {
+            var valid = valid(name, value);
+            if (!valid.equals(newest.settings().get(name))) {
+                checked.put(name, valid);
+            }
+        });
+        if (checked.isEmpty()) {
+            throw new Refused(Why.INVALID, "That changes nothing: CKA uses these settings already");
+        }
+        try {
+            pipeline.build(with(newest.settings(), checked));
+        } catch (IllegalStateException e) {
+            throw new Refused(Why.INVALID, "CKA could not work with these settings. " + e.getMessage());
+        }
+        var id = jdbc.queryForObject(
+                "INSERT INTO configuration_proposal (pipeline_id, based_on, changes, proposed_by, proposed_at, state)"
+                        + " VALUES (?, ?, ?, ?, ?, 'PROPOSED') RETURNING id",
+                Long.class,
+                ID,
+                newest.number(),
+                json.writeValueAsString(checked),
+                by.inWords(),
+                clock.millis());
+        return find(id);
+    }
+
+    /** The refusals name the setting and never repeat the value, which may be a key on the wrong line. */
+    private String valid(String name, String value) {
+        var allowed = allowed(name);
+        if (allowed == null) {
+            throw new Refused(
+                    Why.INVALID,
+                    "That includes a setting that cannot be proposed. These can: "
+                            + String.join(", ", canBeProposed()));
+        }
+        var choices = pipeline.choices(name);
+        var stripped = value == null ? null : value.strip();
+        var chosen = stripped == null || choices == null
+                ? stripped
+                : choices.stream()
+                        .filter(stripped::equalsIgnoreCase)
+                        .findFirst()
+                        .orElse(null);
+        if (chosen == null || !chosen.matches(allowed.pattern())) {
+            throw new Refused(
+                    Why.INVALID,
+                    name + " has to be "
+                            + (choices == null ? allowed.expected() : "one of: " + String.join(", ", choices)));
+        }
+        if (pipeline.current(ID).settings().looksLikeAKey(chosen)) {
+            throw new Refused(Why.INVALID, name + " holds what looks like a key, which may not be proposed");
+        }
+        return chosen;
+    }
+
+    private static Allowed allowed(String name) {
+        return ALLOWED.getOrDefault(name, ALLOWED_RULES.get(name));
+    }
+
+    private static List<String> canBeProposed() {
+        var names = new ArrayList<>(ALLOWED.keySet());
+        names.addAll(ALLOWED_RULES.keySet());
+        return names.stream().sorted().toList();
+    }
+
+    /** Newest first. */
+    public List<Proposal> newest(int limit) {
+        return select("pipeline_id = ? ORDER BY id DESC LIMIT ?", ID, limit);
+    }
+
+    public Proposal find(long id) {
+        return select("pipeline_id = ? AND id = ?", ID, id).stream()
+                .findFirst()
+                .orElseThrow(() -> new Refused(Why.UNKNOWN, "There is no proposal " + id));
+    }
+
+    /**
+     * Starts checking the connections, and switches if they all answer. {@link #find} says how it went. One that
+     * failed can be approved again, once whatever was wrong has been put right.
+     *
+     * @param person never an assistant: this is the one step it must not take
+     */
+    public Proposal approve(long id, String person) {
+        if (audit == null) {
+            throw new Refused(Why.NOT_CONFIGURED, "CKA keeps no audit trail, so it cannot record who approved this");
+        }
+        // One at a time, or two could each be based on the version the other replaces.
+        var claimed = jdbc.update("""
+                UPDATE configuration_proposal SET state = 'CHECKING', decided_by = ?, decided_at = ?, reason = NULL
+                WHERE pipeline_id = ? AND id = ? AND state IN ('PROPOSED', 'FAILED')
+                    AND based_on = (SELECT max(version) FROM pipeline_configuration
+                        WHERE pipeline_id = configuration_proposal.pipeline_id)
+                    AND NOT EXISTS (SELECT 1 FROM configuration_proposal other
+                        WHERE other.pipeline_id = configuration_proposal.pipeline_id AND other.state = 'CHECKING')""", person, clock.millis(), ID, id);
+        var proposal = find(id);
+        if (claimed == 0) {
+            throw new Refused(
+                    Why.CONFLICT,
+                    switch (proposal.state()) {
+                        case PROPOSED, FAILED ->
+                            proposal.outOfDate()
+                                    ? "The settings have changed since this was proposed. Propose it again"
+                                    : "CKA is checking another proposal. Wait until it has finished";
+                        case CHECKING -> "CKA is checking this one already";
+                        case LIVE -> "This was approved already";
+                        case DISCARDED -> "This was discarded. Propose it again";
+                    });
+        }
+        worker.execute(() -> checkAndSwitch(proposal, person));
+        return proposal;
+    }
+
+    /** Withdraws one that is not in use. An assistant may: it changes nothing. */
+    public Proposal discard(long id, Decider by) {
+        var discarded = jdbc.update(
+                "UPDATE configuration_proposal SET state = 'DISCARDED', decided_by = ?, decided_at = ?"
+                        + " WHERE pipeline_id = ? AND id = ? AND state IN ('PROPOSED', 'FAILED')",
+                by.inWords(),
+                clock.millis(),
+                ID,
+                id);
+        var proposal = find(id);
+        if (discarded == 0 && proposal.state() != State.DISCARDED) {
+            throw new Refused(
+                    Why.CONFLICT,
+                    proposal.state() == State.LIVE
+                            ? "This was approved already. To go back, propose the old settings"
+                            : "CKA is checking this one. Wait until it has finished");
+        }
+        return proposal;
+    }
+
+    private void checkAndSwitch(Proposal proposal, String person) {
+        try {
+            var changes = new TreeMap<String, String>();
+            proposal.changes().forEach(change -> changes.put(change.setting(), change.to()));
+            var next = pipeline.build(with(versions.newest(ID).orElseThrow().settings(), changes));
+            var problems = problems(next);
+            if (!problems.isEmpty()) {
+                fail(proposal.id(), String.join(". ", problems));
+                return;
+            }
+            pipeline.use(
+                    next,
+                    person,
+                    saveVersion -> transaction.executeWithoutResult(_ -> {
+                        saveVersion.run();
+                        jdbc.update("UPDATE configuration_proposal SET state = 'LIVE' WHERE id = ?", proposal.id());
+                        audit.settingsChanged(ID, changes.keySet(), proposal.proposedBy(), person);
+                    }));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // CKA is stopping. The next start says so.
+        } catch (Throwable e) { // An Error too, or it would say CHECKING for ever and block every other.
+            log.warn("Could not switch to proposal {}", proposal.id(), e);
+            // Without the message, which can come from any library and be about anything.
+            fail(
+                    proposal.id(),
+                    "CKA could not switch to these settings: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void fail(long id, String reason) {
+        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ?", reason, id);
+    }
+
+    /** What is wrong with each connection that does not work. All are asked at once. */
+    private List<String> problems(ProviderSet next) throws InterruptedException {
+        var asked = new LinkedHashMap<String, FutureTask<ProviderHealth>>();
+        next.byCapability().forEach((capability, provider) -> {
+            if (provider != null) {
+                var check = new FutureTask<>(provider::checkHealth);
+                asked.put(capability, check);
+                Thread.ofPlatform().daemon().name("check-" + capability).start(check);
+            }
+        });
+        var end = System.nanoTime() + limit.toNanos();
+        var problems = new ArrayList<String>();
+        for (var check : asked.entrySet()) {
+            var health = answer(check.getValue(), end - System.nanoTime());
+            if (!health.up()) {
+                problems.add(check.getKey() + ": " + health.detail());
+            }
+        }
+        return problems;
+    }
+
+    private ProviderHealth answer(FutureTask<ProviderHealth> check, long nanos) throws InterruptedException {
+        try {
+            return check.get(Math.max(0, nanos), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            return ProviderHealth.down("No answer in " + limit.toSeconds() + " seconds");
+        } catch (ExecutionException e) {
+            return ProviderHealth.down("The check failed", e.getCause());
+        }
+    }
+
+    private static Map<String, String> with(Map<String, String> settings, Map<String, String> changes) {
+        var all = new TreeMap<>(settings);
+        all.putAll(changes);
+        return all;
+    }
+
+    private List<Proposal> select(String where, Object... values) {
+        var byNumber = new TreeMap<Integer, Map<String, String>>();
+        versions.all(ID).forEach(version -> byNumber.put(version.number(), version.settings()));
+        return jdbc.query(
+                "SELECT * FROM configuration_proposal WHERE " + where, (row, _) -> proposal(row, byNumber), values);
+    }
+
+    private Proposal proposal(ResultSet row, TreeMap<Integer, Map<String, String>> versions) throws SQLException {
+        var state = State.valueOf(row.getString("state"));
+        var basedOn = row.getInt("based_on");
+        var before = versions.get(basedOn);
+        var decidedAt = row.getLong("decided_at");
+        return new Proposal(
+                row.getLong("id"),
+                state,
+                json.readValue(row.getString("changes"), CHANGES).entrySet().stream()
+                        .map(change -> new Change(change.getKey(), before.get(change.getKey()), change.getValue()))
+                        .toList(),
+                (state == State.PROPOSED || state == State.FAILED) && basedOn != versions.lastKey(),
+                row.getString("proposed_by"),
+                Instant.ofEpochMilli(row.getLong("proposed_at")),
+                row.getString("decided_by"),
+                decidedAt == 0 ? null : Instant.ofEpochMilli(decidedAt),
+                row.getString("reason"));
+    }
+}

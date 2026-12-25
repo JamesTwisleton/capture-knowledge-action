@@ -99,7 +99,8 @@ class ConfigurationVersions {
                 number == 1 ? "" : ". Changed: " + String.join(", ", changed(before, settings)));
     }
 
-    private Optional<Version> newest(String pipelineId) {
+    /** The one in use. */
+    Optional<Version> newest(String pipelineId) {
         return all(pipelineId).stream().findFirst();
     }
 

@@ -92,15 +92,28 @@ public final class PipelineSettings extends AbstractPropertyResolver {
     }
 
     private static void refuseSecret(String setting, String value, PropertyResolver installation) {
-        var holdsOne = SECRET.stream()
-                .map(secret -> secret(secret, installation).strip())
-                // A shorter one is no real key: perhaps a dummy value, used for several settings.
-                .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));
-        if (holdsOne || A_KEY.matcher(value).lookingAt()) {
+        if (looksLikeAKey(value, installation)) {
             throw new IllegalStateException(setting + " holds what looks like a key. CKA keeps this setting in its "
                     + "database, where no key may be. Correct it: it is in app/data/secrets/" + setting
                     + " if there is such a file, and otherwise in app/.env");
         }
+    }
+
+    private static boolean looksLikeAKey(String value, PropertyResolver installation) {
+        return A_KEY.matcher(value).lookingAt()
+                || SECRET.stream()
+                        .map(secret -> secret(secret, installation).strip())
+                        // A shorter one is no real key: perhaps a dummy value, used for several settings.
+                        .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));
+    }
+
+    /** Whether this is one of CKA's keys, or begins like one. No version may hold it. */
+    public boolean looksLikeAKey(String value) {
+        return looksLikeAKey(value, secrets);
+    }
+
+    public boolean isSecret(String setting) {
+        return SECRET.contains(setting);
     }
 
     private static String secret(String name, PropertyResolver installation) {
