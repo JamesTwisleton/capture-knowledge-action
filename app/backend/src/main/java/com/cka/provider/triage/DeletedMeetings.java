@@ -10,7 +10,9 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.stereotype.Component;
@@ -37,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Each deletion is also written to a file outside the database and the vault. A backup restored later
  * brings the meeting back and knows nothing of its deletion, and that file is how CKA can tell.
  */
+@Slf4j
 @Component
 public class DeletedMeetings {
 
@@ -53,10 +57,11 @@ public class DeletedMeetings {
             JdbcOperations jdbc,
             Clock clock,
             @Value("${cka.deleted-meetings.file}") String file,
-            @Value("${cka.demo.mode}") boolean demo) {
+            @Value("${cka.demo.mode}") String demoMode) {
         this.jdbc = jdbc;
         this.clock = clock;
-        this.file = demo ? null : Path.of(file).toAbsolutePath();
+        // It can be blank, which means no.
+        this.file = Boolean.parseBoolean(demoMode) ? null : Path.of(file).toAbsolutePath();
     }
 
     public static String fingerprint(String pipelineId, String title) {
@@ -144,12 +149,7 @@ public class DeletedMeetings {
             }
             jdbc.update("DELETE FROM meeting WHERE chain_id = ?", chain.toString());
         }
-        // The file last: a line for a meeting that was not deleted would keep a live one out.
-        chains.stream()
-                .map(chain -> new Row(chain.toString(), pipelineId, fingerprint, person, clock.millis()))
-                .filter(this::insert)
-                .toList()
-                .forEach(this::append);
+        chains.forEach(chain -> insert(new Row(chain, pipelineId, fingerprint, person, clock.millis())));
     }
 
     /** Deletes what a person could still act on, for meetings a restored database brought back. */
@@ -169,15 +169,73 @@ public class DeletedMeetings {
      * @throws UncheckedIOException if the file is there and cannot be read
      */
     public void readFile() {
-        if (file == null || Files.notExists(file)) {
+        inFile().forEach(this::insert);
+    }
+
+    /**
+     * Adds each deletion the file does not have, or all of them if it was lost. Call it only once a deletion is
+     * committed: one that was only in the file would be carried out by the next start.
+     *
+     * @throws UncheckedIOException if the file cannot be written
+     */
+    public void writeFile() {
+        if (file == null) {
             return;
         }
-        try (var lines = Files.lines(file)) {
-            lines.map(line -> line.split("\t", -1))
-                    // One cut off in the middle belongs to a deletion that failed, and was reported.
-                    .filter(fields -> fields.length == 5 && fields[4].matches("\\d+"))
-                    .map(fields -> new Row(fields[0], fields[1], fields[2], fields[3], Long.parseLong(fields[4])))
-                    .forEach(this::insert);
+        var known = inFile().stream().map(Row::chainId).collect(Collectors.toSet());
+        var missing = jdbc
+                .query(
+                        "SELECT * FROM deleted_meeting ORDER BY deleted_at",
+                        (row, _) -> new Row(
+                                UUID.fromString(row.getString("chain_id")),
+                                row.getString("pipeline_id"),
+                                row.getString("fingerprint"),
+                                row.getString("deleted_by"),
+                                row.getLong("deleted_at")))
+                .stream()
+                .filter(row -> !known.contains(row.chainId))
+                // The line break first, in case an earlier line was cut off.
+                .map(row -> "\n"
+                        + String.join(
+                                "\t",
+                                row.chainId.toString(),
+                                row.pipelineId,
+                                row.fingerprint,
+                                row.deletedBy,
+                                Instant.ofEpochMilli(row.deletedAt).toString()))
+                .collect(Collectors.joining());
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(
+                    file, missing, StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.SYNC);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not write which meetings were deleted, to " + file, e);
+        }
+    }
+
+    private List<Row> inFile() {
+        if (file == null || Files.notExists(file)) {
+            return List.of();
+        }
+        try {
+            var rows = new ArrayList<Row>();
+            for (var line : Files.readAllLines(file)) {
+                try {
+                    var fields = line.split("\t", -1);
+                    if (!line.isBlank()) {
+                        rows.add(new Row(
+                                UUID.fromString(fields[0]),
+                                fields[1],
+                                fields[2],
+                                fields[3],
+                                // A time that was cut off has no Z at its end, and is refused.
+                                Instant.parse(fields[4]).toEpochMilli()));
+                    }
+                } catch (IllegalArgumentException | IndexOutOfBoundsException | DateTimeException e) {
+                    log.warn("A line in {} is damaged, so CKA may not know of one deleted meeting", file);
+                }
+            }
+            return rows;
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read which meetings were deleted, from " + file, e);
         }
@@ -213,40 +271,16 @@ public class DeletedMeetings {
                 pipelineId));
     }
 
-    private boolean insert(Row row) {
-        return jdbc.update(
-                        "INSERT INTO deleted_meeting (chain_id, pipeline_id, fingerprint, deleted_by, deleted_at)"
-                                + " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-                        row.chainId,
-                        row.pipelineId,
-                        row.fingerprint,
-                        row.deletedBy,
-                        row.deletedAt)
-                > 0;
+    private void insert(Row row) {
+        jdbc.update(
+                "INSERT INTO deleted_meeting (chain_id, pipeline_id, fingerprint, deleted_by, deleted_at)"
+                        + " VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                row.chainId.toString(),
+                row.pipelineId,
+                row.fingerprint,
+                row.deletedBy,
+                row.deletedAt);
     }
 
-    /** Before the transaction ends, so that nothing is deleted without it. */
-    private void append(Row row) {
-        if (file == null) {
-            return;
-        }
-        // The line break first, in case an earlier line was cut off.
-        var line = "\n"
-                + String.join(
-                        "\t",
-                        row.chainId,
-                        row.pipelineId,
-                        row.fingerprint,
-                        row.deletedBy,
-                        String.valueOf(row.deletedAt));
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(
-                    file, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.SYNC);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not record the deletion in " + file, e);
-        }
-    }
-
-    private record Row(String chainId, String pipelineId, String fingerprint, String deletedBy, long deletedAt) {}
+    private record Row(UUID chainId, String pipelineId, String fingerprint, String deletedBy, long deletedAt) {}
 }

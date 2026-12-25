@@ -228,38 +228,50 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     }
 
     /**
-     * Hidden folders too: Obsidian moves a note somebody deletes to {@code .trash}. A person's own note may have
-     * the same title, so a note has to carry a property only CKA writes.
+     * Hidden folders too: Obsidian moves a note somebody deletes to {@code .trash}. Only a note with
+     * a property that CKA writes, because a person's own may have the same title.
      */
     @Override
     public DeletedPages delete(String pipelineId, String title) {
         var notes = new ArrayList<Path>();
+        var left = new ArrayList<String>();
         var unreadable = readNotes(true, (note, properties) -> {
-            if (isAbout(properties, pipelineId)
-                    && title.equals(String.valueOf(properties.get("title")))
-                    && properties.containsKey(SUMMARISED_BY)) {
-                notes.add(note);
+            if (isAbout(properties, pipelineId) && title.equals(String.valueOf(properties.get("title")))) {
+                if (properties.containsKey(SUMMARISED_BY)) {
+                    notes.add(note);
+                } else {
+                    left.add(vault.relativize(note).toString());
+                }
             }
         });
-        var notRead = new ArrayList<>(unreadable.keySet());
+        left.addAll(unreadable.keySet());
         var deleted = 0;
         try {
             for (var note : notes) {
                 // Two paths can lead to one note, so it may be gone already.
                 if (Files.exists(note) && !note.toRealPath().startsWith(vault.toRealPath())) {
-                    notRead.add(vault.relativize(note) + ", a link out of the vault");
+                    left.add(vault.relativize(note) + ", a link out of the vault");
                     continue;
                 }
-                if (Files.exists(note)) {
-                    Files.delete(note.toRealPath());
+                if (Files.deleteIfExists(note)) {
                     deleted++;
                 }
-                Files.deleteIfExists(note);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not delete a note from the vault at " + vault, e);
         }
-        return new DeletedPages(deleted, notRead);
+        return new DeletedPages(deleted, left);
+    }
+
+    @Override
+    public Set<String> writtenTitles(String pipelineId) {
+        var titles = new HashSet<String>();
+        readNotes(true, (_, properties) -> {
+            if (isAbout(properties, pipelineId) && properties.containsKey(SUMMARISED_BY)) {
+                titles.add(String.valueOf(properties.get("title")));
+            }
+        });
+        return titles;
     }
 
     /**

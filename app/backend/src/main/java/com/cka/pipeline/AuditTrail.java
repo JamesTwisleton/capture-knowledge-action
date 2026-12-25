@@ -182,8 +182,9 @@ public class AuditTrail {
         return switch (entry.step()) {
             case CONTENT_CAPTURED -> "Captured a meeting";
             case KNOWLEDGE_STORED -> "Stored its note";
-            case MENTION_UNMATCHED,
-                    MENTION_LINKED,
+            // Written two ways, and the older one had no colon.
+            case MENTION_UNMATCHED -> "May refer to a ticket that is not listed: removed";
+            case MENTION_LINKED,
                     MENTION_DISMISSED,
                     JUDGING_FAILED,
                     STEP_DISMISSED,

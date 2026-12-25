@@ -35,8 +35,15 @@ public interface KnowledgeProvider extends Provider {
      */
     DeletedPages delete(String pipelineId, String title);
 
-    /** @param notRead pages that could not be read, or are not this store's to delete. One may be this meeting's */
-    record DeletedPages(int deleted, List<String> notRead) {}
+    /** @param left pages that may be this meeting's, but could not be read or may not be this store's to delete */
+    record DeletedPages(int deleted, List<String> left) {}
+
+    /**
+     * The titles of the pages {@link #delete} would delete, so not of a page somebody else wrote.
+     *
+     * @throws java.io.UncheckedIOException if the store cannot be read
+     */
+    Set<String> writtenTitles(String pipelineId);
 
     /**
      * The titles this store currently holds a page for in one pipeline.

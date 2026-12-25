@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -119,14 +120,15 @@ public class MeetingDeletion {
             Set<UUID> chains;
             try {
                 chains = transaction.execute(_ -> deleteRows(title, person));
-            } catch (UncheckedIOException | DataAccessException | TransactionException e) {
+            } catch (DataAccessException | TransactionException e) {
                 log.warn("Could not delete a meeting", e);
                 throw new Refused(
                         Refused.Why.CONFLICT,
-                        "Nothing was deleted, because the deletion could not be recorded. CKA's log says why");
+                        "Nothing was deleted, because the database refused it. CKA's log says why");
             }
             // Only now: with the deletion recorded, a missing note does not make CKA capture the meeting again.
             var toCheck = new ArrayList<>(deleteNotes(title));
+            writeFile().ifPresent(toCheck::add);
             compact().ifPresent(toCheck::add);
             log.info("Deleted a meeting {}", chains);
             var tickets = chains.stream()
@@ -140,7 +142,7 @@ public class MeetingDeletion {
     private Set<UUID> deleteRows(String title, String person) {
         var chains = deleted.chains(pipelineId, title, AuditTrail.captured(title));
         if (chains.isEmpty()) {
-            if (!deleted.isCaptured(pipelineId, title) && !titlesInVault().contains(title)) {
+            if (!deleted.isCaptured(pipelineId, title) && !notesInVault().contains(title)) {
                 throw new Refused(Refused.Why.UNKNOWN, "There is no meeting with exactly this title");
             }
             // So that there is a chain to say who deleted it. Its own may be on an event still waiting.
@@ -149,7 +151,8 @@ public class MeetingDeletion {
         if (deleted.isBeingWorkedOn(chains) || isBeingWorkedOn(title, chains)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
-                    "CKA is working on this meeting now. Nothing was deleted. Try again when it has finished");
+                    "CKA is working on this meeting now. Nothing was deleted. Try again when it has finished."
+                            + " If this does not change, restart CKA first");
         }
         chains.forEach(chain -> audit.meetingDeleted(pipelineId, chain, person));
         deleted.delete(pipelineId, title, chains, person);
@@ -167,11 +170,22 @@ public class MeetingDeletion {
             if (pages.deleted() == 0) {
                 toCheck.add("CKA found no note with this title. Look for one whose title somebody changed");
             }
-            pages.notRead().forEach(page -> toCheck.add("CKA could not read " + page + ", which may be its note"));
+            pages.left().forEach(page -> toCheck.add("CKA did not delete " + page + ", which may be its note"));
             return toCheck;
         } catch (UncheckedIOException e) {
             log.warn("Could not delete the note of a deleted meeting", e);
             return List.of("CKA could not delete the meeting's note. Send this again when the vault can be written to");
+        }
+    }
+
+    private Optional<String> writeFile() {
+        try {
+            deleted.writeFile();
+            return Optional.empty();
+        } catch (UncheckedIOException e) {
+            log.warn("Could not record deletions outside the database", e);
+            return Optional.of("CKA could not record this outside the database, so it would not notice if a restored"
+                    + " backup brought the meeting back. Send this again");
         }
     }
 
@@ -196,10 +210,18 @@ public class MeetingDeletion {
      * it by accident, so what waited for a person goes at once. The rest is for an administrator to delete again.
      */
     public void start() {
-        deleted.readFile();
+        try {
+            deleted.readFile();
+        } catch (UncheckedIOException e) {
+            log.warn("CKA would not notice if a restored backup brought a deleted meeting back", e);
+        }
+        writeFile();
         deleted.deleteWaiting();
-        var back =
-                all().stream().filter(meeting -> meeting.cameBackAs() != null).count();
+        var back = all().stream()
+                .map(DeletedMeeting::cameBackAs)
+                .filter(Objects::nonNull)
+                .distinct()
+                .count();
         if (back > 0) {
             log.warn(
                     "{} deleted meetings are back, probably from a backup. GET /api/deleted-meetings lists them, and"
@@ -210,7 +232,7 @@ public class MeetingDeletion {
 
     /** Newest first. */
     public List<DeletedMeeting> all() {
-        var titles = new HashSet<>(titlesInVault());
+        var titles = new HashSet<>(notesInVault());
         deleted.capturesInAudit(pipelineId).stream()
                 .map(AuditTrail::titleIn)
                 .flatMap(Optional::stream)
@@ -219,12 +241,10 @@ public class MeetingDeletion {
     }
 
     /** None if the vault cannot be read. There is no vault before the first note. */
-    private Set<String> titlesInVault() {
+    private Set<String> notesInVault() {
         var knowledge = providers.current(pipelineId).knowledge();
         try {
-            return knowledge == null
-                    ? Set.of()
-                    : knowledge.storedTitles(pipelineId).titles();
+            return knowledge == null ? Set.of() : knowledge.writtenTitles(pipelineId);
         } catch (UncheckedIOException e) {
             log.warn("Could not look for deleted meetings in the vault", e);
             return Set.of();

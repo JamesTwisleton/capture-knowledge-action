@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
@@ -221,9 +222,11 @@ class MeetingDeletionTest {
                         .getBytes(StandardCharsets.UTF_8));
         var history = audit.chain(other);
 
-        deletion.delete(TITLE, true, PERSON);
+        var answer = deletion.delete(TITLE, true, PERSON);
 
         assertThat(own).exists();
+        assertThat(answer.toCheck()).singleElement().asString().contains("did not delete mine.md");
+        assertThat(deletion.all()).extracting(DeletedMeeting::cameBackAs).containsOnlyNulls();
         assertThat(audit.chain(other)).isEqualTo(history);
         assertThat(triage.meetings("default", 10))
                 .extracting(meeting -> meeting.title())
@@ -370,17 +373,51 @@ class MeetingDeletionTest {
     }
 
     @Test
-    @DisplayName("If the deletion cannot also be recorded outside the database, nothing is deleted")
-    void notWithoutTheRecord() throws IOException {
+    @DisplayName(
+            "If the deletion cannot also be recorded outside the database, the answer says so, and a start repairs it")
+    void theRecordOutsideTheDatabase() throws IOException {
         aMeetingWithEverything(TITLE);
-        var before = filesHolding(WORDS);
         Files.writeString(file().getParent(), "a file where the folder should be");
 
-        assertRefused(TITLE, true, Refused.Why.CONFLICT, "Nothing was deleted");
+        assertThat(deletion.delete(TITLE, true, PERSON).toCheck())
+                .singleElement()
+                .asString()
+                .contains("could not record this outside the database");
 
-        assertThat(filesHolding(WORDS)).isEqualTo(before);
-        assertThat(deletion.all()).isEmpty();
         Files.delete(file().getParent());
+        deletion.start();
+        assertThat(Files.readString(file())).contains(DeletedMeetings.fingerprint("default", TITLE), PERSON);
+    }
+
+    @Test
+    @DisplayName("A damaged record does not stop CKA, and the lines that can be read still count")
+    void aDamagedRecord() throws IOException {
+        var chain = aMeetingWithEverything(TITLE);
+        deletion.delete(TITLE, true, PERSON);
+        var line = Files.readString(file()).strip();
+        jdbc.update("DELETE FROM deleted_meeting");
+
+        // The second is a deletion of something else, cut off inside its time.
+        Files.writeString(
+                file(),
+                "nonsense\n"
+                        + line.replace(chain.toString(), ChainId.next().toString())
+                                .substring(0, line.length() - 3) + "\n" + line);
+        deletion.start();
+        assertThat(deletion.all()).extracting(DeletedMeeting::chainId).containsExactly(chain);
+
+        Files.write(file(), new byte[] {(byte) 0xff, (byte) 0xfe});
+        assertThatCode(deletion::start).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("A meeting older than the list of meetings is only in the audit chain, and its words go from there")
+    void onlyInTheChain() {
+        var chain = aMeetingWithEverything(TITLE);
+        List.of("meeting", "failed_event", "captured_item").forEach(table -> jdbc.update("DELETE FROM " + table));
+
+        assertThat(deletion.delete(TITLE, true, PERSON).chainIds()).containsExactly(chain);
+        assertThat(audit.chain(chain)).extracting(AuditEntry::detail).noneMatch(detail -> detail.contains("Zanzibar"));
     }
 
     @Test
@@ -457,7 +494,7 @@ class MeetingDeletionTest {
                 .contains("could not delete the meeting's note");
 
         captured.remember("Not written again");
-        var cannotCompact = new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), false) {
+        var cannotCompact = new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), "") {
             @Override
             public void compact() {
                 throw new DataAccessResourceFailureException("the disk is full");
@@ -477,8 +514,7 @@ class MeetingDeletionTest {
             @Override
             public <T> T execute(TransactionCallback<T> action) {
                 return transaction.execute(status -> {
-                    status.setRollbackOnly();
-                    jdbc.update("DELETE FROM captured_item");
+                    action.doInTransaction(status);
                     throw new DataAccessResourceFailureException("the database is locked");
                 });
             }
@@ -489,6 +525,10 @@ class MeetingDeletionTest {
 
         deletion.start();
 
+        assertThat(file())
+                .as("a line here would delete it at the next start")
+                .content()
+                .isEmpty();
         assertThat(deletion.all()).isEmpty();
         assertThat(captured.allTitles()).containsExactly(TITLE);
     }
@@ -520,8 +560,8 @@ class MeetingDeletionTest {
     @Test
     @DisplayName("The demo keeps no file, because its reset brings its meetings back on purpose")
     void theDemoKeepsNoFile() {
-        aMeetingWithEverything(TITLE);
-        deletionWith(new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), true), transaction)
+        captured.remember(TITLE);
+        deletionWith(new DeletedMeetings(jdbc, Clock.systemUTC(), file().toString(), "true"), transaction)
                 .delete(TITLE, true, PERSON);
 
         assertThat(file()).doesNotExist();
@@ -530,6 +570,18 @@ class MeetingDeletionTest {
     private MeetingDeletion deletionWith(DeletedMeetings store, TransactionOperations transactions) {
         return new MeetingDeletion(
                 "default", store, providers, new AuditTrail(audit, null, Clock.systemUTC()), transactions);
+    }
+
+    @Test
+    @DisplayName("A passage quoted in the words an older version used goes too")
+    void theOlderWords() {
+        var chain = aMeetingWithEverything(TITLE);
+        jdbc.update("UPDATE audit_entry SET detail = 'No candidate matched \"narwhal: soon\"'"
+                + " WHERE step = 'MENTION_UNMATCHED'");
+
+        deletion.delete(TITLE, true, PERSON);
+
+        assertThat(audit.chain(chain)).extracting(AuditEntry::detail).noneMatch(detail -> detail.contains("narwhal"));
     }
 
     private void assertRefused(String title, boolean confirmed, Refused.Why why, String says) {

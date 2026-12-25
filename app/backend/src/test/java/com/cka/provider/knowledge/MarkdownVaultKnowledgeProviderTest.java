@@ -277,7 +277,7 @@ class MarkdownVaultKnowledgeProviderTest {
         var pages = provider().delete("default", "Retro");
 
         assertThat(pages.deleted()).isEqualTo(1);
-        assertThat(pages.notRead())
+        assertThat(pages.left())
                 .containsExactlyInAnyOrder(".cka-writing-1.tmp", "Elsewhere/note.md, a link out of the vault");
         assertThat(vault.resolve("Filed/note.md")).doesNotExist();
         assertThat(outside).exists();

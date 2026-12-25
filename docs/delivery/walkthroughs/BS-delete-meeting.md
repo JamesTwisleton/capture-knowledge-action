@@ -58,25 +58,16 @@ private ("Dismissing …"). The list then shows only who deleted it, and when. B
 
 1. The request is refused unless the title is exact, the confirmation is there, and nothing is working on the meeting.
 2. In one database transaction, the words in its audit steps are replaced, one step says who deleted it, and its rows go.
-3. The last act of that transaction writes its fingerprint to `app/data/deleted/meetings.tsv`. If that fails, nothing is
-   deleted.
+3. Once that is saved, its fingerprint is added to `app/data/deleted/meetings.tsv`. Not before: a line there for a
+   deletion the database refused would carry it out at the next start.
 4. Its notes are deleted. This comes after the fingerprint is saved: a note that is gone while CKA still remembers the
    meeting makes it capture the meeting again, and pay for it.
 5. SQLite writes its file again, without the deleted text.
 
-If step 4 or 5 fails, the answer says what is left, and sending the request again finishes it.
+If step 3, 4 or 5 fails, the answer says what is left, and sending the request again finishes it.
 
 A **fingerprint** is a SHA-256 of the title. CKA can check whether a title was deleted, but cannot read the title back.
 Somebody who guesses the title can check the guess, so it is not a secret.
-
-## How it stays deleted
-
-| It could come back from | What stops it |
-|---|---|
-| Its files in Drive | The folder watcher counts a deleted title as captured |
-| A message still waiting in RabbitMQ | It is checked before any step sees it, and thrown away |
-| A failed step set aside in RabbitMQ | It is not added to the list, so nobody can retry it |
-| A restored backup | Nothing. The next start warns, removes what people could act on, and the list shows its title until it is deleted again |
 
 ## Reading order
 
@@ -90,14 +81,13 @@ Somebody who guesses the title can check the guess, so it is not a secret.
 
 - **Whoever adds hashes to the audit chain must allow for this.** Deleting a meeting replaces the words in its entries, so
   a hash over those words would then fail. Hash the words apart from the rest, or sign the replacement.
-- **RabbitMQ keeps handled messages in its files**, as the brief says. Emptying them means replacing its volume while
-  nothing is waiting. CKA does not do that, and I have not tried it.
+- **RabbitMQ's copy of handled messages** would go if its volume were replaced while nothing is waiting. CKA does not do
+  that, and I have not tried it.
 - **A step CKA cannot read has no title.** One from an older version is deleted with its meeting if it is in the list, and
   not if it arrives there later. A person has to dismiss it.
-- **What came back is looked for in the visible notes and the database**, not in hidden folders of the vault.
+- **While the vault cannot be read, a note that came back is not listed.** The log says so.
 - **A transcript waiting for a provider that is switched off stays in RabbitMQ** until that provider is on again.
 - **A new meeting with a deleted title is never captured.** Rename its files first.
-- **The logs keep the title**, and so does whoever has a copy of the vault.
 - **Deleted is not shredded.** The disk may keep old blocks until they are used again.
 - **Only the vault that is set up now is searched**, and only for notes CKA wrote that still have their title. A person's own note that quotes the
   meeting stays.

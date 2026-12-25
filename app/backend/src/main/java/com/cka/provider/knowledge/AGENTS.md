@@ -83,5 +83,4 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   temp file, which Obsidian ignores, deleted in a `finally` because the vault is somebody's own
   folder and this runs every minute.
 - **`delete` looks where `storedTitles` does not**: in hidden folders, because Obsidian moves a deleted note to
-  `.trash`, and at notes left half written by a crash. It deletes only a file with `summarised-by`, which CKA writes
-  on every note, because a person's own note may have the same title.
+  `.trash`, and at notes left half written by a crash. The answer names a note it left because it may be a person's own.
