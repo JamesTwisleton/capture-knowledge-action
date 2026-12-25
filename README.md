@@ -43,7 +43,7 @@ You assemble a stack from the providers you already have (or want): a meeting ca
 
 **What CKA aims to add:** a cautious action layer (a person approves every close), a record of why each change was proposed, and code you can run yourself, with each platform behind an interface so that more can be added.
 
-**What exists today:** Google Meet for capture, a Markdown vault for knowledge, GitHub Issues for work items, Claude for summaries, and Claude or Jev for decisions. No other provider named in this document is built. Confluence and Jira are next; local models are an idea, with no ticket yet. Swapping one for another is a design, not something we have shown. How often CKA picks the right ticket has not been measured, and anyone who can write to its database could change the record unnoticed.
+**What exists today:** Google Meet for capture, a Markdown vault for knowledge, GitHub Issues for work items, Claude for summaries, and Claude or Jev for decisions, with RabbitMQ and SQLite underneath. No other provider named in this document is built. Confluence and Jira are next; local models are an idea, with no ticket yet. Swapping one for another is a design, not something we have shown. How often CKA picks the right ticket has not been measured, and anyone who can write to its database could change the record unnoticed.
 
 ## 3. What CKA is — and is not
 
