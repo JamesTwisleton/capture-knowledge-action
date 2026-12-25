@@ -1,6 +1,6 @@
 # Capture-Knowledge-Action
 
-**Product Requirements Document — Draft v0.9.11 for review**
+**Product Requirements Document — Draft v0.9.12 for review**
 
 | | |
 |---|---|
@@ -21,27 +21,29 @@ This is a product statement first and a technical design second. The most valuab
 > [!WARNING]
 > **DATA SENSITIVITY — READ BEFORE YOU SET ANYTHING UP**
 >
-> This product sends meeting transcripts and documents to whichever LLM providers you configure (LLM: large language model — the kind of AI behind tools like ChatGPT, Gemini and Claude), **and to whichever decision provider you configure** — Jev (TypeSafe AI) also receives transcript segments and candidate work item text in order to score them. Transcripts routinely contain names, project details, commercial information and occasionally conversations about people and personnel matters. **Before enabling any cloud LLM or decision provider, confirm that your organisation permits that data to be sent to that provider.** The expected setup is your organisation's own contracted LLM. Where that is not available, local self-hosted models are a first-class option and keep data inside your own infrastructure. This warning appears in the setup wizard, the documentation and the landing page, and must be acknowledged before an LLM or decision provider is enabled.
+> This product sends meeting transcripts and documents to whichever LLM providers you configure (LLM: large language model — the kind of AI behind tools like ChatGPT, Gemini and Claude), **and to whichever decision provider you configure** — Jev (TypeSafe AI) also receives transcript segments and candidate work item text in order to score them. Transcripts routinely contain names, project details, commercial information and occasionally conversations about people and personnel matters. **Before enabling any cloud LLM or decision provider, confirm that your organisation permits that data to be sent to that provider.** The expected setup is your organisation's own contracted LLM. **CKA cannot use a local model yet:** the only LLM provider built so far is Anthropic's Claude, so every transcript leaves your infrastructure. This warning appears in the setup wizard, the documentation and the landing page, and must be acknowledged before an LLM or decision provider is enabled.
 
 ---
 
 ## 1. Product statement
 
-Capture-Knowledge-Action is an open-source framework that turns meeting recordings and documentation into automated workflow actions — without locking you into any single vendor's AI, knowledge base, ticketing, messaging or cloud stack.
+Capture-Knowledge-Action is an open-source framework that turns meeting recordings and documentation into automated workflow actions. It is designed so that no single vendor's AI, knowledge base, ticketing, messaging or cloud stack is built in.
 
-You assemble a stack from the providers you already have (or want): a meeting capture source; a knowledge store (an offline Markdown vault, an LLM-readable knowledge base, or a hosted platform such as Confluence); a work item tracker; one or more LLMs; an event bus (the messaging backbone that carries events between the parts of the system); and an audit database. CKA orchestrates the flow between them and lets you swap any one of them without rewriting the rest. It is deliberately conservative: it comments on its own, up to a limit per meeting, but only changes state when a human has asked it to in plain words and a calibrated decision model is confident enough — and it earns the right to act autonomously by proving itself in review first.
+You assemble a stack from the providers you already have (or want): a meeting capture source; a knowledge store (an offline Markdown vault, an LLM-readable knowledge base, or a hosted platform such as Confluence); a work item tracker; one or more LLMs; an event bus (the messaging backbone that carries events between the parts of the system); and an audit database. CKA orchestrates the flow between them, and is designed so that any one can be swapped without rewriting the rest. That is not proven yet: [Section 2](#2-the-gap) says which providers exist today. It is deliberately conservative: it comments on its own, up to a limit per meeting, but only changes state when a human has asked it to in plain words and a calibrated decision model is confident enough — and it earns the right to act autonomously by proving itself in review first.
 
 **In one line:** Turn your knowledge into action automatically, with the tools you already know.
 
 ## 2. The gap
 
-**The pattern.** Meetings-to-knowledge-to-action automation is already on sale — but only inside a single vendor's suite. Atlassian sells it across Jira and Confluence, Google across Meet and Workspace, Microsoft across Teams and 365. Each works well, right up to the edge of its own ecosystem, on the condition that every other tool you use is theirs too — and each is priced at a suite premium, upsold module by module.
+**The pattern.** Turning meetings into notes and ticket updates is already on sale, and not only inside one vendor's suite. [note1](https://note1.ai/integrations/github) comments on the matching GitHub issue with the speaker's words. [Tactiq](https://tactiq.io/tickets) matches a meeting to tickets in four trackers and asks before it writes. [Loom](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) suggests changes to Jira tickets, from [Google Meet, Teams and Zoom](https://support.atlassian.com/loom/docs/set-up-automated-meeting-recording/) meetings. A team can also build its own flow, with a person approving each step, in [n8n](https://docs.n8n.io/build/integrate-ai/ai-examples/human-in-the-loop-for-tools), on its own server.
 
-**The observation.** The problem is not that the pipeline is hard to build; it is that buying it means buying a vendor. A stack that spans providers — one vendor's tracker, another's meeting platform, an offline wiki, a local model — is simply not supported by any of them, and wanting to swap one piece becomes a reason to re-buy an entire suite. **Composability across providers is the gap**, and it is what none of the suite vendors has an incentive to offer.
+**The observation.** Mixing vendors is therefore **not** a gap. What we did not find described for any one of these products is narrower: open code you can run and change, together with one record, for each change it proposes, of the words, the score, the model and the decision. This is a small gap. Nothing here shows yet that anybody has asked for it. (Vendors' own pages, read on 24 December 2026; no product was tried.)
 
-**What already exists.** Existing open-source meeting tools (for example Meetily and anarlog) have solved swappable LLM providers and local-first transcription well; their platform integrations — Confluence, Jira and equivalents — are thin or still on the roadmap. Separately, LLM gateways (LiteLLM, LangChain4j and others — a gateway is a single library or service that talks to many model providers through one interface) have fully solved provider-agnostic model access, routing and per-call cost tracking. Nobody has combined the two into a provider-agnostic *workflow* framework with a guided setup, swappable platform providers, and a decision layer for taking actions safely.
+**What already exists.** Existing open-source meeting tools (for example Meetily and anarlog) have solved swappable LLM providers and local-first transcription well; their platform integrations — Confluence, Jira and equivalents — are thin or still on the roadmap. Separately, LLM gateways (LiteLLM, LangChain4j and others — a gateway is a single library or service that talks to many model providers through one interface) have fully solved provider-agnostic model access, routing and per-call cost tracking. CKA uses such a gateway, and concentrates on deciding what to change and recording why.
 
-**The gap CKA fills:** swappable *platform* providers (capture, knowledge, work items, messaging, audit, cloud) + a safe, auditable action layer + an onboarding wizard — while consuming, not rebuilding, the LLM gateway layer.
+**What CKA aims to add:** a cautious action layer (a person approves every close), a record of why each change was proposed, and code you can run yourself, with each platform behind an interface so that more can be added.
+
+**What exists today:** Google Meet for capture, a Markdown vault for knowledge, GitHub Issues for work items, Claude for summaries, and Claude or Jev for decisions. No other provider named in this document is built. Confluence and Jira are next; local models are an idea, with no ticket yet. Swapping one for another is a design, not something we have shown. How often CKA picks the right ticket has not been measured, and anyone who can write to its database could change the record unnoticed.
 
 ## 3. What CKA is — and is not
 

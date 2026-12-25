@@ -99,6 +99,7 @@ How we got here, in order. Each entry records the decision and the reasoning at 
 75. **Setup.** A terminal script asks the questions now; a page in CKA takes them over later, so there is one place to enter a credential. A new pipeline takes new recordings only and offers to include older ones. (T20, T25)
 76. **What providers write.** A comment gives the meeting, date and link; quoting what was said is a setting, off by default. So is putting the full transcript on a Confluence page. "Close" moves a Jira item to one configured status. The second capture source is a local folder, then Zoom; until Zoom lands, nothing calls it a second meeting vendor. (T13, T24)
 77. **Operation.** The cloud deployment is one virtual machine running the same containers as a laptop. Backups are nightly and kept for 14 days. (T27)
+78. **Stop claiming that nobody supports a mix of vendors.** Several products do, so entry 26's position is wrong as a statement about the market. Proposed: Section 2 claims only the narrower gap found on vendors' own pages, and says which providers exist. Local models (entries 11 and 19) are possible by design, not built. *For James to confirm by merging.*
 
 ---
 
