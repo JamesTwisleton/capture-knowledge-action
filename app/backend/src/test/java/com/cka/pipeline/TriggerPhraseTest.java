@@ -90,6 +90,11 @@ class TriggerPhraseTest {
         "142, one forty\u2013two",
         "142, one forty\u2011two",
         "142, one forty\u00a0two",
+        "142, one forty-two\u2014now",
+        "142, 142\u20142 people agreed",
+        "42, CKA forty-two and 143",
+        "142, 142 to save one hundred million pounds",
+        "142, 142 to save a thousand thousand",
         "'10142', 'ten thousand, one hundred and forty-two'"
     })
     void findsASpokenNumber(String id, String said) {
@@ -137,7 +142,13 @@ class TriggerPhraseTest {
         "140, one forty second",
         "100, two hundred hundred",
         "12, one two days early",
-        "P2-34, P 234"
+        "P2-34, P 234",
+        "42, ticket forty \u2014 two people agreed",
+        "42, ticket forty\u2014two people agreed",
+        "42, ticket forty - two people agreed",
+        "140, one forty 2",
+        "100, one hundred and 42",
+        "20, ticket twenty 5"
     })
     void doesNotFindAnother(String id, String said) {
         assertThat(phrase.isSaidWith(id, "For the rubber duck, close " + said + " please."))

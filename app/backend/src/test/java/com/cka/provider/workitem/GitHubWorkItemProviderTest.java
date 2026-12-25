@@ -103,6 +103,9 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
                 .isEqualTo("GET /repos/acme/shop/issues?state=all&direction=asc&per_page=100");
         assertThat(github.apiVersions).containsOnly("2026-03-10");
         assertThat(github.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
+
+        provider.comment("1", about("Sprint Refinement"));
+        assertThat(github.requests).contains("GET /repos/acme/shop/issues/1/comments?per_page=100");
     }
 
     @Test
@@ -182,7 +185,7 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"#1", "PROJ-1"})
+    @ValueSource(strings = {"", "#1", "1/../2", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
         assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);

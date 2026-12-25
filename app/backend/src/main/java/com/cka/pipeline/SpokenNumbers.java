@@ -12,7 +12,7 @@ import java.util.stream.IntStream;
 
 /**
  * Ticket numbers as people say them, written as digits: "one four two", "one forty-two" and "a hundred and
- * forty-two" are all 142. Words that could be two numbers side by side, such as "forty-two two", stay words.
+ * forty-two" are all 142. Words that make no single number, such as "forty-two two", stay words.
  */
 final class SpokenNumbers {
 
@@ -39,8 +39,10 @@ final class SpokenNumbers {
             + String.join("|", TEENS.keySet()) + "|" + String.join("|", TENS.keySet()) + ")" + END;
     private static final String LARGE = "hundred|thousand|million|billion";
     private static final String OTHERS = "(?:" + LARGE + "|zero|nought)" + END;
+    /** Not a dash with spaces, which starts a new thought: "ticket forty - two of us agreed". */
+    private static final String JOIN = "(?:\\s+|-)";
     /** "Oh" only before another number, so that "one forty, oh no" is 140. */
-    private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=[\\s-]+" + COUNTING + "))";
+    private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=" + JOIN + COUNTING + "))";
 
     /**
      * As many number words as there are, or none: possessive, so that it never settles for some of them. Words
@@ -49,8 +51,9 @@ final class SpokenNumbers {
     private static final Pattern WORDS = Pattern.compile(
             "(?<![\\p{L}\\p{N}_])(?<!\\bpoint\\s)(?<!\\p{N}[\\s-])"
                     + "(?:" + COUNTING + "|" + OTHERS + "|a(?=\\s+(?:hundred|thousand)" + END + "))"
-                    + "(?:(?:[\\s-]+|(?<=" + LARGE + ")(?:\\s+and|,)\\s+)" + NEXT + ")*+"
+                    + "(?:(?:" + JOIN + "|(?<=" + LARGE + ")(?:\\s+and|,)\\s+)" + NEXT + ")*+"
                     + "(?!-\\p{L}|\\s+(?:point|per\\s?cent)" + END
+                    + "|" + JOIN + "\\p{N}|(?<=" + LARGE + ")\\s+and\\s+\\p{N}"
                     + "|(?<=ty)\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)" + END + ")",
             Pattern.CASE_INSENSITIVE);
 
@@ -74,8 +77,8 @@ final class SpokenNumbers {
         var introduction = Pattern.compile(
                 "(?:" + TICKET_WORDS + (project == null ? "" : "|" + project) + ")[\\s#:,-]*$",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-        // Transcribers and editors write several dashes and spaces.
-        var plain = text.replaceAll("\\p{Pd}", "-").replaceAll("\\p{Z}", " ");
+        // Transcribers and editors write several hyphens and spaces. A long dash is no hyphen.
+        var plain = text.replaceAll("[\\p{Pd}&&[^\u2014\u2015]]", "-").replaceAll("\\p{Z}", " ");
         var joined = SPACED_DIGITS.matcher(plain).replaceAll(run -> run.group().replaceAll("\\s", ""));
         return WORDS.matcher(joined).replaceAll(run -> digits(run, joined, introduction));
     }
@@ -116,7 +119,7 @@ final class SpokenNumbers {
         if (words.equals(List.of("a"))) {
             return 1;
         }
-        var parts = words.contains("hundred") ? List.<String>of() : parts(words);
+        var parts = words.stream().anyMatch(word -> word.matches(LARGE)) ? List.<String>of() : parts(words);
         return parts.size() == 1 ? Integer.valueOf(parts.getFirst()) : null;
     }
 

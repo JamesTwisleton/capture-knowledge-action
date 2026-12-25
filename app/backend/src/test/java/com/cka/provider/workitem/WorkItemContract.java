@@ -210,7 +210,7 @@ abstract class WorkItemContract {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(ints = {301, 400, 401, 403, 404, 410, 429, 500, 503})
+    @ValueSource(ints = {301, 400, 401, 403, 404, 410, 422, 429, 500, 503})
     @DisplayName("Every answer that is not a success is an exception with the tracker's status and words")
     void everyRefusalIsThrown(int status) {
         var id = addTicket("One");
@@ -267,6 +267,7 @@ abstract class WorkItemContract {
                                 .build());
 
         assertThat(commentsWithoutPlainText(id).getFirst())
+                .isNotBlank()
                 .doesNotContain("octocat", "accountid", "noformat", "x.example", "*b*");
     }
 
