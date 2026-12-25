@@ -41,8 +41,12 @@ abstract class KnowledgeContract {
 
     abstract void becomeUnreachable() throws Exception;
 
-    private PageReference store(String title, String summary) {
-        return provider().store("default", content(title), summary(summary));
+    PageReference store(String title, String summary) {
+        return store(provider(), title, summary);
+    }
+
+    private static PageReference store(KnowledgeProvider provider, String title, String summary) {
+        return provider.store("default", content(title), summary(summary));
     }
 
     private static CapturedContent content(String title) {
@@ -90,7 +94,9 @@ abstract class KnowledgeContract {
     @Test
     @DisplayName("The same product with its notes elsewhere is another store")
     void anotherPlaceIsAnotherStore() {
-        assertThat(providerElsewhere().storeId()).isNotEqualTo(provider().storeId());
+        var there = store(providerElsewhere(), "Retro", "First.");
+
+        assertThat(store("Retro", "First.").store()).isNotEqualTo(there.store());
     }
 
     @Test

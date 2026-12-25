@@ -311,7 +311,21 @@ class MarkdownVaultKnowledgeProviderTest {
     void theNoteLinksBackToTheRecording() throws IOException {
         var page = provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
-        assertThat(textOf(page)).contains("https://drive.google.com/file/d/abc123");
+        assertThat(textOf(page)).contains("[Recording](https://drive.google.com/file/d/abc123");
+    }
+
+    @Test
+    @DisplayName("A file on CKA's machine is named and is no link, because it opens nothing for whoever reads the note")
+    void aLocalSourceIsNoLink() throws IOException {
+        var dropped = CapturedContent.builder()
+                .sourceUri("file:///data/transcripts/Retro.vtt")
+                .title("Retro")
+                .contentType("Retro")
+                .transcript("Priya: 142 is merged.")
+                .build();
+
+        assertThat(textOf(provider().store("default", dropped, SUMMARY)))
+                .contains("· From `file:///data/transcripts/Retro.vtt`\n");
     }
 
     @Test
@@ -499,7 +513,7 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
-    @DisplayName("A stored note leaves nothing else in the vault")
+    @DisplayName("A stored note leaves nothing else in the vault but its hidden ID")
     void aStoredNoteLeavesNothingElseInTheVault() throws IOException {
         // The note is written to a temporary file and moved into place, so the vault must hold
         // the note and nothing else — a .cka-writing- file left behind would sit in somebody's
@@ -507,10 +521,12 @@ class MarkdownVaultKnowledgeProviderTest {
         provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         try (var files = Files.list(vault)) {
-            assertThat(files).singleElement().satisfies(f -> {
-                assertThat(f.getFileName().toString()).isEqualTo("Sprint Refinement 2026-10-07.md");
-                assertThat(f).isNotEmptyFile();
-            });
+            assertThat(files.filter(file -> !file.endsWith(".cka-vault-id")))
+                    .singleElement()
+                    .satisfies(f -> {
+                        assertThat(f.getFileName().toString()).isEqualTo("Sprint Refinement 2026-10-07.md");
+                        assertThat(f).isNotEmptyFile();
+                    });
         }
     }
 

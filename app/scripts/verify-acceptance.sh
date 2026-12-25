@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves the acceptance criteria for T01–T10, T14, T20 and T26 against a real running stack.
+# Proves the acceptance criteria for T01–T10, T14, T20, T24 and T26 against a real running stack.
 # CI runs this on every push; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
@@ -80,8 +80,8 @@ export CKA_LOCAL_PASSWORD="${CKA_LOCAL_PASSWORD:-$(openssl rand -hex 16)}"
 # bind-mount source itself at `up` time and owns it as root, which the UID-1000 container then
 # cannot write to. The backend dies during Flyway's migration with SQLITE_CANTOPEN, never
 # becomes healthy, and every check after it fails naming something other than the real cause.
-mkdir -p data/db data/vault data/demo
-chmod -R o+rwX backend frontend data/db data/vault data/demo # not data/secrets
+mkdir -p data/db data/vault data/demo data/transcripts
+chmod -R o+rwX backend frontend data/db data/vault data/demo data/transcripts # not data/secrets
 
 echo "Building and starting the stack…"
 # Try up to three times: 1, then 2, then 3.

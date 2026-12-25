@@ -134,6 +134,12 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
     /** Prefixed for the same reason. It is what a note is known by, because its file name changes. */
     private static final String ID_PROPERTY = "cka-id";
 
+    /**
+     * Holds the vault's own ID. Its path will not do: one vault has two, inside a container and outside, and
+     * another folder mounted in its place has the same one.
+     */
+    private static final String VAULT_ID_FILE = ".cka-vault-id";
+
     /** A Markdown ATX heading: the hashes at the start of a line, and the space after them. */
     private static final Pattern HEADING = Pattern.compile("^(#{1,6})\\s");
 
@@ -197,9 +203,18 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         }
     }
 
+    /** Gives a vault without an ID a new one. An empty folder mounted by mistake then holds none of the notes. */
     @Override
-    public String storeId() {
-        return "markdown-vault:" + vault;
+    public synchronized String storeId() {
+        var file = vault.resolve(VAULT_ID_FILE);
+        try {
+            if (Files.notExists(file)) {
+                Files.move(writeToTempFile(UUID.randomUUID().toString()), file, StandardCopyOption.ATOMIC_MOVE);
+            }
+            return "markdown-vault:" + Files.readString(file).strip();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not tell which vault is at " + vault, e);
+        }
     }
 
     /** One note that cannot be read may be any of them, so then none is known to be deleted. */

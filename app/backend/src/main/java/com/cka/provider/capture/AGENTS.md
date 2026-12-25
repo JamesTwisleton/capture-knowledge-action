@@ -5,9 +5,13 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 
 | | |
 |---|---|
+| Built by | `CaptureConfiguration`, from `cka.provider.capture`: `google-drive` or `local-folder` |
 | Polls | a `MeetingSource`, which says which meetings are there and whether each is complete |
 | Meet | `GoogleMeetSource`, which knows how Meet names files, over a `RecordingFolder` |
 | Drive | `GoogleDriveRecordingFolder`, built by `GoogleDriveConfiguration` from a refresh token |
+| Local folder | `LocalFolderSource`, over `cka.capture.local-folder.path` (`TRANSCRIPTS_PATH`) |
+| Transcripts | `WebVtt`, which reads the format Zoom and Teams both export |
+| Names | `MeetingName`, which finds the content type and Meet's timestamp in a title |
 | Consent | `GoogleConsent`, run once through `app/scripts/google-consent.sh` to get that token |
 | Gemini | `GeminiNotes`, which splits a notes document into its summary and transcript tabs |
 | Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table), one for each pipeline |
@@ -15,7 +19,7 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 | Interval | `cka.capture.poll-interval`, measured from the end of the previous poll |
 | Status | `FolderWatcher.status()`, a `PollingStatus` for T16's activity log |
 
-Grouping Meet's files into meetings, deciding which are ready and naming the content type is
+Grouping Meet's files into meetings and deciding which are ready is
 `GoogleMeetSource`'s, is testable with no Google account, and is where the bugs are. Reaching Drive is
 a `RecordingFolder` implementation and nothing else. When to look, what was handed on already and what
 happens when that fails is `FolderWatcher`'s, for every source.
@@ -39,6 +43,18 @@ happens when that fails is `FolderWatcher`'s, for every source.
   knows — for Meet, the meeting title. The LLM provider picks its prompt by it.
 - Polling status for the front end (T09) is an addition to the implementation, not to this
   interface, unless a second listener needs it too.
+
+## The local folder
+
+- **It is not a second meeting vendor, and nothing may call it one** (James, T24). It proves that nothing depends
+  on Google or on Meet's file names. It says nothing about another vendor's sign-in or API.
+- **A file's contents are its ID**, as a hash. Files get renamed, copied and downloaded twice, and next week's
+  often has last week's name. The price: a corrected transcript is another meeting, with a summary of its own.
+- **A file is read once two looks in a row find its size and time the same.** It appears as soon as copying starts,
+  and nothing in it says where it ends. A program that pauses for longer than a look while it writes is captured early.
+- **A link that leads out of the folder is refused**, because what is read here goes to the LLM provider. So are pipes,
+  folders and anything over 10 MB. Each refusal is logged once. CKA never writes here, and Compose mounts it read-only.
+- **Only the folder itself is read**, not folders in it, and no name that begins with a dot.
 
 ## The folder watcher and Meet
 

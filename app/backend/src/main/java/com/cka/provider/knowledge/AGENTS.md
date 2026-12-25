@@ -36,6 +36,9 @@ implementation — Obsidian-compatible, not Obsidian-dependent.
   Values are read as plain text, because YAML turns an unquoted `1:1` into 61.
 - **A note from before T24 has no `cka-id`.** It is read by its path, if its title still matches, and deleting
   it no longer asks for its meeting again.
+- **The vault knows its own ID**, in `.cka-vault-id`. Its path would not do: one vault has another path inside a
+  container, and another folder mounted by mistake has the same one. That folder gets a new ID, so its missing
+  notes are nobody's deletion. If the file is lost, CKA no longer opens the notes written before that.
 - **`location` is a file on CKA's machine.** No reader of a ticket can open it, so `GitHubComment` makes a
   link only of a plain `https://` address.
 - **Nothing here knows Obsidian exists.** The output is plain Markdown that happens to follow

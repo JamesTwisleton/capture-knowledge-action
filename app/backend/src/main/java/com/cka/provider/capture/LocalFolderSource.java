@@ -45,7 +45,7 @@ class LocalFolderSource implements MeetingSource {
     private Map<Path, Seen> lastLook = Map.of();
 
     /** So that a file nobody touches is not read again at every look. */
-    private Map<Path, Known> known = new HashMap<>();
+    private final Map<Path, Known> known = new HashMap<>();
 
     /** Said once each, not at every look. */
     private final Set<Path> refused = new TreeSet<>();
@@ -187,7 +187,8 @@ class LocalFolderSource implements MeetingSource {
                         .decode(ByteBuffer.wrap(bytes))
                         .toString();
             } catch (CharacterCodingException e) {
-                throw new IllegalStateException("It is not UTF-8 text", e);
+                // Without the cause, whose message says only how long the bad part is.
+                throw new IllegalStateException("It is not UTF-8 text");
             }
             text = text.startsWith("\uFEFF") ? text.substring(1) : text;
             var isVtt = file.toString().toLowerCase(Locale.ROOT).endsWith(".vtt");
@@ -213,7 +214,9 @@ class LocalFolderSource implements MeetingSource {
                     return in.readNBytes((int) MAX_BYTES);
                 }
             } catch (IOException e) {
-                throw new UncheckedIOException("Could not read the file", e);
+                // The exception of a refused file says only its name.
+                throw new IllegalStateException(
+                        "Could not read it: " + e.getClass().getSimpleName());
             }
         }
     }
@@ -234,7 +237,7 @@ class LocalFolderSource implements MeetingSource {
             var transcripts = files.filter(
                             file -> isTranscript(file.getFileName().toString()))
                     .count();
-            return ProviderHealth.up("watching the folder " + folder + ", which has " + transcripts + " transcripts");
+            return ProviderHealth.up("watching the folder " + folder + ", which has " + transcripts + " transcript(s)");
         } catch (IOException e) {
             return ProviderHealth.down("cannot read the folder " + folder, e);
         }

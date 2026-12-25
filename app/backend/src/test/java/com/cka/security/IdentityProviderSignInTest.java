@@ -95,7 +95,7 @@ class IdentityProviderSignInTest {
     }
 
     private static String retry(String title) {
-        return "{\"title\":\"" + title + "\"}";
+        return "{\"sourceId\":\"" + title + "\"}";
     }
 
     /** Every endpoint that needs a role, with the lowest that reaches it. */

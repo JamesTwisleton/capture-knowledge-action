@@ -106,12 +106,12 @@ class GoogleMeetSource implements MeetingSource {
     }
 
     /**
-     * What tells one meeting from another. A title with a date is enough, and it stays true when somebody
-     * tidies the files into other folders. Without a date two meetings can share a title, and what
+     * What tells one meeting from another. A title with a date and time is enough, and it stays true when somebody
+     * tidies the files into other folders. Without them two meetings can share a title, and what
      * keeps those apart is that Meet gives each its own folder.
      */
     private String keyOf(String title, FolderFile file) {
-        return MeetingName.hasDate(title) ? title : file.folderId() + "/" + title;
+        return MeetingName.hasTime(title) ? title : file.folderId() + "/" + title;
     }
 
     private boolean stillWaiting(String key) {

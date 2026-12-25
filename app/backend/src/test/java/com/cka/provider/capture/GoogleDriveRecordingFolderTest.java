@@ -45,7 +45,11 @@ class GoogleDriveRecordingFolderTest {
             if (readable.contains("in parents")) {
                 // Drive returns only the fields asked for; the answers below would hide a missing one.
                 assertThat(readable)
-                        .contains("nextPageToken", "parents", "shortcutDetails(targetId, targetMimeType)", "mimeType");
+                        .contains(
+                                "nextPageToken",
+                                "name, parents,",
+                                "shortcutDetails(targetId, targetMimeType)",
+                                "mimeType");
             }
             return new MockLowLevelHttpRequest(url) {
                 @Override

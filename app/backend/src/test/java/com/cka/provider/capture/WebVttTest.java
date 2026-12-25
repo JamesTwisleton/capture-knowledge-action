@@ -1,0 +1,86 @@
+package com.cka.provider.capture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** The examples follow what Zoom and Teams document. Neither has been checked with a real export. */
+@DisplayName("A VTT transcript is read as who said what")
+class WebVttTest {
+
+    @Test
+    @DisplayName("Zoom's: numbered, with the speaker's name in the text")
+    void zoom() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT
+
+                        1
+                        00:00:01.000 --> 00:00:04.000
+                        Priya Shah: 142 is merged.
+
+                        2
+                        00:00:04.500 --> 00:00:06.000
+                        Sam: Then it can be closed.
+                        """)).isEqualTo("""
+                        Priya Shah: 142 is merged.
+                        Sam: Then it can be closed.""");
+    }
+
+    @Test
+    @DisplayName("Teams': the speaker in a voice tag, and a sentence over several cues is put back together")
+    void teams() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT
+
+                        0b1c/12-0
+                        00:00:01.000 --> 00:00:02.000
+                        <v Priya Shah>142 is</v>
+
+                        0b1c/12-1
+                        00:00:02.000 --> 00:00:03.000
+                        <v Priya Shah>merged &amp; live.</v>
+
+                        0b1c/13-0
+                        00:00:04.000 --> 00:00:05.000
+                        <v.loud Sam>Close it.</v>
+                        """)).isEqualTo("""
+                        Priya Shah: 142 is merged & live.
+                        Sam: Close it.""");
+    }
+
+    @Test
+    @DisplayName("Notes, styles and times are left out, whatever ends the lines")
+    void onlyWhatWasSaid() {
+        assertThat(WebVtt.transcript("""
+                        WEBVTT - Retro
+                        Kind: captions
+
+                        STYLE
+                        ::cue { color: red }
+
+                        NOTE nobody said this
+
+                        00:01.000 --> 00:02.000 align:start
+                        <i>Kill</i> the job if a <b there> &lt; b &amp;lt; c
+                        on two lines
+                        """.replace("\n", "\r\n")))
+                .isEqualTo("Kill the job if a  < b &lt; c\non two lines");
+    }
+
+    @Test
+    @DisplayName("One in which nobody has spoken yet is blank")
+    void nothingSaid() {
+        assertThat(WebVtt.transcript("WEBVTT\n\n1\n00:01.000 --> 00:02.000\n")).isBlank();
+        assertThat(WebVtt.transcript("WEBVTT")).isBlank();
+    }
+
+    @Test
+    @DisplayName("Another kind of file is refused")
+    void notVtt() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> WebVtt.transcript("1\n00:00:01,000 --> 00:00:02,000\nAn SRT file"))
+                .withMessageContaining("not a VTT transcript");
+    }
+}
