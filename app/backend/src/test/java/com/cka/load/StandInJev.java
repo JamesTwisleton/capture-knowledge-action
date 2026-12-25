@@ -11,13 +11,15 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Jev over real HTTP: a ticket is discussed when the passage says its number. The next
- * ticket, and one that is not listed, are left for a person. It costs nothing and is as slow as it is told. */
+ * ticket scores too little to act on, so it is left for a person. It costs nothing and is as slow as it is told. */
 class StandInJev implements AutoCloseable {
 
     private static final JsonMapper JSON = new JsonMapper();
+    private static final Pattern SAID = Pattern.compile("#(\\d+)");
 
     final AtomicInteger requests = new AtomicInteger();
     final AtomicLong bytes = new AtomicLong();
@@ -72,11 +74,12 @@ class StandInJev implements AutoCloseable {
 
     /** What a perfect judge would say of the meetings in {@link LoadTest}. */
     static double score(String passage, String question) {
+        var said = SAID.matcher(passage).results().map(found -> found.group(1)).toList();
         if (question.contains("not in the list below")) {
-            return passage.contains("#") ? 0.6 : 0.01;
+            return said.stream().allMatch(number -> question.contains("\"number\":\"" + number + "\"")) ? 0.01 : 0.97;
         }
         var number = Integer.parseInt(question.replaceFirst("(?s).*?\"number\":\"(\\d+)\".*", "$1"));
-        return passage.contains("#" + number + " ") ? 0.97 : passage.contains("#" + (number - 1) + " ") ? 0.6 : 0.01;
+        return said.contains("" + number) ? 0.97 : said.contains("" + (number - 1)) ? 0.6 : 0.01;
     }
 
     String url() {

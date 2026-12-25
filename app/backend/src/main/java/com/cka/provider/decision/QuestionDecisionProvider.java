@@ -8,11 +8,11 @@ import com.cka.provider.ProviderHealth;
 import com.cka.provider.decision.questions.QuestionProvider;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,9 +29,6 @@ public class QuestionDecisionProvider implements DecisionProvider {
 
     /** Enough to say what a ticket is about. Every passage sends every open ticket, so length costs. */
     static final int DESCRIPTION_LENGTH = 300;
-
-    /** Jev takes 32,000 tokens for one question. English takes about 4 bytes a token, and this is right for 2. */
-    static final int LONGEST_LIST = 60_000;
 
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -65,7 +62,7 @@ public class QuestionDecisionProvider implements DecisionProvider {
         return MentionScores.builder()
                 .byWorkItemId(
                         open.stream().collect(Collectors.toMap(WorkItem::id, item -> probabilities.get(item.id()))))
-                // A ticket in one list is missing from the others, so the lowest score is the one that found it.
+                // A ticket in one list is missing from the others, so the lowest score is of the list that has it.
                 .notListed(probabilities.entrySet().stream()
                         .filter(answer -> answer.getKey().startsWith("not in list "))
                         .mapToDouble(Map.Entry::getValue)
@@ -103,24 +100,42 @@ public class QuestionDecisionProvider implements DecisionProvider {
         return questions.checkIsPaid();
     }
 
-    /** Every ticket's number and title, as one list, or as several if one would be too long to ask about. */
-    private static List<String> lists(List<WorkItem> tickets) {
-        var lists = new ArrayList<String>();
-        var list = new StringJoiner(",", "[", "]");
-        var bytes = 0;
-        for (var ticket : tickets) {
-            var name = JSON.writeValueAsString(named(ticket));
-            var size = name.getBytes(StandardCharsets.UTF_8).length + 1; // The comma.
-            if (bytes > 0 && bytes + size > LONGEST_LIST) {
-                lists.add(list.toString());
-                list = new StringJoiner(",", "[", "]");
-                bytes = 0;
-            }
-            list.add(name);
-            bytes += size;
+    /**
+     * Every ticket's number and title, as one list, or as several if the provider cannot take it whole. Open
+     * tickets come first then, so that they share a list. Somebody who speaks of two tickets from different
+     * lists in one passage is taken to mean one that does not exist, and a person has to dismiss that.
+     */
+    private List<String> lists(List<WorkItem> tickets) {
+        var most = questions.longestQuestion() - 1000; // Room for the question's own words.
+        var whole = list(tickets);
+        if (bytes(whole) <= most) {
+            return List.of(whole);
         }
-        lists.add(list.toString());
+        var lists = new ArrayList<String>();
+        var some = new ArrayList<WorkItem>();
+        var size = 0;
+        for (var ticket :
+                tickets.stream().sorted(Comparator.comparing(WorkItem::closed)).toList()) {
+            var more = bytes(list(List.of(ticket)));
+            if (size + more > most) {
+                lists.add(list(some));
+                some.clear();
+                size = 0;
+            }
+            some.add(ticket);
+            size += more;
+        }
+        lists.add(list(some));
         return lists;
+    }
+
+    private static String list(List<WorkItem> tickets) {
+        return JSON.writeValueAsString(
+                tickets.stream().map(QuestionDecisionProvider::named).toList());
+    }
+
+    private static int bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static Map<String, String> named(WorkItem item) {

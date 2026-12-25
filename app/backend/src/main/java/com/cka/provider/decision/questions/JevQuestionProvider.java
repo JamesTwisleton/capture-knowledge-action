@@ -22,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.MissingNode;
 
 /**
- * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
- * the questions go in one request: TypeSafe says each is judged on its own.
+ * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. The
+ * questions go in as few requests as Jev's limit allows: TypeSafe says each is judged on its own.
  *
  * <p>The statuses that are retried, and how many times, follow their {@code typesafe-sdk-python}.
  * The waits do not: a {@code Retry-After} that is unreadable or too long ends the call. A wrong
@@ -72,6 +72,12 @@ class JevQuestionProvider implements QuestionProvider {
                 .build();
         this.model = model;
         this.firstWait = firstWait;
+    }
+
+    /** Jev takes 32,000 tokens for one. This is right for 2 bytes a token, and lets two share a request. */
+    @Override
+    public int longestQuestion() {
+        return 55_000;
     }
 
     @Override

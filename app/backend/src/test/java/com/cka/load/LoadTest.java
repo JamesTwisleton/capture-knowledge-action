@@ -56,7 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The whole of CKA under load, with a real broker, database and vault, and stand-ins for what costs money: Claude, Jev
  * and GitHub. {@code CKA_LOAD=full} runs the sizes that docs/load-test.md reports. Without it the same tests run small,
- * and assert what comes out but never how fast, which on a shared machine would fail by chance.
+ * except the 3-hour meetings, and assert what comes out but never how fast, which on a shared machine would fail by
+ * chance.
  */
 @Testcontainers
 @DisplayName("CKA under load")
@@ -88,9 +89,11 @@ class LoadTest {
 
     @AfterEach
     void stop() throws Exception {
-        cka.close();
         jev.close();
         github.close();
+        if (cka != null) {
+            cka.close();
+        }
         BROKER.execInContainer("rabbitmqctl", "stop_app");
         BROKER.execInContainer("rabbitmqctl", "reset");
         BROKER.execInContainer("rabbitmqctl", "start_app");
@@ -102,7 +105,7 @@ class LoadTest {
     }
 
     @Test
-    @DisplayName("Many ordinary meetings at once: all finish, and the last is not slower than the first")
+    @DisplayName("Many ordinary meetings at once: all finish, with one comment each")
     void manyMeetings() {
         var meetings = FULL ? 3000 : 20;
         tickets(50);
@@ -148,6 +151,7 @@ class LoadTest {
         awaitJudged(1);
 
         assertThat(github.comments.get("499")).hasSize(1);
+        assertOneUnknownTicket();
         say(
                 "A 3-hour meeting, 500 tickets and 3,000 closed, Jev at %s a request: %s, %d requests, %d kB each, %d MB in all",
                 jev.delay,
@@ -168,6 +172,7 @@ class LoadTest {
         awaitJudged(1);
 
         assertThat(github.comments.get("499")).hasSize(1);
+        assertOneUnknownTicket();
         say(
                 "The same, judged by Claude answering at once: %s, %d calls one after another, %d kB each",
                 since(began), claude.questions.get(), claude.characters.get() / claude.questions.get() / 1024);
@@ -314,6 +319,15 @@ class LoadTest {
                         / 1_000_000);
     }
 
+    /** Only the ticket that nobody has: a listed one taken for it would be a second. */
+    private void assertOneUnknownTicket() {
+        var db = cka.getBean(JdbcTemplate.class);
+        await().untilAsserted(() -> assertThat(db.queryForList("SELECT excerpt FROM unmatched_mention", String.class))
+                .singleElement()
+                .asString()
+                .contains("#99999"));
+    }
+
     private static final TimeUnit ms = TimeUnit.MILLISECONDS;
 
     private void awaitJudged(int meetings) {
@@ -346,7 +360,7 @@ class LoadTest {
                         false));
     }
 
-    /** About 150 words a minute, in turns of 40 words, and one ticket named halfway. */
+    /** About 150 words a minute, in turns of 40 words, one ticket named halfway, and one nobody has. */
     private static CapturedContent meeting(String title, int minutes, int ticket) {
         var turns = minutes * 150 / 40;
         var said = "and so we looked at the plan again because the numbers from last week did not match what "
@@ -358,6 +372,7 @@ class LoadTest {
                 .transcript(IntStream.range(0, turns)
                         .mapToObj(turn -> (turn % 2 == 0 ? "Tom: " : "Ana: ")
                                 + (turn == turns / 2 ? "What about #" + ticket + " then? " : "")
+                                + (turn == turns / 4 ? "Is #99999 the same thing? " : "")
                                 + said)
                         .collect(Collectors.joining("\n")))
                 .build();
