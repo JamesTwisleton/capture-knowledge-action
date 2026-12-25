@@ -85,6 +85,52 @@ class GitHubCommentTest {
                 .isFalse();
     }
 
+    @Test
+    @DisplayName("Says why an item was closed: the meeting, its date, the score and the approval, then its own marker")
+    void saysWhyAnItemWasClosed() {
+        assertThat(GitHubComment.text(closed("Sprint Refinement").build()))
+                .isEqualTo("A person approved closing this item in CKA.\n\n"
+                        + "Somebody asked for it in `Sprint Refinement`, captured on 22 December 2026 (UTC)."
+                        + " CKA's score for that was 93.5%.\n\n"
+                        + "<!-- cka-closed cka-chain:" + CHAIN + " -->");
+        assertThat(GitHubComment.text(closed(null).build())).contains("Somebody asked for it in a meeting, ");
+    }
+
+    @Test
+    @DisplayName("An approver's address tags nobody, and nothing that was said gets out of the code it is shown in")
+    void nothingInAReasonEscapes() {
+        var hostile = "--> `@octocat`\n```\n@octocat";
+
+        var text = GitHubComment.text(
+                closed(hostile).approvedBy("sam`@octocat").excerpt(hostile).build());
+
+        assertThat(text)
+                .contains("in `--> '@octocat' ''' @octocat`, ")
+                .contains("\n\nApproved by: `sam'@octocat`\n\n")
+                .contains("\n```\n--> '@octocat'\n'''\n@octocat\n```\n");
+    }
+
+    @Test
+    @DisplayName("A reason for closing and a meeting's comment are never taken for each other, and both are CKA's")
+    void theTwoKindsAreToldApart() {
+        var why = GitHubComment.text(closed("Sprint Refinement").build());
+        var discussed = GitHubComment.text(comment("Sprint Refinement", null));
+
+        assertThat(GitHubComment.saysWhyClosed(CHAIN, why)).isTrue();
+        assertThat(GitHubComment.saysWhyClosed(UUID.randomUUID(), why)).isFalse();
+        assertThat(GitHubComment.saysWhyClosed(CHAIN, discussed)).isFalse();
+        assertThat(GitHubComment.isAbout("Sprint Refinement", why)).isFalse();
+        assertThat(GitHubComment.isCkas(why)).isTrue();
+    }
+
+    static CloseReason.CloseReasonBuilder closed(String meeting) {
+        return CloseReason.builder()
+                .chainId(CHAIN)
+                .meeting(meeting)
+                .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
+                .confidence(0.935);
+    }
+
     /** What T19's reset may delete. */
     @Test
     @DisplayName("Whatever the meeting, a comment CKA wrote is CKA's, and a reply that quotes one is not")

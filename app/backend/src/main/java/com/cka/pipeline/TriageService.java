@@ -347,16 +347,39 @@ public class TriageService {
         try {
             switch (action.type()) {
                 case COMMENT -> comment(action, tracker);
-                case CLOSE ->
-                    note = tracker.close(action.workItemId(), action.state() == ActionState.FAILED)
-                            ? null
-                            : "it was already closed";
+                case CLOSE -> note = close(action, tracker) ? null : "it was already closed";
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
             error = stillUncertain(action.error(), reason(e));
         }
         finishOrLeave(action, error, note);
+    }
+
+    /**
+     * Closes, then says why if that is turned on. When only the saying fails, the action fails, so that a
+     * retry can finish it: that finds the ticket closed, leaves it alone, and looks for the comment first.
+     *
+     * @return whether this call closed it
+     */
+    private boolean close(TriagedAction action, WorkItemProvider tracker) {
+        var retry = action.state() == ActionState.FAILED;
+        var closed = tracker.close(action.workItemId(), retry);
+        // One that was closed before CKA ever tried was closed for somebody else's reason.
+        if (closed || retry) {
+            // Read again, because the action held here is from before a person approved it.
+            comments.closeReason(find(action.id())).ifPresent(why -> {
+                try {
+                    tracker.sayWhyClosed(action.workItemId(), why);
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException(
+                            "Ticket " + action.workItemId() + " is closed. The comment saying why was not confirmed: "
+                                    + reason(e),
+                            e);
+                }
+            });
+        }
+        return closed;
     }
 
     /** Keeps an earlier try's warning, because this failure does not show whether that try arrived. */

@@ -10,11 +10,13 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.cka.core.Action;
@@ -37,6 +39,7 @@ import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
+import com.cka.provider.workitem.CloseReason;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -447,6 +450,89 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state)
                 .containsExactly(ActionState.APPLIED);
         assertThat(entries.chain(chain).getLast().detail()).isEqualTo("Applied CLOSE on 142: it was already closed");
+    }
+
+    @Test
+    @DisplayName("Unless it is turned on, nothing says on the ticket why it was closed")
+    void aCloseIsNotExplainedByDefault() {
+        propose(ActionType.CLOSE, "142");
+
+        triage.accept(List.of(1L), "Sam");
+
+        verify(tracker).close("142", false);
+        verifyNoMoreInteractions(tracker);
+    }
+
+    @Test
+    @DisplayName("Turned on, the ticket is closed first and then says why, and names who approved it only if asked to")
+    void aCloseIsExplained() {
+        propose(ActionType.CLOSE, "142");
+        propose(ActionType.CLOSE, "143");
+
+        service(new CommentPolicy(false, true, false)).accept(List.of(1L), "sam@example.com");
+        service(new CommentPolicy(true, true, true)).accept(List.of(2L), "sam@example.com");
+
+        var why = CloseReason.builder()
+                .chainId(chain)
+                .meeting("Sprint 14 refinement")
+                .capturedAt(Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(chain)))
+                .confidence(0.7);
+        var inOrder = inOrder(tracker);
+        inOrder.verify(tracker).close("142", false);
+        inOrder.verify(tracker).sayWhyClosed("142", why.build());
+        inOrder.verify(tracker).close("143", false);
+        inOrder.verify(tracker)
+                .sayWhyClosed(
+                        "143",
+                        why.approvedBy("sam@example.com").excerpt("about 143").build());
+    }
+
+    @Test
+    @DisplayName("A ticket somebody else had already closed is not explained: it was closed for their reason")
+    void somebodyElsesCloseIsNotExplained() {
+        propose(ActionType.CLOSE, "142");
+        when(tracker.close(any(), anyBoolean())).thenReturn(false);
+
+        service(new CommentPolicy(false, true, false)).accept(List.of(1L), "Sam");
+
+        verify(tracker, never()).sayWhyClosed(any(), any());
+    }
+
+    @Test
+    @DisplayName("When only the comment fails, the failure says the ticket is closed, and a retry finishes the comment")
+    void aFailedExplanationIsRetried() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(new CommentPolicy(false, true, true));
+        doThrow(new IllegalStateException(TIMED_OUT)).doNothing().when(tracker).sayWhyClosed(any(), any());
+
+        assertThat(explaining.accept(List.of(1L), "Sam"))
+                .extracting(TriagedAction::state, TriagedAction::error)
+                .containsExactly(tuple(
+                        ActionState.FAILED,
+                        "Ticket 142 is closed. The comment saying why was not confirmed: " + TIMED_OUT));
+
+        // What a tracker says of a ticket that is closed already.
+        when(tracker.close("142", true)).thenReturn(false);
+        assertThat(explaining.retry(1L, "Priya").state()).isEqualTo(ActionState.APPLIED);
+
+        // Both times it names the person who approved the close, not the one who retried.
+        verify(tracker, times(2)).sayWhyClosed(eq("142"), argThat(why -> "Sam".equals(why.approvedBy())));
+    }
+
+    @Test
+    @DisplayName("CKA stopping between closing and saying why leaves a failure, and its retry says why")
+    void aStopBeforeTheExplanation() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(new CommentPolicy(false, true, false));
+        doThrow(new Error("killed")).doNothing().when(tracker).sayWhyClosed(any(), any());
+        assertThatThrownBy(() -> explaining.accept(List.of(1L), "Sam")).hasMessage("killed");
+
+        explaining.failInterrupted();
+        verify(tracker, times(1)).sayWhyClosed(any(), any());
+        when(tracker.close("142", true)).thenReturn(false);
+
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        verify(tracker, times(2)).sayWhyClosed(any(), any());
     }
 
     @Test
@@ -1156,14 +1242,22 @@ class TriageServiceTest {
         return serviceAsking(audit, () -> workItems);
     }
 
+    private TriageService service(CommentPolicy comments) {
+        return service(entries, () -> tracker, comments);
+    }
+
     private TriageService serviceAsking(AuditStore audit, Supplier<WorkItemProvider> workItems) {
+        return service(audit, workItems, new CommentPolicy(true));
+    }
+
+    private TriageService service(AuditStore audit, Supplier<WorkItemProvider> workItems, CommentPolicy comments) {
         return new TriageService(
                 "default",
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
                 _ -> new ProviderSet(null, null, null, workItems.get()),
                 sameTracker,
-                new CommentPolicy(true),
+                comments,
                 transaction);
     }
 

@@ -210,6 +210,23 @@ class GitHubWorkItemProviderTest {
 
     @Test
     @DisplayName(
+            "Says once why a closed issue was closed, even if the first answer was lost, beside the meeting's comment")
+    void saysOnceWhyAnIssueWasClosed() {
+        github.addIssue(1, "Discussed, then closed");
+        provider.comment("1", commentAbout("Sprint Refinement"));
+        github.issues.set(0, Map.of("number", 1, "title", "Discussed, then closed", "state", "closed"));
+        var why = GitHubCommentTest.closed("Sprint Refinement").build();
+        github.loseAnswers = true;
+
+        assertThatThrownBy(() -> provider.sayWhyClosed("1", why)).hasMessageContaining("It may have been done");
+        provider.sayWhyClosed("1", why);
+
+        assertThat(github.comments.get("1")).hasSize(2);
+        assertThat(github.requests).noneMatch(request -> request.startsWith("PATCH"));
+    }
+
+    @Test
+    @DisplayName(
             "A change whose answer is lost or garbled may have been made, and the failure says so. A refusal does not")
     void anUncertainChangeSaysSo() {
         github.addIssue(1, "One");

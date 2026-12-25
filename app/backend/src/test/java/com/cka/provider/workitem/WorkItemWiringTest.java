@@ -2,14 +2,18 @@ package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cka.core.ActionType;
 import com.cka.core.CapturedContent;
 import com.cka.core.Knowledge;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TriagedAction;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,6 +85,43 @@ class WorkItemWiringTest {
     void theExcerptCanBeTurnedOn() {
         context.withPropertyValues("CKA_COMMENT_INCLUDE_EXCERPT=true")
                 .run(app -> assertThat(commentFrom(app).excerpt()).isEqualTo("what was said"));
+    }
+
+    @Test
+    @DisplayName(
+            "A close is explained only with CKA_COMMENT_ON_CLOSE=true, and names nobody and quotes nothing unless asked")
+    void aCloseIsExplainedOnlyWhenTurnedOn() {
+        context.withPropertyValues("CKA_COMMENT_INCLUDE_EXCERPT=true", "CKA_COMMENT_INCLUDE_APPROVER=true")
+                .run(app -> assertThat(reasonFrom(app)).isEmpty());
+        context.withPropertyValues("CKA_COMMENT_ON_CLOSE=true")
+                .run(app -> assertThat(reasonFrom(app)).hasValueSatisfying(why -> {
+                    assertThat(why.approvedBy()).isNull();
+                    assertThat(why.excerpt()).isNull();
+                }));
+        context.withPropertyValues("CKA_COMMENT_ON_CLOSE=true", "CKA_COMMENT_INCLUDE_APPROVER=true")
+                .run(app -> assertThat(reasonFrom(app))
+                        .hasValueSatisfying(why -> assertThat(why.approvedBy()).isEqualTo("Sam")));
+    }
+
+    private static Optional<CloseReason> reasonFrom(ApplicationContext app) {
+        return app.getBean(CommentPolicy.class)
+                .closeReason(new TriagedAction(
+                        1,
+                        CHAIN,
+                        "Sprint Refinement",
+                        ActionType.CLOSE,
+                        "142",
+                        "what was said",
+                        0.94,
+                        0.9,
+                        "test",
+                        "test",
+                        Instant.EPOCH,
+                        ActionState.ACCEPTED,
+                        null,
+                        "Sam",
+                        Instant.EPOCH,
+                        null));
     }
 
     private static MeetingComment commentFrom(ApplicationContext app) {

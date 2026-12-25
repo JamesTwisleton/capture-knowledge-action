@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -101,10 +102,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     public synchronized void comment(String workItemId, MeetingComment comment) {
         var doing = "comment on issue " + workItemId;
         var issue = issue(workItemId, doing);
-        var url = issuesUrl + "/" + workItemId + "/comments";
-        if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
-                .anyMatch(existing ->
-                        existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
+        if (hasComment(workItemId, doing, text -> GitHubComment.isAbout(comment.meeting(), text))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }
@@ -112,11 +110,30 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         if (CLOSED.equals(issue.state())) {
             throw new GitHubException("Could not " + doing + ": it has been closed", null, null);
         }
+        post(workItemId, doing, GitHubComment.text(comment));
+    }
+
+    /** Looks before it posts, and is synchronized, for the reasons {@link #comment} gives. */
+    @Override
+    public synchronized void sayWhyClosed(String workItemId, CloseReason reason) {
+        var doing = "say on issue " + workItemId + " why it was closed";
+        issue(workItemId, doing);
+        if (!hasComment(workItemId, doing, text -> GitHubComment.saysWhyClosed(reason.chainId(), text))) {
+            post(workItemId, doing, GitHubComment.text(reason));
+        }
+    }
+
+    private boolean hasComment(String workItemId, String doing, Predicate<String> wanted) {
+        return everyPage(doing, issuesUrl + "/" + workItemId + "/comments?per_page=100", Body[].class).stream()
+                .anyMatch(existing -> existing.body() != null && wanted.test(existing.body()));
+    }
+
+    private void post(String workItemId, String doing, String text) {
         change(
                 doing,
                 () -> github.post()
-                        .uri(URI.create(url))
-                        .body(new Body(GitHubComment.text(comment)))
+                        .uri(URI.create(issuesUrl + "/" + workItemId + "/comments"))
+                        .body(new Body(text))
                         .retrieve()
                         .toBodilessEntity());
     }

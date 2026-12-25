@@ -37,6 +37,8 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.workitem.github.api-url",
             "cka.workitem.github.repository",
             "cka.comment.include-excerpt",
+            "cka.comment.on-close",
+            "cka.comment.include-approver",
             "cka.decision.trigger-phrase",
             "cka.decision.max-automatic-comments",
             "cka.jev.url",
