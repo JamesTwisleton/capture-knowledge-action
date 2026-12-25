@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -20,6 +21,9 @@ class LocalFolderWiringTest {
                 app.getEnvironment().getPropertySources().remove("systemProperties");
             })
             .withInitializer(new ConfigDataApplicationContextInitializer())
+            // As a real start does it, or "60s" is no Duration.
+            .withInitializer(
+                    app -> app.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
             .withUserConfiguration(CaptureConfiguration.class);
 
