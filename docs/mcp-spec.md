@@ -35,7 +35,8 @@ A server that offers the same tools must keep these rules too:
 
 ### Every request of the web API, and its tool
 
-A tool does what the request beside it does, through the same code. "None" is a decision, not a gap.
+A tool uses the same code as the request beside it, and tells an assistant less: never why something failed, or who
+decided. "None" is a decision, not a gap.
 
 | Request | Tool |
 |---|---|
@@ -1074,7 +1075,7 @@ server written in any language could stand in for one. A server may do several j
 - **`check_health` is asked of every provider, and never fails.** It answers `up: false` and says what is wrong. CKA asks often, so it must cost nothing.
 - **A call can come twice**, because CKA can be stopped at any moment. Each section says what must then happen.
 - **`pipelineId`** says which pipeline is asking. What belongs to one must not be shown to another.
-- **Such a server is trusted with what it is sent.** That is whole transcripts, for all of them but the tracker.
+- **Such a server is trusted with what it is sent.** The note store and both models get everything that was said.
 
 These parts of CKA are not offered this way. The audit trail, the queue and the prompts are CKA's own records, and what
 they promise depends on sharing its database or broker. A folder of recordings and a model that answers questions are
@@ -1448,7 +1449,7 @@ It answers questions and decides nothing. CKA compares every score with its own 
 
 - **`score_mentions`** says how likely it is that the passage discusses each ticket, from 0 to 1. Each ticket is a question
   of its own, so two can both be near 1. Every open ticket gets a score, and no other does, or CKA rejects the whole
-  answer. `notListed` is how likely it is that the passage means a ticket that is not in the list; closed ones count as
+  answer. `byWorkItemId` holds them, under each ticket's `id`. `notListed` is how likely it is that the passage means a ticket that is not in the list; closed ones count as
   listed.
 - **`requested_change`** says which change this sentence asks for, never `COMMENT`. Without a `result`, it asks for none
   that CKA can make.
