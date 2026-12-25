@@ -21,4 +21,3 @@ checked twice: once for the push and once for the PR.
   saves them for everybody.
 - **A PR that conflicts with its base gets no run at all.** GitHub checks the two merged together. The missing check is
   the sign.
-- **That a run on `main` is never cancelled is read from the settings, and not tried**, because nothing is pushed there.
