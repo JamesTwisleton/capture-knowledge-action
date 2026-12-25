@@ -108,6 +108,23 @@ class LocalFolderSourceTest {
     }
 
     @Test
+    @DisplayName("A file that grows, or becomes a link that leads out, after it was listed is not read")
+    void changedSinceItWasListed() throws Exception {
+        var file = drop("Retro.txt", "Priya: 142 ");
+        var source = new LocalFolderSource(folder.toString(), Duration.ZERO);
+        source.meetings();
+        var found = source.meetings().getFirst();
+        assertThat(found.read()).isPresent();
+
+        Files.writeString(file, "is merged.", StandardOpenOption.APPEND);
+        assertThat(found.read()).isEmpty();
+
+        Files.delete(file);
+        Files.createSymbolicLink(file, Files.writeString(temp.resolve("private.txt"), "Priya: my salary."));
+        assertThatThrownBy(found::read).hasMessage("It is a link that leads out of the folder");
+    }
+
+    @Test
     @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     @DisplayName("A file swapped for a pipe after it was listed is not waited for")
     void swappedForAPipe() throws Exception {
@@ -156,7 +173,9 @@ class LocalFolderSourceTest {
         var file = drop("Retro.txt", "Priya: 142 is merged.");
         drop("Retro (1).txt", "Priya: 142 is merged.");
         lookTwice();
-        assertThat(captured).hasSize(1);
+        assertThat(captured)
+                .singleElement()
+                .satisfies(content -> assertThat(content.contentType()).isEqualTo("Retro"));
 
         Files.move(file, folder.resolve("Retrospective.txt"));
         Files.setLastModifiedTime(folder.resolve("Retro (1).txt"), FileTime.fromMillis(1));
@@ -239,6 +258,6 @@ class LocalFolderSourceTest {
     void health() throws Exception {
         drop("Retro.txt", "Hello");
 
-        assertThat(watcher.checkHealth().detail()).contains(folder.toString(), "1 transcript");
+        assertThat(watcher.checkHealth().detail()).contains(folder.toString(), "1 .vtt or .txt file");
     }
 }

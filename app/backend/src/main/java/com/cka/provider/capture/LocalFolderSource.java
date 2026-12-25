@@ -17,6 +17,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -24,7 +25,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -43,11 +43,14 @@ class LocalFolderSource implements MeetingSource {
 
     private final Path folder;
 
+    /** What a browser adds to the name of a second download, which is usually next week's. */
+    private static final String DOWNLOADED_AGAIN = " \\(\\d+\\)$";
+
     /** How long a file must stay the same: the time between two looks. */
     private final Duration quiet;
 
     /** Each file since it was last seen to change. In memory: a restart only means one more look. */
-    private final Map<Path, Known> known = new ConcurrentHashMap<>();
+    private final Map<Path, Known> known = new HashMap<>();
 
     /** Said once each, not at every look. */
     private final Set<Path> refused = new TreeSet<>();
@@ -165,12 +168,10 @@ class LocalFolderSource implements MeetingSource {
 
         @Override
         public String sourceId() {
-            synchronized (known) {
-                if (known.sourceId == null) {
-                    known.sourceId = idOf(bytes());
-                }
-                return known.sourceId;
+            if (known.sourceId == null) {
+                known.sourceId = idOf(bytes());
             }
+            return known.sourceId;
         }
 
         @Override
@@ -193,7 +194,7 @@ class LocalFolderSource implements MeetingSource {
                     .sourceId(idOf(bytes))
                     .sourceUri(file.toUri().toString())
                     .title(title())
-                    .contentType(MeetingName.contentType(title()))
+                    .contentType(MeetingName.contentType(title().replaceFirst(DOWNLOADED_AGAIN, "")))
                     .transcript(transcript)
                     .build());
         }
@@ -259,7 +260,8 @@ class LocalFolderSource implements MeetingSource {
             var transcripts = files.filter(
                             file -> isTranscript(file.getFileName().toString()))
                     .count();
-            return ProviderHealth.up("watching the folder " + folder + ", which has " + transcripts + " transcript(s)");
+            return ProviderHealth.up(
+                    "watching the folder " + folder + ", which has " + transcripts + " .vtt or .txt file(s)");
         } catch (IOException e) {
             return ProviderHealth.down("cannot read the folder " + folder, e);
         }
