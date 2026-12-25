@@ -1,20 +1,20 @@
 # The demo, rehearsed by a machine
 
 **[Beyond scope]** No ticket asked for this, and none depends on it. Without it, James loses the pictures, and the only
-check that all the parts work together before the real demo. To remove it, delete `app/frontend/rehearsal/` and
+check that carries one meeting through all of CKA before the real demo. To remove it, delete `app/frontend/rehearsal/` and
 `.github/workflows/rehearsal.yml`.
 
 ## The brief
 
 **Purpose.** Each part of CKA has tests, but nothing had ever carried one meeting through all of them. This performs the
-[demo script](../../prd/demo-script.md) on every pull request: the whole stack in demo mode, a browser pressing the real
+[demo script](../../prd/demo-script.md) on every pull request that changes the code: the whole stack in demo mode, a browser pressing the real
 buttons, and a picture at each beat. If a beat cannot be performed, the check fails and names it.
 
 **What is real and what is not**
 
 | Real | A stand-in |
 |---|---|
-| CKA, unchanged: front end, back end, message queue, database and vault | Google Drive, GitHub, Anthropic and Jev |
+| CKA, unchanged: front end, back end, message queue, database and vault | Google Drive, GitHub, Anthropic and TypeSafe, who make Jev |
 | Sign-in, polling, triage, the audit trail, the reset | The scores. They are a table, chosen to give the outcomes in the meeting script |
 | The [meeting script](../../prd/meeting-script.md), word for word | The two pictures of "GitHub" and "Google Drive", which say so at the top |
 
@@ -25,7 +25,7 @@ that Meet writes "37" in digits. Only the rehearsal with real accounts does (T22
 
 | Beat | What is missing | What the rehearsal does |
 |---|---|---|
-| 11, the reset | A button. There is only the request behind it | Sends that request. It fails once the triage or status page has such a button, so that somebody changes it to press it |
+| 11, the reset | A button. There is only the request behind it | Sends that request. It fails once the triage or status page has a button called "reset", so that somebody changes it to press it |
 | Trust, told between 8 and 9 | An offer to close tickets automatically, or to stop. The page shows only how often people agreed | Nothing. The script now says "later" |
 
 **Said in the script, possible in CKA, and not performed:** following a decision back to the recording in Drive, switching
@@ -43,6 +43,13 @@ everybody out, so allow a minute for it, twice. And beat 11 needs the recording 
 
 **Where the pictures are.** On the pull request, open *Checks*, then *Demo rehearsal*, then *Summary*, and download
 *demo-pictures*. GitHub keeps them for 90 days.
+
+**The main risk is a red check that is not CKA's fault,** such as a slow computer or a failed download. It is not a required
+check, so it never blocks a merge.
+
+**What reviewers found.** The first saw that `run.sh` could have replaced a real CKA's containers on a laptop. It now runs
+only in GitHub's CI. The second saw that a failure left no picture, and that a comment posted after *Reject* would have
+gone unnoticed. The rest is in the PR.
 
 **Say it in your own words to merge:** what a green rehearsal does not tell you about the real demo.
 

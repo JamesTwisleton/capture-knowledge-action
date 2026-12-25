@@ -36,6 +36,3 @@ test-results/
 
 # Changes to the Compose file that are yours alone, such as publishing RabbitMQ's page.
 app/docker-compose.override.yml
-
-# Made by app/frontend/rehearsal/run.sh.
-app/frontend/rehearsal/certificates/

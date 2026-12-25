@@ -1,7 +1,7 @@
 # `rehearsal/` — the demo script, performed in CI
 
 [Beyond scope](../../../docs/delivery/walkthroughs/demo-rehearsal.md): deleting this folder and
-`.github/workflows/rehearsal.yml` removes all of it.
+`.github/workflows/rehearsal.yml` removes all of it but this folder's line in `../AGENTS.md`.
 
 | | |
 |---|---|

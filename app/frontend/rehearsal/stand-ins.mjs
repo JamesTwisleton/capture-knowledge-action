@@ -2,7 +2,8 @@
 //
 //     node stand-ins.mjs <certificate folder> <meeting script>
 //
-// 443 is what CKA talks to. 4000 is for the rehearsal: pages to look at, and /drop and /take-out for the recording.
+// 443 is what CKA talks to. 4000 is for the rehearsal: pages to look at, /drop and /take-out for the
+// recording, and /finish for its summary.
 import { createServer as createHttps } from 'node:https';
 import { createServer as createHttp } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -80,8 +81,9 @@ const SUMMARY = `## Agreed for the next sprint
 - Cat needs an afternoon in the branch for 61.
 - Somebody asked about the photo thing again. Ana will look for it.`;
 
-const PAUSE = 12_000; // As long as a real summary might take, so that "not written yet" can be seen.
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The summary waits for /finish, so that "not written yet" can be seen however slow the computer is. */
+let finish;
+const finished = new Promise((resolve) => (finish = resolve));
 
 // --- GitHub: one private repository, which numbers its issues and never uses a number twice.
 
@@ -140,7 +142,7 @@ const services = {
 
   'api.anthropic.com': async (method, path, query, body) => {
     const ping = JSON.stringify(body.messages).length < 200;
-    if (!ping) await wait(PAUSE);
+    if (!ping) await finished;
     return [
       200,
       {
@@ -222,6 +224,7 @@ function issuePage(number) {
 const pages = {
   '/drive': () => page('Google Drive', `<h1>CKA demo</h1><ul>${dropped ? files.map(({ name }) => `<li>${escaped(name)}`).join('') : '<li>This folder is empty.'}</ul>`),
   '/drop': () => ((dropped = true), 'Dropped'),
+  '/finish': () => (finish(), 'Finished'),
   '/take-out': () => ((dropped = false), 'Taken out'),
   '/state': () => JSON.stringify({ issues: issues.map(({ number, state }) => ({ number, state })), comments }),
 };

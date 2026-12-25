@@ -5,6 +5,11 @@ name: Demo rehearsal
 
 on:
   pull_request:
+    # Documents cannot change what it does, except the meeting it holds.
+    paths:
+      - app/**
+      - docs/prd/meeting-script.md
+      - .github/workflows/rehearsal.yml
   workflow_dispatch:
 
 permissions:
@@ -19,6 +24,8 @@ jobs:
     name: Every beat of the demo script
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml:frontend/rehearsal/docker-compose.yml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -33,8 +40,10 @@ jobs:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
       - run: mkdir -p ~/.m2/repository && ./app/frontend/rehearsal/run.sh
-        env:
-          COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
+        timeout-minutes: 20
+      - run: mkdir -p frontend/test-results && docker compose logs --no-color >frontend/test-results/stack.log
+        if: always()
+        working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

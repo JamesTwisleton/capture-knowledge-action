@@ -76,6 +76,10 @@ test.beforeAll(async ({ browser }) => {
   expect((await gitHub()).issues).toHaveLength(40);
 });
 
+test.afterEach(async ({}, { status, expectedStatus }) => {
+  if (status !== expectedStatus) await picture('FAILED');
+});
+
 test('1. The recording is dropped into the watched folder', async () => {
   await page.goto('/');
   await expect(part('Watching for meetings')).toContainText('Meetings captured since CKA started: 0.');
@@ -99,6 +103,7 @@ test('2. The interface shows that it is polling, and that it found something', a
 test('3. It is processing', async () => {
   await expect(meeting()).toContainText('Note not written yet');
   await picture('processing', meeting());
+  await fetch(`${STAND_INS}/finish`);
 });
 
 test('4. The note is saved, and opens', async () => {
@@ -138,6 +143,7 @@ test('6. Proposals are accepted, and the wrong one is rejected', async () => {
 });
 
 test('7. The comments and the closed ticket are in GitHub', async () => {
+  expect(await commentedOn(), 'the rejected comment').not.toContain(20);
   expect((await closed()).filter((ticket) => !closedInTheSeed.includes(ticket))).toEqual([37]);
 
   const gitHubPage = await page.context().newPage();

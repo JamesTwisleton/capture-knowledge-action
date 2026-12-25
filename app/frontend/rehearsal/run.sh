@@ -28,7 +28,7 @@ CKA_PROVIDER_DECISION=jev
 CKA_PROVIDER_WORKITEM=github
 GITHUB_ISSUES_REPOSITORY=acme/cka-demo
 TXT
-secret() { printf %s "$2" >"data/secrets/$1"; chmod o+r "data/secrets/$1"; }
+secret() { printf %s "$2" >"data/secrets/$1"; }
 secret cka.access.local-password rehearsal-only
 secret cka.capture.google-drive.client-id rehearsal
 secret cka.capture.google-drive.client-secret rehearsal
@@ -42,19 +42,14 @@ trusted=$certificates/com/google/api/client/googleapis/google.p12
 mkdir -p "$(dirname $trusted)"
 names=DNS:oauth2.googleapis.com,DNS:www.googleapis.com,DNS:api.anthropic.com,DNS:api.typesafe.ai,DNS:api.github.com
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=cka-rehearsal -addext "subjectAltName=$names" \
-  -keyout $certificates/key.pem -out $certificates/cert.pem 2>/dev/null
+  -keyout $certificates/key.pem -out $certificates/cert.pem
 keytool -importcert -noprompt -alias rehearsal -file $certificates/cert.pem \
   -keystore $trusted -storetype PKCS12 -storepass notasecret
 chmod -R o+rX $certificates
 
-# Its own name, so that the "down -v" below can never empty a real CKA's volumes.
-export COMPOSE_PROJECT_NAME=cka-rehearsal
-export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}:frontend/rehearsal/docker-compose.yml"
-trap 'docker compose logs --no-color >frontend/test-results/stack.log 2>&1 || true; docker compose down -v >/dev/null 2>&1' EXIT
-mkdir -p frontend/test-results
 # Downloading images can fail for reasons of its own, as verify-acceptance.sh explains.
 docker compose build || docker compose build
-for _ in 1 2 3; do docker compose up -d --wait && break; done
-curl -fsS localhost:8080/actuator/health >/dev/null
+docker compose up -d --wait || docker compose up -d --wait \
+  || { docker compose ps -a; docker compose logs --no-color --tail=60; exit 1; }
 
 (cd frontend && npx playwright test --config rehearsal)

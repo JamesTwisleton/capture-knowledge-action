@@ -1,4 +1,4 @@
-# Added to app/docker-compose.yml by run.sh. Gives the names of the services CKA calls to stand-ins, and
+# Added to app/docker-compose.yml by the workflow. Gives the names of the services CKA calls to stand-ins, and
 # makes the back end trust only their certificate, so that it cannot reach a real one.
 services:
   backend:

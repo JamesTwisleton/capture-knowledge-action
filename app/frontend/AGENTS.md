@@ -37,6 +37,7 @@ check before assuming it still is).
 - [`lib/api.ts`](lib/AGENTS.md) — the only file that calls the back end.
 - [`mock/`](mock/AGENTS.md) — a stand-in back end, serving the example JSON.
 - [`tests/`](tests/AGENTS.md) — browser tests against the mock: `npm test`.
+- [`rehearsal/`](rehearsal/AGENTS.md) — the demo script, performed in CI against the whole stack.
 - `Dockerfile` — dev image running `next dev` as the base image's `node` user (UID 1000).
   `node_modules` and `.next` are named volumes so host copies never shadow the container's.
   Alpine, deliberately: for Node it scans far cleaner than the Debian variants.
