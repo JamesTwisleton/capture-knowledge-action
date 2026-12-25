@@ -153,6 +153,19 @@ class TriageRecorderTest {
                 .as("another pipeline")
                 .isFalse();
 
+        var again = ChainId.next();
+        for (var ticket : List.of("2", "5")) {
+            triage.addAction(
+                    "default", again, action(ActionType.COMMENT, ticket, "x", 0.95), ActionState.PENDING, null);
+        }
+        triage.decide("default", 7, true, Decider.human("Sam"), false);
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved this time")
+                .isFalse();
+        assertThat(turnedDown("default", again, "Refinement", "5"))
+                .as("asked again and not answered")
+                .isTrue();
+
         // Its row can be missing, because the event that adds it can fail.
         jdbc.update("DELETE FROM meeting");
         assertThat(turnedDown("default", REFINEMENT, "Refinement", "2")).isTrue();

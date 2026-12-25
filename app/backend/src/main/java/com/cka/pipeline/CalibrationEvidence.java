@@ -29,8 +29,8 @@ record CalibrationEvidence(
     /**
      * @param score    the confidence the person was shown, from 0 to 1
      * @param real     the person said the ticket was meant: accepted, or linked
-     * @param heldBack the score reached the automatic line it was compared with, but the meeting had
-     *                 used up its automatic comments, so a person was asked
+     * @param heldBack the score reached the automatic line it was compared with, but CKA held it back:
+     *                 the meeting had used up its automatic comments, or somebody had turned it down before, so a person was asked
      * @param inBulk   one click decided several, as "accept all" does. Unmatched mentions are resolved
      *                 one at a time
      * @param decidedAt never later than the time suggestions are asked for, which nothing here checks
