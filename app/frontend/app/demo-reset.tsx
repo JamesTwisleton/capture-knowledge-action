@@ -23,7 +23,7 @@ export function DemoReset() {
       setRepository(''); // Typed again for the next one.
     } catch (e) {
       const unsure = !(e instanceof NoAccess) && (e as Error).message.startsWith('Cannot connect');
-      setProblem((e as Error).message + (unsure ? ' It may be resetting. Wait a minute, then reset again.' : ''));
+      setProblem((e as Error).message + (unsure ? ' If the reset had started, it is still going. Wait two minutes before you reset again.' : ''));
       setStep('idle');
     }
   };
@@ -35,7 +35,7 @@ export function DemoReset() {
         <>
           {/* Above the form, which comes back and would push it off a phone's screen. */}
           <p role="status" tabIndex={-1} ref={status}>
-            {step === 'resetting' && 'Resetting. You can leave this page, and it will carry on. Do not reset again until the invented meetings are back.'}
+            {step === 'resetting' && 'Resetting. You can leave this page, and it will carry on. Wait two minutes before you reset again.'}
             {step === 'done' && 'Done. The demo is back as it was at the start.'}
           </p>
           {problem && (

@@ -46,14 +46,15 @@ export default function StatusPage() {
         {({ providers }) => <Providers providers={providers} />}
       </Section>
 
-      <MeetingList />
-
+      {/* Above the meetings: they come back after a reset, and would push what it says off the screen. */}
       {status.data?.demo && (
         <section aria-label="Demo">
           <h2>Demo</h2>
           <DemoReset />
         </section>
       )}
+
+      <MeetingList />
     </>
   );
 }
