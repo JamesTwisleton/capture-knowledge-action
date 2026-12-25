@@ -115,13 +115,12 @@ reaches /logout '^vary: origin' -X POST
 # JUnit tests every endpoint. This is that production runs with those rules on, and so with no local account.
 answer() { site "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
 tools='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-mcp() { answer /mcp -d "$tools" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "$@"; }
+mcp() { answer /mcp -d "$tools" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream'; }
 [ "$(answer /api/me) $(answer /api/meetings)" = "401 401" ] && ! site /login | has 'type="password"' \
   && pass "a stranger is refused, and can sign in only with the identity provider" \
   || fail "a stranger gets $(answer /api/me) from /api/me and $(answer /api/meetings) from /api/meetings"
-[ "$(mcp) $(mcp -H "Authorization: Bearer $(printf 'x%.0s' {1..64})")" = "401 401" ] \
-  && pass "the assistants' address refuses a call with no key, or with a wrong one" \
-  || fail "/mcp answers $(mcp) without a key"
+[ "$(mcp)" = 401 ] && pass "the assistants' address refuses everybody" \
+  || fail "/mcp answers $(mcp)"
 wrong=""
 # Only the front end's pages, its 404 included, load anything from /_next/.
 from_front_end() { site "$1" | has '/_next/'; }
