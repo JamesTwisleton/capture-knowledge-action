@@ -23,6 +23,7 @@ import com.cka.core.event.ActionApplied;
 import com.cka.core.event.ActionProposed;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
@@ -143,7 +144,8 @@ class ActionDecisionChainTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         auditTrail,
-                        new TriageRecorder(mock(TriageStore.class), mock(TrialStore.class), bus))
+                        new TriageRecorder(
+                                mock(TriageStore.class), mock(CapturedItems.class), mock(TrialStore.class), bus))
                 .start();
         when(workItems.candidatePool()).thenReturn(POOL);
     }

@@ -68,9 +68,9 @@ flowchart LR
 
 | Category | Capability | Initial reference implementations | Role |
 |---|---|---|---|
-| Meeting capture | Detect and fetch new recordings and, where the platform provides them, transcripts and summaries. The interface is a **content listener**; the implementation for folder-based sources is a **folder watcher**, which polls the folder on an interval. Other implementations, such as a webhook receiver, are possible | Google Meet (via Drive) — the MVP reference implementation — Microsoft Teams, Zoom | Golden path |
+| Meeting capture | Detect and fetch new recordings and, where the platform provides them, transcripts and summaries. The interface is a **content listener**; the implementation for folder-based sources is a **folder watcher**, which polls the folder on an interval. Other implementations, such as a webhook receiver, are possible | Google Meet (via Drive) — the MVP reference implementation. Next, a local folder of transcripts (not a second meeting vendor), then Zoom. Also Microsoft Teams | Golden path |
 | Knowledge | Store, link and index knowledge. An offline, LLM-readable store is a first-class option, not a fallback. Subscribes to **content summarised** and publishes **knowledge stored** when the write completes — it is not called by the LLM provider | Local Markdown vault (Obsidian-compatible; see 7.3) — the MVP reference implementation — Confluence, Notion | Golden path |
-| Work item | Query, comment, transition, create. Each implementation ships a **work item mapper** (see 7.9) converting between the provider's native concept and the generic core work item, wired by Spring DI | GitHub Issues — the MVP reference implementation — Jira, Azure DevOps (Boards) | Golden path |
+| Work item | Query, comment, transition, create. Each implementation ships a **work item mapper** (see 7.9) converting between the provider's native concept and the generic core work item | GitHub Issues — the MVP reference implementation — Jira, Azure DevOps (Boards) | Golden path |
 | LLM | Transcribe and summarise. Subscribes to **content captured** and publishes **content summarised** — it does not write to the knowledge provider itself. It does **not** extract work item IDs either; that is the decision provider's job (see 8.2) | Claude, Gemini, OpenAI, local via Ollama (a tool for running models on your own machine) — all through LangChain4j / LiteLLM | Golden path |
 | Decision | Calibrated classification and scoring | Two implementations: **Jev (TypeSafe AI)**, and an **LLM-based fallback** used when no Jev key is configured — same interface, less calibrated. The fallback is a Java port of TypeSafe's **official** [`system-one-adapter-python`](https://github.com/typesafe-ai/system-one-adapter-python), a drop-in LLM-backed replacement for their own `system_one` API: porting it means what a question and its probability mean is defined by the vendor rather than invented here. The Jev adapter itself is a thin wrapper written in this codebase calling the TypeSafe API directly, because no *official* Java SDK exists and the LangChain integration is Python | Golden path |
 | Code hosting | Pipelines and repository access, for future code-oriented providers | GitHub, Bitbucket, GitLab | Supporting |
@@ -78,6 +78,8 @@ flowchart LR
 | Audit store | SQL persistence | SQLite (default), Postgres, MySQL | Supporting |
 | Notification | Alert humans | Email, Slack | Supporting |
 | Cloud | Hosting via Terraform (an infrastructure-as-code tool) | Google Cloud (GCP) — the target host for the public demo — Amazon Web Services (AWS), Microsoft Azure | Supporting |
+
+**Built so far:** the ones marked as the MVP reference implementation, both decision providers, Claude, and SQLite. Nothing else in the table is, Ollama included, apart from the in-memory event bus used in tests.
 
 **Every provider exposes a connection/health check.** It is a required operation on each interface, not an optional extra, and it is what the front end's provider status view and the wizard's connection tester are built on.
 
@@ -99,13 +101,13 @@ A configurable, canonical team phrase that marks a spoken instruction as deliber
 
 ### 7.5 Candidate pool
 
-The set of work items Jev classifies against. It is scoped *before* classification so the choice space stays small (a few hundred to around a thousand items) and the confidences stay meaningful. Options: current sprint; items on the team's board modified within N days; open items in a project; optionally including To Do. Configurable per team. Items outside the pool will not be detected — a deliberate trade for precision and cost, and one the wizard and documentation state plainly.
+The set of work items Jev classifies against. Each open item is one yes/no question per passage of the transcript, judged on its own, so the pool is scoped *before* classification to keep the number of questions manageable (a few hundred to around a thousand items). **Only open items are scored.** A closed item is never commented on or proposed for closing. Its number and title are still listed when Jev is asked about "an item not listed", so that a mention of it is not recorded as an item that does not exist. Options: current sprint; items on the team's board modified within N days; open items in a project; optionally including To Do. Configurable per team. Items outside the pool are not scored, and a mention of one can appear only as an unmatched mention — a deliberate trade for precision and cost, and one the wizard and documentation state plainly.
 
-Scoring against the pool has three possible outcomes (see [9.1](09-trust-safety-and-audit.md#91-the-gate-model)): a candidate at or above the mention threshold is commented on automatically; a candidate below it is proposed as a comment in the Triage Inbox for a human to confirm; and a reference matching **no** candidate at all is recorded as an **unmatched mention** — no proposal, but written to the action decision chain and surfaced in the front end rather than dropped without trace. Nothing the decision provider sees is discarded silently.
+Depending on its score, a candidate is commented on, proposed as a comment, or ignored (see [9.1](09-trust-safety-and-audit.md#91-the-gate-model)). A reference to an item that is not listed is recorded as an **unmatched mention** — no proposal, but written to the action decision chain and surfaced in the front end rather than dropped without trace.
 
 An unmatched mention can then be **linked** to the work item it meant or **dismissed** as nothing, and those resolutions are what tell CKA whether this pool is the right one: items linked that were in the pool all along are detection misses, while items linked that were never in it are the pool drawn too tightly. Scoping the pool is a trade between precision and reach, and this is the only evidence a team ever gets about which side of it they are on — see [9.2](09-trust-safety-and-audit.md#92-trust-scores-and-calibration).
 
-*MVP scope for GitHub: all issues in the configured repository, with no filtering. The scoping options above are the general design; the MVP exercises the simplest possible pool.*
+*MVP scope for GitHub: all open issues in the configured repository, with no other filtering. The scoping options above are the general design; the MVP exercises the simplest possible pool.*
 
 ### 7.6 Content types and summary prompts
 
@@ -121,6 +123,7 @@ How types and prompts behave:
 
 - CKA ships with sensible default prompts for the starting meeting types and the general fallback. Every prompt is plain text and editable in the UI.
 - **Prompts are first-class data in SQL, not configuration.** They are keyed by content type and versioned: every change creates a new version; the current active version is fetched at capture time; and the version used is recorded against each output, so the audit trail can say which prompt version produced which summary. Endpoints to list, create and version prompts, and a front-end prompt editor, are **in the MVP** — not deferred.
+- Every pipeline ([7.10](#710-pipelines)) shares the same prompts, so there is one place to improve them.
 - Teams add their own meeting and document types, each with its own prompt, without writing code.
 - *The MVP ships a single meeting type ("Sprint Refinement") with the full mechanism in place behind it: the type-to-prompt mapping is real and extensible, simply exercised with one type.*
 - A type is assigned by rules — a match on the calendar title or the meeting's recurrence, a naming convention the wizard helps set up, or for documents the location or label of the source page — or chosen manually after capture. Optionally, the decision provider (Jev) can classify the type from the text, since "choose one of these fixed types" is exactly the kind of decision it makes well.
@@ -129,7 +132,7 @@ How types and prompts behave:
 
 ### 7.7 Actions, gates and trust
 
-See [Section 9](09-trust-safety-and-audit.md#9-trust-safety-and-audit) for the action checks and their thresholds, the trust score that decides who approves an action type, and the **calibration** that turns human decisions on mention detection back into a suggested threshold.
+See [Section 9](09-trust-safety-and-audit.md#9-trust-safety-and-audit) for the action checks and their thresholds, the trust score that decides who approves an action type, and the **calibration** that turns human decisions on mention detection back into a suggested threshold or floor.
 
 ### 7.8 Audit record
 
@@ -143,9 +146,18 @@ The human decisions in that chain are read twice: once by a person asking what h
 
 The core has its own generic work item, and no provider's concept reaches past the provider layer.
 
-- **Work item mapper.** Each work item provider ships one implementation, wired by Spring DI, which converts between the provider's native concept and the generic core work item in both directions. It is a named extension point (see [Section 10](10-extensibility.md#10-extensibility)), not an implementation detail: adding a work item provider means writing its mapper.
+- **Work item mapper.** Each work item provider ships one implementation, which converts between the provider's native concept and the generic core work item in both directions. It is a named extension point (see [Section 10](10-extensibility.md#10-extensibility)), not an implementation detail: adding a work item provider means writing its mapper.
 - **Nested work items.** The model supports parent/child relationships, generalising Jira epics and their children, Azure DevOps Boards hierarchy, and GitHub sub-issues.
 - **Provider work item type name.** A string on the work item holding the provider's *own* type label — "Epic", "Story", "Bug", "Sub-issue" — kept deliberately distinct from the generic type. This is what stops the model forcing a false equivalence: a Jira Epic and a GitHub milestone are not the same thing, and the core does not pretend they are. It carries both the generic type it can reason about and the provider's label it must not lose.
+- **"Close" is an intention, and the provider maps it.** Jira has no close operation, so there it moves the item to one configured status, such as "Done".
+
+### 7.10 Pipelines
+
+A **pipeline** is one route from a capture source to a knowledge store and, if configured, on to a work item tracker. One installation can run several: engineering's meetings into Confluence and Jira, say, and sales' into Notion.
+
+- Every event, and every stored meeting, decision and threshold, carries a pipeline ID from the start, so meetings, thresholds and trust history never mix. Summary prompts are the exception: they are shared.
+- **While there is one pipeline, nothing mentions pipelines** — no picker, no name to invent, no ID to pass, on any screen, script or assistant tool. Names and a filter appear when a second is added, and go when it is removed.
+- *The MVP runs one pipeline. Running several follows it (T30 and T25 in the [roadmap](../delivery/roadmap.md)).*
 
 ---
 

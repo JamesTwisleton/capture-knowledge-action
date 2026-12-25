@@ -95,7 +95,7 @@ class IdentityProviderSignInTest {
     }
 
     private static String retry(String title) {
-        return "{\"title\":\"" + title + "\"}";
+        return "{\"sourceId\":\"" + title + "\"}";
     }
 
     /** Every endpoint that needs a role, with the lowest that reaches it. */
@@ -117,6 +117,7 @@ class IdentityProviderSignInTest {
             entry("POST /api/failed-steps/{id}/retry", Role.APPROVER),
             entry("POST /api/trial/meetings/{chainId}/tickets", Role.APPROVER),
             entry("GET /actuator/flyway", Role.ADMINISTRATOR),
+            entry("GET /actuator/prometheus", Role.ADMINISTRATOR),
             entry("GET /api/prompts", Role.ADMINISTRATOR),
             entry("GET /api/suggestions", Role.ADMINISTRATOR),
             entry("GET /api/thresholds", Role.ADMINISTRATOR),
@@ -290,7 +291,7 @@ class IdentityProviderSignInTest {
     @Test
     @DisplayName("Another website cannot make a signed-in person's browser change anything")
     void forgedRequestsAreRefused() {
-        captured.remember("Forged 2026-12-22");
+        captured.remember("Forged 2026-12-22", "Forged 2026-12-22");
         var approver = signedInAs("approver@example.com");
         var path = "/api/captures/unstored/retry";
         var body = HttpRequest.BodyPublishers.ofString(retry("Forged 2026-12-22"));

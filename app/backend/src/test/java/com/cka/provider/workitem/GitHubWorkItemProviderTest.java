@@ -9,6 +9,8 @@ import static org.mockito.Mockito.mock;
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.triage.TrialStore;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -96,6 +98,22 @@ class GitHubWorkItemProviderTest {
         provider.comment("1", comment);
 
         assertThat(github.comments.get("1")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Only a comment that was posted is counted, not one that was there already (T27)")
+    void postedCommentsAreCounted() {
+        var counted = new SimpleMeterRegistry();
+        Metrics.addRegistry(counted);
+        try {
+            github.addIssue(1, "To do");
+            provider.comment("1", commentAbout("Sprint Refinement"));
+            provider.comment("1", commentAbout("Sprint Refinement"));
+
+            assertThat(counted.get("cka.comments.posted").counter().count()).isEqualTo(1);
+        } finally {
+            Metrics.removeRegistry(counted);
+        }
     }
 
     @Test

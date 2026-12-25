@@ -23,6 +23,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TrialGate implements ClientHttpRequestInterceptor {
 
+    private static final String UNKNOWN = "CKA cannot tell whether trial mode is on";
+
     private final TrialStore trial;
 
     /** Changes share it, and switching waits for those on their way. */
@@ -36,12 +38,22 @@ public class TrialGate implements ClientHttpRequestInterceptor {
         }
         onTheirWay.readLock().lock();
         try {
-            if (trial.isOn()) {
-                throw new HeldBack();
-            }
+            requireOff();
             return execution.execute(request, body);
         } finally {
             onTheirWay.readLock().unlock();
+        }
+    }
+
+    private void requireOff() {
+        TrialStore.Mode mode;
+        try {
+            mode = trial.mode();
+        } catch (RuntimeException e) {
+            throw new HeldBack(UNKNOWN, e);
+        }
+        if (mode.on()) {
+            throw new HeldBack(mode.known() ? "Trial mode is on" : UNKNOWN, null);
         }
     }
 
@@ -57,8 +69,8 @@ public class TrialGate implements ClientHttpRequestInterceptor {
 
     /** Nothing was sent. */
     public static class HeldBack extends RuntimeException {
-        HeldBack() {
-            super("Trial mode is on, so nothing was sent to the ticket");
+        HeldBack(String why, Throwable cause) {
+            super(why + ", so nothing was sent to the ticket", cause);
         }
     }
 }

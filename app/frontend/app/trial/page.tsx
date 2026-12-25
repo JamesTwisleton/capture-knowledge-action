@@ -38,6 +38,7 @@ function Switch({ mode, refresh }: { mode: Trial['mode']; refresh: () => void })
     <div className="card">
       <p>
         Trial mode is <strong>{mode.on ? 'on' : 'off'}</strong>.{' '}
+        {!mode.known && 'CKA’s database no longer says whether it was, so CKA changes no ticket until an administrator switches it.'}
         {mode.changedAt && (
           <span className="muted">
             {mode.changedBy} switched it {mode.on ? 'on' : 'off'} <Age at={mode.changedAt} />.

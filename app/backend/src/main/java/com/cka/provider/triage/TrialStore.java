@@ -27,23 +27,30 @@ public class TrialStore {
     private final Clock clock;
     private final JsonMapper json;
 
-    /** Off, and changed by nobody, until somebody switches it. */
+    /**
+     * @param on also when CKA cannot tell, so that nothing is posted by mistake
+     * @param known false if the database no longer says, for example after a faulty restore
+     * @param changedAt {@code null} until somebody switches it
+     */
     public record Mode(
             boolean on,
+            boolean known,
             @Nullable Instant changedAt,
             @Nullable String changedBy) {}
 
     public Mode mode() {
         return jdbc
-                .query(
-                        "SELECT * FROM trial_mode WHERE id = 1",
-                        (row, n) -> new Mode(
-                                row.getBoolean("is_on"),
-                                Instant.ofEpochMilli(row.getLong("changed_at")),
-                                row.getString("changed_by")))
+                .query("SELECT * FROM trial_mode WHERE id = 1", (row, n) -> {
+                    var changedAt = row.getLong("changed_at");
+                    return new Mode(
+                            row.getBoolean("is_on"),
+                            true,
+                            row.wasNull() ? null : Instant.ofEpochMilli(changedAt),
+                            row.getString("changed_by"));
+                })
                 .stream()
                 .findFirst()
-                .orElse(new Mode(false, null, null));
+                .orElse(new Mode(true, false, null, null));
     }
 
     public boolean isOn() {
@@ -52,7 +59,8 @@ public class TrialStore {
 
     /** @return whether this changed it */
     public boolean set(boolean on, String person) {
-        if (isOn() == on) {
+        var mode = mode();
+        if (mode.known() && mode.on() == on) {
             return false;
         }
         jdbc.update("""
@@ -72,13 +80,22 @@ public class TrialStore {
                 chainId.toString());
     }
 
-    /** Whether it was ever in a trial. Captured again it has a new chain, so its title is what tells. */
-    public boolean covers(String pipelineId, String title) {
-        return jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM meeting WHERE pipeline_id = ? AND title = ? AND trial IS NOT NULL)",
-                Boolean.class,
-                pipelineId,
-                title);
+    /**
+     * Whether a meeting was ever in a trial. Captured again it has a new chain, so its source ID or its title tells,
+     * as for a comment somebody turned down.
+     */
+    public boolean covers(String pipelineId, String sourceId, String title) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM meeting
+                    WHERE pipeline_id = ? AND trial IS NOT NULL AND (source_id = ? OR title = ?))""", Boolean.class, pipelineId, sourceId, title);
+    }
+
+    /** As {@link #covers(String, String, String)}, for a meeting that is stored. */
+    public boolean covers(String pipelineId, UUID chainId) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM meeting this JOIN meeting m ON m.pipeline_id = this.pipeline_id
+                        AND (m.source_id = this.source_id OR m.title = this.title)
+                    WHERE this.pipeline_id = ? AND this.chain_id = ? AND m.trial IS NOT NULL)""", Boolean.class, pipelineId, chainId.toString());
     }
 
     /**

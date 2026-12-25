@@ -18,6 +18,7 @@ import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,10 +81,10 @@ public class TriageService {
         actions.forEach(action -> requireAPersonUnlessComment(action, by));
         actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(action -> {
             requireSameTracker(action);
-            requireNoTrialUnlessItsOwn(action.meetingTitle());
+            requireNoTrialUnlessItsOwn(action.chainId());
         });
         for (var action : actions) {
-            if (decide(action, true, by, actions.size() > 1) && !inTrial(action.meetingTitle())) {
+            if (decide(action, true, by, actions.size() > 1) && !inTrial(action.chainId())) {
                 carryOut(action, tracker);
             }
         }
@@ -121,10 +122,10 @@ public class TriageService {
             return mention;
         }
         // A mention is linked once, so what is known to stop the comment is looked for before anything is saved.
-        if (triage.pageLocation(mention.chainId()).isEmpty()) {
+        if (triage.noted(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
-        requireNoTrialUnlessItsOwn(mention.meetingTitle());
+        requireNoTrialUnlessItsOwn(mention.chainId());
         requireOpenTicket(workItemId, tracker);
         var comment = transaction.execute(_ -> saveLink(mention, workItemId, by));
         if (comment != null) {
@@ -168,8 +169,8 @@ public class TriageService {
             requireAPersonUnlessComment(action, by);
             if (action.state() == ActionState.FAILED) {
                 requireSameTracker(action);
-                requireNoTrialUnlessItsOwn(action.meetingTitle());
-                if (inTrial(action.meetingTitle())) {
+                requireNoTrialUnlessItsOwn(action.chainId());
+                if (inTrial(action.chainId())) {
                     throw new Refused(
                             Refused.Why.CONFLICT,
                             "This meeting is part of a trial, so CKA never posts about it. Dismiss this instead");
@@ -258,13 +259,13 @@ public class TriageService {
         }
     }
 
-    private boolean inTrial(String meetingTitle) {
-        return trial.covers(pipelineId, meetingTitle);
+    private boolean inTrial(UUID chainId) {
+        return trial.covers(pipelineId, chainId);
     }
 
     /** Refused and not only recorded, so that what waited before a trial can still be done after it. */
-    private void requireNoTrialUnlessItsOwn(String meetingTitle) {
-        if (trial.isOn() && !inTrial(meetingTitle)) {
+    private void requireNoTrialUnlessItsOwn(UUID chainId) {
+        if (trial.isOn() && !inTrial(chainId)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
                     "Trial mode is on, so CKA changes no ticket. This is from before the trial, and can be done"
@@ -308,7 +309,7 @@ public class TriageService {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, by);
-        var inTrial = inTrial(mention.meetingTitle());
+        var inTrial = inTrial(mention.chainId());
         var added = triage.addLinked(
                 pipelineId, mention, workItemId, inTrial ? ActionState.ACCEPTED_IN_TRIAL : ActionState.ACCEPTED, by);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
@@ -358,7 +359,7 @@ public class TriageService {
     /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
     private boolean decide(TriagedAction action, boolean accept, Decider by, boolean inBulk) {
         return transaction.execute(_ -> {
-            var heldBack = accept && inTrial(action.meetingTitle());
+            var heldBack = accept && inTrial(action.chainId());
             var decided = heldBack
                     ? triage.acceptInTrial(pipelineId, action.id(), by, inBulk)
                     : triage.decide(pipelineId, action.id(), accept, by, inBulk);
@@ -421,13 +422,18 @@ public class TriageService {
     }
 
     private void comment(TriagedAction action, WorkItemProvider tracker) {
-        var notes = triage.pageLocation(action.chainId());
+        var notes = triage.noted(action.chainId());
         if (notes.isEmpty()) {
             throw new IllegalStateException(NO_NOTES);
         }
         tracker.comment(
                 action.workItemId(),
-                comments.comment(action.chainId(), action.meetingTitle(), notes.get(), action.excerpt()));
+                comments.comment(
+                        action.chainId(),
+                        notes.get().sourceId(),
+                        action.meetingTitle(),
+                        notes.get().pageLocation(),
+                        action.excerpt()));
     }
 
     /** How it went and its audit entry, together. */

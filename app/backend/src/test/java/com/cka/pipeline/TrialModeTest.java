@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
 import com.cka.config.PipelineConfiguration;
 import com.cka.core.Action;
@@ -26,6 +28,7 @@ import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
@@ -64,11 +67,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -168,9 +173,10 @@ class TrialModeTest {
 
     @BeforeEach
     void assembleThePipeline() {
-        List.of("meeting", "action", "unmatched_mention", "audit_entry", "failed_event", "trial_mode", "trial_answer")
+        List.of("meeting", "action", "unmatched_mention", "audit_entry", "failed_event", "trial_answer")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         jdbc.update("DELETE FROM sqlite_sequence");
+        jdbc.update("INSERT OR REPLACE INTO trial_mode (id, is_on) VALUES (1, 0)");
         github.comments.clear();
         github.forgetRequests();
         judgesEveryTicketSure(decision);
@@ -178,7 +184,7 @@ class TrialModeTest {
         bus = failed.remembering(new InMemoryEventBus());
         var trail = new AuditTrail(audit, bus, Clock.systemUTC());
         trail.start();
-        var recorder = new TriageRecorder(store, trialStore, bus);
+        var recorder = new TriageRecorder(store, mock(CapturedItems.class), trialStore, bus);
         recorder.start();
         stage = new ActionStage(
                 providers,
@@ -221,12 +227,17 @@ class TrialModeTest {
     }
 
     private static KnowledgeStored stored(UUID chain, String title) {
+        return stored(chain, title, title);
+    }
+
+    private static KnowledgeStored stored(UUID chain, String sourceId, String title) {
         return new KnowledgeStored(
                 PIPELINE,
                 chain,
                 new Knowledge(
-                        new PageReference("a.md", "notes/a"),
+                        new PageReference("vault", "a.md", "notes/a"),
                         CapturedContent.builder()
+                                .sourceId(sourceId)
                                 .title(title)
                                 .contentType("Unknown")
                                 .sourceUri("x")
@@ -295,6 +306,23 @@ class TrialModeTest {
 
     private List<String> details() {
         return audit.chain(meeting).stream().map(entry -> entry.detail()).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"renamed, Drive:1, Refinement", "moved, Drive:2, Stand-up"})
+    @DisplayName("A meeting from the trial is recognised by its ID or by its title when it is captured again")
+    void recognisedAgain(String how, String sourceId, String title) {
+        switchTo(true);
+        bus.publish(stored(meeting, "Drive:1", "Stand-up"));
+        switchTo(false);
+
+        var again = ChainId.next();
+        bus.publish(stored(again, sourceId, title));
+        triage.accept(List.of(proposal(ActionType.COMMENT, "1")), "Sam");
+        assertThat(github.writes()).isEmpty();
+
+        bus.publish(stored(ChainId.next(), "Drive:3", "Another meeting"));
+        assertThat(github.comments).containsOnlyKeys("1", "2", "3");
     }
 
     /** Each way a person or an assistant can have something done to a ticket. */
@@ -510,6 +538,46 @@ class TrialModeTest {
 
         assertThat(github.writes()).isEmpty();
         assertThat(tracker.candidatePool()).hasSize(3);
+    }
+
+    @Test
+    @DisplayName(
+            "If the database no longer says whether it is on, CKA posts nothing, says why, and can be switched again")
+    void theSwitchIsLost() throws Exception {
+        store.addNote(PIPELINE, meeting, stored(meeting, "Stand-up").knowledge());
+        store.addAction(PIPELINE, meeting, comment("1"), ActionState.PENDING, null);
+        jdbc.update("DELETE FROM trial_mode");
+
+        hold(ChainId.next(), "Refinement");
+        assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).isInstanceOf(Refused.class);
+        var tracker = (GitHubWorkItemProvider) providers.current(PIPELINE).workItems();
+        assertThatThrownBy(() -> tracker.close("1", false))
+                .hasMessage("CKA cannot tell whether trial mode is on, so nothing was sent to the ticket");
+        assertThat(github.writes()).isEmpty();
+        assertThat(JSON.readTree(local().get("/api/trial").body())
+                        .at("/mode/known")
+                        .asBoolean(true))
+                .isFalse();
+
+        // Also "on", which it already counted as.
+        switchTo(true);
+        assertThat(trialStore.mode().known()).isTrue();
+        switchTo(false);
+        triage.accept(List.of(1L), "Sam");
+        assertThat(github.comments).containsOnlyKeys("1");
+    }
+
+    @Test
+    @DisplayName("If the database cannot be read, nothing is sent, and the failure says why")
+    void theSwitchCannotBeRead() {
+        var unreadable = mock(TrialStore.class);
+        when(unreadable.mode()).thenThrow(new DataAccessResourceFailureException("disk I/O error"));
+        var tracker = new GitHubWorkItemProvider(github.url(), "acme/shop", "made-up", new TrialGate(unreadable));
+
+        assertThatThrownBy(() -> tracker.close("1", false))
+                .hasMessage("CKA cannot tell whether trial mode is on, so nothing was sent to the ticket")
+                .hasRootCauseMessage("disk I/O error");
+        assertThat(github.writes()).isEmpty();
     }
 
     @Test

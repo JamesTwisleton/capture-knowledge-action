@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.cka.CaptureKnowledgeActionApplication;
 import com.cka.pipeline.TriageService;
 import com.cka.pipeline.TriageService.Refused;
+import com.cka.pipeline.Trial;
 import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.testsupport.Browser;
 import java.nio.charset.StandardCharsets;
@@ -173,6 +175,27 @@ class ConfigurationVersionsTest {
                         .doesNotContain("rotated-token");
             }
         }
+    }
+
+    @Test
+    @DisplayName("An upgrade starts with trial mode off, and going back to older settings never ends a trial (T28)")
+    void settingsNeverEndATrial() {
+        start("acme/shop", TOKEN, app -> {
+            assertThat(app.getBean(TrialStore.class).isOn()).isFalse();
+        });
+        start("acme/other", TOKEN, app -> app.getBean(Trial.class).switchTo(true, "Priya"));
+
+        // The settings that were in use while it was off.
+        start("acme/shop", TOKEN, app -> {
+            var all = versions(app);
+            assertThat(all.getFirst().settings()).isEqualTo(all.getLast().settings());
+            assertThat(app.getBean(TrialStore.class).mode())
+                    .extracting(TrialStore.Mode::on, TrialStore.Mode::changedBy)
+                    .containsExactly(true, "Priya");
+            assertThatThrownBy(() -> app.getBean(TriageService.class).accept(List.of(1L), "Sam"))
+                    .isInstanceOf(Refused.class);
+        });
+        assertThat(github.comments).isEmpty();
     }
 
     /** On the same database, without the application. */

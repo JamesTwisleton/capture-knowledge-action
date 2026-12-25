@@ -7,6 +7,7 @@ import com.cka.core.CapturedContent;
 import com.cka.provider.Provider;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.capture.MeetingSource;
 import com.cka.provider.capture.RecordingFolder;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.questions.QuestionProvider;
@@ -91,8 +92,13 @@ class McpSpecTest {
             WorkItemProvider.class);
 
     /** CKA's own insides, and the parts of a provider. The spec says why. */
-    private static final List<Class<? extends Provider>> LEFT_OUT =
-            List.of(AuditStore.class, EventBus.class, PromptStore.class, QuestionProvider.class, RecordingFolder.class);
+    private static final List<Class<? extends Provider>> LEFT_OUT = List.of(
+            AuditStore.class,
+            EventBus.class,
+            MeetingSource.class,
+            PromptStore.class,
+            QuestionProvider.class,
+            RecordingFolder.class);
 
     /** A server is asked and answers, so it cannot call CKA when something is new, as a {@link ContentListener} does. */
     private interface Listening {

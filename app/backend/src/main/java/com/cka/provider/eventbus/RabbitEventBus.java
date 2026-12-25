@@ -7,8 +7,10 @@ import com.cka.provider.ProviderHealth;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -333,10 +335,19 @@ public class RabbitEventBus implements EventBus {
     /** Whether an event is waiting or being handled. One that is just being published or handed over can be missed. */
     public boolean isBusy() {
         // The queues first: an event leaves its queue before it is counted here.
-        return names.stream()
-                        .map(name -> amqpAdmin.getQueueInfo(QUEUE_PREFIX + name))
-                        .anyMatch(queue -> queue != null && queue.getMessageCount() > 0)
-                || handling.get() > 0;
+        return waiting().values().stream().anyMatch(count -> count > 0) || handling.get() > 0;
+    }
+
+    /** How many events wait for each subscriber, without those being handled. Asks the broker. */
+    public Map<String, Long> waiting() {
+        var waiting = new TreeMap<String, Long>();
+        for (var name : names) {
+            var queue = amqpAdmin.getQueueInfo(QUEUE_PREFIX + name);
+            if (queue != null) {
+                waiting.put(name, queue.getMessageCount());
+            }
+        }
+        return waiting;
     }
 
     /** Down when a subscriber has stopped, too: publishing can work while nobody is listening. */

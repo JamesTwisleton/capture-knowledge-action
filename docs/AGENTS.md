@@ -9,8 +9,13 @@ All documentation lives here: the product requirements and the engineering notes
   `McpSpecTest`, writes its schemas and compares its table.
 - [`delivery/`](delivery/) — how it gets built: the agent [playbook](delivery/playbook.md), the
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
+- [`setup.md`](setup.md) — the setup guide, for somebody who has never seen CKA. Bold there means words CKA itself shows,
+  and `SetupGuideTest` fails when CKA no longer shows them.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
+- [`metrics.md`](metrics.md) — what an operator can watch, who may read it, and which alerts to set.
+- [`production-environment.md`](production-environment.md) — running CKA for an organisation, on one
+  machine.
 
 **Not to be confused with `site/`**, which is the published GitHub Pages site — the landing page
 and the interactive prototype. Nothing here is served to the public.

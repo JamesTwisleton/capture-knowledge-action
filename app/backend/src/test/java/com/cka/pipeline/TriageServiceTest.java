@@ -210,7 +210,12 @@ class TriageServiceTest {
                 .comment(
                         "149",
                         new CommentPolicy(true)
-                                .comment(other, notes().content().title(), "file:///vault/other.md", "about 149"));
+                                .comment(
+                                        other,
+                                        notes().content().sourceId(),
+                                        notes().content().title(),
+                                        "file:///vault/other.md",
+                                        "about 149"));
     }
 
     @Test

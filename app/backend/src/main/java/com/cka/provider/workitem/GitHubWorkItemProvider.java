@@ -4,6 +4,7 @@ import static com.cka.provider.workitem.GitHubIssue.CLOSED;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import io.micrometer.core.instrument.Metrics;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -106,8 +107,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         var issue = issue(workItemId, doing);
         var url = issuesUrl + "/" + workItemId + "/comments";
         if (everyPage(doing, url + "?per_page=100", Body[].class).stream()
-                .anyMatch(existing ->
-                        existing.body() != null && GitHubComment.isAbout(comment.meeting(), existing.body()))) {
+                .anyMatch(existing -> existing.body() != null && GitHubComment.isAbout(comment, existing.body()))) {
             log.info("Issue {} already has this meeting's comment", workItemId);
             return;
         }
@@ -122,6 +122,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                         .body(new Body(GitHubComment.text(comment)))
                         .retrieve()
                         .toBodilessEntity());
+        Metrics.counter("cka.comments.posted").increment();
     }
 
     @Override

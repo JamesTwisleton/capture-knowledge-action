@@ -9,6 +9,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -25,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TriageRecorder {
 
     private final TriageStore triage;
+    private final CapturedItems captured;
     private final TrialStore trial;
     private final EventBus bus;
 
@@ -47,10 +49,7 @@ public class TriageRecorder {
     /** Whether a person's "no" stands in the way. Throws if that cannot be read, so that nothing is posted. */
     public boolean turnedDown(KnowledgeStored stored, Action action) {
         return triage.turnedDown(
-                stored.pipelineId(),
-                stored.chainId(),
-                stored.knowledge().content().title(),
-                action);
+                stored.pipelineId(), stored.chainId(), stored.knowledge().content(), action);
     }
 
     /**
@@ -66,7 +65,8 @@ public class TriageRecorder {
             trial.add(stored.pipelineId(), stored.chainId(), judged);
             return true;
         }
-        return trial.covers(stored.pipelineId(), stored.knowledge().content().title());
+        var meeting = stored.knowledge().content();
+        return trial.covers(stored.pipelineId(), meeting.sourceId(), meeting.title());
     }
 
     private void record(PipelineEvent event) {
@@ -75,7 +75,11 @@ public class TriageRecorder {
         switch (event) {
             case ContentCaptured e -> triage.addMeeting(pipeline, chain, e.content());
             case ContentSummarised _ -> {} // The note comes next, and is what a person can open.
-            case KnowledgeStored e -> triage.addNote(pipeline, chain, e.knowledge());
+            case KnowledgeStored e -> {
+                triage.addNote(pipeline, chain, e.knowledge());
+                captured.confirmStored(
+                        e.knowledge().content().sourceId(), e.knowledge().page());
+            }
             case ActionProposed e -> triage.addProposal(pipeline, chain, e.action(), e.heldBack());
             case ActionApplied e -> triage.addAction(pipeline, chain, e.action(), ActionState.APPLIED, null);
             case ActionFailed e -> triage.addAction(pipeline, chain, e.action(), ActionState.FAILED, e.error());

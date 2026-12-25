@@ -21,6 +21,7 @@ import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -97,7 +98,8 @@ public class PipelineConfiguration {
             FailedSteps failedSteps,
             ObjectProvider<OtherQuestionProvider> other,
             ObjectProvider<FailedQueueReader> failedQueue,
-            ObjectProvider<EventBus> eventBus) {
+            ObjectProvider<EventBus> eventBus,
+            ObjectProvider<ObservationRegistry> observations) {
         return ready -> {
             var realBus = eventBus.getIfAvailable();
             if (realBus == null) {
@@ -106,7 +108,9 @@ public class PipelineConfiguration {
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
-            var bus = failedSteps.remembering(realBus);
+            // Around the other, so that a retried step is timed. What a retry only has to hand on is not counted.
+            var bus = new MeasuredEventBus(
+                    failedSteps.remembering(realBus), observations.getIfAvailable(() -> ObservationRegistry.NOOP));
             // Before every stage, so that it is listening when they publish.
             var auditing = auditStore.getIfAvailable();
             var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
@@ -116,7 +120,7 @@ public class PipelineConfiguration {
                 audit.start();
                 log.info("Audit trail listening");
             }
-            var triage = new TriageRecorder(triageStore, trial, bus);
+            var triage = new TriageRecorder(triageStore, capturedItems, trial, bus);
             triage.start();
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
             // published before the next stage has ever listened goes to nobody. Each stage is still
@@ -140,14 +144,9 @@ public class PipelineConfiguration {
 
             failedQueue.ifAvailable(FailedQueueReader::start);
 
-            // Needs both halves, and is off if either is absent: there is nothing to reconcile
-            // without something that captures and something that stores.
-            //
-            // It keeps the store it started with. In a new one, every note so far would look deleted (T24).
-            var store = atStart.knowledge();
-            if (listener != null && store != null) {
-                var reconciler = new RecaptureDeletedNotes(
-                        PIPELINE_ID, capturedItems, store, reconcileInterval, recaptureDeletedNotes);
+            // Nothing would capture a forgotten meeting again without a listener.
+            if (listener != null && recaptureDeletedNotes) {
+                var reconciler = new RecaptureDeletedNotes(PIPELINE_ID, capturedItems, providers, reconcileInterval);
                 reconciler.start();
                 // Tied to this context's close, because the reconciler is not a bean and so has
                 // no lifecycle of its own. Without it, DevTools closing a context on a class
@@ -189,7 +188,7 @@ public class PipelineConfiguration {
             TriageRecorder triage,
             CommentPolicy comments,
             SqlThresholds thresholds,
-            EventBus bus,
+            MeasuredEventBus bus,
             FailedSteps failedSteps,
             OtherQuestionProvider other) {
         var missing = new ArrayList<String>();
@@ -219,7 +218,9 @@ public class PipelineConfiguration {
                 triage);
         stage.start();
         if (other != null) {
-            failedSteps.judgeInstead(other.find(), stage::handleWith);
+            failedSteps.judgeInstead(
+                    other.find(),
+                    (stored, decision) -> bus.measure("action", () -> stage.handleWith(stored, decision)));
         }
         log.info("Action stage listening");
         if (!phrase.isSet()) {

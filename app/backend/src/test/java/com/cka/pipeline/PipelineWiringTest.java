@@ -28,6 +28,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -251,7 +252,7 @@ class PipelineWiringTest {
                 new TriggerPhrase("for the rubber duck"),
                 bus,
                 auditTrail(),
-                new TriageRecorder(mock(TriageStore.class), mock(TrialStore.class), bus));
+                new TriageRecorder(mock(TriageStore.class), mock(CapturedItems.class), mock(TrialStore.class), bus));
     }
 
     /** The audit service in front of the mocked store, which is what a stage is handed. */

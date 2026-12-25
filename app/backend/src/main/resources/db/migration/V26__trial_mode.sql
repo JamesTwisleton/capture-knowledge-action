@@ -1,13 +1,15 @@
 -- Trial mode (T28): CKA judges and records, and changes no ticket.
 
--- One row with the id 1, once somebody has switched it, and then its latest state. The audit trail has the earlier ones.
+-- One row, which the audit trail has the history of. If it is lost, CKA cannot tell, and changes no ticket.
 -- Apart from pipeline_configuration, so that neither the settings file nor a restart can switch it.
 CREATE TABLE trial_mode (
     id         INTEGER PRIMARY KEY,
     is_on      INTEGER NOT NULL,
-    changed_at INTEGER NOT NULL,
-    changed_by TEXT    NOT NULL
+    -- Null until somebody switches it.
+    changed_at INTEGER,
+    changed_by TEXT
 );
+INSERT INTO trial_mode (id, is_on) VALUES (1, 0);
 
 -- TRIED when CKA began to judge it with the mode on, and JUDGED when it finished. Nothing is ever posted about
 -- such a meeting. Null for every other.

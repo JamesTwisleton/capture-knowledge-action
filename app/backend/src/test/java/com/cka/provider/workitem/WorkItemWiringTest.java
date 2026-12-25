@@ -72,6 +72,7 @@ class WorkItemWiringTest {
         context.run(app -> assertThat(commentFrom(app))
                 .isEqualTo(MeetingComment.builder()
                         .chainId(CHAIN)
+                        .sourceId("Sprint Refinement")
                         .meeting("Sprint Refinement")
                         .capturedAt(Instant.parse("2026-12-22T09:30:00Z"))
                         .pageLocation("file:///data/vault/note.md")

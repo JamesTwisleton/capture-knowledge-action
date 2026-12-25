@@ -5,7 +5,7 @@ tickets, its implementations (PRD 7.2):
 
 | Package | Interface | Reference implementation (ticket) |
 |---|---|---|
-| [`capture`](capture/AGENTS.md) | `ContentListener` | Google Drive folder watcher (T09) |
+| [`capture`](capture/AGENTS.md) | `ContentListener` | `FolderWatcher` over a `MeetingSource`; Google Meet's (T09) |
 | [`llm`](llm/AGENTS.md) | `LlmProvider` | LangChain4j (T12) — **landed** |
 | [`knowledge`](knowledge/AGENTS.md) | `KnowledgeProvider` | Markdown vault (T06) — **landed** |
 | [`decision`](decision/AGENTS.md) | `DecisionProvider` | `QuestionDecisionProvider`, answered by Jev or by an LLM (T08) |
@@ -31,6 +31,9 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
   around MCP tool schemas (`com.cka.mcp` wraps this API), and not around any one vendor's SDK.
 - **Providers never touch the bus.** They are called by a [`pipeline`](../pipeline/AGENTS.md)
   stage and return a value; the stage publishes. `EventBus` is the one exception, being the bus.
+
+- **Capture and knowledge providers share a set of tests each** (T24): `CaptureContract` and `KnowledgeContract`,
+  in the test tree. A new one extends it, and its fake vendor quotes the key in every error.
 
 ## Selecting an implementation
 
@@ -73,9 +76,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **`CaptureStage`, `RecaptureDeletedNotes`, `ProviderChecks` and `OtherQuestionProvider` still go by what
-  CKA started with.** T25-3 has to settle all four first. The check for deleted notes must not simply ask for the current
-  store: every old note would look deleted (T24).
+- **`CaptureStage`, `ProviderChecks` and `OtherQuestionProvider` still go by what CKA started with.** T25-3 has
+  to settle all three first. `RecaptureDeletedNotes` asks each time, and only about notes in the store it is given.
 
 ## Gotchas
 

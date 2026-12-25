@@ -17,12 +17,15 @@ export type Provider = {
 };
 
 export type Status = {
+  /** Whether everything here is the demo's, and may be deleted. */
+  demo: boolean;
   /** Null when no folder is watched. */
   polling: { polls: number; captured: number; lastPolledAt: string | null } | null;
   providers: Provider[];
 };
 
-export type UnstoredCapture = { title: string; capturedAt: string };
+/** Two meetings may share a title, so `sourceId` is what says which one. */
+export type UnstoredCapture = { sourceId: string; title: string; capturedAt: string };
 
 export type Meeting = {
   chainId: string;
@@ -109,6 +112,9 @@ export type Suggestion = {
   caution: string;
 };
 
+/** One version of what the model is told for one type of meeting. */
+export type Prompt = { contentType: string; version: number; instructions: string };
+
 export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
@@ -124,8 +130,8 @@ export type TrialMeeting = {
 };
 
 export type Trial = {
-  /** `changedAt` and `changedBy` are null if nobody ever switched it. */
-  mode: { on: boolean; changedAt: string | null; changedBy: string | null };
+  /** `known` is false if the database no longer says, and then it is on. `changedAt` is null if nobody ever switched it. */
+  mode: { on: boolean; known: boolean; changedAt: string | null; changedBy: string | null };
   meetings: TrialMeeting[];
 };
 

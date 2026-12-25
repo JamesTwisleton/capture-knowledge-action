@@ -30,6 +30,7 @@ import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.TriageStore;
@@ -232,7 +233,8 @@ class QuestionsToGatesTest {
                         new TriggerPhrase("for the rubber duck"),
                         hurried,
                         trail,
-                        new TriageRecorder(mock(TriageStore.class), mock(TrialStore.class), hurried))
+                        new TriageRecorder(
+                                mock(TriageStore.class), mock(CapturedItems.class), mock(TrialStore.class), hurried))
                 .start();
         var chain = ChainId.next();
 
