@@ -13,7 +13,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -39,10 +38,12 @@ public class TriageStore {
 
     public void addMeeting(String pipelineId, UUID chainId, CapturedContent content) {
         jdbc.update(
-                "INSERT INTO meeting (chain_id, pipeline_id, title, content_type, source_uri) VALUES (?, ?, ?, ?, ?)"
+                "INSERT INTO meeting (chain_id, pipeline_id, source_id, title, content_type, source_uri)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)"
                         + " ON CONFLICT DO NOTHING",
                 chainId.toString(),
                 pipelineId,
+                content.sourceId(),
                 content.title(),
                 content.contentType(),
                 content.sourceUri());
@@ -53,7 +54,8 @@ public class TriageStore {
         addMeeting(pipelineId, chainId, knowledge.content());
         // The latest, because a repeated step writes a second note and announces that one.
         jdbc.update(
-                "UPDATE meeting SET page_id = ?, page_location = ? WHERE chain_id = ?",
+                "UPDATE meeting SET page_store = ?, page_id = ?, page_location = ? WHERE chain_id = ?",
+                knowledge.page().store(),
                 knowledge.page().id(),
                 knowledge.page().location(),
                 chainId.toString());
@@ -213,40 +215,85 @@ public class TriageStore {
                 > 0;
     }
 
-    /** Where this meeting's notes are, or empty if CKA could not record it. */
-    public Optional<String> pageLocation(UUID chainId) {
-        return jdbc
-                .queryForList("SELECT page_location FROM meeting WHERE chain_id = ?", String.class, chainId.toString())
-                .stream()
-                .filter(Objects::nonNull)
-                .findFirst();
+    /**
+     * Whether somebody rejected this action on this meeting, or gave it up after it failed. A meeting captured
+     * again has a new chain and the same source ID, and one captured before T24 has its title for one. An
+     * approval in this chain is the later answer, also if carrying it out failed.
+     */
+    public boolean turnedDown(String pipelineId, UUID chainId, CapturedContent meeting, Action action) {
+        return jdbc.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                    WHERE a.pipeline_id = ? AND a.work_item_id = ? AND a.type = ?
+                        AND a.state IN ('REJECTED', 'DISMISSED')
+                        AND (a.chain_id = ? OR m.source_id IN (?, ?))
+                        AND NOT EXISTS (SELECT 1 FROM action own
+                            WHERE own.chain_id = ? AND own.work_item_id = a.work_item_id AND own.type = a.type
+                                AND (own.state IN ('ACCEPTED', 'APPLIED')
+                                    OR (own.state = 'FAILED' AND own.decided_by IS NOT NULL))))""",
+                Boolean.class,
+                pipelineId,
+                action.workItemId(),
+                action.type().name(),
+                chainId.toString(),
+                meeting.sourceId(),
+                meeting.title(),
+                chainId.toString());
     }
 
-    /** Where a meeting's note is, and what it must be about. */
-    public record Page(String id, String title) {}
+    /** What a comment says about a meeting besides its title: which one it was, and where its notes are. */
+    public record Noted(String sourceId, String pageLocation) {}
 
-    /**
-     * Empty if there is no such meeting, its note is not written yet, or a later one was written in its
-     * place: a note that was deleted leaves its name free for the next with that title.
-     */
-    public Optional<Page> page(String pipelineId, UUID chainId) {
+    /** Empty if its notes are not written, or CKA could not record that. */
+    public Optional<Noted> noted(UUID chainId) {
         return jdbc
                 .query(
-                        """
-                        SELECT m.page_id, m.title FROM meeting m
-                        WHERE m.pipeline_id = ? AND m.chain_id = ? AND m.page_id IS NOT NULL
-                            AND NOT EXISTS (SELECT 1 FROM meeting later
-                                WHERE later.page_id = m.page_id AND later.chain_id > m.chain_id)""",
-                        (row, n) -> new Page(row.getString("page_id"), row.getString("title")),
-                        pipelineId,
+                        "SELECT source_id, page_location FROM meeting WHERE chain_id = ? AND page_location IS NOT NULL",
+                        (row, n) -> new Noted(row.getString("source_id"), row.getString("page_location")),
                         chainId.toString())
                 .stream()
                 .findFirst();
     }
 
     /**
+     * Where a meeting's note is, and what it must be about.
+     *
+     * @param store {@code null} for a note written before T24
+     */
+    public record Page(UUID chainId, String store, String id, String title) {}
+
+    /**
+     * The meetings whose note was written, newest first. One is left out if a later one was written in its
+     * place: before T24 a note's ID was its file name, which a deleted note leaves free for the next.
+     */
+    public List<Page> pages(String pipelineId) {
+        return jdbc.query(
+                """
+                SELECT m.chain_id, m.page_store, m.page_id, m.title FROM meeting m
+                WHERE m.pipeline_id = ? AND m.page_id IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM meeting later
+                        WHERE later.page_id = m.page_id AND later.page_store IS m.page_store
+                            AND later.chain_id > m.chain_id)
+                ORDER BY m.chain_id DESC""",
+                (row, n) -> new Page(
+                        UUID.fromString(row.getString("chain_id")),
+                        row.getString("page_store"),
+                        row.getString("page_id"),
+                        row.getString("title")),
+                pipelineId);
+    }
+
+    /** Empty if there is no such meeting, or {@link #pages} leaves it out. */
+    public Optional<Page> page(String pipelineId, UUID chainId) {
+        return pages(pipelineId).stream()
+                .filter(page -> page.chainId().equals(chainId))
+                .findFirst();
+    }
+
+    /**
      * Newest first. A meeting captured again has a new chain, so an attempt that never got its note is
-     * left out once there is a later one: it would look stuck for ever.
+     * left out once there is a later one: it would look stuck for ever. One from before T24 is known only by
+     * its title.
      */
     public List<TriagedMeeting> meetings(String pipelineId, int limit) {
         return jdbc.query(
@@ -260,7 +307,7 @@ public class TriageStore {
                         AS unmatched
                 FROM meeting m WHERE m.pipeline_id = ?
                     AND (m.page_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM meeting later
-                        WHERE later.pipeline_id = m.pipeline_id AND later.title = m.title
+                        WHERE later.pipeline_id = m.pipeline_id AND m.source_id IN (later.source_id, later.title)
                             AND later.chain_id > m.chain_id))
                 ORDER BY m.chain_id DESC LIMIT ?""",
                 (row, n) -> {
