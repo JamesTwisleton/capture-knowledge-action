@@ -1769,7 +1769,8 @@ Answers:
 - **`comment`** writes the comment from the facts it gets. `meeting` and `excerpt` are other people's words, so they
   must not notify anybody or become formatting.
 - **A ticket gets one comment about a meeting.** If it has one, `comment` does nothing. Otherwise it fails if the ticket
-  is closed. It must recognise its comment by `meeting`, not by `chainId`, which is new each time a meeting is captured.
+  is closed. It must recognise its comment by `sourceId`: two meetings may share the title in `meeting`, and `chainId`
+  is new each time a meeting is captured.
   Two calls at once must not both post.
 - **`close`** leaves a closed ticket alone, and answers whether this call closed it. With `retry`, it fails on a ticket
   that somebody has reopened, because the first try may have closed it and that person disagreed.
