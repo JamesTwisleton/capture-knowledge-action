@@ -45,7 +45,8 @@ docker build -q -t $MACHINE deploy/gcp/tests/machine >/dev/null
 docker volume create $MACHINE >/dev/null
 docker run -d --name $MACHINE --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock -v $MACHINE:/disk \
   $(printf -- '--add-host %s:169.254.169.254 ' {metadata.google.internal,{secretmanager,storage,monitoring}.googleapis.com}) $MACHINE >/dev/null
-google_answers() { on curl -s -m 5 -o /dev/null http://metadata.google.internal; }
+# Not just anything at that address: GitHub's own machines have a real cloud there until the made-up one takes over.
+google_answers() { on curl -s -m 5 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token | has the-machines-token; }
 wait_for 60 google_answers || { fail "the made-up Google did not start: $(on journalctl -u google --no-pager | tail -5)"; exit 1; }
 
 # This code, except that the images are not built a second time on a machine with no downloads.
