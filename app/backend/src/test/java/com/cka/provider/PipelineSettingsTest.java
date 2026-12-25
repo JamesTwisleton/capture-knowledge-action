@@ -72,10 +72,12 @@ class PipelineSettingsTest {
             assertThatThrownBy(() -> settings().with(Map.of("cka.decision.trigger-phrase", key)))
                     .hasMessageContaining("looks like a key");
         }
-        assertThat(settings()
-                        .with(Map.of("cka.workitem.github.repository", "acme/gho_st"))
-                        .values())
-                .containsEntry("cka.workitem.github.repository", "acme/gho_st");
+        for (var repository : List.of("acme/gha_shared_workflow_library", "acme/gho_st")) {
+            assertThat(settings()
+                            .with(Map.of("cka.workitem.github.repository", repository))
+                            .values())
+                    .containsEntry("cka.workitem.github.repository", repository);
+        }
         assertThatThrownBy(() -> settings().with(Map.of("cka.llm.model", "sk-ant-pasted")))
                 .hasMessageContaining("looks like a key")
                 .hasMessageNotContaining("pasted");

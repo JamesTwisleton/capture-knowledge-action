@@ -110,7 +110,7 @@ class LivePipeline implements PipelineProviders {
             inUse = before;
             try {
                 afterChange.run();
-            } catch (RuntimeException | Error again) {
+            } catch (RuntimeException again) {
                 e.addSuppressed(again);
             }
             throw e;
@@ -122,7 +122,7 @@ class LivePipeline implements PipelineProviders {
     }
 
     /**
-     * {@code null} for none. A provider that is known but cannot be built stops CKA from starting, because
+     * {@code null} for none. A provider that is known but cannot be built stops CKA from starting, or a change from being made, because
      * a missing credential is the likely reason and the person who left it out is there to read it.
      */
     private static <P extends Provider> P chosen(
