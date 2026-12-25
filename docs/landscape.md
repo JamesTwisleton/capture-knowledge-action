@@ -1,25 +1,30 @@
 # CKA and what you could use instead
 
-For James, before presenting CKA. **Every vendor page linked here was read on 24 December 2026.** Where a page shows
-its own date, the date is given. "Not stated" means the linked pages do not say. No product was tried. CKA is described
-as built on the branch this page starts from (`c8167197`).
+For James, before presenting CKA. **Every vendor page linked here was read on 24 December 2026, and Verbatim's on the
+25th.** Some pages show their own date, which is given where it matters. "Not stated" means the linked pages do not
+say. No product was tried. CKA is described as built on the branch this page starts from (`c8167197`).
 
 ## The answer
 
 **The gap is small, and it is not the idea.** Matching what a meeting said to the tickets a team already has is on sale:
 
-- [note1](https://note1.ai/integrations/github) takes the action items from a meeting, finds the matching GitHub issue and
-  comments on it with the speaker's words and a link to the meeting. If unsure, it asks a person.
-- [Tactiq](https://tactiq.io/tickets) matches the discussion to existing tickets in Jira, Linear, Asana or ClickUp, with no
-  ticket number said aloud. It links them in its own notes, drafts a change to a
-  ticket when you ask, and writes nothing until you approve.
-- [Jira with Loom](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/)
+- [note1](https://note1.ai/integrations/github) takes the action items from a meeting, finds the matching GitHub issue
+  and comments on it with the speaker's words and a link to the meeting. If unsure, it asks a person.
+- [Tactiq](https://tactiq.io/tickets) matches the discussion to existing tickets in Jira, Linear, Asana or ClickUp,
+  with no ticket number said aloud. It links them in its own notes, drafts a change to a ticket when you ask, and
+  writes nothing until you approve.
+- [Jira with
+  Loom](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/)
   suggests changes to existing tickets after a meeting, and a person accepts or discards each one.
+- [Verbatim](https://github.com/qatcod/verbatim) is the closest in spirit: a small open-source project you run
+  yourself, which can use a local model. It creates GitHub, Jira and Linear issues that carry the words they came
+  from, and asks people to confirm in Slack. We did not find it commenting on or closing tickets that already exist.
 
 You could also build something close in [n8n](#building-it-from-parts) and host it yourself.
 
-**What CKA has that we did not find stated for any one product** is a combination: open code you run and can change, and
-one record for each proposed change that keeps the words, the score, the model and the decision.
+**What CKA has that we did not find stated for any one product** is a combination: open code you run and can change,
+which acts on the tickets you already have, and one record for each proposed change that keeps the words, the score,
+the model and the decision.
 
 That may matter to an organisation that must answer "why did this ticket change?". **Nothing in this repository shows
 that anybody has asked for it.** For most teams, buying is the better choice today. CKA is not finished: no model's
@@ -98,10 +103,13 @@ honest claim is only that CKA's rules are already written and tested.
 - **note1:** the quote is on the ticket, it creates tickets, it covers three meeting tools, and it works today.
 - **Tactiq:** stricter than CKA about approval, can create and update tickets, and works with four trackers.
 - **Jira with Loom:** it can change the status, assignee, priority or description. CKA can only comment and close.
-  Jira keeps [a history on each ticket](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1); when CKA closes one, GitHub shows neither the reason nor who approved it.
+  Jira keeps [a history on each ticket](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1); when CKA closes
+  one, GitHub shows neither the reason nor who approved it.
 - **Spinach and Fireflies:** no server of your own to run.
 - **Built-in notes:** probably already paid for, and no new supplier for security to review.
 - **An assistant:** answers questions nobody planned for.
+- **Verbatim:** also open source and self-hosted, and it works with local models, Slack and more trackers. CKA does
+  not.
 - **Zapier and n8n:** connect to far more products. n8n can also run on your own server.
 
 ## When not to use CKA
@@ -124,7 +132,8 @@ honest claim is only that CKA's rules are already written and tested.
 - **It does not fully explain what CKA left alone.** Below 50% it keeps only a count and the closest ticket.
 - **CKA does not check who spoke.** Anyone in the meeting can say the phrase; the person approving is the check.
 - **Demand.** This repository has no example of a team that needed this record and lacked it.
-- **A connected assistant could be misled** by words said in a meeting into approving a comment or turning down a proposal. It cannot close a ticket.
+- **A connected assistant could be misled** by words said in a meeting into approving a comment or turning down a
+  proposal. It cannot close a ticket.
 - **A person may approve without reading.** No test can rule that out.
 
 ## What a vendor could copy quickly
@@ -161,42 +170,46 @@ and no closed ones, that is about 1.1 million tokens:
 - with Claude Sonnet 5, at [$2 a million in and $10 out](https://claude.com/pricing), **about $2.50 to $3**, plus any
   thinking the model does, which we have not estimated
 
-Twice the open tickets costs about twice as much, and 1,000 closed tickets also roughly double it. Writing the summary
-is extra but small. Somebody's time to run CKA will probably cost more than either.
+Twice the open tickets costs about twice as much, and 1,000 closed tickets also roughly double it. Claude also writes
+the summary, which adds a few cents either way: nearly as much again as Jev. Somebody's time to run CKA will probably
+cost more than either.
 
 ## Two minutes, to say aloud
 
-> We decide things in meetings, and then the tickets don't change. I built something for that, and I want to be straight
-> about where it stands.
+> We decide things in meetings, and then the tickets don't change. I built something for that, and I want to be
+> straight about where it stands.
 >
-> You can buy tools for this now, and some are good. If you use Jira and Loom, Atlassian will suggest the ticket updates
-> for you. Tactiq finds the tickets you discussed, in four trackers, and
-> will update one if you ask it to and then approve. A product called note1 will comment on a GitHub issue with the
-> exact words somebody said. If that's all you need, buy one of those.
+> You can buy tools for this now, and some are good. If you use Jira and Loom, Atlassian will suggest the ticket
+> updates for you. Tactiq finds the tickets you discussed, in four trackers, and will update one if you ask it to and
+> then approve. A product called note1 will comment on a GitHub issue with the exact words somebody said. If that's
+> all you need, buy one of those.
 >
-> CKA is for a narrower question: when software changes our records because of something said in a meeting, can we show
-> why, and who agreed?
+> CKA is for a narrower question: when software changes our records because of something said in a meeting, can we
+> show why, and who agreed?
 >
-> It reads the transcript and scores every open ticket. When it's confident, it leaves a comment. When it's fairly sure,
-> it asks a person. Otherwise it leaves the ticket alone. To close a ticket, somebody has to say an agreed phrase with the
-> ticket number, and then a person has to approve it. CKA keeps the words, the score, the model and the decision.
+> It reads the transcript and scores every open ticket. When it's confident, it leaves a comment. When it's fairly
+> sure, it asks a person. Otherwise it leaves the ticket alone. To close a ticket, somebody has to say an agreed
+> phrase with the ticket number, and then a person has to approve it. CKA keeps the words, the score, the model and
+> the decision.
 >
-> You could connect an AI assistant to your meetings and your tickets this afternoon, and that's a fair alternative. Either
-> way, a model decides which ticket was meant. The difference is that CKA's limits and approvals are in code you can read
-> and test, not in a prompt.
+> You could connect an AI assistant to your meetings and your tickets this afternoon, and that's a fair alternative.
+> Either way, a model decides which ticket was meant. The difference is that CKA's limits and approvals are in code
+> you can read and test, not in a prompt.
 >
-> Now the honest part. It isn't finished. We haven't measured how often it picks the right ticket. It works with Google
-> Meet and GitHub only. And someone with access to the database could change the record without anyone noticing.
+> Now the honest part. It isn't finished. We haven't measured how often it picks the right ticket. It works with
+> Google Meet and GitHub only. And someone with access to the database could change the record without anyone
+> noticing.
 >
-> So I'm not asking you to replace anything. I'd like to know whether "show me why this ticket changed" is a question you
-> get asked. If it is, measuring and publishing the accuracy comes first. If it isn't, I'd rather hear that now.
+> So I'm not asking you to replace anything. I'd like to know whether "show me why this ticket changed" is a question
+> you get asked. If it is, measuring and publishing the accuracy comes first. If it isn't, I'd rather hear that now.
 
 ## The five hardest questions
 
-**1. Why not just buy note1 or Tactiq, or use Jira with Loom?**
+**1. Why not just buy note1 or Tactiq, use Jira with Loom, or run Verbatim?**
 For most teams, you should. CKA is worth considering if you need to run the software yourself and keep, for each
 proposed change, the words, the score and the decision together. note1 says it has no audit log. We did not find such
-a record described for the other two, but we have not tried them.
+a record described for Tactiq or Loom, but we have not tried them. Verbatim you can run yourself today; we did not
+find it acting on tickets that already exist.
 
 **2. Isn't this a few MCP calls and a prompt?**
 You could build something close, and with approval switched on it would be reasonably safe. A model decides which

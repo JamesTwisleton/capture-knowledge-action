@@ -3,7 +3,8 @@
 **What this adds:** one page, [`docs/landscape.md`](../../landscape.md), to read before you present CKA. No code changes.
 
 **What it concludes.** The gap is small. note1 already comments on the matching GitHub issue with the speaker's words.
-Tactiq and Jira with Loom already suggest changes to existing tickets and wait for a person. CKA's difference is open code
+Jira with Loom already suggests changes to existing tickets. Tactiq links the tickets discussed, and drafts a change when
+asked. Both wait for a person. CKA's difference is open code
 you run yourself, and one record per proposed change of the words, the score, the model and the decision. That record can be
 changed without anyone noticing.
 
@@ -21,7 +22,8 @@ will change. The cost of running CKA is arithmetic, not a measurement.
 1. *Has anybody asked for this record?* The page says it knows of nobody, and the fifth hard question depends on it.
    Suggested: name them if you can. If not, keep the answer as it is.
 2. *Should README section 2 change?* It says no suite vendor supports a stack that mixes suppliers. note1, Tactiq, Loom,
-   Zapier and n8n all connect several. It also calls a local model a first-class option, and there is none yet. Suggested:
+   Zapier and n8n all connect several. The warning above it also
+   calls a local model a first-class option, and there is none yet. Suggested:
    yes, in a separate change with its own version bump, before you present.
 3. *What should come next to widen the gap?* Suggested: measure and publish accuracy, then put the reason and the approver on
    the ticket when CKA closes it.
