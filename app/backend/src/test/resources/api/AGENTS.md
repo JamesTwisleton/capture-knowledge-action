@@ -59,8 +59,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **In `actions.json`, `decidedBy` null on an applied or failed action means CKA decided it by itself.** Somebody may
   have retried it. It is words to show, not an address to match: what an assistant decided says "an assistant for"
   and the name, here and in the chain.
-  A pending *comment* whose `confidence` is at or above its `threshold` was held back, because its meeting
-  had used up its automatic comments. A close always waits, however high its score.
+  A pending *comment* whose `confidence` is at or above its `threshold` was held back: its meeting had
+  used up its automatic comments, or somebody had turned that comment down before. A close always waits, however high its score.
 - **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with
   Boot's own JSON.
 - **`may` in `me.json` lists each request this person would not be refused**, as `METHOD /path`. Show a button if its

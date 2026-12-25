@@ -43,6 +43,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
@@ -118,7 +119,7 @@ class ActionStageTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit,
-                        new TriageRecorder(triage, bus))
+                        new TriageRecorder(triage, mock(CapturedItems.class), bus))
                 .start();
     }
 
@@ -282,6 +283,34 @@ class ActionStageTest {
                 .extracting(event -> ((ActionFailed) event).error())
                 .isEqualTo("GitHub answered 403");
         assertThat(actions(ActionApplied.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("A no given while the meeting's other comments are being posted still counts")
+    void aNoGivenMeanwhileCounts() {
+        scores("Tom: 142 and 156.", Map.of("142", 0.96, "156", 0.95), 0);
+        doAnswer(_ -> when(triage.turnedDown(
+                                any(), any(), any(), argThat(a -> a.workItemId().equals("156"))))
+                        .thenReturn(true))
+                .when(workItems)
+                .comment(eq("142"), any());
+
+        store("Tom: 142 and 156.");
+
+        verify(workItems, never()).comment(eq("156"), any());
+        assertThat(actions(ActionProposed.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("When CKA cannot read whether somebody said no, it posts nothing and the meeting has failed")
+    void anUnreadableNoStopsTheComment() {
+        pool = List.of(ticket("142"));
+        scores("Tom: 142.", Map.of("142", 0.95), 0);
+        when(triage.turnedDown(any(), any(), any(), any())).thenThrow(new IllegalStateException("database is locked"));
+
+        assertThatThrownBy(() -> store("Tom: 142.")).hasMessage("database is locked");
+
+        verify(workItems, never()).comment(any(), any());
     }
 
     @Test

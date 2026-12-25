@@ -5,7 +5,8 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 
 | | |
 |---|---|
-| Polls | a `RecordingFolder` — the seam that knows where recordings live |
+| Polls | a `MeetingSource`, which says which meetings are there and whether each is complete |
+| Meet | `GoogleMeetSource`, which knows how Meet names files, over a `RecordingFolder` |
 | Drive | `GoogleDriveRecordingFolder`, built by `GoogleDriveConfiguration` from a refresh token |
 | Consent | `GoogleConsent`, run once through `app/scripts/google-consent.sh` to get that token |
 | Gemini | `GeminiNotes`, which splits a notes document into its summary and transcript tabs |
@@ -14,10 +15,20 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 | Interval | `cka.capture.poll-interval`, measured from the end of the previous poll |
 | Status | `FolderWatcher.status()`, a `PollingStatus` for T16's activity log |
 
-The watcher's own logic — grouping Meet's files into meetings, deciding which are ready, naming
-the content type — is testable with no Google account and is where the bugs are. Reaching Drive
-is a `RecordingFolder` implementation and nothing else.
+Grouping Meet's files into meetings, deciding which are ready and naming the content type is
+`GoogleMeetSource`'s, is testable with no Google account, and is where the bugs are. Reaching Drive is
+a `RecordingFolder` implementation and nothing else. When to look, what was handed on already and what
+happens when that fails is `FolderWatcher`'s, for every source.
 
+- **A new source passes `CaptureContract`**, in the tests of this package. Extend it, and supply only how a
+  meeting gets there.
+- **A meeting is known by `CapturedContent.sourceId`, never by its title** (T24): the provider's name, a
+  colon, and an ID of its own. It must stay the same when a file arrives later or is moved, and differ for
+  two meetings with one title. Meet has no such ID. A title with Meet's date and time in it will do; any other also
+  needs the folder it is in. So moving an undated meeting to another folder captures it again, and two
+  undated ones with one name in one folder count as one.
+- **A meeting captured before T24 is recorded under its title alone**, so `Found.sourceIdBefore` is looked up
+  too. A new undated meeting with an old one's title is therefore still skipped.
 - **`listen(Consumer)` is push-shaped on purpose.** A folder watcher polls on its own schedule and
   calls the consumer; a webhook receiver would call it from a request. Both fit, and neither
   leaks its mechanism into the stage. Don't add a `poll()` to the interface for one of them.
@@ -29,7 +40,7 @@ is a `RecordingFolder` implementation and nothing else.
 - Polling status for the front end (T09) is an addition to the implementation, not to this
   interface, unless a second listener needs it too.
 
-## The folder watcher
+## The folder watcher and Meet
 
 - **Meet names a meeting's files alike**, with a suffix saying which is which, and grouping by
   that shared prefix is the whole mechanism. A `FolderFile` carries the id and link as well, so

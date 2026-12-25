@@ -76,12 +76,13 @@ jobs:
             END { exit bad }' .github/grype.yaml
 
   images:
-    name: Scan ${{ matrix.image }} image
+    name: Scan ${{ matrix.image }} image, ${{ matrix.dockerfile }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         image: [backend, frontend]
+        dockerfile: [Dockerfile, Dockerfile.production] # for development, and what an organisation runs
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -89,7 +90,9 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
-      - run: mkdir -p ~/.m2/repository && docker build -t cka-${{ matrix.image }} --build-context maven-repository=$HOME/.m2/repository app/${{ matrix.image }}
+      - if: matrix.image == 'backend' && matrix.dockerfile == 'Dockerfile.production'
+        run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
+      - run: mkdir -p ~/.m2/repository && docker build -t cka-${{ matrix.image }} --build-context maven-repository=$HOME/.m2/repository -f app/${{ matrix.image }}/${{ matrix.dockerfile }} app/${{ matrix.image }}
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: cka-${{ matrix.image }}
