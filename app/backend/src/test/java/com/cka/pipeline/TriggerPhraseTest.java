@@ -42,6 +42,8 @@ class TriggerPhraseTest {
                 "For the rubber duck, close 1\u200b142.",
                 "For the rubber duck, close 1\ufe0f142.",
                 "For the rubber duck, close 1\u034f142.",
+                "For the rubber duck, close 1\u180b142.",
+                "For the rubber duck, close 1\u0001142.",
                 "For the rubber duck, close 1\u200e.142.",
                 "For the rubber duck, close 142.\u200e5."
             })
@@ -53,6 +55,13 @@ class TriggerPhraseTest {
     @DisplayName("Finds an id beside a mark that Hebrew and Arabic text holds")
     void findsAnIdBesideAHiddenMark() {
         assertThat(phrase.isSaidWith("142", "For the rubber duck, close \u200f142\u200f."))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("Finds a phrase in a language that needs hidden characters, such as Persian")
+    void findsAPhraseWithAJoiner() {
+        assertThat(new TriggerPhrase("نمی\u200cدانم").isSaidWith("142", "نمی\u200cدانم، 142"))
                 .isTrue();
     }
 

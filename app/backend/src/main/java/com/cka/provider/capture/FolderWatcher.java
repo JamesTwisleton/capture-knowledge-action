@@ -423,6 +423,9 @@ public class FolderWatcher implements ContentListener {
             if (comparable.endsWith(suffix)) {
                 var title = HiddenCharacters.removedFrom(
                         file.name().substring(0, file.name().length() - suffix.length()));
+                if (title.isBlank()) {
+                    return;
+                }
                 var meeting = meetings.computeIfAbsent(title, t -> new Meeting(t, null, null, null));
                 meetings.put(title, with.apply(meeting, file));
                 return;

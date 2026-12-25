@@ -22,7 +22,8 @@ holes closed.
 1. **It is not proof that CKA is safe.** These are the attacks we thought of, and no real model was tried.
 2. **Transcripts already captured keep their hidden characters.** Only new ones are cleaned.
 3. **A meeting already captured whose title holds such a character is captured once more,** under the clean title. If it was stuck,
-   its old entry on the page cannot be retried. Such titles are rare.
+   its old entry on the page cannot be retried. Its tickets can get a second comment, since CKA goes by the title. Such titles
+   are rare.
 4. **The flags of England, Scotland and Wales become a black flag.** They are spelled with hidden letters.
 
 **For you to decide**
@@ -36,4 +37,3 @@ holes closed.
 
 1. `FullyFooledTest`: the worst day, on the whole application.
 2. `HiddenCharacters`: what is taken out, and why the joiners stay.
-3. "What an attacker could still do" and "Not proven" on the [page](../safety-evidence.md).

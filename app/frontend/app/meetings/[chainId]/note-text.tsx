@@ -90,7 +90,8 @@ function asWritten() {
       for (const child of children) {
         // "&#x202e;" shows the words after it backwards, which could hide where a link goes.
         if (child.type === 'text') child.value = forwards(child.value);
-        if (child.type === 'image') child.alt = forwards(child.alt ?? '');
+        if ('alt' in child) child.alt = forwards(child.alt ?? '');
+        if ('label' in child) child.label = forwards(child.label ?? '');
         // "142." then "149." are tickets, and Markdown would count on from the first: 142, 143.
         if (parent.type === 'list' && parent.ordered) child.data = { hProperties: { value: `${parseInt(written(child))}` } };
         waiting.push({ parent: child, depth: depth + 1 });

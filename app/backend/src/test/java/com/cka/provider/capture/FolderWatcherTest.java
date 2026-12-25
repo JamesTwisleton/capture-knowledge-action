@@ -171,6 +171,9 @@ class FolderWatcherTest {
         watcher.pollOnce(captured::add);
 
         assertThat(captured).extracting(CapturedContent::title).containsExactly("Stand-up");
+        aMeetingCalled("\u200b");
+        watcher.pollOnce(captured::add);
+        assertThat(captured).as("a title of nothing else is no title").hasSize(1);
     }
 
     @Test

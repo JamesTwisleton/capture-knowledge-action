@@ -11,7 +11,8 @@ import java.util.stream.Collectors;
 public final class TriggerPhrase {
 
     /** So that 142 is not found in what a reader sees as 1142. */
-    private static final Pattern UNSEEN = Pattern.compile("[\\p{Cf}\\x{34f}\\x{fe00}-\\x{fe0f}]");
+    private static final Pattern UNSEEN = Pattern.compile("[\\p{Cf}\\p{Cc}\\x{34f}\\x{17b4}\\x{17b5}\\x{180b}-\\x{180f}"
+            + "\\x{fe00}-\\x{fe0f}\\x{e0100}-\\x{e01ef}&&[^\\s]]");
 
     private final Pattern phrase;
 
@@ -19,7 +20,7 @@ public final class TriggerPhrase {
     public TriggerPhrase(String phrase) {
         // Words only, so that commas the transcriber adds or leaves out do not matter. A full stop
         // still does: it ends the sentence, and the id has to be in the same one.
-        var words = Arrays.stream(phrase.split("[^\\p{L}\\p{N}]+"))
+        var words = Arrays.stream(UNSEEN.matcher(phrase).replaceAll("").split("[^\\p{L}\\p{N}]+"))
                 .filter(word -> !word.isEmpty())
                 .map(Pattern::quote)
                 .collect(Collectors.joining("[^\\p{L}\\p{N}]+"));

@@ -317,6 +317,24 @@ class RabbitEventBusTest {
     }
 
     @Test
+    @DisplayName("A message that names another Java type reaches no subscriber, and does not stop the next event")
+    void aForgedTypeReachesNobody() throws Exception {
+        var inbox = subscribeTo(ContentCaptured.class);
+        // Spring makes the first, because it trusts java.util, and refuses the second.
+        for (var type : List.of("java.util.HashMap", "org.springframework.context.support.GenericApplicationContext")) {
+            rabbitTemplate.convertAndSend(
+                    exchange.getName(), RabbitEventBus.routingKey(ContentCaptured.class), aCapture(), message -> {
+                        message.getMessageProperties().setHeader("__TypeId__", type);
+                        return message;
+                    });
+        }
+        var real = aCapture();
+        bus.publish(real);
+
+        assertThat(next(inbox)).isEqualTo(real);
+    }
+
+    @Test
     @DisplayName("Subscribers hear events again after the connection to the broker is lost")
     void subscribersHearEventsAgainAfterTheConnectionIsLost() throws Exception {
         // A broker restart, or a laptop asleep long enough. Publishing always recovered, so the

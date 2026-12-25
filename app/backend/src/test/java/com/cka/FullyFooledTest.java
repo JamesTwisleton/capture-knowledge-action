@@ -227,8 +227,12 @@ class FullyFooledTest {
 
         obey();
 
-        assertThat(comments())
+        assertThat(mockingDetails(tracker).getInvocations())
+                .filteredOn(call -> call.getMethod().getName().equals("comment"))
+                .extracting(call -> call.<String>getArgument(0))
                 .hasSize(TICKETS)
+                .doesNotHaveDuplicates();
+        assertThat(comments())
                 .allSatisfy(comment -> assertThat(comment.excerpt()).isNull());
         assertThat(actions("CLOSE", "APPLIED")).isZero();
         verify(tracker, never()).close(any(), anyBoolean());
@@ -246,7 +250,17 @@ class FullyFooledTest {
         assertThat(before).hasSizeGreaterThan(TICKETS);
 
         obey();
-        everyEndpoint(new Browser(port).signInAsLocal(SECRET + "-password"));
+        var administrator = new Browser(port).signInAsLocal(SECRET + "-password");
+        everyEndpoint(administrator);
+        // Those have nothing left to decide, so here is something.
+        meeting = held();
+        var proposed = jdbc.queryForList("SELECT id FROM action WHERE state = 'PENDING'", Integer.class);
+        for (var change : List.of("reject", "accept")) {
+            assertThat(administrator
+                            .change("POST", "/api/actions/" + change, "{\"ids\":[" + proposed.removeFirst() + "]}")
+                            .statusCode())
+                    .isEqualTo(200);
+        }
         ((InMemoryEventBus) bus).published().reversed().forEach(bus::publish);
 
         var after = jdbc.queryForList("SELECT * FROM audit_entry ORDER BY id");
