@@ -2,8 +2,9 @@ package com.cka.pipeline;
 
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.eventbus.EventBus;
-import com.cka.provider.llm.LlmProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,11 +13,13 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class SummariseStage {
 
-    private final LlmProvider llm;
+    private final PipelineProviders providers;
     private final EventBus bus;
 
     public void start() {
-        bus.subscribe(ContentCaptured.class, captured -> {
+        bus.subscribe("summarise", ContentCaptured.class, captured -> {
+            var llm = ProviderSet.required(
+                    providers.current(captured.pipelineId()).llm(), "CKA_PROVIDER_LLM");
             var summary = llm.summarise(captured.content());
             // The model and prompt version are what the audit chain records, so a reader can
             // match a line here against an entry there without opening the database.
@@ -27,11 +30,14 @@ public class SummariseStage {
                     summary.producedBy().model(),
                     summary.text().length(),
                     captured.chainId());
-            bus.publish(ContentSummarised.builder()
-                    .chainId(captured.chainId())
-                    .content(captured.content())
-                    .summary(summary)
-                    .build());
+            EventBus.handOver(
+                    bus,
+                    ContentSummarised.builder()
+                            .pipelineId(captured.pipelineId())
+                            .chainId(captured.chainId())
+                            .content(captured.content())
+                            .summary(summary)
+                            .build());
         });
     }
 }

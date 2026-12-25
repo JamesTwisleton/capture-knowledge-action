@@ -1,13 +1,15 @@
 package com.cka.provider.capture;
 
 import com.cka.provider.ProviderHealth;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import lombok.extern.slf4j.Slf4j;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -16,11 +18,11 @@ import org.springframework.stereotype.Component;
  * One Google Drive folder, as {@link FolderWatcher} sees it (T09, second pass). Everything that
  * knows Drive exists is here; everything that decides anything is in the watcher.
  *
- * <p>Read-only, and one folder. The OAuth scope is {@code drive.readonly} and every query is
- * fenced to the configured folder id, so the worst a bug here can do is read something it should
- * not have — CKA never writes to Drive, and the recordings are the one thing it cannot replace.
+ * <p>Read-only, and one folder with the folders directly inside it. The OAuth scope is
+ * {@code drive.readonly} and every query is fenced to those, so the worst a bug here can do is
+ * read something it should not have — CKA never writes to Drive, and the recordings are the one
+ * thing it cannot replace.
  */
-@Slf4j
 @Component
 @ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 public class GoogleDriveRecordingFolder implements RecordingFolder {
@@ -37,7 +39,13 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      * as {@code null} rather than as an error — an omission here would surface as a
      * {@code NullPointerException} in the watcher, a layer away from its cause.
      */
-    private static final String FIELDS = "nextPageToken, files(id, name, mimeType, webViewLink)";
+    private static final String FIELDS =
+            "nextPageToken, files(id, name, mimeType, webViewLink, shortcutDetails(targetId, targetMimeType))";
+
+    private static final String FOLDER = "application/vnd.google-apps.folder";
+
+    /** How many folders one query asks about, so a year of meetings is a few requests a poll. */
+    private static final int FOLDERS_PER_QUERY = 50;
 
     private final Drive drive;
     private final String folderId;
@@ -55,6 +63,44 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
     }
 
     /**
+     * The folder's own files and those one level down. Since July 2026 Meet puts each meeting in
+     * its own folder inside "Google Meet", and moves the old "Meet Recordings" in beside them, so
+     * the configured folder may hold nothing but folders.
+     *
+     * <p>Shortcuts last, because the watcher keeps the first of two files with one name, and a
+     * shortcut may point at something this account cannot open.
+     */
+    @Override
+    public List<FolderFile> list() {
+        try {
+            var files = new ArrayList<File>();
+            var folders = new ArrayList<String>();
+            for (var file : filesIn(List.of(folderId))) {
+                if (FOLDER.equals(file.getMimeType())) {
+                    folders.add(file.getId());
+                } else {
+                    files.add(file);
+                }
+            }
+            for (int from = 0; from < folders.size(); from += FOLDERS_PER_QUERY) {
+                var batch = folders.subList(from, Math.min(from + FOLDERS_PER_QUERY, folders.size()));
+                filesIn(batch).stream()
+                        .filter(file -> !FOLDER.equals(file.getMimeType()))
+                        .forEach(files::add);
+            }
+            return files.stream()
+                    .sorted(Comparator.comparing(file -> file.getShortcutDetails() != null))
+                    .map(this::folderFile)
+                    .toList();
+        } catch (IOException e) {
+            // Unchecked, because ContentListener's contract has no checked exception and the
+            // watcher is the one place that decides what a failed look means — it logs and polls
+            // again. Wrapping here keeps that decision in one place rather than two.
+            throw new IllegalStateException("Could not list the Drive folder " + folderId, e);
+        }
+    }
+
+    /**
      * Every page, not the first. Drive returns 100 files by default and a team's recordings
      * folder passes that within a few months — at which point the watcher would stop seeing new
      * meetings, silently, because the ones it can see are all already handed on.
@@ -62,31 +108,34 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
      * <p>{@code trashed = false} because a deleted recording is still returned otherwise, and
      * re-capturing something somebody deliberately threw away is the one outcome nobody wants.
      */
-    @Override
-    public List<FolderFile> list() {
-        var files = new ArrayList<FolderFile>();
+    private List<File> filesIn(List<String> folderIds) throws IOException {
+        var inAnyOfThem =
+                folderIds.stream().map(id -> "'" + id + "' in parents").collect(Collectors.joining(" or ", "(", ")"));
+        var files = new ArrayList<File>();
         String page = null;
-        try {
-            do {
-                var response = drive.files()
-                        .list()
-                        .setQ("'" + folderId + "' in parents and trashed = false")
-                        .setFields(FIELDS)
-                        .setPageSize(100)
-                        .setPageToken(page)
-                        .execute();
-                for (var file : response.getFiles()) {
-                    files.add(new FolderFile(file.getId(), file.getName(), linkFor(file), file.getMimeType()));
-                }
-                page = response.getNextPageToken();
-            } while (page != null);
-        } catch (IOException e) {
-            // Unchecked, because ContentListener's contract has no checked exception and the
-            // watcher is the one place that decides what a failed look means — it logs and polls
-            // again. Wrapping here keeps that decision in one place rather than two.
-            throw new IllegalStateException("Could not list the Drive folder " + folderId, e);
-        }
-        return List.copyOf(files);
+        do {
+            var response = drive.files()
+                    .list()
+                    .setQ(inAnyOfThem + " and trashed = false")
+                    .setFields(FIELDS)
+                    .setPageSize(100)
+                    .setPageToken(page)
+                    .execute();
+            files.addAll(response.getFiles());
+            page = response.getNextPageToken();
+        } while (page != null);
+        return files;
+    }
+
+    /**
+     * A shortcut stands for the file it points at: somebody who attended a meeting but did not
+     * host it gets shortcuts, and a shortcut has no content of its own to read.
+     */
+    private FolderFile folderFile(File file) {
+        var shortcut = file.getShortcutDetails();
+        return shortcut == null
+                ? new FolderFile(file.getId(), file.getName(), linkFor(file), file.getMimeType())
+                : new FolderFile(shortcut.getTargetId(), file.getName(), linkFor(file), shortcut.getTargetMimeType());
     }
 
     /**
@@ -107,11 +156,8 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
                 return new String(bytes.readAllBytes(), StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
-            // Reported as absent rather than thrown: the watcher treats a transcript it cannot
-            // read as one that has not arrived, and tries again next poll. A Doc that is still
-            // being written is exactly that case.
-            log.warn("Could not read \"{}\" from Drive: {}", file.name(), e.getMessage());
-            return null;
+            // Thrown, not reported as empty, so the watcher can tell a failure from no text.
+            throw new IllegalStateException("Could not read \"" + file.name() + "\" from Drive", e);
         }
     }
 
@@ -125,8 +171,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         try {
             var folder = drive.files().get(folderId).setFields("id, name").execute();
             return ProviderHealth.up("watching the Drive folder \"" + folder.getName() + "\"");
+        } catch (HttpResponseException e) {
+            return ProviderHealth.down(
+                    "cannot reach the Drive folder " + folderId + ": Google answered " + e.getStatusCode());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach the Drive folder " + folderId + ": " + e.getMessage());
+            return ProviderHealth.down("cannot reach the Drive folder " + folderId, e);
         }
     }
 

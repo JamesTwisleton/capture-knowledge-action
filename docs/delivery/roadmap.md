@@ -39,12 +39,12 @@ If a ticket does not serve one of those, or quick setup, question it.
 |---|---|---|---|
 | 0 | T09 ([PR 41](https://github.com/JamesTwisleton/capture-knowledge-action/pull/41)) | Everything stacks on it | Merge |
 | 1 | T08, T13, in parallel | The decision layer and somewhere for it to act | Briefs; a GitHub token; optionally a Jev key |
-| 2 | T08 second pass, T15 | Real tickets and real scoring, then the API over them | Brief |
+| 2 | T08 second pass, T26 PRs 1 and 2, T30 part 1, T15 | Real scoring, sign-in and pipeline IDs, then the API over them | Brief |
 | 3 | T23, T16 | Calibration, then the screens that show it | Brief; a look at the screens |
 | 4 | T17, T19 | Failure handling, then seed and reset (the recording waits for T22) | Brief |
 | 5 | T18, T22, T20 | MCP over the finished API, meeting script, setup | Read the script aloud on a Meet call |
 | 6 | T21 | The recording | Record it |
-| 7 | T24 to T29, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
+| 7 | The rest of T24 to T31, below | Production-ready, not locked in, and proven in an organisation | Brief each; permission for the trial |
 
 ## After the MVP
 
@@ -58,14 +58,23 @@ trusted laptop. These close that gap. Not filed as issues yet.
   actions", said to any MCP client, produces a working pipeline. Needs configuration that changes at
   runtime rather than through `.env`. The assistant proposes a configuration and a person approves
   it; credentials are entered in CKA's own page and never pass through the assistant. The same
-  operations sit behind a setup screen. *Depends on* T18, T24, T26.
+  operations sit behind a setup screen. *Depends on* T18, T24, T26 and T30 part 1, except its first PR, which comes before T24.
 - **T26. Access and secrets.** Single sign-on (OIDC), roles (who may approve, who may configure), authentication
   for MCP, credentials encrypted or held in a secrets manager. The audit trail then names real
   people. *Done when* an anonymous caller can do
   nothing but read the health check.
-- **T27. Safe to operate.** Durable queues, so an event in flight survives a restart (today it does
-  not); a production image; backup and restore; metrics; spend limits; dependency and
+- **T27. Safe to operate.** Durable queues, so an event in flight survives a restart; a production image; backup and restore; metrics; spend limits; dependency and
   image scanning; one tested cloud deployment.
+- **T30. Several pipelines.** One CKA serves several routes, each with its own providers, trigger
+  phrase, lines and history. With one route, the word "pipeline" appears nowhere. **Part 1, before
+  T15:** every event and stored row carries a pipeline ID. **Part 2, with T25:** each pipeline
+  chooses its own providers. See the [brief](briefs/T30.md). *Done when* two routes run at once
+  without seeing each other's tickets, and a test proves a single route shows no trace of the idea.
+- **T31. Automatic closing.** A switch, off by default, that lets CKA close a ticket without asking.
+  Only an administrator can turn it on, on CKA's own page and never through an assistant. The trigger
+  phrase, the ticket ID and the 90% line still all apply. It replaces T08's fixed rule with a stored
+  setting per pipeline. *Done when* the safety cases run with it on
+  as well as off, and turning it on or off is in the audit trail. *Depends on* T15, T26, T08's evals.
 - **T28. Shadow trial.** Adds a mode in which CKA proposes everything and posts nothing, then runs it
   on an organisation's real meetings. For a random sample, someone who attended lists the tickets
   discussed *before* seeing CKA's proposals, because accepting and rejecting cannot show what was

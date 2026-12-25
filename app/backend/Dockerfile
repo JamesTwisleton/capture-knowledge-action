@@ -1,7 +1,10 @@
 # Maven 3.9.16 on Temurin 25 (the current Java LTS as of 2026-09-25 — check before assuming it
-# still is) on Ubuntu noble. Scanned clean:
-# 0 critical, 0 high. For comparison, the -alpine variant carried 5 criticals and 59
-# highs. Pinned to concrete versions so builds stay reproducible — re-scan before bumping.
+# still is) on Ubuntu noble. Pinned to concrete versions so builds stay reproducible;
+# .github/workflows/scan.yml checks it for critical vulnerabilities.
+
+# Empty, unless CI puts its cached downloads here (.github/compose.maven-cache.yml).
+FROM scratch AS maven-repository
+
 FROM maven:3.9.16-eclipse-temurin-25-noble
 
 # Run as a non-root user whose UID matches the host's first user, so files written to
@@ -26,6 +29,8 @@ ENV MAVEN_CONFIG=/home/cka/.m2
 # pom.xml first: dependency resolution is the expensive layer, and it should only be
 # invalidated by a dependency change, not by every edit to a source file.
 COPY --chown=cka:cka pom.xml .
+COPY --chown=cka:cka .mvn .mvn
+COPY --chown=cka:cka --from=maven-repository / /home/cka/.m2/repository/
 RUN mvn -B dependency:go-offline
 
 COPY --chown=cka:cka src ./src

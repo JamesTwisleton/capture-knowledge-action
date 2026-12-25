@@ -105,7 +105,7 @@ So the composability doesn't stop at swapping providers. You're not locked into 
 
 ### Reset
 
-One last thing, because this is a demo I need to be able to run again. This reset button undoes the actions CKA took on GitHub, clears the synthetic data and repopulates it. The audit trail is what tells it which actions to undo. And we're back to a clean slate.
+One last thing, because this is a demo I need to be able to run again. This reset button puts the demo's GitHub tickets back as they were: it reopens what was closed, removes CKA's comments, and keeps every ticket number the same. Then it clears the demo's own notes and history and loads the starting set again, in which every meeting and decision is marked as demo data. It only works on the demo repository. And we're back to a clean slate.
 
 ## 3. Closing recap
 

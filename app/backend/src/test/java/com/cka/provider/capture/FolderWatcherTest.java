@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,8 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * T09's first pass: the watcher's own logic, over a stand-in folder. What it decides — which
@@ -31,7 +38,9 @@ class FolderWatcherTest {
     /** A folder whose contents a test can change between polls. */
     private static final class FakeFolder implements RecordingFolder {
         private final Map<String, String> files = new LinkedHashMap<>();
+        private final List<FolderFile> alsoListed = new ArrayList<>();
         private boolean reachable = true;
+        private String unreadable;
         private volatile int listCalls;
         private final CountDownLatch firstList = new CountDownLatch(1);
 
@@ -49,12 +58,17 @@ class FolderWatcherTest {
                     .map(name -> new FolderFile(name, name, "https://drive.test/" + name, "text/plain"))
                     .toList();
             firstList.countDown();
-            return listing;
+            return Stream.concat(listing.stream(), alsoListed.stream()).toList();
         }
 
         @Override
         public String read(FolderFile file) {
-            return files.get(file.name());
+            if (file.name().equals(unreadable)) {
+                throw new IllegalStateException("Could not read it", new java.io.IOException("backend error"));
+            }
+            return files.computeIfAbsent(file.id(), id -> {
+                throw new IllegalStateException("no such file: " + id);
+            });
         }
 
         @Override
@@ -64,9 +78,10 @@ class FolderWatcherTest {
     }
 
     /** The simplest thing that honours the contract: remembered titles, in a set. */
-    private static final class RememberedInMemory implements CapturedItems {
+    private static class RememberedInMemory implements CapturedItems {
         private final java.util.Set<String> titles = new java.util.HashSet<>();
         private boolean unreachable;
+        private boolean readOnly;
 
         @Override
         public boolean alreadyCaptured(String title) {
@@ -77,8 +92,11 @@ class FolderWatcherTest {
         }
 
         @Override
-        public void remember(String title) {
-            titles.add(title);
+        public boolean remember(String title) {
+            if (readOnly) {
+                throw new IllegalStateException("database is locked");
+            }
+            return titles.add(title);
         }
 
         @Override
@@ -114,7 +132,7 @@ class FolderWatcherTest {
     private final FakeFolder folder = new FakeFolder();
     private final RememberedInMemory remembered = new RememberedInMemory();
     private final List<CapturedContent> captured = new ArrayList<>();
-    private final FolderWatcher watcher = new FolderWatcher(folder, remembered, Duration.ofMillis(20));
+    private final FolderWatcher watcher = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ZERO);
 
     private void aMeetingCalled(String name) {
         folder.put(name + " - Recording.mp4", "");
@@ -134,6 +152,16 @@ class FolderWatcherTest {
         assertThat(content.title()).isEqualTo("Sprint Refinement started 2026/11/08 14:32 GMT");
         assertThat(content.transcript()).isEqualTo("Priya: #142 is merged, so it can be closed.");
         assertThat(content.platformSummary()).isEqualTo("The team agreed #142 is done.");
+    }
+
+    @Test
+    @DisplayName("A meeting is still in the folder after it is handed on, and other files are not meetings (T19)")
+    void namesTheMeetingsInTheFolder() {
+        aMeetingCalled("Planning");
+        folder.put("Shopping list", "");
+        watcher.pollOnce(captured::add);
+
+        assertThat(watcher.titles()).containsExactly("Planning");
     }
 
     @Test
@@ -334,6 +362,22 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A meeting that may have been handed on is not handed on again")
+    void aMeetingThatMayHaveBeenHandedOnIsNotHandedOnAgain() {
+        // Only the broker's answer was lost. Handed on again, it would be paid for on every poll.
+        aMeetingCalled("Sprint Refinement");
+        for (var poll = 0; poll < 2; poll++) {
+            watcher.pollOnce(content -> {
+                captured.add(content);
+                throw new EventBus.UnconfirmedException("no answer");
+            });
+        }
+
+        assertThat(captured).hasSize(1);
+        assertThat(remembered.allTitles()).containsExactly("Sprint Refinement");
+    }
+
+    @Test
     @DisplayName("The source link points at the recording, not the transcript")
     void theSourceLinkPointsAtTheRecording() {
         // PRD: the note links back to the recording, which is what a person wants to open.
@@ -433,6 +477,196 @@ class FolderWatcherTest {
         watcher.pollOnce(captured::add);
 
         assertThat(captured).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A capture record that cannot be written hands nothing on, however many polls pass")
+    void aCaptureRecordThatCannotBeWrittenHandsNothingOn() {
+        // Handed on first and recorded after, the meeting went out again on every poll for as
+        // long as another program held the database, and each was a paid summary.
+        aMeetingCalled("Sprint Refinement started 2026/11/08 14:32 GMT");
+        remembered.readOnly = true;
+
+        watcher.pollOnce(captured::add);
+        watcher.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        remembered.readOnly = false;
+        watcher.pollOnce(captured::add);
+        watcher.pollOnce(captured::add);
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("A meeting the bus refused is logged, and tried again on the next poll")
+    void aMeetingTheBusRefusedIsTriedAgain(CapturedOutput output) {
+        aMeetingCalled("Sprint Refinement started 2026/11/08 14:32 GMT");
+
+        watcher.pollOnce(_ -> {
+            throw new IllegalStateException("the broker is down");
+        });
+        assertThat(output).contains("the broker is down");
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("A meeting another poll claimed in the meantime is not handed on twice")
+    void aMeetingAnotherPollClaimedIsNotHandedOn() {
+        // Across a DevTools restart two watchers overlap briefly. This one reads the title as
+        // new, and the other records it before this one can.
+        var claimedMeanwhile = new RememberedInMemory() {
+            @Override
+            public boolean alreadyCaptured(String title) {
+                return false;
+            }
+        };
+        claimedMeanwhile.remember("Retro");
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+
+        new FolderWatcher(folder, claimedMeanwhile, Duration.ofMillis(20), Duration.ZERO).pollOnce(captured::add);
+
+        assertThat(captured).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Of two transcripts with one name, the first listed is read")
+    void ofTwoTranscriptsWithOneNameTheFirstIsRead() {
+        // The folder lists shortcuts last, and this one points at a deleted document.
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        folder.alsoListed.add(new FolderFile("deleted", "Retro - Transcript", "", "text/plain"));
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).extracting(CapturedContent::transcript).containsExactly("Priya: #142 is merged.");
+    }
+
+    @Test
+    @DisplayName("Notes that arrive after the transcript are waited for")
+    void notesThatArriveAfterTheTranscriptAreWaitedFor() {
+        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        folder.put("Retro - Notes by Gemini", "The team agreed #142 is done.");
+        patient.pollOnce(captured::add);
+
+        assertThat(captured)
+                .extracting(CapturedContent::platformSummary)
+                .containsExactly("The team agreed #142 is done.");
+    }
+
+    @Test
+    @DisplayName("Notes that never arrive stop being waited for")
+    void notesThatNeverArriveStopBeingWaitedFor() throws InterruptedException {
+        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofMillis(300));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        Thread.sleep(350);
+        patient.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Notes that fail to read once are not lost")
+    void notesThatFailToReadOnceAreNotLost() {
+        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+        aMeetingCalled("Retro");
+        folder.unreadable = "Retro - Notes by Gemini";
+        patient.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        folder.unreadable = null;
+        patient.pollOnce(captured::add);
+
+        assertThat(captured)
+                .extracting(CapturedContent::platformSummary)
+                .containsExactly("The team agreed #142 is done.");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("Notes that can never be read do not hold back the transcript, and the log says why")
+    void notesThatCanNeverBeReadDoNotHoldBackTheTranscript(CapturedOutput output) {
+        // A shortcut to a document this account was never given access to.
+        aMeetingCalled("Retro");
+        folder.unreadable = "Retro - Notes by Gemini";
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+        assertThat(captured.getFirst().platformSummary()).isNull();
+        assertThat(output).contains("backend error");
+    }
+
+    @Test
+    @DisplayName("One failed read does not settle for the copy inside the notes")
+    void oneFailedReadDoesNotSettleForTheNotesCopy() {
+        folder.put("Retro - Transcript", "Priya: the whole meeting.");
+        folder.put("Retro - Notes by Gemini", "Agreed.\nNov 8, 2026\nRetro - Transcript\n00:00:00\nPriya: part of it.");
+        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+
+        folder.unreadable = "Retro - Transcript";
+        patient.pollOnce(captured::add);
+        assertThat(captured).isEmpty();
+
+        folder.unreadable = null;
+        patient.pollOnce(captured::add);
+        assertThat(captured)
+                .singleElement()
+                .satisfies(content -> assertThat(content.transcript()).contains("the whole meeting"));
+    }
+
+    @Test
+    @DisplayName("When the transcript stays unreadable, the copy inside the notes is used")
+    void whenTheTranscriptCannotBeReadTheNotesCopyIsUsed() {
+        folder.put("Retro - Transcript", "");
+        folder.put(
+                "Retro - Notes by Gemini",
+                "Agreed.\nNov 8, 2026\nRetro - Transcript\n00:00:00\nPriya: #142 is merged.");
+        folder.unreadable = "Retro - Transcript";
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+        assertThat(captured.getFirst().transcript()).contains("#142 is merged");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("A failed read logs the reason underneath, not only the wrapper")
+    void aFailedReadLogsTheReasonUnderneath(CapturedOutput output) {
+        // An expired Google token shows up only in the cause.
+        folder.put("Retro - Transcript", "Priya: done.");
+        folder.unreadable = "Retro - Transcript";
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(output).contains("backend error");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            Sprint Refinement - 2025/05/13 10:28 PDT   | Sprint Refinement
+            Sprint Refinement (2025-05-13 10:28 GMT-7) | Sprint Refinement
+            Sprint Refinement – 2025/05/13 10:28 PDT   | Sprint Refinement
+            2025/05/13 10:28 PDT                       | Unknown
+            Planning (Q4) - 2025/05/13 10:28 PDT       | Planning (Q4)
+            Follow-up (1:1)                            | Follow-up (1:1)
+            """)
+    @DisplayName("Whatever separates the date from the name, only the name is left")
+    void whateverSeparatesTheDateOnlyTheNameIsLeft(String title, String contentType) {
+        folder.put(title + " - Transcript", "Priya: #142 is merged.");
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured.getFirst().contentType()).isEqualTo(contentType);
     }
 
     @Test

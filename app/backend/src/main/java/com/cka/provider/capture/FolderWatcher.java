@@ -2,12 +2,15 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +20,7 @@ import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,11 +54,12 @@ public class FolderWatcher implements ContentListener {
     /**
      * Where Meet's own timestamp begins, in the two forms a real folder has shown:
      * "Sprint Refinement started 2026/06/27 21:43 BST" and "Meeting Jun 27, 2026 at 21:43 BST".
+     * A dash or an opening bracket before the date is allowed for too, though not yet seen.
      * Cutting at the date — rather than at " at ", which leaves the date behind — is what leaves
      * the name somebody actually gave the meeting.
      */
-    private static final Pattern MEET_TIMESTAMP =
-            Pattern.compile("\\s+(started\\s+)?(\\d{4}/\\d{1,2}/\\d{1,2}|[A-Z][a-z]{2}\\s+\\d{1,2},\\s*\\d{4})");
+    private static final Pattern MEET_TIMESTAMP = Pattern.compile("(^|\\s+)([-(]\\s*)?(started\\s+)?"
+            + "(\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}|[A-Z][a-z]{2}\\s+\\d{1,2},\\s*\\d{4})");
 
     /**
      * The word Meet uses when nobody named the meeting. Everything after it is a date, so what
@@ -72,16 +77,33 @@ public class FolderWatcher implements ContentListener {
     private final Duration interval;
 
     /**
+     * How long a transcript waits for Gemini's notes, which can arrive after it. Without a wait
+     * the meeting is handed on with no platform summary, and is never looked at again; without
+     * an end to it, an account with Gemini switched off would capture nothing.
+     */
+    private final Duration notesWait;
+
+    /**
+     * When each meeting still waiting for its notes was first seen. In memory: a restart only
+     * starts the wait again.
+     */
+    private final Map<String, Instant> waitingSince = new HashMap<>();
+
+    /**
      * The interval arrives as a {@link Duration} rather than a number of seconds because Boot
      * converts "30s" for free, which keeps the unit in the value instead of in the property's
      * name, and lets a test ask for 20ms without the production path carrying a unit it never
      * uses.
      */
     public FolderWatcher(
-            RecordingFolder folder, CapturedItems captured, @Value("${cka.capture.poll-interval}") Duration interval) {
+            RecordingFolder folder,
+            CapturedItems captured,
+            @Value("${cka.capture.poll-interval}") Duration interval,
+            @Value("${cka.capture.notes-wait}") Duration notesWait) {
         this.folder = folder;
         this.captured = captured;
         this.interval = interval;
+        this.notesWait = notesWait;
     }
 
     /**
@@ -126,7 +148,8 @@ public class FolderWatcher implements ContentListener {
         try {
             // Briefly, for a poll already in flight, so the next context's watcher does not
             // start while this one is still handing a meeting on. A Drive read is not
-            // interruptible, so this can expire first; the primary key absorbs what overlaps.
+            // interruptible, so this can expire first; the capture record lets only one of them
+            // hand on any one meeting.
             polling.awaitTermination(5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -136,6 +159,11 @@ public class FolderWatcher implements ContentListener {
     @Override
     public ProviderHealth checkHealth() {
         return folder.checkHealth();
+    }
+
+    /** The meetings with a file in the folder now, whether or not they have been handed on. */
+    public Set<String> titles() {
+        return meetingsIn(folder.list()).keySet();
     }
 
     /** What this watcher has been doing, for the activity log (T16). */
@@ -158,7 +186,7 @@ public class FolderWatcher implements ContentListener {
             meetings = meetingsIn(folder.list());
         } catch (Exception e) {
             // Nothing to iterate, so the poll is over.
-            log.warn("Could not read the recordings folder; will try again next poll: {}", e.getMessage());
+            log.warn("Could not read the recordings folder; will try again next poll: {}", reasonFor(e));
             status = new PollingStatus(status.polls() + 1, status.captured(), Instant.now());
             return;
         }
@@ -187,17 +215,52 @@ public class FolderWatcher implements ContentListener {
                     // the next poll tries again.
                     continue;
                 }
-                onContent.accept(contentFor(meeting, speech));
-                // After the consumer returns, so a meeting that failed to be handed on is tried
-                // again next poll. It retries forever if it always fails, which is the right way
-                // round: a recording nobody ever processes is worse than a log line every poll.
-                captured.remember(meeting.title());
-                found++;
+                if (speech.summary() == null && stillWaiting(meeting.title())) {
+                    continue;
+                }
+                if (handOn(contentFor(meeting, speech), onContent)) {
+                    found++;
+                }
+                waitingSince.remove(meeting.title());
             } catch (Exception e) {
-                log.warn("Could not hand on \"{}\"; will try again next poll: {}", meeting.title(), e.getMessage());
+                log.warn("Could not hand on \"{}\"; will try again next poll: {}", meeting.title(), reasonFor(e));
             }
         }
         status = new PollingStatus(status.polls() + 1, status.captured() + found, Instant.now());
+    }
+
+    /**
+     * Claims the meeting, then hands it on. A failed hand-off gives the claim back, so the next
+     * poll tries again. A crash between the two, or a hand-off that may have worked, leaves the
+     * claim, and the meeting on the unstored list for a person to retry, rather than summarised
+     * and paid for again on every poll.
+     */
+    private boolean handOn(CapturedContent content, Consumer<CapturedContent> onContent) {
+        if (!captured.remember(content.title())) {
+            return false;
+        }
+        try {
+            onContent.accept(content);
+        } catch (EventBus.UnconfirmedException e) {
+            log.warn(
+                    "\"{}\" may not have been handed on; if no note appears, retry it: {}",
+                    content.title(),
+                    e.getMessage());
+        } catch (RuntimeException e) {
+            captured.forget(content.title());
+            throw e;
+        }
+        return true;
+    }
+
+    private boolean stillWaiting(String title) {
+        var since = waitingSince.computeIfAbsent(title, _ -> Instant.now());
+        return Instant.now().isBefore(since.plus(notesWait));
+    }
+
+    /** The root cause: a wrapper such as "Could not list the folder" hides an expired token. */
+    private String reasonFor(Exception e) {
+        return NestedExceptionUtils.getMostSpecificCause(e).getMessage();
     }
 
     /**
@@ -216,16 +279,11 @@ public class FolderWatcher implements ContentListener {
      */
     private Speech speechOf(Meeting meeting) {
         if (meeting.transcript() != null) {
-            var transcript = GeminiNotes.cleaned(folder.read(meeting.transcript()));
+            var transcript = transcriptFrom(meeting);
             if (!transcript.isBlank()) {
                 // The notes parsed even here, because Gemini's document carries the transcript as
                 // a second tab — read whole, the platform's summary would be the transcript again.
-                return new Speech(
-                        transcript,
-                        meeting.notes() == null
-                                ? null
-                                : GeminiNotes.parse(folder.read(meeting.notes()))
-                                        .summary());
+                return new Speech(transcript, summaryFrom(meeting));
             }
         }
         if (meeting.notes() != null) {
@@ -235,6 +293,37 @@ public class FolderWatcher implements ContentListener {
             }
         }
         return null;
+    }
+
+    /** Empty when it cannot be read and there are notes, which may hold the transcript as well. */
+    private String transcriptFrom(Meeting meeting) {
+        try {
+            return GeminiNotes.cleaned(folder.read(meeting.transcript()));
+        } catch (RuntimeException e) {
+            // Waited for first: one passing error would otherwise settle for the notes for good.
+            if (meeting.notes() == null || stillWaiting(meeting.title())) {
+                throw e;
+            }
+            log.warn("Could not read the transcript of \"{}\": {}", meeting.title(), reasonFor(e));
+            return "";
+        }
+    }
+
+    /**
+     * The platform's summary, or null when there is none <em>or it cannot be read</em>. Both wait
+     * the same time and then go on without: notes this account may never open must not hold back
+     * a transcript it can.
+     */
+    private String summaryFrom(Meeting meeting) {
+        if (meeting.notes() == null) {
+            return null;
+        }
+        try {
+            return GeminiNotes.parse(folder.read(meeting.notes())).summary();
+        } catch (RuntimeException e) {
+            log.warn("Could not read the notes for \"{}\": {}", meeting.title(), reasonFor(e));
+            return null;
+        }
     }
 
     /**
@@ -286,7 +375,7 @@ public class FolderWatcher implements ContentListener {
         while (name.startsWith(COPY_PREFIX)) {
             name = name.substring(COPY_PREFIX.length()).trim();
         }
-        var timestamp = MEET_TIMESTAMP.matcher(name);
+        var timestamp = MEET_TIMESTAMP.matcher(normalised(name));
         if (timestamp.find()) {
             name = name.substring(0, timestamp.start()).trim();
         }
@@ -339,19 +428,19 @@ public class FolderWatcher implements ContentListener {
         }
     }
 
-    /** One meeting's files, as far as the folder has them. */
+    /** One meeting's files, as far as the folder has them. The first of each kind listed is kept. */
     private record Meeting(String title, FolderFile transcript, FolderFile notes, FolderFile recording) {
 
         Meeting withTranscript(FolderFile file) {
-            return new Meeting(title, file, notes, recording);
+            return transcript != null ? this : new Meeting(title, file, notes, recording);
         }
 
         Meeting withNotes(FolderFile file) {
-            return new Meeting(title, transcript, file, recording);
+            return notes != null ? this : new Meeting(title, transcript, file, recording);
         }
 
         Meeting withRecording(FolderFile file) {
-            return new Meeting(title, transcript, notes, file);
+            return recording != null ? this : new Meeting(title, transcript, notes, file);
         }
 
         /** Whether there is anything here that might yield speech, before reading any of it. */

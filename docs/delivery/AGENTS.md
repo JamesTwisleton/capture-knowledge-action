@@ -23,6 +23,7 @@ needs no version bump.
   the date, so it is the decision's home.
 - **A walkthrough explains, it does not advertise.** Reading order, the one or two ideas that
   matter, what breaks if they are removed, what is still weak. Link to code rather than copying it.
+- **Cite code by class and method, not line number.** Line numbers were wrong within a day.
 - **Evidence is something that ran.** Name the command or the CI run and its result. "Not run" is a
   valid entry; an unstated gap is not.
 - This repository is public. No credentials, no real meeting content, nothing about people.

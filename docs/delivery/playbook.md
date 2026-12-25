@@ -33,6 +33,8 @@ process on purpose.
 - **The queue has a limit.** With two PRs waiting for review, builders stop.
   *Lifted until 25 December 2026 (James):* agents build ahead as far as they can without colliding,
   and PRs wait as drafts. The merge rule is not lifted, so the queue is worked through in order.
+- **The brief beats the PRD.** Where a brief's **Decided** section and the PRD disagree, build the
+  brief. The PRD is corrected in a PR of its own.
 - **Decisions have an author.** A brief records who chose what and why, so "why is it like this?"
   never ends at "the agent did it".
 

@@ -2,16 +2,25 @@
 
 Spring wiring that is about *which* implementation and *when* it starts, not about how any one
 of them works. Vendor-specific beans stay beside their provider — `RabbitEventBusConfiguration`
-in `provider/eventbus`, `AnthropicChatModelConfiguration` in `provider/llm` — because that is a
+in `provider/eventbus`, `LangChain4jConfiguration` in `provider/llm` — because that is a
 detail of one implementation, while this package is the composition of the whole.
 
 | | |
 |---|---|
-| `PipelineConfiguration` | Builds the pipeline stages and the reconciler and starts them (T09, T12, T06) |
+| `ProvidersConfiguration` | Builds the one pipeline's providers by the names in the settings (T25) |
+| `ConfigurationVersions` | Every version of a pipeline's settings, in the database (T25) |
+| `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
+| `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
+| `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
+| `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 
 ## Conventions specific to this package
 
+- **The running pipeline's ID is `PipelineConfiguration.PIPELINE_ID`.** The application's own messages
+  do not mention it while there is one pipeline.
+- **A new pipeline setting goes in `PipelineSettings`**, under `PLAIN` or `SECRET`, or no version records it. A
+  provider that reads one that is missing fails; one read with `@Value` does not, so look there yourself.
 - **Stages are constructed here, not annotated there.** `com.cka.pipeline` classes carry no
   Spring annotations at all, which is what lets `PipelineWiringTest` assemble the entire chain
   from mocks with no container. Adding `@Component` to a stage would take that away for nothing.
@@ -29,10 +38,15 @@ detail of one implementation, while this package is the composition of the whole
 - **A provider that is absent is a stage that does not start, and the log says so.** Running with
   `CKA_PROVIDER_LLM=none` is supported — the capture and knowledge halves work without it — so
   the absence is reported at `INFO` rather than treated as a misconfiguration.
-- **Stages start independently of each other.** Each needs the bus and its own provider, and
-  nothing orders them: a vault with no LLM configured still stores whatever reaches the bus. That
-  is what lets half a pipeline be run and demonstrated, and it is why the absent-provider message
-  names one stage rather than refusing to start any.
+- **Last stage first, and Capture last.** Capture hands meetings on as soon as it starts, and an
+  event nobody has ever subscribed to is lost.
+- **Stages start independently of each other.** Each needs the bus and its own provider: a vault
+  with no LLM configured still stores whatever reaches the bus. That is what lets half a pipeline
+  be run and demonstrated, and it is why the absent-provider message names one stage rather than
+  refusing to start any.
+- **The audit trail starts first**, so that what the stages publish is recorded. With
+  `cka.provider.audit=none` the other stages still run, unrecorded. The Action stage
+  needs an audit store as well as its two providers, and the log names whichever is missing.
 - **The bus is the one shared requirement**, so it is reported once rather than per stage. With
   no bus there is nothing for any stage to subscribe to, and saying that three times tells a
   reader nothing the first line did not.
@@ -40,8 +54,7 @@ detail of one implementation, while this package is the composition of the whole
 ## Gotchas
 
 - **One exception to "a provider being down must not take the backend down":** a failed
-  `subscribe()` at startup. The queue is declared before the listener attaches and is anonymous
-  and auto-delete, so a caught failure leaves no queue and nothing recreates it when the broker
-  comes back — the backend would run healthy and silently drop every recording. Compose already
+  `subscribe()` at startup. Nothing calls it again, so a caught failure leaves a stage that
+  never subscribed — the backend would run healthy and silently drop every recording. Compose already
   orders startup behind the broker's healthcheck, so failing lets it restart until the broker
   answers. See [`../pipeline/AGENTS.md`](../pipeline/AGENTS.md).

@@ -11,7 +11,7 @@ import lombok.NonNull;
  * what happened, when, on which chain, by which provider and model with what confidence, using
  * which prompt version, and decided by whom.
  *
- * <p>Four of those apply only to some steps and are {@code null} on the rest — capturing a
+ * <p>Some of those apply only to some steps and are {@code null} on the rest — capturing a
  * recording has no action type and nothing to be confident about. Nothing is inferred from a
  * missing one, which is why {@link #confidence()} is a boxed {@code Double}: a primitive would
  * make "nobody scored this" indistinguishable from a real score of zero.
@@ -20,6 +20,7 @@ import lombok.NonNull;
  * window, an action type. Anything else about the step belongs in {@link #detail()}, which is
  * what the activity view and triage show a person.
  *
+ * @param pipelineId    the pipeline the chain belongs to; trust is counted per pipeline
  * @param chainId       the action decision chain this step belongs to
  * @param step          which step it records
  * @param recordedAt    when it happened, to the millisecond (see the constructor)
@@ -30,13 +31,15 @@ import lombok.NonNull;
  *                      involved — capture and knowledge storage decide nothing
  * @param confidence    the provider's confidence, from 0 to 1, or {@code null} if it scored
  *                      nothing
- * @param decider       who decided: the system, or the human who accepted or rejected in triage
+ * @param threshold     the threshold the confidence was compared with, or {@code null} with it
+ * @param decider       who decided: CKA itself, a person, or an assistant for one
  * @param promptVersion the version of the summary prompt behind this chain, or {@code null} on
  *                      every step but {@code CONTENT_SUMMARISED} — the one place it is a fact
  *                      rather than a copy. The chain relates it to the actions that followed
  */
 @Builder(toBuilder = true)
 public record AuditEntry(
+        @NonNull String pipelineId,
         @NonNull UUID chainId,
         @NonNull AuditStep step,
         @NonNull Instant recordedAt,
@@ -44,6 +47,7 @@ public record AuditEntry(
         ActionType actionType,
         Provenance producedBy,
         Double confidence,
+        Double threshold,
         @NonNull Decider decider,
         Integer promptVersion) {
 

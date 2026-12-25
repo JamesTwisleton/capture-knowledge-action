@@ -84,6 +84,8 @@ class RabbitEventBusConfiguration {
     MessageConverter pipelineEventMessageConverter(DefaultClassMapper classMapper) {
         var converter = new JacksonJsonMessageConverter();
         converter.setClassMapper(classMapper);
+        // How a subscriber tells an event it has already started from one it has never seen.
+        converter.setCreateMessageIds(true);
         return converter;
     }
 }

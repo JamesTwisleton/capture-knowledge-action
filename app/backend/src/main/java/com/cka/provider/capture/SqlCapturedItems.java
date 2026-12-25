@@ -5,10 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcOperations;
-import org.springframework.stereotype.Component;
 
 /**
  * What has been captured, on the shared SQL layer from T10 — so it survives the restart that
@@ -18,85 +15,82 @@ import org.springframework.stereotype.Component;
  * to records a consumer reads back; this one answers one question and writes one row, and a
  * repository, an entity and an {@code @Id} to express that would be three files saying what two
  * statements say.
+ *
+ * <p>One of these for each pipeline, so nothing that uses it can reach another pipeline's meetings.
  */
-@Slf4j
-@Component
 @RequiredArgsConstructor
 public class SqlCapturedItems implements CapturedItems {
 
+    private final String pipelineId;
     private final JdbcOperations jdbc;
     private final Clock clock;
 
     @Override
     public Set<String> allTitles() {
-        return Set.copyOf(jdbc.queryForList("SELECT title FROM captured_item", String.class));
+        return Set.copyOf(
+                jdbc.queryForList("SELECT title FROM captured_item WHERE pipeline_id = ?", String.class, pipelineId));
     }
 
     /** Only the first sighting is kept, so {@code stored_at} says when the note appeared. */
     @Override
     public void confirmStored(String title) {
         jdbc.update(
-                "UPDATE captured_item SET stored_at = ? WHERE title = ? AND stored_at IS NULL",
+                "UPDATE captured_item SET stored_at = ? WHERE pipeline_id = ? AND title = ? AND stored_at IS NULL",
                 Instant.now(clock).toEpochMilli(),
+                pipelineId,
                 title);
     }
 
     @Override
     public Set<String> confirmedStored() {
-        return Set.copyOf(
-                jdbc.queryForList("SELECT title FROM captured_item WHERE stored_at IS NOT NULL", String.class));
+        return Set.copyOf(jdbc.queryForList(
+                "SELECT title FROM captured_item WHERE pipeline_id = ? AND stored_at IS NOT NULL",
+                String.class,
+                pipelineId));
     }
 
     @Override
     public List<UnstoredCapture> unstored() {
         return jdbc.query(
-                "SELECT title, captured_at FROM captured_item WHERE stored_at IS NULL",
+                "SELECT title, captured_at FROM captured_item WHERE pipeline_id = ? AND stored_at IS NULL",
                 (row, n) ->
-                        new UnstoredCapture(row.getString("title"), Instant.ofEpochMilli(row.getLong("captured_at"))));
+                        new UnstoredCapture(row.getString("title"), Instant.ofEpochMilli(row.getLong("captured_at"))),
+                pipelineId);
     }
 
     @Override
     public boolean retry(String title) {
-        return jdbc.update("DELETE FROM captured_item WHERE title = ? AND stored_at IS NULL", title) > 0;
+        return jdbc.update(
+                        "DELETE FROM captured_item WHERE pipeline_id = ? AND title = ? AND stored_at IS NULL",
+                        pipelineId,
+                        title)
+                > 0;
     }
 
     @Override
     public void forget(String title) {
-        jdbc.update("DELETE FROM captured_item WHERE title = ?", title);
+        jdbc.update("DELETE FROM captured_item WHERE pipeline_id = ? AND title = ?", pipelineId, title);
     }
 
     @Override
     public boolean alreadyCaptured(String title) {
-        var count = jdbc.queryForObject("SELECT COUNT(*) FROM captured_item WHERE title = ?", Integer.class, title);
+        var count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM captured_item WHERE pipeline_id = ? AND title = ?",
+                Integer.class,
+                pipelineId,
+                title);
         return count != null && count > 0;
     }
 
-    /**
-     * Writing the same title twice is not an error worth stopping a poll for. Across a DevTools
-     * restart two polls can both read a title as new before either writes it, and the primary
-     * key turns the second write into a failure rather than a duplicate — so that failure is the
-     * constraint doing its job, and the meeting has still been captured exactly once.
-     *
-     * <p>Whether it <em>was</em> that failure is answered by asking the database, not by reading
-     * an error code. {@code DuplicateKeyException} never arrives here: the SQLite driver reports
-     * a constraint violation with a null SQL state, so Spring cannot classify it and raises an
-     * {@code UncategorizedSQLException} instead. Catching that by name would be a guess about
-     * one driver; catching any access failure and then checking whether the row is present says
-     * the same thing in terms every database agrees on, and still rethrows a write that failed
-     * for some other reason.
-     */
+    /** The primary key decides between two polls that both read a title as new. */
     @Override
-    public void remember(String title) {
-        try {
-            jdbc.update(
-                    "INSERT INTO captured_item (title, captured_at) VALUES (?, ?)",
-                    title,
-                    Instant.now(clock).toEpochMilli());
-        } catch (DataAccessException failed) {
-            if (!alreadyCaptured(title)) {
-                throw failed;
-            }
-            log.debug("\"{}\" was already recorded as captured", title);
-        }
+    public boolean remember(String title) {
+        return jdbc.update(
+                        "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, ?)"
+                                + " ON CONFLICT (pipeline_id, title) DO NOTHING",
+                        pipelineId,
+                        title,
+                        Instant.now(clock).toEpochMilli())
+                > 0;
     }
 }

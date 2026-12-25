@@ -22,6 +22,9 @@ public interface RecordingFolder extends Provider {
     /** Every file currently in the folder. Throws if the folder cannot be reached. */
     List<FolderFile> list();
 
-    /** The text of one file, or {@code null} if it has none — a recording, for instance. */
+    /**
+     * The text of one file, or {@code null} if it has none — a recording, for instance. Throws if
+     * it could not be read, which is not the same thing.
+     */
     String read(FolderFile file);
 }

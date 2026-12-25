@@ -47,8 +47,8 @@ class GoogleDriveConfiguration {
         return new Drive.Builder(
                         GoogleNetHttpTransport.newTrustedTransport(), GsonFactory.getDefaultInstance(), request -> {
                             new HttpCredentialsAdapter(credentials).initialize(request);
-                            // Defaults are generous enough that a hung connection would stall a
-                            // poll past its own interval and queue the next one behind it.
+                            // So that a hung connection delays the next poll by seconds, not
+                            // for as long as the network cares to wait.
                             request.setConnectTimeout(timeout);
                             request.setReadTimeout(timeout);
                         })
@@ -59,9 +59,8 @@ class GoogleDriveConfiguration {
     private String required(Environment environment, String property, String variable) {
         var value = environment.getProperty(property);
         if (value == null || value.isBlank()) {
-            throw new IllegalStateException("No Google Drive credential: set " + variable + " in app/.env ("
-                    + property + "). Run app/scripts/google-consent.sh once to obtain a refresh token, or set "
-                    + "CKA_PROVIDER_CAPTURE=none to start the stack without capture.");
+            throw new IllegalStateException("No Google Drive credential: run app/setup.sh, or set " + property + " or "
+                    + variable + ". CKA_PROVIDER_CAPTURE=none starts the stack without capture.");
         }
         return value;
     }

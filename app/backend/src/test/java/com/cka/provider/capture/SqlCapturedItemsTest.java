@@ -1,16 +1,17 @@
 package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -29,6 +30,9 @@ class SqlCapturedItemsTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @Autowired
+    private JdbcOperations jdbc;
 
     @DynamicPropertySource
     static void sqliteDatabase(DynamicPropertyRegistry registry) {
@@ -58,19 +62,12 @@ class SqlCapturedItemsTest {
     }
 
     @Test
-    @DisplayName("Remembering the same meeting twice is not an error")
-    void rememberingTwiceIsNotAnError() {
-        // Two polls can both read a title as new before either writes it. The primary key turns
-        // the second write into a failure, and that failure must not take the poll down with
-        // it — the meeting has still been captured exactly once, which is the point.
-        //
-        // Not a theoretical case to guard: SQLite reports the violation with a null SQL state,
-        // so Spring raises UncategorizedSQLException rather than DuplicateKeyException, and a
-        // catch written against the obvious exception misses it entirely.
-        captured.remember("Stand-up 2026-11-08");
-
-        assertThatCode(() -> captured.remember("Stand-up 2026-11-08")).doesNotThrowAnyException();
-        assertThat(captured.alreadyCaptured("Stand-up 2026-11-08")).isTrue();
+    @DisplayName("Only the first to remember a meeting is told it was the first")
+    void onlyTheFirstToRememberIsToldSo() {
+        // Two polls can both read a title as new before either writes it, and only one of them
+        // may hand the meeting on.
+        assertThat(captured.remember("Stand-up 2026-11-08")).isTrue();
+        assertThat(captured.remember("Stand-up 2026-11-08")).isFalse();
     }
 
     @Test
@@ -105,6 +102,31 @@ class SqlCapturedItemsTest {
 
         captured.confirmStored("Demo 2026-11-08");
         assertThat(captured.unstored()).extracting(UnstoredCapture::title).doesNotContain("Demo 2026-11-08");
+    }
+
+    @Test
+    @DisplayName("Two pipelines that captured a meeting with the same title each keep their own record of it")
+    void twoPipelinesKeepTheirOwnRecords() {
+        var title = "Weekly 2026-11-08";
+        var others = new SqlCapturedItems("team-b", jdbc, Clock.systemUTC());
+
+        assertThat(captured.remember(title)).isTrue();
+        assertThat(others.alreadyCaptured(title)).isFalse();
+        assertThat(others.allTitles()).isEmpty();
+        assertThat(others.unstored()).isEmpty();
+
+        assertThat(others.remember(title)).isTrue();
+        captured.confirmStored(title);
+        assertThat(others.confirmedStored()).isEmpty();
+        others.confirmStored(title);
+
+        captured.forget(title);
+        assertThat(others.confirmedStored()).containsExactly(title);
+
+        captured.remember(title);
+        others.forget(title);
+        assertThat(others.retry(title)).isFalse();
+        assertThat(captured.alreadyCaptured(title)).isTrue();
     }
 
     @Test

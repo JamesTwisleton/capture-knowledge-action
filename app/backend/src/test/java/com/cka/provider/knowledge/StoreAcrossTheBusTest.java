@@ -8,6 +8,7 @@ import com.cka.core.Summary;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.KnowledgeStage;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import java.io.IOException;
@@ -45,8 +46,8 @@ class StoreAcrossTheBusTest {
     @DisplayName("Publishing content summarised writes the note and publishes knowledge stored")
     void publishingContentSummarisedWritesTheNoteAndAnnouncesIt() throws IOException {
         var stored = new ArrayList<KnowledgeStored>();
-        bus.subscribe(KnowledgeStored.class, stored::add);
-        new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
+        bus.subscribe("test", KnowledgeStored.class, stored::add);
+        startTheStage(bus);
 
         var chainId = UUID.randomUUID();
         var content = CapturedContent.builder()
@@ -66,6 +67,7 @@ class StoreAcrossTheBusTest {
                 .build();
 
         bus.publish(ContentSummarised.builder()
+                .pipelineId("default")
                 .chainId(chainId)
                 .content(content)
                 .summary(summary)
@@ -95,15 +97,16 @@ class StoreAcrossTheBusTest {
         // Counted, because an assertion that only runs inside a subscriber proves nothing if the
         // subscriber is never called: the test would pass for a stage that published nothing.
         var delivered = new ArrayList<KnowledgeStored>();
-        bus.subscribe(KnowledgeStored.class, event -> {
+        bus.subscribe("test", KnowledgeStored.class, event -> {
             assertThat(vault.resolve(event.knowledge().page().id()))
                     .as("the note, at the moment the event is delivered")
                     .isRegularFile();
             delivered.add(event);
         });
-        new KnowledgeStage(new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK), bus).start();
+        startTheStage(bus);
 
         bus.publish(ContentSummarised.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://example.test/notes")
@@ -122,5 +125,10 @@ class StoreAcrossTheBusTest {
                 .build());
 
         assertThat(delivered).hasSize(1);
+    }
+
+    private void startTheStage(InMemoryEventBus bus) {
+        var vaultProvider = new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK);
+        new KnowledgeStage(_ -> new ProviderSet(null, vaultProvider, null, null), bus).start();
     }
 }
