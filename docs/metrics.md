@@ -47,7 +47,7 @@ type, a vendor or a kind of error.
 | How many meetings were captured, summarised, stored? | `cka_events_published_total`, by `event`: `ContentCaptured`, `ContentSummarised`, `KnowledgeStored`. A meeting captured twice counts twice, and a result that a retry only had to hand on is not counted |
 | How many calls to a model, and how many failed? | `cka_model_calls_seconds_count`, by `vendor` and `error`. `OTHER` is how a refusal by Claude appears, and `LENGTH` is an answer cut short. CKA's own checks are calls too: one an hour for each paid connection, or one every 5 minutes while it is down |
 | How many tokens? | `cka_model_tokens_total`, by `vendor` and `direction` (`input`, `output`) |
-| How many comments were posted? | `cka_comments_posted_total`, automatic and approved together |
+| How many comments were posted? | `cka_comments_posted_total`, automatic and approved together. One that GitHub posted without CKA hearing of it is not counted |
 | Does each connection work? | `cka_connection_up`, and `time() - cka_connection_last_success_timestamp_seconds` |
 | How old is the last backup? | `time() - cka_backup_last_success_timestamp_seconds` |
 
@@ -68,13 +68,14 @@ Micrometer adds the usual ones for Java's memory, the database connection, web r
 
 ## Things that look wrong and are not
 
-- **A time of 0 means never**, so its age is over 50 years, and the alert about backups goes off.
+- **A time of 0 means never**, so its age is over 50 years, and the alert about backups goes off. For a connection it
+  means not since CKA started, because CKA keeps that in memory.
 - **A connection that costs money to check starts at 0** until five minutes after CKA starts, and is then checked
   once an hour. That is why its alert waits ten minutes.
 - **A counter is missing until its first event, and again after each restart.** So `increase` misses that first one.
   Meetings that failed are a number and not a counter, so their alert misses none.
 - **One call to Claude can be several requests.** The library repeats a timeout, a 429 or a 5xx twice by itself, and
-  counts the call once. Each request to Jev is counted. An answer from Jev that CKA cannot use has the error
+  counts the call once. Each request to Jev is counted. An answer that CKA cannot use has the error
   `none`, because the request worked, and the meeting is among the failed.
 - **The model's name is not a label.** A person types it, and could paste a key there. The audit trail has it.
 - **The backup time is 0 until `backup.sh` marks each good backup.** That script is in
