@@ -1,6 +1,6 @@
 # Correcting the PRD's claim about the gap (v0.9.12)
 
-**Why.** README section 2 said no vendor supports a mix of suppliers. Vendors' own pages, read on 24 December 2026,
+**Why.** README section 2 said no vendor supports a mix of suppliers. Vendors' own pages, read on 24 and 25 December 2026,
 show several that do. The PRD also offered local AI models as if CKA could use one. It cannot. A colleague who checks either
 claim would stop trusting the rest.
 
@@ -14,7 +14,7 @@ claim would stop trusting the rest.
 |---|---|---|---|
 | README, warning | Local self-hosted models are a first-class option | CKA cannot use a local model yet, so every transcript leaves your infrastructure | Only Claude is connected |
 | README 1 | "without locking you into any single vendor" | Designed so that no single vendor is built in | A design, not yet shown |
-| README 1 | CKA "lets you swap any one of them" | Designed to allow it; not proven yet | Each stage has one provider, except decisions |
+| README 1 | CKA "lets you swap any one of them" | Designed to allow it; section 2 says what exists today | Each stage has one provider, except decisions |
 | README 2, the pattern | Sold only inside a single vendor's suite | note1, Tactiq, Loom, n8n and Verbatim all work across vendors, with links | Their own pages say so |
 | README 2, the observation | Mixing vendors is the gap, and no vendor has an incentive to offer it | It is not a gap. A smaller one is named, with no evidence yet that anybody wants it | As above |
 | README 2, what exists | Nobody has combined model gateways with a workflow | CKA uses such a gateway, and concentrates on what to change and why | We cannot show that nobody has |
@@ -26,7 +26,8 @@ claim would stop trusting the rest.
 | 12 | Local models are the privacy-safe option | They would be, but CKA cannot use one yet | |
 | 14 | The site is built as described; the demo script opens on lock-in | The live site still makes both old claims; the script opens with what exists. The line "including your own" AI waits until it is true | |
 | 15 | | Entry 78, which corrects entry 26 | Entry 26 stays, as history |
-| Demo script, opening | "every existing solution is tightly bound to one vendor's ecosystem", and any mix "is entirely possible" | Names two good products, then what CKA adds and what it works with today | You would say this aloud |
+| Demo script, opening | "every existing solution is tightly bound to one vendor's ecosystem", and of a mix of vendors, "That's entirely possible" | Names two good products, then what CKA adds and what it works with today | You would say this aloud |
+| Roadmap, opening (not the PRD) | "It does not act on tickets yet" | It comments on and closes GitHub issues | It has since been built |
 | Demo script, six later lines | Teams, Jira, Confluence and any AI model offered as available | Says what works today | The same |
 
 ## Not changed, for you to decide
