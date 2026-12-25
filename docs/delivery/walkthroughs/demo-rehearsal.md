@@ -58,7 +58,7 @@ CKA has no setting for this, and did not get one. Docker gives the services' nam
 trusting that container's certificate and no other. So the back end cannot reach a real one of them, even by mistake.
 Google's library keeps its own list of whom to trust, which a file of the same name replaces.
 
-`run.sh` refuses to start outside GitHub's CI, or where `app/.env` or `app/data/secrets` exists.
+`run.sh` refuses to start outside GitHub's CI, or where there is an `app/.env` or a key in `app/data/secrets`.
 
 ## Reading order
 
