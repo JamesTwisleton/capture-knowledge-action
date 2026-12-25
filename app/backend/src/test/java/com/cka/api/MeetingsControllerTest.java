@@ -122,6 +122,27 @@ class MeetingsControllerTest {
     }
 
     @Test
+    @DisplayName("Two meetings with one title are both listed, while neither has its note yet")
+    void oneTitleTwoMeetings() throws Exception {
+        var monday = ChainId.next();
+        var tuesday = ChainId.next();
+        triage.addMeeting(PIPELINE, monday, meetingFrom("drive:monday"));
+        triage.addMeeting(PIPELINE, tuesday, meetingFrom("drive:tuesday"));
+
+        assertThat(chainIds("/api/meetings")).containsExactly(tuesday, monday);
+    }
+
+    private static CapturedContent meetingFrom(String sourceId) {
+        return CapturedContent.builder()
+                .sourceId(sourceId)
+                .title("Stand-up")
+                .contentType("Unknown")
+                .sourceUri("x")
+                .transcript("x")
+                .build();
+    }
+
+    @Test
     @DisplayName("An attempt that never got its note is hidden once the meeting was captured again")
     void anAbandonedAttemptIsHidden() throws Exception {
         var first = ChainId.next();
@@ -255,6 +276,30 @@ class MeetingsControllerTest {
         assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
         Files.delete(VAULT.resolve("Filed/b.md"));
         assertNotFound(note(), "The note cannot be opened. It was probably moved, renamed or deleted");
+    }
+
+    @Test
+    @DisplayName(
+            "A note CKA gave an ID is read wherever a person has moved it, and after its meeting's title is reused")
+    void aMovedNoteIsRead() throws Exception {
+        Files.createDirectories(VAULT.resolve("Filed"));
+        Files.writeString(
+                VAULT.resolve("Filed/renamed.md"),
+                "---\ntitle: Edited by somebody\ncka-pipeline: default\ncka-id: note-1\n---\n\nText\n");
+        noteIsAt("note-1");
+        triage.addNote(PIPELINE, STAND_UP, knowledge("Sprint 14 refinement", "Unknown", "a", "note-2"));
+
+        assertThat(json.readTree(note().body()).path("markdown").asString()).isEqualTo("Text\n");
+    }
+
+    @Test
+    @DisplayName("After the notes settings changed, an older note is a 404 that says CKA no longer looks there")
+    void aNoteInAnotherStoreSaysSo() throws Exception {
+        noteIsAt("note-3");
+        jdbc.update("UPDATE meeting SET page_store = 'markdown-vault:/elsewhere'");
+
+        assertNotFound(
+                note(), "The note is where CKA kept notes before its settings changed, and it no longer looks there");
     }
 
     @Test

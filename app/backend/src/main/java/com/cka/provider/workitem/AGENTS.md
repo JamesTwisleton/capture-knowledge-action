@@ -33,8 +33,9 @@ call this package.
   nothing if the issue already has one about the meeting. The meeting is matched, not the chain:
   a retry or a recapture starts a new chain. So a meeting that mentions an issue in three passages
   gets one comment, and the caller chooses which excerpt.
-- **The title identifies the meeting**, as it does in capture. The marker holds its hash, and the
-  chain ID beside it is for finding what CKA wrote, never for matching.
+- **The source ID identifies the meeting**, as it does in capture. The marker holds its hash, and the
+  chain ID beside it is for finding what CKA wrote, never for matching. A comment from before T24 has the
+  title's hash instead, which is still recognised, so no ticket gets a second one after an upgrade.
 - **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. On
   a retry it also refuses a reopened one: the first try may have closed it, and somebody disagreed. That rule
   compares no times, because this computer's clock and GitHub's can be minutes apart.
