@@ -10,6 +10,7 @@ import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
 import com.cka.core.PageReference;
@@ -65,6 +66,7 @@ class MeetingDeletionTest {
     private static final List<String> WORDS =
             List.of("Zanzibar", "xylophone", "quokka", "marzipan", "wombat", "tangerine", "narwhal", "pangolin");
 
+    private static final Decider SAM = Decider.human("sam@example.com");
     private static final String PERSON = "ada@example.com";
     private static final Provenance MODEL =
             Provenance.builder().provider("test").model("test").build();
@@ -442,22 +444,19 @@ class MeetingDeletionTest {
         bus.publish(new ActionFailed("default", chain, action("143", ActionType.COMMENT), "GitHub said: tangerine"));
         var close = new ActionProposed("default", chain, action("144", ActionType.CLOSE));
         bus.publish(close);
-        trail.accepted(close, "sam@example.com");
+        trail.accepted(close, SAM);
         trail.applied(close, "tangerine");
-        trail.dismissed(
-                new ActionProposed("default", chain, action("143", ActionType.COMMENT)),
-                "a\ntangerine",
-                "sam@example.com");
+        trail.dismissed(new ActionProposed("default", chain, action("143", ActionType.COMMENT)), "a\ntangerine", SAM);
         var mention = new Mention("narwhal", null, 0.7, MODEL);
         trail.mentionUnmatched(stored, mention, 0.5);
         triage.addUnmatched("default", chain, mention, 0.5);
         var listed = triage.unmatched("default", 1).getFirst();
-        trail.mentionLinked("default", listed, "142", "sam@example.com");
-        trail.mentionDismissed("default", listed, "sam@example.com");
+        trail.mentionLinked("default", listed, "142", SAM);
+        trail.mentionDismissed("default", listed, SAM);
         trail.judgingFailed(stored, "tangerine");
         trail.requestNotProposed(stored, "145", "tangerine");
         fail(stored);
-        trail.stepDismissed("default", failed.open("default").getFirst(), "sam@example.com");
+        trail.stepDismissed("default", failed.open("default").getFirst(), SAM);
         // One that an older version wrote, so CKA cannot read whose it is.
         jdbc.update(
                 "INSERT INTO failed_event (subscriber, message_id, type, body, error, decision_failed, failed_at, state)"
