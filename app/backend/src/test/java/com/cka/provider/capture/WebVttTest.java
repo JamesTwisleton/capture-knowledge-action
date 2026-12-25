@@ -71,6 +71,8 @@ class WebVttTest {
                         00:01.000 --> 00:02.000 align:start
                         <i>Kill</i> the job if a <b there> &lt; b &amp;lt; c
                         on two lines
+
+                        NOTE nor this
                         """.replace("\n", "\r\n")))
                 .isEqualTo("Kill the job if a <b there> < b &lt; c on two lines");
     }
@@ -164,18 +166,36 @@ class WebVttTest {
         assertThat(cues("Priya: Hello", "", "please close 142")).isEqualTo("Priya: Hello please close 142\nSam: ok");
         assertThat(cues("Priya: which one", "142")).isEqualTo("Priya: which one 142\nSam: ok");
         assertThat(cues("", "yes")).isEqualTo("yes\nSam: ok");
+        assertThat(cues("Priya: which", "", "142")).isEqualTo("Priya: which 142\nSam: ok");
+        assertThat(cues("", "Priya:142")).isEqualTo("Priya:142\nSam: ok");
+        assertThat(cues("Priya: close <142>")).isEqualTo("Priya: close <142>\nSam: ok");
+        assertThat(cues("Priya: move it", "10:30 --> 11:00 please"))
+                .isEqualTo("Priya: move it 10:30 --> 11:00 please\nSam: ok");
+        assertThat(cues("Priya: yes", "Two things:")).isEqualTo("Priya: yes\nTwo things:\nSam: ok");
         assertThat(cues("3 --> 4 please")).isEqualTo("3 --> 4 please\nSam: ok");
+        assertThat(cues("<v Priya close <i>142</i></v>")).contains("close 142");
         assertThat(cues("<v Priya close 142</v>")).contains("Priya close 142").endsWith("\nSam: ok");
     }
 
     @Test
-    @DisplayName("Two people's words are never on one line, however their names are written")
+    @DisplayName("Two people's words are not on one line, whatever their names begin with")
     void neverTwoInOne() {
         assertThat(cues("+44 7700 900: hello", "(Guest) Al: yo"))
                 .isEqualTo("+44 7700 900: hello\n(Guest) Al: yo\nSam: ok");
         assertThat(cues("Priya: yes", "<b>Tom</b>: no")).isEqualTo("Priya: yes\nTom: no\nSam: ok");
         assertThat(cues("<v Priya>Hi</v>", "Tom: no")).isEqualTo("Priya: Hi\nTom: no\nSam: ok");
+        assertThat(cues("Priya: yes", "[Guest] Al: no", "Tom:", "I disagree"))
+                .isEqualTo("Priya: yes\n[Guest] Al: no\nTom: I disagree\nSam: ok");
         assertThat(cues("<v Priya>Hi</v> no")).isEqualTo("Priya: Hi\nno\nSam: ok");
+    }
+
+    @Test
+    @DisplayName("Whoever a voice tag names is a person, and what they say is joined")
+    void anyTaggedName() {
+        assertThat(WebVtt.transcript(
+                        "WEBVTT\n\n00:01.000-->00:02.000\n00:02.000-->00:03.000\n<v Priya de Souza>Close</v>"
+                                + "\n\n00:03.000 --> 00:04.000\n<v Priya de Souza>142.</v>"))
+                .isEqualTo("Priya de Souza: Close 142.");
     }
 
     @Test
@@ -204,7 +224,7 @@ class WebVttTest {
         for (var silent : List.of("WEBVTT", "WEBVTT\n\n1\n00:01.000 --> 00:02.000\n<v Priya> </v>\n")) {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> WebVtt.transcript(silent))
-                    .withMessage("Nobody says anything in it");
+                    .withMessage("No speech was found in it");
         }
     }
 
