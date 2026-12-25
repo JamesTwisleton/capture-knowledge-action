@@ -140,12 +140,12 @@ class LocalFolderSource implements MeetingSource {
         return false;
     }
 
-    /** Empty if it has gone since it was listed. */
-    private static Optional<Seen> seen(Path file) throws IOException {
+    /** Empty if it has gone, or become something that cannot be looked at, since it was listed. */
+    private static Optional<Seen> seen(Path file) {
         try {
             var attributes = Files.readAttributes(file, BasicFileAttributes.class);
             return Optional.of(new Seen(attributes.size(), attributes.lastModifiedTime()));
-        } catch (NoSuchFileException e) {
+        } catch (IOException e) {
             return Optional.empty();
         }
     }
@@ -187,7 +187,7 @@ class LocalFolderSource implements MeetingSource {
             }
             var bytes = bytes();
             var transcript = transcript(bytes);
-            if (transcript.isBlank() || hasChanged()) {
+            if (transcript.isBlank() || !seen(file).equals(Optional.of(known.seen))) {
                 return Optional.empty();
             }
             return Optional.of(CapturedContent.builder()
@@ -213,14 +213,6 @@ class LocalFolderSource implements MeetingSource {
             text = text.startsWith("\uFEFF") ? text.substring(1) : text;
             var isVtt = file.toString().toLowerCase(Locale.ROOT).endsWith(".vtt");
             return isVtt && !text.isBlank() ? WebVtt.transcript(text) : text.strip();
-        }
-
-        private boolean hasChanged() {
-            try {
-                return !seen(file).equals(Optional.of(known.seen));
-            } catch (IOException e) {
-                throw new UncheckedIOException("Could not look at the file", e);
-            }
         }
 
         /** Checked again, because the file may have been swapped for a link or a pipe since it was listed. */
