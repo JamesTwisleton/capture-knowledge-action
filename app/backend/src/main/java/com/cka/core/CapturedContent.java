@@ -2,6 +2,7 @@ package com.cka.core;
 
 import lombok.Builder;
 import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What a capture provider found: the normalised output of the Capture stage, whatever
@@ -21,7 +22,7 @@ public record CapturedContent(
         @NonNull String title,
         @NonNull String contentType,
         @NonNull String transcript,
-        String platformSummary) {
+        @Nullable String platformSummary) {
 
     /**
      * The content type of an item whose type could not be worked out — a meeting nobody named,
