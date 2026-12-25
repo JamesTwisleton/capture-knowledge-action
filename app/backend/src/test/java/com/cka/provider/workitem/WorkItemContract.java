@@ -306,6 +306,8 @@ abstract class WorkItemContract {
             catchThrowable(() -> provider().candidatePool()).printStackTrace(new PrintWriter(thrown));
             failWith(502, "x".repeat(290) + TOKEN);
             catchThrowable(() -> provider().candidatePool()).printStackTrace(new PrintWriter(thrown));
+            failWith(200, TOKEN);
+            catchThrowable(() -> provider().candidatePool()).printStackTrace(new PrintWriter(thrown));
             stopTheTracker();
             catchThrowable(() -> provider().candidatePool()).printStackTrace(new PrintWriter(thrown));
         } finally {

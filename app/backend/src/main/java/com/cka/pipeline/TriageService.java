@@ -237,8 +237,8 @@ public class TriageService {
         if (!sameTracker.test(action.createdAt())) {
             throw new Refused(
                     Refused.Why.CONFLICT,
-                    "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
-                            + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM, a "
+                            + "JIRA_ setting or GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
                             + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this",
                     "Ticket " + action.workItemId() + " is in the tracker CKA used before. Tell the user, who decides "
                             + "what becomes of this");

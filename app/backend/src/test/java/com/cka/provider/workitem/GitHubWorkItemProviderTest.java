@@ -152,7 +152,7 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
         assertThat(provider.candidatePool()).extracting(WorkItem::id).doesNotContain("999");
         assertThatThrownBy(() -> provider.comment("999", about("Sprint Refinement")))
                 .isInstanceOfSatisfying(
-                        GitHubException.class, e -> assertThat(e.status()).isEqualTo(404));
+                        TrackerException.class, e -> assertThat(e.status()).isEqualTo(404));
     }
 
     @Test
@@ -172,10 +172,10 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
         github.issues.add(Map.of("number", 2, "title", "A pull request", "pull_request", Map.of("url", "x")));
 
         assertThatThrownBy(() -> provider.comment("2", about("Sprint Refinement")))
-                .isInstanceOf(GitHubException.class)
+                .isInstanceOf(TrackerException.class)
                 .hasMessageContaining("pull request");
         assertThatThrownBy(() -> provider.close("2", false))
-                .isInstanceOf(GitHubException.class)
+                .isInstanceOf(TrackerException.class)
                 .hasMessageContaining("pull request");
 
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
@@ -193,9 +193,9 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
     @ValueSource(strings = {"", "#1", "1/../2", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
-        assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);
+        assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(TrackerException.class);
         assertThatThrownBy(() -> provider.comment(identifier, about("Sprint Refinement")))
-                .isInstanceOf(GitHubException.class);
+                .isInstanceOf(TrackerException.class);
 
         assertThat(github.requests).isEmpty();
     }
@@ -207,7 +207,7 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
 
         assertThatThrownBy(() -> provider.close("1", false))
                 .isInstanceOfSatisfying(
-                        GitHubException.class, e -> assertThat(e.status()).isNull())
+                        TrackerException.class, e -> assertThat(e.status()).isNull())
                 .hasMessageContaining("close issue 1 in acme/shop");
     }
 

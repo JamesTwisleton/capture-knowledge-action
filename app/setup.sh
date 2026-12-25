@@ -138,6 +138,7 @@ done <<'KEYS'
 LLM_API_KEY cka.llm.api-key
 TYPESAFE_API_KEY cka.jev.api-key
 GITHUB_ISSUES_TOKEN cka.workitem.github.token
+JIRA_TOKEN cka.workitem.jira.token
 GOOGLE_CLIENT_ID cka.capture.google-drive.client-id
 GOOGLE_CLIENT_SECRET cka.capture.google-drive.client-secret
 GOOGLE_REFRESH_TOKEN cka.capture.google-drive.refresh-token

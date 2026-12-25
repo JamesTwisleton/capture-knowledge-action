@@ -24,8 +24,8 @@ import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.RabbitEventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
-import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import com.cka.provider.workitem.TrackerException;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -330,7 +330,7 @@ class DemoResetTest {
         jdbc.update("DELETE FROM meeting");
         github.failingWrite = 1;
 
-        assertThat(catchThrowable(this::reset)).isInstanceOf(GitHubException.class);
+        assertThat(catchThrowable(this::reset)).isInstanceOf(TrackerException.class);
         assertThat(note).exists();
         assertThat(meetings()).isZero();
 
@@ -471,7 +471,7 @@ class DemoResetTest {
             var failure = catchThrowable(this::reset);
             finished = failure == null;
             if (!finished) {
-                assertThat(failure).isInstanceOf(GitHubException.class);
+                assertThat(failure).isInstanceOf(TrackerException.class);
                 assertThat(github.writes).hasSize(github.failingWrite);
                 assertThat(++failures)
                         .as("presses, so that no progress is a failure")
@@ -490,7 +490,7 @@ class DemoResetTest {
         IntStream.rangeClosed(1, 3).forEach(id -> github.comments.put(id, CKAS_COMMENT));
         github.failingWrite = 3;
 
-        assertThat(catchThrowable(this::reset)).isInstanceOf(GitHubException.class);
+        assertThat(catchThrowable(this::reset)).isInstanceOf(TrackerException.class);
         assertThat(github.comments).hasSize(2);
         reset();
 

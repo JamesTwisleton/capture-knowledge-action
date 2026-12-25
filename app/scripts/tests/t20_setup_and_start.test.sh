@@ -143,11 +143,11 @@ check "a phrase .env cannot hold is asked for again" compose_reads CKA_TRIGGER_P
 # there twice, one is blank after a line that is not, and one key already has a file.
 fresh
 printf '%s\n' $'# caf\xe9' ' export LLM_API_KEY : "old-anthropic" ' 'GOOGLE_CLIENT_ID=first' 'GOOGLE_CLIENT_ID=old-client # mine' \
-  'TYPESAFE_API_KEY=only-copy' 'TYPESAFE_API_KEY=' 'GITHUB_ISSUES_TOKEN=old-github' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$app/real.env"
+  'TYPESAFE_API_KEY=only-copy' 'TYPESAFE_API_KEY=' 'GITHUB_ISSUES_TOKEN=old-github' 'JIRA_TOKEN=old-jira' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$app/real.env"
 ln -s real.env "$app/.env"
 printf newer >"$secrets/cka.workitem.github.token"
 answer
-check "keys move out of an older .env" eval 'secret_is cka.llm.api-key old-anthropic && secret_is cka.capture.google-drive.client-id old-client'
+check "keys move out of an older .env" eval 'secret_is cka.llm.api-key old-anthropic && secret_is cka.capture.google-drive.client-id old-client && secret_is cka.workitem.jira.token old-jira'
 check "a key that already has a file keeps it" secret_is cka.workitem.github.token newer
 printf '%s\n' $'# caf\xe9' 'TYPESAFE_API_KEY=only-copy' 'TYPESAFE_API_KEY=' "CKA_LOCAL_PASSWORD='pa\$s w'" 'BACKEND_PORT=8081' >"$tmp/expected"
 check "every other line stays, through a linked .env" eval '[ -L "$app/.env" ] && cmp -s "$app/real.env" "$tmp/expected"'

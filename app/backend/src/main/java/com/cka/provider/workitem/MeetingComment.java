@@ -1,6 +1,10 @@
 package com.cka.provider.workitem;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.NonNull;
@@ -21,4 +25,19 @@ public record MeetingComment(
         @NonNull String meeting,
         @NonNull Instant capturedAt,
         @NonNull String pageLocation,
-        String excerpt) {}
+        String excerpt) {
+
+    /** What identifies the meeting in a tracker. A title can hold anything, so it is not used as it is. */
+    String meetingHash() {
+        return hash(meeting);
+    }
+
+    static String hash(String meeting) {
+        try {
+            var sha256 = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(sha256.digest(meeting.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", e);
+        }
+    }
+}
