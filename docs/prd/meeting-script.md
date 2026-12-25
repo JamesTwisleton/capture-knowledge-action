@@ -20,7 +20,7 @@ a small team building the app for a tool-lending library.
    line with the reader's own account name. Everyone must be happy for that name to appear in the demo.
 3. **Title the event "Sprint Refinement"**, which is how CKA picks the prompt. Turn on recording and
    transcription, in English. Everyone wears a headset.
-4. **Check the scores first**, once the scoring code runs: see [below](#if-a-line-lands-somewhere-else).
+4. **Check the scores first**: see [below](#if-a-line-lands-somewhere-else).
 5. **Do a 30-second test call.** Read the two "rubber duck" lines that have a number, then open
    the transcript. The number has to be there in digits and in the same sentence as the phrase. If Meet
    wrote "thirty-seven", CKA will not see the request.
@@ -196,8 +196,7 @@ missed?
 
 ## What each line should do
 
-**These are expectations, not results.** The code that scores mentions was not finished when this was
-written. The rules are the ones decided in the [T08 brief](../delivery/briefs/T08.md): 90% and over
+**These are expectations, not results.** No real model has scored this meeting yet. The rules are the ones decided in the [T08 brief](../delivery/briefs/T08.md): 90% and over
 comments automatically, 50% to 90% waits in triage, under 50% is ignored, and closing a ticket always
 waits for a person.
 
@@ -225,8 +224,10 @@ however high the score.
 
 ## If a line lands somewhere else
 
-Test before booking the call: put the dialogue in the watched folder as a Google Doc, with the readers'
-real account names and a timestamp line every minute, as Meet writes it. CKA scores about 1,000 characters at a time, so
+Test before booking the call: put the dialogue in the watched folder as a Google Doc named
+`Sprint Refinement - Transcript`, with the readers' real account names and a timestamp line every minute, as Meet writes
+it. CKA reads each title once, so before every new run, and before the real call, take the document out of the folder,
+[reset the demo](../delivery/walkthroughs/T19-2.md), and put it back. CKA scores about 1,000 characters at a time, so
 different names move the cuts. Change the words, never the
 thresholds, and run it again. Change the same words in the table above too, or the test fails.
 
@@ -237,7 +238,7 @@ thresholds, and run it again. Change the same words in the table above too, or t
 | A plain mention went to triage | Say more of the issue's title in that line |
 | The missing number was not recorded, or was matched to a real ticket | Say "ticket" before the number. If it matched, cut "with it" and the branch from Cat's answer |
 | The car park was not recorded | "The council have got their own ticket for it, it's been open since October" |
-| A close was not proposed | Look at the transcript first: digits, and one sentence. Then check the ticket itself scored at least 50%, because below that the request is ignored too. If it did not, say more of its title just before the request |
+| A close was not proposed | Open the meeting in CKA: "What CKA did" says why. Then look at the transcript: digits, and one sentence. Then check the ticket itself scored at least 50%, because below that the request is ignored too. If it did not, say more of its title just before the request |
 
 ---
 
