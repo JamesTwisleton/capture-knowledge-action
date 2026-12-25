@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Section } from '../../components/Section';
 import { type Meeting, type Prompt, useMay, usePolled } from '../../lib/api';
 import { Editor } from './editor';
@@ -67,8 +68,10 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
           now={now}
           start={startFrom}
           onClose={(saved) => {
-            setStartFrom(undefined);
-            setSaved(saved);
+            flushSync(() => {
+              setStartFrom(undefined);
+              setSaved(saved);
+            });
             showAndFocus(status.current); // The buttons go, and would take the keyboard's place with them.
             refresh();
           }}
@@ -123,9 +126,11 @@ function NewPrompt({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
             contentType={type}
             now={inUse(type)}
             onClose={(done) => {
-              setOpen(false);
-              setSaved(done ? { type, version: done } : undefined);
-              setName('');
+              flushSync(() => {
+                setOpen(false);
+                setSaved(done ? { type, version: done } : undefined);
+                setName('');
+              });
               showAndFocus(status.current);
               refresh();
             }}
@@ -149,10 +154,10 @@ function NewPrompt({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
   );
 }
 
-/** The page moves no further than it must, once it has been drawn without the editor. */
+/** Once the editor has gone from the page. In the middle, because the bar at the top hides what is under it. */
 const showAndFocus = (status: HTMLElement | null) => {
   status?.focus({ preventScroll: true });
-  requestAnimationFrame(() => status?.scrollIntoView({ block: 'nearest' }));
+  status?.scrollIntoView({ block: 'center' });
 };
 
 /** The name must match exactly, so this offers those of recent meetings that have no prompt. */

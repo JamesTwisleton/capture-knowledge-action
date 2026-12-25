@@ -14,7 +14,7 @@ export function DemoReset() {
   const [problem, setProblem] = useState<string>();
 
   const reset = async () => {
-    status.current?.focus({ preventScroll: true }); // The form goes, and would take the keyboard's place with it.
+    status.current?.focus(); // The form goes, and would take the keyboard's place with it. This scrolls to what is said instead.
     setStep('resetting');
     setProblem(undefined);
     try {
@@ -36,7 +36,7 @@ export function DemoReset() {
           {/* Above the form, which comes back and would push it off a phone's screen. */}
           <p role="status" tabIndex={-1} ref={status}>
             {step === 'resetting' && 'Resetting. You can leave this page, and it will carry on. Wait two minutes before you reset again.'}
-            {step === 'done' && 'Done. The demo is back as it was at the start.'}
+            {step === 'done' && 'Done. The demo is back as it was at the start. Reload the page to clear what was on it before.'}
           </p>
           {problem && (
             <p role="alert" className="problem">
