@@ -28,7 +28,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
  * stand-in for its tracker, which must be a server, page its lists by two and remember what is changed.
  */
 @ExtendWith(OutputCaptureExtension.class)
-abstract class WorkItemProviderContract {
+abstract class WorkItemContract {
 
     /** What the provider signs in with. */
     static final String TOKEN = "synthetic_token_for_tests";

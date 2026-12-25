@@ -10,7 +10,7 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 
 | Class | Covers |
 |---|---|
-| `WorkItemProviderContract` | what the pipeline relies on from any tracker (T24). A new provider's test extends it |
+| `WorkItemContract` | what the pipeline relies on from any tracker (T24). A new provider's test extends it |
 | `GitHubWorkItemProviderTest` | that contract, and what only GitHub does, over real HTTP against `FakeGitHub` |
 | `GitHubIssueMapperTest` | the same contract, kept by the GitHub mapper |
 | `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |

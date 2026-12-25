@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** The provider over real HTTP, against {@link FakeGitHub}. */
 @DisplayName("GitHub issues as work items (T13)")
-class GitHubWorkItemProviderTest extends WorkItemProviderContract {
+class GitHubWorkItemProviderTest extends WorkItemContract {
 
     private FakeGitHub github;
     private GitHubWorkItemProvider provider;

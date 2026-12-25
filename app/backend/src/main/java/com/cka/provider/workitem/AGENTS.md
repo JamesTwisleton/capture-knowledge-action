@@ -15,7 +15,7 @@ converts the provider's native items to and from the core `WorkItem`.
 `CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) and `TriageService` (T15)
 call this package.
 
-- **Every work item provider passes `WorkItemProviderContract`** (T24), in this package's tests. A rule below that
+- **Every work item provider passes `WorkItemContract`** (T24), in this package's tests. A rule below that
   holds for any tracker is tested there.
 - **Every work item provider ships a mapper** (PRD 7.9, a named extension point). Native types
   stay inside the provider; only `WorkItem` crosses into the core.
