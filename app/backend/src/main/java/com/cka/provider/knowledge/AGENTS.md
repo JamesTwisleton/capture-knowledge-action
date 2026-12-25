@@ -33,7 +33,7 @@ Obsidian-compatible, not Obsidian-dependent. `ConfluenceKnowledgeProvider` (T24)
 
 - **`ConfluencePage` is the page, `ConfluenceKnowledgeProvider` the requests.** The page is storage format, Confluence's
   XHTML. All text is escaped, and an image becomes a link, because opening the page would load it.
-- **Nothing that was said is on the page** unless `include-transcript` is on. The platform's own summary counts as that.
+- **The transcript is not on the page** unless `include-transcript` is on. The platform's own summary counts as that.
 - **The pipeline is in a hidden "page properties" macro**, as the vault's is in the front matter. A page without it
   cannot be read back.
 - **Only a page in the trash is deleted.** One that is not found may be hidden from CKA's account.

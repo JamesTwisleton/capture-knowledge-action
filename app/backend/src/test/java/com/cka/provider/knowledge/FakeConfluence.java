@@ -22,12 +22,15 @@ import tools.jackson.databind.json.JsonMapper;
  * As much of Confluence's REST API v2 as CKA uses, over real HTTP, as its OpenAPI description has it. It
  * refuses what the real one is documented to refuse, as far as CKA could get it wrong: a title used twice in a
  * space or over 255 characters, and a body that is not XML. It gives a page's body only when asked.
+ * The rules for titles, and that breaking one is a 400, are assumed: the description does not have them.
  */
 class FakeConfluence implements AutoCloseable {
 
     static final String CLOUD_ID = "11111111-2222-3333-4444-555555555555";
     private static final String API = "/ex/confluence/" + CLOUD_ID + "/wiki/api/v2";
     private static final Map<String, String> SPACES = Map.of("CKA", "101", "OPS", "102");
+
+    private volatile String leftOut;
 
     /** By ID. What a test changes here is what a person did in Confluence. */
     final Map<String, Map<String, Object>> pages = new ConcurrentSkipListMap<>();
@@ -139,12 +142,18 @@ class FakeConfluence implements AutoCloseable {
         respond(exchange, 200, shown(page, false));
     }
 
+    /** From now on, from every answer about one page. */
+    void leavesOut(String field) {
+        leftOut = field;
+    }
+
     /** With its body only if that was asked for. */
     private String shown(Map<String, Object> page, boolean withBody) {
         var answer = new HashMap<>(page);
         var storage = answer.remove("storage");
         answer.put(
                 "body", withBody ? Map.of("storage", Map.of("representation", "storage", "value", storage)) : Map.of());
+        answer.remove(leftOut);
         return json.writeValueAsString(answer);
     }
 

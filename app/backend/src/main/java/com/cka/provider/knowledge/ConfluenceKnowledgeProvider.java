@@ -90,9 +90,10 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                     var answer = new String(
                             response.getBody().readNBytes(MAX_REASON + signIn.length()), StandardCharsets.UTF_8);
                     // Its beginning will do: "=" and "/" are written differently in JSON and in addresses.
-                    var reason = answer.contains(start(token)) || answer.contains(start(signIn))
-                            ? "(its answer repeated the token)"
-                            : answer.substring(0, Math.min(answer.length(), MAX_REASON));
+                    var reason =
+                            answer.contains(start(token)) || answer.contains(start(signIn)) || answer.contains(email)
+                                    ? "(its answer repeated the token or the account)"
+                                    : answer.substring(0, Math.min(answer.length(), MAX_REASON));
                     var status = response.getStatusCode().value();
                     throw new Refusal("Confluence answered " + status + ": " + reason, status);
                 })
@@ -129,10 +130,15 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                 return PageReference.builder()
                         .store(store)
                         .id(created.id())
-                        .location(created.links().base() + created.links().webui())
+                        .location(
+                                created.links() == null
+                                        ? "page " + created.id()
+                                        : created.links().base()
+                                                + created.links().webui())
                         .build();
             } catch (ConfluenceException e) {
-                if (!e.isStatus(400)) {
+                // Which of the two says that a title is taken is not in Confluence's description.
+                if (!e.isStatus(400) && !e.isStatus(409)) {
                     throw e;
                 }
                 refused = e;
@@ -214,9 +220,13 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                             .uri(URI.create(pagesUrl + "/" + pageId + "?body-format=storage"))
                             .retrieve()
                             .body(Page.class));
-            return "trashed".equals(found.status())
-                    ? Optional.empty()
-                    : ConfluencePage.read(pipelineId, found.body().storage().value());
+            if ("trashed".equals(found.status())) {
+                return Optional.empty();
+            }
+            if (found.body() == null || found.body().storage() == null) {
+                throw new ConfluenceException("Confluence gave page " + pageId + " without its text", null);
+            }
+            return ConfluencePage.read(pipelineId, found.body().storage().value());
         } catch (ConfluenceException e) {
             if (e.isStatus(404)) {
                 return Optional.empty();
@@ -301,11 +311,19 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
         }
     }
 
-    private record Spaces(List<Space> results) {}
+    private record Spaces(List<Space> results) {
+        private Spaces {
+            results = results == null ? List.of() : results;
+        }
+    }
 
     private record Space(String id, String key) {}
 
-    private record Pages(List<Page> results) {}
+    private record Pages(List<Page> results) {
+        private Pages {
+            results = results == null ? List.of() : results;
+        }
+    }
 
     private record Page(
             String id,

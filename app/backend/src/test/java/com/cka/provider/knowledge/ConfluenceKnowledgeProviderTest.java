@@ -88,7 +88,7 @@ class ConfluenceKnowledgeProviderTest {
     }
 
     @Test
-    @DisplayName("The page links to the recording and says who summarised it, and holds nothing anybody said")
+    @DisplayName("The page links to the recording and says who summarised it, and leaves the transcript out")
     void withoutTheTranscript() {
         var page = store("Agreed.");
 
@@ -184,10 +184,31 @@ class ConfluenceKnowledgeProviderTest {
         var page = store("142. Login\n149. Search\n\n[150]: closed\n\n2. Two");
 
         assertThat(confluence.bodyOf(page.id()))
-                .contains("<li>142. Login</li>", "<li>149. Search</li>", "<p>[150]: closed</p>", "<li>2. Two</li>")
+                .contains("<li>142. Login</li>", "<li>149. Search</li>", "<p>[150]: closed\n</p>", "<li>2. Two</li>")
                 .doesNotContain("<ol");
         assertThat(provider(false).read("default", page.id(), "Retro").orElseThrow())
                 .contains("- 142. Login\n- 149. Search\n", "[150]: closed", "- 2. Two\n");
+    }
+
+    @Test
+    @DisplayName("An indented list, and where a link leads over two lines, keep each word once")
+    void indented() {
+        assertThat(readBack("Agreed:\n\n 1. Close 142\n 2. Keep 149")).endsWith("\n1. Close 142\n2. Keep 149\n");
+        assertThat(readBack("  142. a\n  149. b\n\n[150]:\nclosed"))
+                .endsWith("\n- 142. a\n- 149. b\n\n[150]: closed\n");
+    }
+
+    @Test
+    @DisplayName("An answer without what CKA needs is a failure that says so, and a page that exists is not one")
+    void incompleteAnswers() {
+        confluence.leavesOut("_links");
+        var page = store("Agreed.");
+        assertThat(page.location()).isEqualTo("page " + page.id());
+
+        confluence.leavesOut("body");
+        assertThatThrownBy(() -> provider(false).read("default", page.id(), "Retro"))
+                .isInstanceOf(ConfluenceException.class)
+                .hasMessageEndingWith("without its text");
     }
 
     @Test
@@ -208,7 +229,14 @@ class ConfluenceKnowledgeProviderTest {
                 .doesNotContain("<img", "a.example");
         assertThat(body)
                 .contains("href=\"https://evil.example/?q=142\">chart</a>")
-                .doesNotContain("<img", "javascript");
+                .doesNotContain("<img", "href=\"javascript");
+        assertThat(confluence.bodyOf(store("![a ![b](https://evil.example/t.png) c](https://v.example)")
+                        .id()))
+                .contains("href=\"https://v.example\">a b c</a>")
+                .doesNotContain("<img", "t.png");
+        assertThat(confluence.bodyOf(store("[142](merged) [d](data:text/html,x) <ac:x> [m](mailto:sam@example.com)")
+                        .id()))
+                .contains("142 (merged) d (data:text/html,x) ac:x <a href=\"mailto:sam@example.com\">m</a>");
     }
 
     @Test
@@ -225,6 +253,10 @@ class ConfluenceKnowledgeProviderTest {
                         <p>Ask <ac:link><ri:user ri:account-id="1"/></ac:link> by <time datetime="2027-01-05"/></p>
                         <ac:task-list><ac:task><ac:task-id>7</ac:task-id><ac:task-status>incomplete</ac:task-status>
                         <ac:task-body>Fix it</ac:task-body></ac:task></ac:task-list>
+                        <ac:task-list><ac:task><ac:task-status>complete</ac:task-status>
+                        <ac:task-body>Test it</ac:task-body></ac:task></ac:task-list>
+                        <p><del>Close 7</del> <s>8</s> see <ac:link><ri:page ri:content-title="Plan"/></ac:link> and
+                        <ac:link><ri:page ri:content-title="Plan"/><ac:link-body>that</ac:link-body></ac:link></p>
                         <h1>Summary""");
         confluence.pages.get(page.id()).put("storage", edited);
 
@@ -234,7 +266,9 @@ class ConfluenceKnowledgeProviderTest {
                         "```\nselect <1>\n```",
                         "Who What\nSam 142",
                         "Ask @somebody by 2027-01-05",
-                        "\n- Fix it\n")
+                        "\n- [ ] Fix it\n",
+                        "\n- [x] Test it\n",
+                        "~~Close 7~~ ~~8~~ see Plan and that")
                 .doesNotContain("incomplete", "sql", "cka-pipeline");
     }
 
@@ -347,7 +381,9 @@ class ConfluenceKnowledgeProviderTest {
 
         assertThat(provider.checkHealth().detail()).isEqualTo("cannot look for the space CKA: Confluence answered 500");
         assertThatThrownBy(provider::storeId)
-                .hasMessageEndingWith("Confluence answered 500: (its answer repeated the token)");
+                .hasMessageEndingWith("Confluence answered 500: (its answer repeated the token or the account)");
+        confluence.failWith(403, "cka@example.com may not");
+        assertThatThrownBy(provider::storeId).hasMessageNotContaining("cka@example.com");
     }
 
     @ParameterizedTest

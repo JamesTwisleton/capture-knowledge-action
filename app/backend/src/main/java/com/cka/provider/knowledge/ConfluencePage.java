@@ -11,11 +11,14 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BulletList;
+import org.commonmark.node.Code;
+import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
 import org.commonmark.node.LinkReferenceDefinition;
 import org.commonmark.node.OrderedList;
 import org.commonmark.node.Paragraph;
+import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
@@ -40,9 +43,9 @@ record ConfluencePage(boolean includeTranscript) {
     private static final Parser MARKDOWN =
             Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS).build();
 
-    /** What a model writes is text: its HTML is escaped, and only web and mail addresses become links. */
+    /** What a model writes is text: its HTML is escaped. */
     private static final HtmlRenderer STORAGE =
-            HtmlRenderer.builder().escapeHtml(true).sanitizeUrls(true).build();
+            HtmlRenderer.builder().escapeHtml(true).build();
 
     /** Stands for a line break in code, whose spaces and empty lines stay as they are. */
     private static final char CODE_LINE = '\uE000';
@@ -120,36 +123,74 @@ record ConfluencePage(boolean includeTranscript) {
 
         private final List<String> lines;
 
-        /** Its words instead, because opening the page would tell the image's server so, and who did. */
+        /** A link instead, because opening the page would tell the picture's server so, and who did. */
         @Override
         public void visit(Image image) {
-            if (image.getFirstChild() == null) {
-                image.appendChild(new Text(image.getDestination()));
-            }
+            var words = wordsOf(image);
+            var link = new Link(image.getDestination(), image.getTitle());
+            link.appendChild(new Text(words.isBlank() ? image.getDestination() : words));
+            image.insertBefore(link);
+            image.unlink();
+            visit(link);
+        }
+
+        /** Confluence takes no link inside another, and nothing else than a web or mail address is worth opening. */
+        @Override
+        public void visit(Link link) {
+            visitChildren(link);
             var isInLink = false;
-            for (var parent = image.getParent(); parent != null; parent = parent.getParent()) {
+            for (var parent = link.getParent(); parent != null; parent = parent.getParent()) {
                 isInLink |= parent instanceof Link;
             }
-            var link = new Link(image.getDestination(), image.getTitle());
-            image.insertBefore(link);
-            while (image.getFirstChild() != null) {
-                if (isInLink) {
-                    link.insertBefore(image.getFirstChild());
-                } else {
-                    link.appendChild(image.getFirstChild());
+            var address = link.getDestination();
+            var isUsable = address.matches("(?i)(https?|mailto):.+");
+            if (isUsable && !isInLink) {
+                return;
+            }
+            var isShown = isUsable || address.isEmpty() || wordsOf(link).equals(address);
+            while (link.getFirstChild() != null) {
+                link.insertBefore(link.getFirstChild());
+            }
+            if (!isShown) {
+                link.insertBefore(new Text(" (" + address + ")"));
+            }
+            link.unlink();
+        }
+
+        private static String wordsOf(org.commonmark.node.Node node) {
+            var words = new StringBuilder();
+            node.accept(new AbstractVisitor() {
+                @Override
+                public void visit(Text text) {
+                    words.append(text.getLiteral());
                 }
-            }
-            if (isInLink) {
-                link.unlink();
-            }
-            image.unlink();
+
+                @Override
+                public void visit(Code code) {
+                    words.append(code.getLiteral());
+                }
+
+                @Override
+                public void visit(SoftLineBreak end) {
+                    words.append(' ');
+                }
+
+                @Override
+                public void visit(HardLineBreak end) {
+                    words.append(' ');
+                }
+            });
+            return words.toString();
         }
 
         /** "[142]: closed" is where a link leads, to Markdown, and would not be shown. */
         @Override
         public void visit(LinkReferenceDefinition definition) {
             var paragraph = new Paragraph();
-            definition.getSourceSpans().forEach(span -> paragraph.appendChild(new Text(sourceOf(span))));
+            for (var span : definition.getSourceSpans()) {
+                paragraph.appendChild(new Text(sourceOf(span)));
+                paragraph.appendChild(new SoftLineBreak());
+            }
             definition.insertAfter(paragraph);
             definition.unlink();
         }
@@ -161,7 +202,9 @@ record ConfluencePage(boolean includeTranscript) {
             var numbers = new ArrayList<String>();
             var isCount = true;
             for (var item = list.getFirstChild(); item != null; item = item.getNext()) {
-                numbers.add(sourceOf(item.getSourceSpans().getFirst()).replaceFirst("(?s)^(\\d+[.)]).*", "$1"));
+                numbers.add(sourceOf(item.getSourceSpans().getFirst())
+                        .stripLeading()
+                        .replaceFirst("(?s)^(\\d+[.)]).*", "$1"));
                 isCount &= numbers.getLast().matches("0*" + numbers.size() + "\\D");
             }
             if (isCount) {
@@ -208,7 +251,7 @@ record ConfluencePage(boolean includeTranscript) {
      * @return empty if the page does not say that it is this pipeline's
      */
     static Optional<String> read(String pipelineId, String storage) {
-        var page = Jsoup.parse(storage, org.jsoup.parser.Parser.xmlParser());
+        var page = Jsoup.parse(storage.replace(CODE_LINE, ' '), org.jsoup.parser.Parser.xmlParser());
         page.outputSettings().prettyPrint(false);
         var isThisPipelines = false;
         for (var name : page.select("th")) {
@@ -256,6 +299,7 @@ record ConfluencePage(boolean includeTranscript) {
             case "ul", "ol" -> "\n" + items(element) + (isNested(element) ? "" : "\n");
             case "blockquote" -> "\n\n" + indented(blocks(element).strip(), "> ", "> ") + "\n\n";
             case "strong", "b" -> marked(element, "**");
+            case "del", "s" -> marked(element, "~~");
             case "em", "i" -> marked(element, "*");
             case "code" -> marked(element, fence(element, 1));
             case "pre", "ac:plain-text-body" -> {
@@ -266,10 +310,14 @@ record ConfluencePage(boolean includeTranscript) {
             case "br" -> "\\\n";
             case "hr" -> "\n\n---\n\n";
             case "ac:task-list" -> "\n" + blocks(element) + "\n";
-            case "ac:task" -> indented(blocks(element).strip(), "- ", "  ") + "\n";
+            case "ac:task" -> {
+                var isDone = element.select("> ac|task-status").text().equals("complete");
+                yield indented(blocks(element).strip(), isDone ? "- [x] " : "- [ ] ", "  ") + "\n";
+            }
             case "time" -> element.attr("datetime");
             case "ri:user" -> "@somebody";
-            case "ri:page" -> element.attr("ri:content-title");
+            // Only if the link has no words of its own.
+            case "ri:page" -> element.siblingElements().isEmpty() ? element.attr("ri:content-title") : "";
             // The page does not show them.
             case "ac:parameter", "ac:task-id", "ac:task-uuid", "ac:task-status" -> "";
             default -> blocks(element);
