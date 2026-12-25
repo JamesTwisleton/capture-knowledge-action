@@ -238,7 +238,8 @@ public class FailedSteps {
         return step;
     }
 
-    private FailedEvent find(long id) {
+    /** One failed step, whatever its state. */
+    public FailedEvent find(long id) {
         return failed.find(pipelineId, id).orElseThrow(() -> unknown(id));
     }
 

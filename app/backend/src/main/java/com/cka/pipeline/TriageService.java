@@ -412,7 +412,8 @@ public class TriageService {
                 .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no action " + id));
     }
 
-    private UnmatchedMention findMention(long id) {
+    /** As {@link #find}, for an unmatched mention. */
+    public UnmatchedMention findMention(long id) {
         return triage.mention(pipelineId, id)
                 .orElseThrow(() -> new Refused(Refused.Why.UNKNOWN, "There is no unmatched mention " + id));
     }

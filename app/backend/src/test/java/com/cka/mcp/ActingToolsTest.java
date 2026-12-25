@@ -256,10 +256,11 @@ class ActingToolsTest {
         return store.action(PIPELINE, itemId).orElseThrow().state();
     }
 
-    /** Everything that was decided or done, as "step kind name", oldest first. */
+    /** Everything that was decided or done, but not read, as "step kind name", oldest first. */
     private List<String> history() {
         return jdbc.queryForList(
-                "SELECT step || ' ' || decider_kind || ' ' || COALESCE(decider_name, '-') FROM audit_entry ORDER BY id",
+                "SELECT step || ' ' || decider_kind || ' ' || COALESCE(decider_name, '-') FROM audit_entry"
+                        + " WHERE step <> 'READ_BY_ASSISTANT' ORDER BY id",
                 String.class);
     }
 

@@ -5,8 +5,8 @@ import java.util.Set;
 /**
  * The steps of the action decision chain (PRD 7.8) that an {@link AuditEntry} can record.
  * One per pipeline event, and one each for what has no event because no <em>stage</em> is waiting on
- * it: what judging a meeting found and did not act on, and what a human decided in triage, which is
- * final and not a request to anyone else (PRD 9.1).
+ * it: what judging a meeting found and did not act on, what an assistant read, and what a human decided in
+ * triage, which is final and not a request to anyone else (PRD 9.1).
  */
 public enum AuditStep {
     CONTENT_CAPTURED,
@@ -38,6 +38,8 @@ public enum AuditStep {
     ACTION_DISMISSED,
     ACTION_APPLIED,
     ACTION_FAILED,
+    /** An assistant was given something about the meeting. */
+    READ_BY_ASSISTANT,
     /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
     THRESHOLD_CHANGED;
 

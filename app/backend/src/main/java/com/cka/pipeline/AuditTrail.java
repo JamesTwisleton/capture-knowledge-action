@@ -270,6 +270,14 @@ public class AuditTrail {
                 .decider(Decider.system());
     }
 
+    /** Names the tool and never what was asked or answered, which can hold what people said. */
+    public void readByAssistant(String pipelineId, UUID chainId, String tool, Decider by) {
+        audit.record(entry(pipelineId, chainId, AuditStep.READ_BY_ASSISTANT)
+                .detail("Read with " + tool)
+                .decider(by)
+                .build());
+    }
+
     /** An entry about an action, carrying what the PRD names together: type, confidence, scorer. */
     private AuditEntry.AuditEntryBuilder about(PipelineEvent event, AuditStep step, Action action) {
         return entry(event, step)

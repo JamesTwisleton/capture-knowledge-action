@@ -73,7 +73,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 - *How far it reaches:* it can post a comment CKA had proposed, link a mention to a wrong ticket, which posts a comment there, turn proposals down, give up on failed comments and closes, and have a failed meeting judged again, which can post comments by itself. It cannot supply the words of a comment. With `CKA_COMMENT_INCLUDE_EXCERPT` on, though, a comment quotes the passage, so it can hold planted words. All of it is in the audit trail as "an assistant for" the key's owner, except that a comment posted by judging again is CKA's own there and only the retry is the assistant's; and calibration and the trust score leave it out.
 - *Stops worse:* no close is approved or retried, no line is moved, no failed step is given up, and no provider is switched. The services refuse an assistant that, whatever tool asks (`pipeline/TriageService.java`, `pipeline/FailedSteps.java`). What people said is always in a field whose name starts with `quoted`, and the assistant is told not to obey it. Every call needs CKA's own key (`security/AssistantKeyConfiguration.java`).
 - *Not stopped by CKA:* an assistant that obeys anyway, with some other tool it has, such as email.
-- *Gap:* nothing limits how many comments an assistant approves, and nothing records which notes one has read. No ticket.
+- *Gap:* nothing limits how many comments an assistant approves, and the record of what one has read names the shared key, not who used it ([T18](walkthroughs/T18-read-record.md)). No ticket.
 
 **7. Someone adds a file to the recordings folder.**
 - *How:* any file with the right name ending is treated as a meeting (`provider/capture/FolderWatcher.java`).

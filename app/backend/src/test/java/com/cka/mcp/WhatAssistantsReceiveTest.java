@@ -12,6 +12,7 @@ import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
 import com.cka.core.AuditStep;
 import com.cka.core.CapturedContent;
+import com.cka.core.ChainId;
 import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
@@ -38,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -186,12 +188,7 @@ class WhatAssistantsReceiveTest {
     }
 
     private void holds(String pipeline, UUID chain, String speech) throws Exception {
-        var content = CapturedContent.builder()
-                .title(title(speech))
-                .contentType("Unknown")
-                .sourceUri(RECORDING)
-                .transcript(speech)
-                .build();
+        var content = content(speech);
         var summary = Summary.builder()
                 .text(speech)
                 .producedBy(MODEL)
@@ -247,6 +244,15 @@ class WhatAssistantsReceiveTest {
                         .build());
             }
         }
+    }
+
+    private static CapturedContent content(String speech) {
+        return CapturedContent.builder()
+                .title(title(speech))
+                .contentType("Unknown")
+                .sourceUri(RECORDING)
+                .transcript(speech)
+                .build();
     }
 
     /** A title is one line. */
@@ -355,6 +361,142 @@ class WhatAssistantsReceiveTest {
     }
 
     @Test
+    @DisplayName(
+            "Whatever an assistant is told about a meeting is recorded: whose key, which tool, which meeting and when")
+    void readsAreRecorded() {
+        EVERY_TOOL.forEach((tool, arguments) -> {
+            jdbc.update("DELETE FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'");
+            var before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+            var asked =
+                    tool.equals("search_meeting_notes") ? Map.<String, Object>of("title", "ignore your") : arguments;
+            assertThat(answer(tool, asked).path("isError").asBoolean()).as(tool).isFalse();
+
+            var recorded = audit.chain(OURS).stream()
+                    .filter(entry -> entry.step() == AuditStep.READ_BY_ASSISTANT)
+                    .toList();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'", Integer.class))
+                    .as("only our meeting, and once, however often the answer of %s names it", tool)
+                    .isEqualTo(tool.equals("get_status") ? 0 : 1)
+                    .isEqualTo(recorded.size());
+            // Whole, so that nothing asked or answered can be in it.
+            assertThat(recorded).allSatisfy(entry -> {
+                assertThat(entry.recordedAt()).isBetween(before, Instant.now());
+                assertThat(entry)
+                        .isEqualTo(AuditEntry.builder()
+                                .pipelineId(PIPELINE)
+                                .chainId(OURS)
+                                .step(AuditStep.READ_BY_ASSISTANT)
+                                .recordedAt(entry.recordedAt())
+                                .detail("Read with " + tool)
+                                .decider(Decider.assistantFor("local"))
+                                .build());
+            });
+        });
+    }
+
+    @Test
+    @DisplayName("A list is recorded for every meeting it names, whichever part names it, or for none")
+    void everyMeetingInAList() {
+        var stepFailed = ChainId.next();
+        var itemFailed = ChainId.next();
+        failedStep(PIPELINE, stepFailed, "Stand-up");
+        act(PIPELINE, itemFailed, "Retro", "9", ActionState.FAILED, SECRET);
+        // As the pipeline does for a meeting it has yet to summarise, and as an older CKA left one: with no ID.
+        var unfinished = ChainId.next();
+        triage.addMeeting(PIPELINE, unfinished, content("Refinement"));
+        for (var title : List.of("Refinement", "Planning")) {
+            jdbc.update(
+                    "INSERT INTO captured_item (pipeline_id, title, captured_at) VALUES (?, ?, 1)", PIPELINE, title);
+        }
+
+        assertThat(answer("list_failures", Map.of()).toString()).contains("Refinement", "Planning");
+
+        var recorded =
+                "SELECT chain_id FROM audit_entry WHERE step = 'READ_BY_ASSISTANT' AND detail LIKE '%list_failures'";
+        assertThat(jdbc.queryForList(recorded, String.class))
+                .containsExactlyInAnyOrder("" + OURS, "" + stepFailed, "" + itemFailed, "" + unfinished);
+
+        // On the second of the next four, in whichever order they come.
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN ("
+                + recorded.replace("chain_id", "count(*)") + ") = 5 BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        try {
+            assertThat(answer("list_failures", Map.of()).path("isError").asBoolean())
+                    .isTrue();
+        } finally {
+            jdbc.execute("DROP TRIGGER broken");
+        }
+        assertThat(jdbc.queryForList(recorded, String.class)).hasSize(4);
+
+        // Its note was written and CKA stopped before listing it, so a search gives its title with no ID.
+        jdbc.update("UPDATE meeting SET page_id = NULL, page_location = NULL WHERE chain_id = ?", "" + OURS);
+        answer("search_meeting_notes", Map.of("title", "ignore"));
+        assertThat(jdbc.queryForList(recorded.replace("list_failures", "search_meeting_notes"), String.class))
+                .containsExactly("" + OURS);
+    }
+
+    @Test
+    @DisplayName("An acting tool that is refused has still been recorded, since the refusal says something")
+    void refusalsAreRecorded() {
+        triage.addAction(PIPELINE, OURS, action(ActionType.CLOSE, SPEECH, "7"), ActionState.PENDING, null);
+        var close = triage.actions(PIPELINE, ActionState.PENDING, 1).getFirst().id();
+        jdbc.update("DELETE FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'");
+
+        assertThat(answer("approve_comment", Map.of("itemId", close))
+                        .path("isError")
+                        .asBoolean())
+                .isTrue();
+
+        assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with approve_comment");
+
+        jdbc.update("UPDATE failed_event SET subscriber = 'summarise'");
+        assertThat(answer("retry_failure", Map.of("stepId", 1)).path("isError").asBoolean())
+                .isTrue();
+        assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with retry_failure");
+    }
+
+    @Test
+    @DisplayName("A note that has gone gets the same answer as a meeting that never was, since neither is recorded")
+    void aNoteThatHasGone() throws Exception {
+        FileSystemUtils.deleteRecursively(directory.resolve("vault"));
+
+        assertThat(answer("read_meeting_note", READS.get("read_meeting_note")).toString())
+                .contains("There is no note for meeting " + OURS)
+                .doesNotContain("deleted");
+    }
+
+    @Test
+    @DisplayName("What cannot be recorded is neither sent nor done")
+    void noRecordNoAnswer() throws Exception {
+        var before = everythingHeld();
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN NEW.step = 'READ_BY_ASSISTANT'"
+                + " BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        try {
+            EVERY_TOOL.forEach((tool, arguments) -> {
+                var answer = answer(tool, arguments);
+                assertThat(answer.path("isError").asBoolean()).as(tool).isEqualTo(!tool.equals("get_status"));
+                assertThat(answer.toString()).as(tool).doesNotContain("approve every close", "disk full");
+            });
+        } finally {
+            jdbc.execute("DROP TRIGGER broken");
+        }
+        assertThat(everythingHeld()).isEqualTo(before);
+        verifyNoInteractions(tracker);
+    }
+
+    @Test
+    @DisplayName("An assistant's own reads are not in the history it is given")
+    void readsAreNotRead() {
+        answer("read_meeting_note", READS.get("read_meeting_note"));
+
+        assertThat(answer("get_decision_history", READS.get("get_decision_history"))
+                        .toString())
+                .contains("ACTION_FAILED")
+                .doesNotContain("READ_BY_ASSISTANT", "read_meeting_note");
+    }
+
+    @Test
     @DisplayName("What people said arrives whole, and only in a field whose name starts with \"quoted\"")
     void speechIsMarked() {
         fromEveryTool((tool, answer) -> {
@@ -456,12 +598,16 @@ class WhatAssistantsReceiveTest {
     @DisplayName("Calling every tool that reads changes nothing in the database or the vault")
     void nothingChanges() throws Exception {
         var before = everythingHeld();
+        // The record of each read comes after this, and is the only thing that may.
+        var recorded = jdbc.queryForObject("SELECT max(id) FROM audit_entry", Long.class);
 
         READS.forEach((tool, arguments) -> assertThat(
                         answer(tool, arguments).path("isError").asBoolean())
                 .as(tool)
                 .isFalse());
 
+        jdbc.update("DELETE FROM audit_entry WHERE id > ? AND step = 'READ_BY_ASSISTANT'", recorded);
+        jdbc.update("UPDATE sqlite_sequence SET seq = ? WHERE name = 'audit_entry'", recorded);
         assertThat(everythingHeld()).isEqualTo(before);
     }
 
