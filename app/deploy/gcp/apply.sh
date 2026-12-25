@@ -28,12 +28,13 @@ install -m 644 deploy/gcp/units/* /etc/systemd/system/
 systemctl daemon-reload
 
 say "starting version $(git rev-parse --short HEAD). The first time takes about ten minutes"
-git rev-parse HEAD >/srv/cka/running
+rm -f /srv/cka/running
 if ! docker compose --progress quiet -f docker-compose.production.yml up -d --build --force-recreate --wait; then
   # Not the whole log, which holds meeting titles.
   say "CKA did not start. $(docker compose -f docker-compose.production.yml logs --no-color backend 2>&1 | grep -o 'Caused by: .*' | tail -1 | cut -c1-400)"
   exit 1
 fi
+git rev-parse HEAD >/srv/cka/running
 docker image prune -f >/dev/null
 docker builder prune -f --keep-storage 5GB >/dev/null
 [ -e /srv/cka/last-backup ] || systemctl start cka-backup || say "the first backup failed"

@@ -18,7 +18,7 @@ fi
 
 # Never backed up counts as very old.
 hours=1000
-[ ! -e $last ] || hours=$(( ($(date +%s) - $(stat -c %Y $last)) / 3600 ))
+[ ! -e $last ] || hours=$(jq -n "($(date +%s) - $(stat -c %Y $last)) / 3600")
 project=$(metadata project/project-id)
 google -f -o /dev/null -m 30 -H 'Content-Type: application/json' "https://monitoring.googleapis.com/v3/projects/$project/timeSeries" -d "{
   \"timeSeries\": [{

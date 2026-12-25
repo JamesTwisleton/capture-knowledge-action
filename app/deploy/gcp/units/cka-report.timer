@@ -1,5 +1,5 @@
 [Unit]
 Description=Report every hour
 [Timer]
-OnCalendar=hourly
-Persistent=true
+# Not at 02:00, when the backup reports: Google refuses two reports within five seconds.
+OnCalendar=*-*-* *:30:00

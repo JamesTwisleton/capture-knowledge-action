@@ -18,6 +18,7 @@ disk=/dev/disk/by-id/google-cka-data
 if cmp -s -n 1048576 "$disk" /dev/zero; then mkfs.ext4 -q "$disk"; fi
 mkdir -p /srv/cka
 mountpoint -q /srv/cka || mount "$disk" /srv/cka
+resize2fs "$disk" >/dev/null 2>&1 || say "the disk could not be grown"   # does nothing unless somebody has made the disk larger
 
 # Before Docker is installed, which starts it. Its folder is on the disk because waiting events are in it.
 mkdir -p /etc/docker /etc/systemd/system/docker.service.d
@@ -25,16 +26,21 @@ cat >/etc/docker/daemon.json <<'JSON'
 {"data-root": "/srv/cka/docker", "log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "5"}}
 JSON
 # The rule: no container may ask Google for the machine's own account, which can read every key and backup.
-# Port 53 is Google's name server, at the same address.
+# Port 53 is Google's name server, at the same address. It is there before Docker, which starts the containers
+# itself and leaves this list as it finds it.
 cat >/etc/systemd/system/docker.service.d/cka.conf <<'UNIT'
 [Service]
-ExecStartPost=/bin/sh -c 'r="DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j REJECT"; iptables -w -C $r 2>/dev/null || iptables -w -I $r'
+ExecStartPre=/bin/sh -c 'iptables -w -N DOCKER-USER 2>/dev/null; r="DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j REJECT"; iptables -w -C $r 2>/dev/null || iptables -w -I $r'
 UNIT
 systemctl daemon-reload
 if ! command -v docker >/dev/null || ! command -v jq >/dev/null; then
   say "installing Docker"
-  apt-get -qq update
-  apt-get -qq install -y docker.io docker-cli docker-compose docker-buildx git iptables jq unattended-upgrades >/dev/null
+  # Again if it fails, because a new machine may be installing its own updates.
+  tries=0
+  until apt-get -qq update && apt-get -qq install -y docker.io docker-cli docker-compose docker-buildx git iptables jq unattended-upgrades >/dev/null; do
+    [ $((tries += 1)) -lt 10 ] || { say "could not install Docker"; exit 1; }
+    sleep 30
+  done
 fi
 # Started here and not by itself, so never before its disk is there. CKA's containers start with it.
 systemctl disable -q docker.service docker.socket
@@ -59,6 +65,8 @@ code=/opt/cka
 git -C $code fetch -q --tags origin || say "could not ask for newer versions"
 wanted=$(git -C $code rev-parse -q --verify "origin/$version^{commit}" || git -C $code rev-parse -q --verify "$version^{commit}") \
   || { say "there is no version called $version"; exit 1; }
+git -C $code cat-file -e "$wanted:app/deploy/gcp/apply.sh" 2>/dev/null || { say "version $version is too old to run on Google Cloud"; exit 1; }
+# The last one that started, or nothing: a version that never started has made nothing to back up.
 running=$(cat /srv/cka/running 2>/dev/null || true)
 if [ -n "$running" ] && [ "$running" != "$wanted" ]; then
   say "making a backup before the update"

@@ -15,11 +15,13 @@ FAILURES=0
 WORK=$(mktemp -d)
 MACHINE=cka-gcp-check
 cleanup() {
+  on sh -c 'losetup -d $(losetup -nO NAME -j /disk/disk.img)' >/dev/null 2>&1 || true   # or the host keeps them
   docker rm -fv $MACHINE >/dev/null 2>&1 || true
   docker volume rm $MACHINE >/dev/null 2>&1 || true
   docker rmi $MACHINE $MACHINE-backend $MACHINE-frontend >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
+on() { docker exec -i $MACHINE "$@"; }
 trap cleanup EXIT
 trap 'echo "stopped at line $LINENO: $BASH_COMMAND"' ERR
 has() { grep "$@" >/dev/null; }   # not grep -q: see verify-production.sh
@@ -33,7 +35,7 @@ terraform 1.5.7 init -input=false -lockfile=readonly >"$WORK/terraform.log" 2>&1
   && terraform 1.5.7 fmt -check >>"$WORK/terraform.log" 2>&1 \
   && pass "the files are valid for the Terraform that Google runs" || fail "Terraform: $(cat "$WORK/terraform.log")"
 terraform 1.16.5 test >"$WORK/terraform.log" 2>&1 \
-  && pass "it opens ports 80 and 443 only, keeps backups 14 days, and emails when one is missing" || fail "Terraform: $(cat "$WORK/terraform.log")"
+  && pass "the web reaches ports 80 and 443, backups are kept 14 days, and both alerts are emailed" || fail "Terraform: $(cat "$WORK/terraform.log")"
 
 # --- a bare machine ---------------------------------------------------------------------
 
@@ -43,8 +45,7 @@ docker build -q -t $MACHINE deploy/gcp/tests/machine >/dev/null
 docker volume create $MACHINE >/dev/null
 docker run -d --name $MACHINE --privileged --cgroupns private --tmpfs /run --tmpfs /run/lock -v $MACHINE:/disk \
   $(printf -- '--add-host %s:169.254.169.254 ' {metadata.google.internal,{secretmanager,storage,monitoring}.googleapis.com}) $MACHINE >/dev/null
-on() { docker exec -i $MACHINE "$@"; }
-google_answers() { on test -d /google/state/bucket; }
+google_answers() { on curl -s -m 5 -o /dev/null http://metadata.google.internal; }
 wait_for 60 google_answers || { fail "the made-up Google did not start: $(on journalctl -u google --no-pager | tail -5)"; exit 1; }
 
 # This code, except that the images are not built a second time on a machine with no downloads.
@@ -112,7 +113,7 @@ reported() { on tail -1 /google/state/reports | python3 -Ic 'import json, sys; p
 [ "$(bucket | wc -l)" -eq 1 ] && on /opt/cka/app/scripts/restore.sh --check "/google/state/bucket/$(bucket)" && [ "$(reported)" = 0 ] \
   && pass "the first backup reaches the bucket whole, and Google is told" || fail "the bucket holds: $(bucket)"
 [ "$(on systemctl is-active cka-backup.timer cka-report.timer | sort -u)" = active ] \
-  && on systemctl show -p TimersCalendar cka-backup.timer | has '02:00:00 UTC' && on systemctl show -p TimersCalendar cka-report.timer | has -F '*-*-* *:00:00' \
+  && on systemctl show -p TimersCalendar cka-backup.timer | has '02:00:00 UTC' && on systemctl show -p TimersCalendar cka-report.timer | has -F '*-*-* *:30:00' \
   && pass "the backup is set for every night, and the report for every hour" || fail "a timer is off: $(on systemctl list-timers --no-pager)"
 on touch /google/state/broken/storage.googleapis.com
 ! on systemctl start cka-backup 2>/dev/null && on touch -d '27 hours ago' /srv/cka/last-backup && on systemctl start cka-report && [ "$(reported)" = 27 ] \
@@ -129,11 +130,22 @@ on rm /google/state/broken/storage.googleapis.com
 starts && [ "$(version)" = two ] && [ "$(bucket | wc -l)" -eq 2 ] && on grep -q kept /srv/cka/vault/note.md && healthy_again \
   && pass "with one it is updated, and the notes stay" || fail "the update: $(tail -5 "$WORK/output")"
 
+on truncate -s 14G /disk/disk.img
 docker restart $MACHINE >/dev/null
 wait_for 60 google_answers && on touch -d '2 days ago' /var/lib/systemd/timers/stamp-cka-backup.timer
 three_backups() { [ "$(bucket | wc -l)" -eq 3 ]; }
 starts && healthy_again && on grep -q kept /srv/cka/vault/note.md && wait_for 60 three_backups \
   && pass "after the machine is stopped and started CKA is back, and makes the backup it missed" || fail "after a restart: $(tail -5 "$WORK/output"; bucket)"
+[ "$(on df --output=size -BG /srv/cka | tail -1 | tr -dc 0-9)" -gt 12 ] && pass "a disk made larger is used" || fail "the disk is still $(on df -h /srv/cka | tail -1)"
+
+# "three" cannot start. The bucket refuses files as well, so that a backup before the next change would fail.
+on sh -c 'cd /code && git checkout -qb three && git rm -q app/Caddyfile && git commit -qm three && git checkout -q main'
+settings three
+starts && fail "a version without its Caddyfile started"
+on touch /google/state/broken/storage.googleapis.com
+settings two
+starts && healthy_again && [ "$(version)" = two ] && pass "a version that did not start can be changed for one that does" || fail "after a bad version: $(tail -5 "$WORK/output")"
+on rm /google/state/broken/storage.googleapis.com
 
 on rm /google/state/secrets/cka-llm-api-key
 starts && [ "$(keys)" = "${two_keys#*$'\n'}" ] && pass "a key that is switched off in the browser is gone from the machine" || fail "the keys: $(keys)"
@@ -141,6 +153,8 @@ on touch /google/state/broken/secretmanager.googleapis.com
 ! starts && [ "$(keys)" = "${two_keys#*$'\n'}" ] && healthy_again \
   && pass "if Secret Manager does not answer, CKA keeps running as it was" || fail "without Secret Manager: $(tail -3 "$WORK/output")"
 on rm /google/state/broken/secretmanager.googleapis.com
+on bash -c 'source /opt/cka/app/deploy/gcp/google.sh; secret cka-settings /no/such/folder 2>/dev/null; [ $? = 1 ]' \
+  && pass "a key that cannot be written, as on a full disk, is a failure and not a success" || fail "a key that was not written counts as read"
 
 # The commands docs/google-cloud.md gives for a restore.
 on sh -c 'rm /srv/cka/vault/note.md && echo later >/srv/cka/vault/later.md'

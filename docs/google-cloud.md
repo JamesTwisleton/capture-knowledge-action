@@ -50,7 +50,7 @@ You need a Google account with billing, and a domain name whose DNS you can chan
    roles **Owner** and **Cloud Infrastructure Manager Agent**. Owner because it has to give the machine its own,
    much smaller, rights. You can take the role away afterwards, until the next time.
 
-3. **Build it.** Infrastructure Manager → Create a deployment. This starts the monthly cost.
+3. **Build it.** Infrastructure Manager → Create a deployment, called `cka`. This starts the monthly cost.
 
    | Field | Value |
    |---|---|
@@ -66,7 +66,8 @@ You need a Google account with billing, and a domain name whose DNS you can chan
 4. **Name.** Where your domain's DNS is managed, add an `A` record from the hostname to that `address`.
 
 5. **Sign-in.** Google Auth Platform → Branding, with only a name and email, then Audience: **Internal** if
-   offered, otherwise External. Then Clients → Create → **Web application**, with the redirect address
+   offered, otherwise External. With External, somebody who has left can still get in with a personal Google account
+   made with their work address, so take them off CKA's lists too. Then Clients → Create → **Web application**, with the redirect address
    `https://<hostname>/login/oauth2/code/company`. Copy its ID and secret.
 
 6. **Keys.** Secret Manager lists eight empty secrets. For each you want: open it → New version → paste → Add.
@@ -115,6 +116,8 @@ in Compute Engine. CKA is away for a few minutes.
 - **To switch a key off,** disable its newest version, and switch its provider to `none` in the settings.
 - **Once a month,** stop and start it anyway. Security updates install by themselves, but one to the system's core
   only takes effect then.
+- **Something in `app/deploy/gcp` changed, or you want a larger disk or machine:** give `builder` Owner again, then
+  Infrastructure Manager → `cka` → Edit → Update, with the new values. Then restart the machine.
 
 ## When an email arrives
 
@@ -124,7 +127,7 @@ no key and no meeting.
 | Email | Usual causes |
 |---|---|
 | CKA does not answer | A wrong setting or a missing key: the serial port names it. The DNS record. The machine is stopped |
-| CKA has not been backed up | The disk is full, or CKA keeps restarting. It comes at about 4 in the morning after one failed night, and at the latest four hours after the machine falls silent |
+| CKA has not been backed up | The disk is full, or CKA keeps restarting. It comes at about 04:30 UTC after one failed night, and about four hours after the machine falls silent |
 
 ## Backups and restoring
 
@@ -158,8 +161,10 @@ CKA now runs **with capture off**. Look at the notes, and read [what capture wil
 again](production-environment.md#restoring). Then stop and start the machine, which turns capture and the nightly backup
 back on. Delete the `replaced-` folder once you are happy.
 
-- **If the machine or its disk is lost,** deploy again from step 3 and restart. Then copy the newest file from the bucket before the
-  commands above: `gcloud storage cp gs://<project>-cka-backups/<file> /srv/cka/backups/`.
+- **If the disk is lost,** first add `CKA_PROVIDER_CAPTURE=none` to the settings, or CKA starts empty and captures and
+  pays for every meeting again. Then Infrastructure Manager → `cka` → Edit → Update makes a new one. Restart. Copy
+  the newest file **from before the loss** with
+  `gcloud storage cp gs://<project>-cka-backups/<file> /srv/cka/backups/`, and name it in the block's first line.
 - **To go back a version,** put the old one in `CKA_VERSION`, but do not restart. Sign in as above, then, before the block:
   `git -C /opt/cka checkout -q --detach <old version> && git -C /opt/cka rev-parse HEAD >/srv/cka/running`. In its first line
   name the backup made just before the update, not the newest. [Why](production-environment.md#going-back-to-an-older-version).

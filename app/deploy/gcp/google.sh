@@ -11,11 +11,13 @@ google() {
 
 # Writes a secret to a file, or says that it has no value yet and returns 2. Anything else is a failure.
 secret() { # its name, the file
-  local answer; answer=$(mktemp)
-  local status; status=$(google -m 30 -o "$answer" -w '%{http_code}' \
-    "https://secretmanager.googleapis.com/v1/projects/$(metadata project/project-id)/secrets/$1/versions/latest:access")
+  local project answer status
+  project=$(metadata project/project-id) && answer=$(mktemp) || return 1
+  status=$(google -m 30 -o "$answer" -w '%{http_code}' \
+    "https://secretmanager.googleapis.com/v1/projects/$project/secrets/$1/versions/latest:access")
   case $status in
-    200) printf %s "$(jq -r .payload.data "$answer" | base64 -d | tr -d '\r')" >"$2" ;;   # and no line end after a pasted key
+    # Without the line end of a pasted key. The write can fail, on a full disk.
+    200) printf %s "$(jq -r .payload.data "$answer" | base64 -d | tr -d '\r')" >"$2" || { rm -f "$answer"; return 1; } ;;
     400 | 404) rm -f "$answer"; return 2 ;;   # it has none, or the newest is switched off
     *) echo "CKA: Secret Manager answered $status for $1" >&2; rm -f "$answer"; return 1 ;;
   esac

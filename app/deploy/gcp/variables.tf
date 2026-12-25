@@ -36,7 +36,7 @@ variable "machine_type" {
 }
 
 variable "disk_size_gb" {
-  description = "For notes, database, images and two weeks of backups. It can grow later, never shrink."
+  description = "For notes, database, images and two weeks of backups. It can grow later, never shrink. Restart the machine after growing it."
   type        = number
   default     = 30
 }

@@ -42,8 +42,17 @@ run "what_it_makes" {
     error_message = "No email for a backup older than 26 hours, or for a machine that says nothing."
   }
   assert {
-    condition     = google_monitoring_notification_channel.email.labels.email_address == "someone@example.com"
-    error_message = "The alerts go to nobody."
+    condition = (google_monitoring_notification_channel.email.labels.email_address == "someone@example.com"
+      && alltrue([for policy in [google_monitoring_alert_policy.backup, google_monitoring_alert_policy.site] :
+    policy.notification_channels == tolist([google_monitoring_notification_channel.email.id])]))
+    error_message = "An alert goes to nobody."
+  }
+  assert {
+    condition = (one(google_monitoring_uptime_check_config.site.http_check).path == "/actuator/health"
+      && one(google_monitoring_uptime_check_config.site.monitored_resource).labels.host == "cka.example.com"
+      && strcontains(google_monitoring_alert_policy.site.conditions[0].condition_threshold[0].filter, google_monitoring_uptime_check_config.site.uptime_check_id)
+    && google_monitoring_alert_policy.site.conditions[0].condition_threshold[0].threshold_value == 1)
+    error_message = "No email when CKA does not answer."
   }
   assert {
     condition     = length(google_secret_manager_secret.cka) == 8
