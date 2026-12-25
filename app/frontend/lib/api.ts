@@ -8,6 +8,8 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080
 
 const REFRESH_MS = 3_000;
 const NO_ANSWER_MS = 10_000;
+/** The shell says it aloud, so nothing else on the page needs to. */
+export const CANNOT_CONNECT = 'Cannot connect to the back end.';
 
 export type Provider = {
   capability: string;
@@ -200,7 +202,7 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
   } catch {
     // A stopped back end, one that hangs, and one whose CORS headers block the read all look the
     // same from here, so this claims no more than it knows.
-    throw new Error('Cannot connect to the back end.');
+    throw new Error(CANNOT_CONNECT);
   }
   const answer = parse(text);
   if (response.status === 401) {

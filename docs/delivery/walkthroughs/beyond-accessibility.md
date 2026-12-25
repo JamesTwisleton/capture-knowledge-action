@@ -11,8 +11,8 @@ tickets, so they must know which ticket they are answering, and what became of i
 
 | Before | Now |
 |---|---|
-| Every page had the same title, so a screen reader said nothing when you changed page | Each has its own, and it is said |
-| A list that could not be read said so only on the screen | It is said aloud |
+| Every page had the same title, so a screen reader said nothing when you changed page | Each has its own, and it is said. A meeting's name is said when it has loaded |
+| A list that could not be read said so only on the screen | It is said aloud, and a lost connection is said once for the whole page |
 | A new proposal arrived in silence | "1 more under Waiting for an answer" is said aloud |
 | After "Accept 3 comments", "Dismiss" on a message, a stuck meeting's "Try again" or a failed "Save", the keyboard lost its place | It stays beside what was pressed |
 | Ticket links were 18 points high, and "Sign in" 20 | At least 44 on a touch screen |
@@ -74,6 +74,9 @@ Nothing new. The check uses axe-core, which is a test tool under the MPL 2.0 lic
 
 ## Still weak
 
+- **An accept of yours that fails is said twice**: on its card, and as "1 more under Failed".
+- **After "Dismiss" on a message that an answer failed**, the focus goes to the empty place where that card's answer will be.
+  VoiceOver may say nothing there. If you meet one in the list above, note it.
 - **A long ticket title is cut after two lines**, sooner when zoomed. The whole of it is on the ticket. Showing it all
   would push the buttons down when it arrives, under a finger.
 - **The exact time of "5 minutes ago"** shows only under a mouse.

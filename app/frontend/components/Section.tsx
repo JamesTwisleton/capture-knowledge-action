@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { Polled } from '../lib/api';
+import { CANNOT_CONNECT, type Polled } from '../lib/api';
 
 /** A titled part of a page, which handles "loading" and "failed" so that its content need not. */
 export function Section<T>({
@@ -19,7 +19,7 @@ export function Section<T>({
     <section aria-label={title}>
       <h2>{title}</h2>
       {/* Always there: a screen reader announces only what appears in something that was. */}
-      <div role="status">
+      <div role={problem === CANNOT_CONNECT ? undefined : 'status'}>
         {problem && (
           <p className="problem">
             {problem}

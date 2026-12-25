@@ -19,7 +19,7 @@ const answerAll = (page: Page, answer: Parameters<Page['route']>[1]) =>
   page.route(`${BACK_END}/**`, (route, request) => (request.url().endsWith('/api/me') ? route.fallback() : answer(route, request)));
 
 /** Each way a page can be. What it must show is there so that a state that was never reached is not a pass. */
-const STATES: Record<string, { set: (page: Page) => Promise<unknown>; shows: string; then?: (page: Page) => Promise<unknown> }> = {
+const STATES: Record<string, { set: (page: Page) => Promise<unknown>; shows: string; onStatus?: string; then?: (page: Page) => Promise<unknown> }> = {
   'with everything': { set: async () => {}, shows: 'Connected' },
   'with everything on it opened': {
     set: async () => {},
@@ -37,11 +37,13 @@ const STATES: Record<string, { set: (page: Page) => Promise<unknown>; shows: str
   'in demo mode': {
     set: (page) => page.route(`${BACK_END}/api/status`, (route) => route.fulfill({ json: { ...example('status'), demo: true } })),
     shows: 'Connected',
+    onStatus: 'This is the demo.',
   },
   'with nothing in it': {
     set: (page) =>
       answerAll(page, (route, request) => (/(status|health|note|me)$/.test(request.url()) ? route.fallback() : route.fulfill({ json: [] }))),
     shows: 'Connected',
+    onStatus: 'None captured yet.',
   },
   loading: { set: (page) => answerAll(page, () => {}), shows: 'Loading…' },
   'when requests fail': {
@@ -99,11 +101,12 @@ const faint = (page: Page) =>
   });
 
 for (const address of PAGES) {
-  for (const [state, { set, shows, then }] of Object.entries(STATES)) {
+  for (const [state, { set, shows, onStatus, then }] of Object.entries(STATES)) {
     test(`${address} works for everybody ${state}`, async ({ page }, { project }) => {
       await set(page);
       await page.goto(address);
       await expect(page.getByText(shows).first()).toBeVisible();
+      if (onStatus && address === '/') await expect(page.getByText(onStatus)).toBeVisible();
       if (state !== 'loading') await expect(page.getByText('Loading…')).toHaveCount(0);
       await then?.(page);
       expect.soft(await problems(page)).toEqual([]);
@@ -167,6 +170,7 @@ test('each page has its own name, which a screen reader says when somebody goes 
   }
   await page.goto(`/meetings/${PARTS.chainId}`);
   await expect(page).toHaveTitle(`${example('note').title} · CKA`);
+  await expect(page.getByRole('status').filter({ hasText: example('note').title })).toHaveCount(1);
 });
 
 test('a part of a page that cannot be read says so aloud', async ({ page }) => {
@@ -175,6 +179,25 @@ test('a part of a page that cannot be read says so aloud', async ({ page }) => {
   await expect(failed).toBeEmpty(); // There before it is needed, or a screen reader may say nothing.
   await page.route(`${BACK_END}/api/meetings?*`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
   await expect(failed).toHaveText('The disk is full. This is the last answer it gave.');
+});
+
+test('so does the list of what is waiting, though its buttons must not move', async ({ page }) => {
+  await page.goto('/triage');
+  const said = page.getByRole('region', { name: 'Waiting for an answer' }).getByRole('status');
+  await expect(said.filter({ hasText: 'Closing a ticket is never included.' })).toHaveCount(1);
+  await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
+  await expect(said.filter({ hasText: 'The disk is full. This is the last answer it gave.' })).toHaveCount(1);
+});
+
+test('a lost connection is said once, and not for each part of the page', async ({ page }) => {
+  for (const address of ['/', '/triage']) {
+    await page.goto(address);
+    await expect(page.getByText('Loading…')).toHaveCount(0);
+    await page.route(`${BACK_END}/**`, (route) => route.abort());
+    await expect.poll(() => page.getByText('Cannot connect to the back end.').count()).toBeGreaterThan(5);
+    await expect(page.getByRole('status').filter({ hasText: 'Cannot connect' })).toHaveCount(1);
+    await page.unrouteAll();
+  }
 });
 
 test('what arrives while the page is open is announced, once', async ({ page }) => {
@@ -218,6 +241,14 @@ test('asking for a stuck meeting again keeps the keyboard’s place, whether it 
   await expect(again).toBeFocused();
   status = 202;
   await again.press('Enter');
+  await expect(page.getByText(/^Asked for /)).toBeFocused();
+});
+
+test('and after a tap, which Safari does not count as going to the button', async ({ page }) => {
+  await page.route(`${BACK_END}/api/captures/unstored/retry`, (route) => route.fulfill({ status: 202 }));
+  await page.goto('/');
+  await page.waitForTimeout(700); // Longer than a press is ignored after the page has moved.
+  await page.getByRole('button', { name: /^Try again/ }).first().click();
   await expect(page.getByText(/^Asked for /)).toBeFocused();
 });
 

@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
-import { type Action, NoAccess, request, useMay } from '../../lib/api';
+import { type Action, CANNOT_CONNECT, NoAccess, request, useMay } from '../../lib/api';
 import { outcome } from './outcome';
 import type { Tickets } from '../../lib/use-tickets';
 
@@ -83,7 +83,7 @@ export function Waiting({
             {acceptAll}
           </button>
         )}
-        <span ref={beside} tabIndex={-1} className={`two-lines ${old ? 'problem' : 'muted'}`}>
+        <span ref={beside} tabIndex={-1} role={notRead === CANNOT_CONNECT ? undefined : 'status'} className={`two-lines ${old ? 'problem' : 'muted'}`}>
           {old ??
             (mayDecide
               ? 'Closing a ticket is never included. Each one needs its own answer.'

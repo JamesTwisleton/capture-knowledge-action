@@ -6,8 +6,8 @@ const STUCK_AFTER_MS = 10 * 60_000;
 const SAY_ASKED_FOR_MS = 60_000;
 
 export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture[]; refresh: () => void }) {
-  // An object, so that asking for the same title again is a change, and starts the minute again.
   const status = useRef<HTMLParagraphElement>(null);
+  // An object, so that asking for the same title again is a change, and starts the minute again.
   const [asked, setAsked] = useState<{ title: string }>();
   useEffect(() => {
     if (!asked) return;
@@ -25,7 +25,8 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
         // Captured again is a new row, or its button would still be off from last time.
         <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={(button) => {
           // This row is about to go. Somebody who has moved on meanwhile stays where they are.
-          if (document.activeElement === button) status.current?.focus({ preventScroll: true });
+          // Safari puts the focus on nothing after a tap.
+          if ([button, document.body].includes(document.activeElement as HTMLElement)) status.current?.focus({ preventScroll: true });
           setAsked({ title: capture.title });
         }} />
       ))}
