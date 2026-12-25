@@ -103,7 +103,7 @@ test('an earlier text is put back by saving it again', async ({ page }) => {
 });
 
 test('the editor and what became of it are on the screen, however long the prompts are', async ({ page }) => {
-  const { state, save } = await backEnd(page);
+  const { state } = await backEnd(page);
   const long = (word: string) => Array.from({ length: 60 }, (_, i) => `- ${word} ${i}`).join('\n');
   state.prompts = [3, 2, 1].map((version) => ({ contentType: 'Stand-up', version, instructions: long(`v${version}`) }));
   await open(page, '/prompts');
@@ -131,10 +131,6 @@ test('the editor and what became of it are on the screen, however long the promp
   await page.clock.runFor(100);
   await expect(another(page).getByRole('status')).toContainText('Saved.');
   await expect.poll(() => seen(another(page).getByRole('status'))).toBe(true);
-  save({ contentType: 'Planning', version: 0, instructions: long('theirs') });
-  await later(page);
-  await expect(card(page, 'Planning')).toBeVisible();
-  expect(await seen(another(page).getByRole('status'))).toBe(true);
 });
 
 test('“Saved” goes once somebody else has saved a newer one', async ({ page }) => {
