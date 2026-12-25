@@ -27,7 +27,7 @@ compose() {
 }
 project=$(compose config | sed -n 's/^name: //p')
 mine=(--filter "label=com.docker.compose.project=$project")
-# The queue as well: its events can be newer than the backup, and would be stored and commented on again.
+# The queue as well: its events can be newer than the backup, and would be stored by a CKA that does not know them.
 old=$(docker ps -aq "${mine[@]}")
 old+=$(docker volume ls -q "${mine[@]}")
 [ -z "$old" ] \
@@ -61,4 +61,4 @@ trap - EXIT INT TERM HUP
 compose up -d --wait || stop "Restored, but the stack is not healthy. Its logs say why."
 echo "Restored from $backup, with capture off."
 echo "Check the notes. Starting the stack as usual turns capture on again, and meetings since the backup"
-echo "are then captured, paid for and commented on a second time."
+echo "are then captured and paid for a second time."
