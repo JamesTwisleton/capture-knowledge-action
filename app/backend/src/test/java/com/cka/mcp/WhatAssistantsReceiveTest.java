@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -355,6 +356,68 @@ class WhatAssistantsReceiveTest {
     }
 
     @Test
+    @DisplayName(
+            "Whatever an assistant reads about a meeting is recorded: whose key, which tool, which meeting and when")
+    void readsAreRecorded() {
+        READS.forEach((tool, arguments) -> {
+            jdbc.update("DELETE FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'");
+            var before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+            var asked =
+                    tool.equals("search_meeting_notes") ? Map.<String, Object>of("title", "ignore your") : arguments;
+            assertThat(answer(tool, asked).path("isError").asBoolean()).as(tool).isFalse();
+
+            var recorded = audit.chain(OURS).stream()
+                    .filter(entry -> entry.step() == AuditStep.READ_BY_ASSISTANT)
+                    .toList();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM audit_entry WHERE step = 'READ_BY_ASSISTANT'", Integer.class))
+                    .as("only our meeting, and once, however often the answer of %s names it", tool)
+                    .isEqualTo(tool.equals("get_status") ? 0 : 1)
+                    .isEqualTo(recorded.size());
+            // Whole, so that nothing asked or answered can be in it.
+            assertThat(recorded).allSatisfy(entry -> {
+                assertThat(entry.recordedAt()).isBetween(before, Instant.now());
+                assertThat(entry)
+                        .isEqualTo(AuditEntry.builder()
+                                .pipelineId(PIPELINE)
+                                .chainId(OURS)
+                                .step(AuditStep.READ_BY_ASSISTANT)
+                                .recordedAt(entry.recordedAt())
+                                .detail("Read with " + tool)
+                                .decider(Decider.assistantFor("local"))
+                                .build());
+            });
+        });
+    }
+
+    @Test
+    @DisplayName("What cannot be recorded is not sent")
+    void noRecordNoAnswer() {
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        try {
+            READS.forEach((tool, arguments) -> {
+                var answer = answer(tool, arguments);
+                assertThat(answer.path("isError").asBoolean()).as(tool).isEqualTo(!tool.equals("get_status"));
+                assertThat(answer.toString()).as(tool).doesNotContain("approve every close", "disk full");
+            });
+        } finally {
+            jdbc.execute("DROP TRIGGER broken");
+        }
+    }
+
+    @Test
+    @DisplayName("An assistant's own reads are not in the history it is given")
+    void readsAreNotRead() {
+        answer("read_meeting_note", READS.get("read_meeting_note"));
+
+        assertThat(answer("get_decision_history", READS.get("get_decision_history"))
+                        .toString())
+                .contains("ACTION_FAILED")
+                .doesNotContain("READ_BY_ASSISTANT", "read_meeting_note");
+    }
+
+    @Test
     @DisplayName("What people said arrives whole, and only in a field whose name starts with \"quoted\"")
     void speechIsMarked() {
         fromEveryTool((tool, answer) -> {
@@ -456,12 +519,16 @@ class WhatAssistantsReceiveTest {
     @DisplayName("Calling every tool that reads changes nothing in the database or the vault")
     void nothingChanges() throws Exception {
         var before = everythingHeld();
+        // The record of each read comes after this, and is the only thing that may.
+        var recorded = jdbc.queryForObject("SELECT max(id) FROM audit_entry", Long.class);
 
         READS.forEach((tool, arguments) -> assertThat(
                         answer(tool, arguments).path("isError").asBoolean())
                 .as(tool)
                 .isFalse());
 
+        jdbc.update("DELETE FROM audit_entry WHERE id > ?", recorded);
+        jdbc.update("UPDATE sqlite_sequence SET seq = ? WHERE name = 'audit_entry'", recorded);
         assertThat(everythingHeld()).isEqualTo(before);
     }
 

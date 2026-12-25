@@ -72,9 +72,16 @@ class TriageConfiguration {
             PipelineProviders providers,
             ObjectProvider<AuditStore> auditStore,
             CapturedItems captured,
-            FailedSteps failed) {
+            FailedSteps failed,
+            Clock clock) {
         return new Meetings(
-                PipelineConfiguration.PIPELINE_ID, triage, providers, auditStore.getIfAvailable(), captured, failed);
+                PipelineConfiguration.PIPELINE_ID,
+                triage,
+                providers,
+                auditStore.getIfAvailable(),
+                auditTrail(auditStore, clock),
+                captured,
+                failed);
     }
 
     @Bean

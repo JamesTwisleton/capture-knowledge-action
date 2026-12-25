@@ -30,17 +30,20 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -92,7 +95,7 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Items listItemsToReview() {
-        return answer(() -> {
+        return read("list_items_to_review", AssistantTools::meetingsOf, () -> {
             var waiting = triage.actions(ActionState.PENDING, MOST + 1);
             return new Items(first(waiting, Item::of), waiting.size() > MOST);
         });
@@ -112,7 +115,10 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public ReviewItem getReviewItem(@McpToolParam(description = ITEM_ID) long itemId) {
-        return answer(() -> ReviewItem.of(triage.find(itemId)));
+        return read(
+                "get_review_item",
+                found -> Stream.of(found.item().meetingId()),
+                () -> ReviewItem.of(triage.find(itemId)));
     }
 
     @McpTool(
@@ -130,7 +136,7 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Items listItemsAboutTicket(@McpToolParam(description = TICKET) String ticket) {
-        return answer(() -> {
+        return read("list_items_about_ticket", AssistantTools::meetingsOf, () -> {
             var about = triage.actions(null, Integer.MAX_VALUE).stream()
                     .filter(action -> action.workItemId().equals(ticketId(ticket)))
                     .toList();
@@ -150,13 +156,14 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public UnmatchedMentions listUnmatchedMentions() {
-        return answer(() -> {
-            // The open ones come first, so the limit never hides one behind those dealt with.
-            var open = store.unmatched(PipelineConfiguration.PIPELINE_ID, MOST + 1).stream()
-                    .filter(mention -> mention.state().equals(UnmatchedMention.OPEN))
-                    .toList();
-            return new UnmatchedMentions(first(open, Unmatched::of), open.size() > MOST);
-        });
+        return read(
+                "list_unmatched_mentions", found -> found.mentions().stream().map(Unmatched::meetingId), () -> {
+                    // The open ones come first, so the limit never hides one behind those dealt with.
+                    var open = store.unmatched(PipelineConfiguration.PIPELINE_ID, MOST + 1).stream()
+                            .filter(mention -> mention.state().equals(UnmatchedMention.OPEN))
+                            .toList();
+                    return new UnmatchedMentions(first(open, Unmatched::of), open.size() > MOST);
+                });
     }
 
     @McpTool(
@@ -176,8 +183,14 @@ class AssistantTools {
                             openWorldHint = false))
     public History getDecisionHistory(@McpToolParam(description = MEETING_ID) String meetingId) {
         var meeting = parsed(meetingId);
-        return answer(() ->
-                new History(meetings.history(meeting).stream().map(Step::of).toList()));
+        return read(
+                "get_decision_history",
+                found -> Stream.of(meeting),
+                () -> new History(meetings.history(meeting).stream()
+                        // Its own reads tell it nothing, and each question would make the next answer longer.
+                        .filter(entry -> entry.step() != AuditStep.READ_BY_ASSISTANT)
+                        .map(Step::of)
+                        .toList()));
     }
 
     @McpTool(
@@ -199,7 +212,7 @@ class AssistantTools {
                                     "Part of the title, such as \"refinement\". Google Meet writes dates as 2026/12/22")
                     String title) {
         var wanted = title.toLowerCase(Locale.ROOT);
-        return answer(() -> {
+        return read("search_meeting_notes", found -> found.notes().stream().map(FoundNote::meetingId), () -> {
             // People keep notes of their own in the same place, and those are not the assistant's to see.
             var ours = captured.allTitles();
             if (ours.isEmpty()) {
@@ -238,7 +251,7 @@ class AssistantTools {
                             openWorldHint = false))
     public MeetingNote readMeetingNote(@McpToolParam(description = MEETING_ID) String meetingId) {
         var meeting = parsed(meetingId);
-        return answer(() -> {
+        return read("read_meeting_note", found -> Stream.of(meeting), () -> {
             var note = meetings.note(meeting);
             return new MeetingNote(note.title(), note.markdown());
         });
@@ -284,21 +297,27 @@ class AssistantTools {
                             idempotentHint = true,
                             openWorldHint = false))
     public Failures listFailures() {
-        return answer(() -> {
-            // One that cannot be read is in every pipeline's list, so it may be another's.
-            var steps = failed.open().stream()
-                    .filter(step -> step.chainId() != null)
-                    .toList();
-            var items = triage.actions(ActionState.FAILED, MOST + 1);
-            var unstored = meetings.unstored().stream()
-                    .sorted(Comparator.comparing(UnstoredCapture::capturedAt).reversed())
-                    .toList();
-            return new Failures(
-                    first(steps, Failure::of),
-                    first(items, Item::of),
-                    first(unstored, MissingNote::of),
-                    steps.size() > MOST || items.size() > MOST || unstored.size() > MOST);
-        });
+        return read(
+                "list_failures",
+                found -> Stream.concat(
+                        found.failedSteps().stream().map(Failure::meetingId),
+                        found.failedItems().stream().map(Item::meetingId)),
+                () -> {
+                    // One that cannot be read is in every pipeline's list, so it may be another's.
+                    var steps = failed.open().stream()
+                            .filter(step -> step.chainId() != null)
+                            .toList();
+                    var items = triage.actions(ActionState.FAILED, MOST + 1);
+                    var unstored = meetings.unstored().stream()
+                            .sorted(Comparator.comparing(UnstoredCapture::capturedAt)
+                                    .reversed())
+                            .toList();
+                    return new Failures(
+                            first(steps, Failure::of),
+                            first(items, Item::of),
+                            first(unstored, MissingNote::of),
+                            steps.size() > MOST || items.size() > MOST || unstored.size() > MOST);
+                });
     }
 
     /** People write #142, and CKA stores 142. */
@@ -316,6 +335,31 @@ class AssistantTools {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("That is not a meetingId. search_meeting_notes gives them");
         }
+    }
+
+    private static Stream<UUID> meetingsOf(Items found) {
+        return found.items().stream().map(Item::meetingId);
+    }
+
+    /**
+     * Answers with something about meetings, and records first that the key's owner had it.
+     *
+     * @param about every meeting the answer says anything of. One that has no ID, as a title without a note has
+     *     none, cannot be recorded
+     */
+    private <T> T read(String tool, Function<T, Stream<UUID>> about, Supplier<T> question) {
+        return answer(() -> {
+            var found = question.get();
+            var read = about.apply(found).filter(Objects::nonNull).collect(Collectors.toSet());
+            meetings.readByAssistant(read, tool, assistant());
+            return found;
+        });
+    }
+
+    /** Whoever the key belongs to. Never from the request, where a transcript could supply it. */
+    static Decider assistant() {
+        return Decider.assistantFor(
+                SecurityContextHolder.getContext().getAuthentication().getName());
     }
 
     /** An error's own message can hold a path or a query, and the assistant would be sent it. */
@@ -426,7 +470,7 @@ class AssistantTools {
         private static @Nullable String fitToSend(AuditEntry entry) {
             return switch (entry.step()) {
                 // An address, a path, or a setting that belongs to no meeting.
-                case CONTENT_CAPTURED, KNOWLEDGE_STORED, THRESHOLD_CHANGED -> null;
+                case CONTENT_CAPTURED, KNOWLEDGE_STORED, THRESHOLD_CHANGED, READ_BY_ASSISTANT -> null;
                 case JUDGING_FAILED, STEP_DISMISSED, REQUEST_NOT_PROPOSED, ACTION_DISMISSED, ACTION_FAILED ->
                     withoutReason(entry.detail());
                 case CONTENT_SUMMARISED,

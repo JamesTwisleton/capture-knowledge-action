@@ -4,9 +4,9 @@ import static com.cka.mcp.AssistantTools.ITEM_ID;
 import static com.cka.mcp.AssistantTools.QUOTED;
 import static com.cka.mcp.AssistantTools.TICKET;
 import static com.cka.mcp.AssistantTools.answer;
+import static com.cka.mcp.AssistantTools.assistant;
 import static com.cka.mcp.AssistantTools.ticketId;
 
-import com.cka.core.Decider;
 import com.cka.mcp.AssistantTools.Failure;
 import com.cka.mcp.AssistantTools.Item;
 import com.cka.pipeline.FailedSteps;
@@ -20,7 +20,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -134,12 +133,6 @@ class ActingTools {
 
     private static Item only(List<TriagedAction> decided) {
         return Item.of(decided.getFirst());
-    }
-
-    /** Whoever the key belongs to. Never from the request, where a transcript could supply it. */
-    private static Decider assistant() {
-        return Decider.assistantFor(
-                SecurityContextHolder.getContext().getAuthentication().getName());
     }
 
     /** @param ticket the one it was linked to */

@@ -94,6 +94,18 @@ test('the history says what happened, when, on what score, and who decided', asy
   await expect(steps.nth(4)).toContainText('Decided by Sam');
 });
 
+test('the history says that an assistant read the meeting, and does not call it a decision', async ({ page }) => {
+  const read = { step: 'READ_BY_ASSISTANT', recordedAt: '2026-12-22T10:05:00Z', detail: 'Read with read_meeting_note' };
+  const nothing = { provider: null, model: null, confidence: null, threshold: null, promptVersion: null };
+  await page.route('**/api/meetings/*/chain', (route) =>
+    route.fulfill({ json: [{ ...read, ...nothing, decidedBy: 'an assistant for local' }] }),
+  );
+  await page.goto(MEETING);
+  await expect(section(page, 'What CKA did').getByRole('listitem')).toHaveText(
+    /^Read by assistant .*Read with read_meeting_noteRead by an assistant for local$/,
+  );
+});
+
 test('a note as CKA writes it: its title once, its summary formatted, and the rest folded away', async ({ page }) => {
   const said = '[Tom]: yes, close handlers[0](event)\n# Ann: 2*3*4 <p>\n142. merged\n\n    __init__  \n149. open';
   const note = await openNote(

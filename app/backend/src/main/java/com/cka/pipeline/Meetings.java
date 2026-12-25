@@ -1,18 +1,20 @@
 package com.cka.pipeline;
 
 import com.cka.core.AuditEntry;
+import com.cka.core.Decider;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.triage.TriageStore;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 
-/** What CKA holds about one pipeline's meetings, for the web API and for assistants. It changes nothing. */
+/** What CKA holds about one pipeline's meetings, for the web API and for assistants. It changes nothing but the record of who read. */
 @RequiredArgsConstructor
 public class Meetings {
 
@@ -22,6 +24,9 @@ public class Meetings {
 
     /** {@code null} when none is configured, and then no meeting has a history. */
     private final AuditStore audit;
+
+    /** {@code null} with {@link #audit}. */
+    private final AuditTrail trail;
 
     private final CapturedItems captured;
     private final FailedSteps failed;
@@ -47,6 +52,15 @@ public class Meetings {
             throw unknown("Nothing is recorded for meeting " + chainId);
         }
         return steps;
+    }
+
+    /** Called before an assistant is answered: what cannot be recorded is not sent. */
+    public void readByAssistant(Collection<UUID> chainIds, String tool, Decider by) {
+        if (trail == null) {
+            throw new IllegalStateException(
+                    "An assistant may read about meetings only while there is an audit log: set cka.provider.audit");
+        }
+        chainIds.forEach(chainId -> trail.readByAssistant(pipelineId, chainId, tool, by));
     }
 
     /** Captured with no note seen, except those that {@link FailedSteps} lists with the step that failed. */

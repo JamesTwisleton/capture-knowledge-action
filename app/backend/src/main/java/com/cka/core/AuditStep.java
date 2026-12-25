@@ -38,6 +38,8 @@ public enum AuditStep {
     ACTION_DISMISSED,
     ACTION_APPLIED,
     ACTION_FAILED,
+    /** An assistant was given something about the meeting. */
+    READ_BY_ASSISTANT,
     /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
     THRESHOLD_CHANGED;
 

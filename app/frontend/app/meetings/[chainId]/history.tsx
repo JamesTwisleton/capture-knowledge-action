@@ -27,9 +27,9 @@ const words = (step: string) => step[0] + step.slice(1).toLowerCase().replaceAll
 const percent = (score: number) => `${Number((score * 100).toFixed(1))}%`;
 
 /** Who or what decided, and on what score. */
-function because({ decidedBy, provider, model, confidence, threshold, promptVersion }: Step) {
+function because({ step, decidedBy, provider, model, confidence, threshold, promptVersion }: Step) {
   return [
-    decidedBy && `Decided by ${decidedBy}`,
+    decidedBy && `${step === 'READ_BY_ASSISTANT' ? 'Read' : 'Decided'} by ${decidedBy}`,
     confidence !== null && `Scored ${percent(confidence)}${threshold === null ? '' : `, against a line of ${percent(threshold)}`}`,
     provider && `Model: ${provider}/${model}`,
     promptVersion !== null && `Prompt version ${promptVersion}`,
