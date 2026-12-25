@@ -18,4 +18,4 @@ uses it: [`docs/google-cloud.md`](../../docs/google-cloud.md). AWS and Azure are
   Everything else arrives with `CKA_VERSION`. So put new steps in `apply.sh`.
 - **A new key** goes in `main.tf`'s list, under the name of its setting, and in the guide's table.
 - `scripts/verify-gcp.sh` checks all of it without an account. `tests/machine` is its Debian and its stand-in for Google.
-  It cannot check Google's own answers, a real certificate, or a real reboot.
+  It cannot check Google's own answers, a real certificate, or a real machine's start.

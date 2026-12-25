@@ -26,7 +26,6 @@ install -d -o 1000 -g 1000 -m 755 /srv/cka/{db,vault,caddy}
 
 install -m 644 deploy/gcp/units/* /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable -q --now cka-backup.timer cka-report.timer
 
 say "starting version $(git rev-parse --short HEAD). The first time takes about ten minutes"
 git rev-parse HEAD >/srv/cka/running

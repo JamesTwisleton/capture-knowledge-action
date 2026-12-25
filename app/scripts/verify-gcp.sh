@@ -129,6 +129,12 @@ on rm /google/state/broken/storage.googleapis.com
 starts && [ "$(version)" = two ] && [ "$(bucket | wc -l)" -eq 2 ] && on grep -q kept /srv/cka/vault/note.md && healthy_again \
   && pass "with one it is updated, and the notes stay" || fail "the update: $(tail -5 "$WORK/output")"
 
+docker restart $MACHINE >/dev/null
+wait_for 60 google_answers && on touch -d '2 days ago' /var/lib/systemd/timers/stamp-cka-backup.timer
+three_backups() { [ "$(bucket | wc -l)" -eq 3 ]; }
+starts && healthy_again && on grep -q kept /srv/cka/vault/note.md && wait_for 60 three_backups \
+  && pass "after the machine is stopped and started CKA is back, and makes the backup it missed" || fail "after a restart: $(tail -5 "$WORK/output"; bucket)"
+
 on rm /google/state/secrets/cka-llm-api-key
 starts && [ "$(keys)" = "${two_keys#*$'\n'}" ] && pass "a key that is switched off in the browser is gone from the machine" || fail "the keys: $(keys)"
 on touch /google/state/broken/secretmanager.googleapis.com

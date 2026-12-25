@@ -6,6 +6,9 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 say() { echo "CKA: $*"; }
 trap 'say "stopped by an error at line $LINENO of the startup script. Whatever ran before still runs."' ERR
+# Last, whatever happened: a backup that was missed while the machine was stopped then starts at once,
+# and must not meet containers that are being replaced.
+trap 'systemctl start cka-backup.timer cka-report.timer 2>/dev/null || true' EXIT
 
 # --- the data disk, and Docker on it ----------------------------------------------------
 
@@ -13,9 +16,8 @@ disk=/dev/disk/by-id/google-cka-data
 [ -b "$disk" ] || { say "the data disk is not attached"; exit 1; }
 # Only a disk that was never written to starts with nothing but zeros.
 if cmp -s -n 1048576 "$disk" /dev/zero; then mkfs.ext4 -q "$disk"; fi
-grep -q /srv/cka /etc/fstab || echo "$disk /srv/cka ext4 defaults,nofail 0 2" >>/etc/fstab
 mkdir -p /srv/cka
-mountpoint -q /srv/cka || mount /srv/cka
+mountpoint -q /srv/cka || mount "$disk" /srv/cka
 
 # Before Docker is installed, which starts it. Its folder is on the disk because waiting events are in it.
 mkdir -p /etc/docker /etc/systemd/system/docker.service.d
@@ -25,8 +27,6 @@ JSON
 # The rule: no container may ask Google for the machine's own account, which can read every key and backup.
 # Port 53 is Google's name server, at the same address.
 cat >/etc/systemd/system/docker.service.d/cka.conf <<'UNIT'
-[Unit]
-RequiresMountsFor=/srv/cka
 [Service]
 ExecStartPost=/bin/sh -c 'r="DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j REJECT"; iptables -w -C $r 2>/dev/null || iptables -w -I $r'
 UNIT
@@ -36,6 +36,9 @@ if ! command -v docker >/dev/null || ! command -v jq >/dev/null; then
   apt-get -qq update
   apt-get -qq install -y docker.io docker-cli docker-compose docker-buildx git iptables jq unattended-upgrades >/dev/null
 fi
+# Started here and not by itself, so never before its disk is there. CKA's containers start with it.
+systemctl disable -q docker.service docker.socket
+systemctl start docker
 
 # --- the version of CKA -----------------------------------------------------------------
 
@@ -62,5 +65,5 @@ if [ -n "$running" ] && [ "$running" != "$wanted" ]; then
   systemctl start cka-backup || { say "the backup failed, so CKA was not updated"; exit 1; }
 fi
 git -C $code checkout -q --detach "$wanted"
-trap - ERR
-exec $code/app/deploy/gcp/apply.sh
+trap - ERR   # apply.sh says itself what went wrong
+$code/app/deploy/gcp/apply.sh
