@@ -14,8 +14,7 @@ tickets, so they must know which ticket they are answering, and what became of i
 | Every page had the same title, so a screen reader said nothing when you changed page | Each has its own, and it is said |
 | A list that could not be read said so only on the screen | It is said aloud |
 | A new proposal arrived in silence | "1 more under Waiting for an answer" is said aloud |
-| After "Show more", "Accept 3 comments", "Dismiss" on a message, a stuck meeting's "Try again" or a failed "Save", the keyboard lost its place | It stays beside what was pressed |
-| "Show more" did not say of what | It names the ticket or the meeting |
+| After "Accept 3 comments", "Dismiss" on a message, a stuck meeting's "Try again" or a failed "Save", the keyboard lost its place | It stays beside what was pressed |
 | Ticket links were 18 points high, and "Sign in" 20 | At least 44 on a touch screen |
 | The box to type or choose in, and the tab you are on, were almost invisible to weak eyes | Their edges are clear |
 | Zoomed in four times, the bar at the top covered half the screen | It scrolls away when the screen is that low |
@@ -48,7 +47,7 @@ say "Hey Siri, turn on VoiceOver". Swipe right for the next thing, and tap twice
 3. **Look away from the screen**, and swipe to a proposal. Can you tell which ticket, which meeting and what will happen?
 4. **Swipe to its buttons.** Does "Accept" say which ticket?
 5. **Reject it.** Do you hear what became of it, and does the next swipe carry on from there?
-6. **Press "Show more"** on a long passage. Do you hear the whole passage?
+6. **Press "Accept 3 comments".** Do you hear what became of each?
 7. **Wait on Triage** while somebody else's meeting comes in. Do you hear "1 more under"?
 8. **Prompts, Edit, then Cancel.** Does the keyboard come and go, and are you back at that prompt?
 9. **Switch the Mac's back end off.** Do you hear "Cannot connect", and not again every three seconds?

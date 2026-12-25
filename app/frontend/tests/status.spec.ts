@@ -141,7 +141,7 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
     await route.fulfill({ json: [] });
   });
   answerNow();
-  await expect(section(page, 'Stuck meetings').getByRole('status')).toContainText('Asked for Budget / 2027?.');
+  await expect(section(page, 'Stuck meetings').getByRole('status').filter({ hasText: 'Asked for Budget / 2027?.' })).toBeVisible();
   await expect(button).toBeDisabled();
   showList();
   await expect(section(page, 'Stuck meetings')).toContainText('None.');

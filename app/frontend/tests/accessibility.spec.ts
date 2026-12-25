@@ -27,7 +27,7 @@ const STATES: Record<string, { set: (page: Page) => Promise<unknown>; shows: str
     then: async (page) => {
       // Opened by the keyboard, which nothing that moves can put off.
       for (const summary of await page.locator('summary').all()) await summary.press('Enter');
-      for (const name of [/^Show more/, /^Link to a ticket/, /^Edit/, /^Add a prompt/]) {
+      for (const name of [/^Link to a ticket/, /^Edit/, /^Add a prompt/]) {
         const button = page.getByRole('button', { name }).first();
         if (await button.count()) await button.press('Enter');
       }
@@ -200,13 +200,10 @@ test('what arrives while the page is open is announced, once', async ({ page }) 
 });
 
 test('the keyboard keeps its place when a button that was pressed goes', async ({ page }) => {
-  const long = { ...pending[0], type: 'COMMENT', excerpt: 'A long passage. '.repeat(60) };
-  await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ json: [long] }));
+  const comment = { ...pending[0], type: 'COMMENT' };
+  await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ json: [comment] }));
   await page.route(`${BACK_END}/api/actions/accept`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
   await page.goto('/triage');
-  await page.getByRole('button', { name: /^Show more: / }).press('Enter');
-  expect(await focused(page)).toContain('A long passage.');
-
   await page.getByRole('button', { name: 'Accept 1 comment' }).press('Enter');
   expect(await focused(page)).toContain('Closing a ticket is never included');
   await page.getByRole('button', { name: 'Dismiss', exact: true }).last().press('Enter');

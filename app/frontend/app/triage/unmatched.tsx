@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Age } from '../../components/Age';
 import { Answers, type Choice } from '../../components/Answers';
-import { Passage, percent } from '../../components/ProposalCard';
+import { percent } from '../../components/ProposalCard';
 import { type Mention, request, type Ticket, useMay } from '../../lib/api';
 import { useKept } from '../../lib/use-kept';
 
@@ -74,7 +74,7 @@ function Card({
 
   return (
     <article className="card proposal" aria-label={`Unmatched, from ${from}`}>
-      <Passage text={excerpt} of={`from ${from}`} />
+      <blockquote>{excerpt}</blockquote>
       <p>CKA is {percent.format(confidence)} sure that this is about a ticket.</p>
       <p className="p-meta">
         From {from}. Found <Age at={foundAt} />.

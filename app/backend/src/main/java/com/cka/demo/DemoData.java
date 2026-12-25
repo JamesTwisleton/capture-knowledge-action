@@ -30,10 +30,14 @@ final class DemoData {
     /** Also a warning to whoever opens the vault. */
     static final String VAULT_MARK = "Reset deletes every note in this folder.txt";
 
-    /** Every table except Flyway's own and the two that migrations put rows in. */
+    /**
+     * Every table except Flyway's own, the two that migrations put rows in, and the versions of the settings:
+     * a new database has one as soon as CKA starts, and the database lets nobody delete them.
+     */
     private static final String TABLES = """
             SELECT name FROM sqlite_master WHERE type = 'table'
-                AND name NOT LIKE 'sqlite%' AND name NOT IN ('flyway_schema_history', 'prompt', 'action_threshold')""";
+                AND name NOT LIKE 'sqlite%'
+                AND name NOT IN ('flyway_schema_history', 'prompt', 'action_threshold', 'pipeline_configuration')""";
 
     /** Prompts people wrote, which are always added and never changed in place. */
     private static final String ADDED_PROMPTS =
