@@ -40,7 +40,7 @@ public class MeetingDeletion {
                     + " somebody renames them",
             "Comments already on tickets. CKA names the tickets it knows of",
             "Backups made before now, for as long as they are kept",
-            "RabbitMQ's files, which keep messages CKA has finished with until it needs the space",
+            "RabbitMQ's files. They can hold the whole transcript for months after CKA has finished with it",
             "What was sent to the companies that run the models and people's assistants",
             "CKA's logs, which can hold the title and error texts, and copies of the notes elsewhere, such as those"
                     + " Obsidian keeps for itself");
@@ -116,7 +116,7 @@ public class MeetingDeletion {
             throw new Refused(
                     Refused.Why.INVALID,
                     "Deleting a meeting cannot be undone. Send its exact title, and \"cannotBeUndone\": true to"
-                            + " confirm. Nothing was deleted");
+                            + " confirm. Nothing was deleted. This would stay: " + String.join("; ", NOT_DELETED));
         }
         synchronized (working) {
             Rows rows;

@@ -252,6 +252,8 @@ class MeetingDeletionTest {
         var before = filesHolding(WORDS);
 
         assertRefused(TITLE, false, Refused.Why.INVALID, "cannot be undone");
+        // Before it is done, and not only after.
+        MeetingDeletion.NOT_DELETED.forEach(stays -> assertRefused(TITLE, false, Refused.Why.INVALID, stays));
         assertRefused(null, true, Refused.Why.INVALID, "exact title");
         assertRefused("Zanzibar", true, Refused.Why.UNKNOWN, "no meeting with exactly this title");
 

@@ -168,7 +168,7 @@ public class AuditTrail {
         audit.rewriteDetails(chainId, AuditTrail::withoutWords);
         if (audit.chain(chainId).stream().noneMatch(entry -> entry.step() == AuditStep.MEETING_DELETED)) {
             audit.record(entry(pipelineId, chainId, AuditStep.MEETING_DELETED)
-                    .detail("Deleted the meeting, and what CKA held of its words")
+                    .detail("Deleted the meeting's words from the notes and the database")
                     .decider(Decider.human(human))
                     .build());
         }

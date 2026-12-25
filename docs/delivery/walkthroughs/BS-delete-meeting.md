@@ -10,7 +10,7 @@ capture the meeting again, and copies stay in the database. Now an administrator
 **What changes when this merges.** Two new requests, for administrators only. There is no button yet.
 
 - `POST /api/deleted-meetings` with `{"title": "…", "cannotBeUndone": true}` deletes. Without the second part it does
-  nothing. The answer says what is left.
+  nothing, and says what would stay. The answer says what is left.
 - `GET /api/deleted-meetings` lists who deleted what and when, and shows a meeting that has come back.
 
 **Where a meeting's words are kept, and what happens to them**
@@ -27,8 +27,7 @@ capture the meeting again, and copies stay in the database. Now an administrator
 - Comments already on tickets, and the recording in Google Drive.
 - What Anthropic, TypeSafe and people's own assistants were sent.
 - Earlier backups: 14 days, with PR 68's script.
-- **RabbitMQ's own files.** I checked: a message CKA has finished with stays in them until RabbitMQ needs the space. So
-  a whole transcript can stay there for months.
+- **RabbitMQ's own files. They can hold the whole transcript for months.** I measured it: see question 2.
 - CKA's logs, which hold titles and error texts, and copies of the notes that people or Obsidian keep elsewhere.
 
 **Risks, and what limits each**
@@ -42,8 +41,12 @@ capture the meeting again, and copies stay in the database. Now an administrator
 
 The history is not tamper-evident, before this or after it: whoever can write to the database file can change it unnoticed.
 
-**One question for you.** Should CKA keep the title of a deleted meeting? **Suggested: no**, because a title can itself be
-private ("Dismissing …"). The list then shows only who deleted a meeting, and when. Built that way.
+**Two questions for you**
+
+1. Should CKA keep the title of a deleted meeting? **Suggested: no**, because a title can itself be private
+   ("Dismissing …"). The list then shows only who deleted a meeting, and when. Built that way.
+2. What about RabbitMQ's copy? No setting I tried removes it. **Suggested: say so for now, and before a customer is
+   promised deletion, make it a ticket** to keep transcripts in the database and send only an ID through RabbitMQ.
 
 **Say it in your own words to merge:** why the fingerprints are also kept outside the database.
 
@@ -65,7 +68,7 @@ The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, 
 
 ## Reading order
 
-1. `V22__deleted_meeting.sql`, then `DeletedMeetings.delete`.
+1. `V30__deleted_meeting.sql`, then `DeletedMeetings.delete`.
 2. `MeetingDeletion`: `delete`, then `guarding`.
 3. `AuditTrail.withoutWords`, for what is left of each step.
    People cannot type a reason anywhere, and an entry names a ticket by its ID, never by its title.
@@ -75,8 +78,17 @@ The fingerprint is a SHA-256. Somebody who guesses a title can check the guess, 
 
 - **Whoever adds hashes to the audit chain must allow for this.** Deleting a meeting replaces the words in its entries, so
   a hash over those words would then fail. Hash the words apart from the rest, or sign the replacement.
-- **RabbitMQ's copy of handled messages** would go if its volume were replaced while nothing is waiting. CKA does not do
-  that, and I have not tried it.
+- **RabbitMQ's copy of handled messages.** Measured on the version CKA uses, with one marked message of 60 KB, handled:
+
+  | Afterwards | Still in RabbitMQ's files? |
+  |---|---|
+  | 200 more messages handled | Yes |
+  | 1, 20 or 60 more, then a restart | Yes |
+  | 200 more, then a restart | No |
+  | A limit of 1 MB on its log, or the older kind of queue | No better |
+
+  So a quiet installation keeps it, and nobody can say for how long. Sending only an ID would cure it, but every step,
+  retry and saved failure reads the transcript from the message today, so it is a change of its own.
 - **A step CKA cannot read has no title.** One from an older version is deleted with its meeting if it is in the list, and
   not if it arrives there later. A person has to dismiss it.
 - **While the vault cannot be read, a note that came back is not listed.** The log says so.
