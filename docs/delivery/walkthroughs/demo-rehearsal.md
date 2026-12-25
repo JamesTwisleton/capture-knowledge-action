@@ -34,6 +34,13 @@ provider for a meeting that could not be judged, dismissing a failure, the setup
 Beat 10 also takes more than the script shows. A new GitHub token counts only after the back end restarts, which signs
 everybody out, so allow a minute for it, twice. And beat 11 needs the recording taken out of the folder first.
 
+**What performing it showed.** Not fixed here; each is a small ticket if you want it.
+
+- **A triage card can hide the words you are asked to judge.** It shows the first 300 letters of a passage of up to 1,000.
+  For tickets 20 and 21, "the photo thing" comes later, so press *Show more* in the demo before you accept.
+- CKA's comment gives the note as a long `file:///` address with `%20` for each space. It is hard to read on a ticket.
+- "What CKA did" says "Proposed COMMENT on 20", which reads like a log.
+
 **Where the pictures are.** On the pull request, open *Checks*, then *Demo rehearsal*, then *Summary*, and download
 *demo-pictures*. GitHub keeps them for 90 days.
 

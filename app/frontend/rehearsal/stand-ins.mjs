@@ -200,7 +200,7 @@ const page = (name, content) => `<!doctype html><meta charset="utf-8"><title>${n
   main { padding: 16px 32px; max-width: 860px; }
   li { padding: 6px 0; } .state { border-radius: 20px; color: #fff; padding: 4px 12px; }
   .open { background: #1a7f37; } .closed { background: #8250df; }
-  article { border: 1px solid #d1d9e0; border-radius: 6px; margin: 16px 0; padding: 0 16px; }
+  article { border: 1px solid #d1d9e0; border-radius: 6px; margin: 16px 0; padding: 0 16px; overflow-wrap: anywhere; }
 </style><header><strong>A stand-in for ${name}</strong>, made for this rehearsal. Nothing here is real.</header><main>${content}</main>`;
 
 const markdown = (text) =>

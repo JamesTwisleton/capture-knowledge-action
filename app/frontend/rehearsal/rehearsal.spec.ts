@@ -17,7 +17,8 @@ let pictures = 0;
 /** A picture of one part of the page, or of all of it. */
 async function picture(name: string, of: Page | Locator = page) {
   const path = `${PICTURES}/${`${++pictures}`.padStart(2, '0')}-${name}.png`;
-  await ('goto' in of ? of.screenshot({ path, fullPage: true }) : of.screenshot({ path }));
+  const style = '.appbar { position: static !important }'; // It stays at the top of the window, over what is pictured.
+  await ('goto' in of ? of.screenshot({ path, style, fullPage: true }) : of.screenshot({ path, style }));
 }
 
 const part = (name: string) => page.getByRole('region', { name, exact: true });
@@ -118,6 +119,7 @@ test('5. The triage list', async () => {
   for (const name of ['Close ticket 37', 'Close ticket 28', 'Comment on ticket 21', 'Comment on ticket 20']) {
     await expect(card(name)).toBeVisible();
   }
+  await showAll('Waiting for an answer');
   await picture('triage-list', part('Waiting for an answer'));
   // Before anything is closed, because a closed ticket gets no comment.
   await expect.poll(commentedOn).toEqual([23, 26, 28, 29, 31, 32, 34, 37]);
