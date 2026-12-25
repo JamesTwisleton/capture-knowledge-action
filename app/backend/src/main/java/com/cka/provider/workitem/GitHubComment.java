@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -22,11 +23,10 @@ public final class GitHubComment {
 
     /**
      * At the end only: one quoted further up is somebody's text, not a marker. On a line of its own,
-     * because GitHub starts each line of a quoted reply with {@code >}. {@code cka-meeting} holds the
-     * title's hash and is what CKA wrote before T24; {@code cka-source} holds the source ID's.
+     * because GitHub starts each line of a quoted reply with {@code >}.
      */
     private static final Pattern MARKER =
-            Pattern.compile("(?m)^<!-- cka-(meeting|source):([0-9a-f]{64}) cka-chain:[0-9a-f-]{36} -->\\s*\\z");
+            Pattern.compile("(?m)^<!-- cka-meeting:([0-9a-f]{64}) cka-chain:[0-9a-f-]{36} -->\\s*\\z");
 
     /**
      * The only addresses made into links, with nothing in them that means something in Markdown. A note in a
@@ -42,18 +42,17 @@ public final class GitHubComment {
                 + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
                 + "Notes: " + link(comment.pageLocation()) + "\n\n"
                 + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
-                + "<!-- cka-source:" + hash(comment.sourceId()) + " cka-chain:" + comment.chainId() + " -->";
+                + "<!-- cka-meeting:" + hash(comment.sourceId()) + " cka-chain:" + comment.chainId() + " -->";
     }
 
     /**
      * Whether this text ends in the marker of the meeting this comment is about. The chain is ignored, because capturing a
-     * meeting again starts a new one. It does not prove CKA wrote it: a marker can be copied.
+     * meeting again starts a new one. Its title's hash will do too, from before T24 when nothing else was kept. It does not prove CKA wrote it: a marker can be copied.
      */
     static boolean isAbout(MeetingComment comment, String text) {
         var marker = MARKER.matcher(text);
         return marker.find()
-                && marker.group(2)
-                        .equals(hash(marker.group(1).equals("source") ? comment.sourceId() : comment.meeting()));
+                && Set.of(hash(comment.sourceId()), hash(comment.meeting())).contains(marker.group(1));
     }
 
     /** Whether CKA wrote this text, about any meeting. T19's reset deletes the comments this accepts. */

@@ -65,7 +65,7 @@ class DemoResetTest {
     private static final Provenance SCORER = new Provenance("test", "scorer");
 
     /** What {@code GitHubComment} writes, spelled out so that a change to it is noticed here. */
-    private static final String CKAS_COMMENT = "This item was discussed in `Sprint Refinement`.\n\n<!-- cka-source:"
+    private static final String CKAS_COMMENT = "This item was discussed in `Sprint Refinement`.\n\n<!-- cka-meeting:"
             + "0123456789abcdef".repeat(4) + " cka-chain:019b45f0-0000-7000-8000-000000000000 -->";
 
     @TempDir

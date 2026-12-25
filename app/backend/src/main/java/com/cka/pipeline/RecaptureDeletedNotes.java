@@ -4,7 +4,6 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.CapturedItems.StoredCapture;
 import java.time.Duration;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -98,15 +97,13 @@ public class RecaptureDeletedNotes {
     void reconcileOnce() {
         try {
             var knowledge = providers.current(pipelineId).knowledge();
-            var stored = knowledge == null
-                    ? Map.<String, StoredCapture>of()
-                    : captured.storedIn(knowledge.storeId()).stream()
-                            .collect(Collectors.toMap(StoredCapture::pageId, Function.identity()));
+            // The store is asked only once it has a note, because a vault does not exist before its first.
+            var stored = captured.stored().stream()
+                    .filter(note -> knowledge != null && note.store().equals(knowledge.storeId()))
+                    .collect(Collectors.toMap(StoredCapture::pageId, Function.identity()));
             var missingBefore = missingLastTime;
             missingLastTime = Set.of();
             if (stored.isEmpty()) {
-                // So the store is not read, and a vault that does not exist yet, before the first note, is not
-                // reported as a failure every interval.
                 return;
             }
             var missing = knowledge.deleted(pipelineId, stored.keySet());

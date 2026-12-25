@@ -49,6 +49,9 @@ class GoogleMeetSource implements MeetingSource {
     private static final Pattern MEET_TIMESTAMP = Pattern.compile("(^|\\s+)([-(]\\s*)?(started\\s+)?"
             + "(\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}|[A-Z][a-z]{2}\\s+\\d{1,2},\\s*\\d{4})");
 
+    /** A date and a time. A date alone may be part of the name, as in "Budget 2027-01-01 review", used every week. */
+    private static final Pattern MEET_TIME = Pattern.compile(MEET_TIMESTAMP.pattern() + "(\\s+at)?\\s+\\d{1,2}:\\d{2}");
+
     /**
      * The word Meet uses when nobody named the meeting. Everything after it is a date, so what
      * is left is a placeholder rather than a type, and calling it one would give every unnamed
@@ -132,12 +135,12 @@ class GoogleMeetSource implements MeetingSource {
     }
 
     /**
-     * What tells one meeting from another. A title with a date is enough, and it stays true when somebody
-     * tidies the files into other folders. Without a date two meetings can share a title, and what
+     * What tells one meeting from another. A title with a date and time is enough, and it stays true when somebody
+     * tidies the files into other folders. Without them two meetings can share a title, and what
      * keeps those apart is that Meet gives each its own folder.
      */
     private String keyOf(String title, FolderFile file) {
-        return MEET_TIMESTAMP.matcher(normalised(title)).find() ? title : file.folderId() + "/" + title;
+        return MEET_TIME.matcher(normalised(title)).find() ? title : file.folderId() + "/" + title;
     }
 
     private boolean stillWaiting(String key) {

@@ -8,6 +8,7 @@ import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.triage.TriageStore;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,17 +33,22 @@ public class Meetings {
         var page =
                 triage.page(pipelineId, chainId).orElseThrow(() -> unknown("There is no note for meeting " + chainId));
         var knowledge = Optional.ofNullable(providers.current(pipelineId).knowledge());
-        if (page.store() != null
-                && knowledge
-                        .map(KnowledgeProvider::storeId)
-                        .filter(page.store()::equals)
-                        .isEmpty()) {
+        if (page.store() != null && !knowledge.map(store -> isIn(store, page)).orElse(false)) {
             throw unknown("The note is where CKA kept notes before its settings changed, and it no longer looks there");
         }
         return knowledge
                 .flatMap(store -> store.read(pipelineId, page.id(), page.title()))
                 .map(markdown -> new Note(page.title(), markdown))
                 .orElseThrow(() -> unknown("The note cannot be opened. It was probably moved, renamed or deleted"));
+    }
+
+    /** Whether to look there. A store that cannot say is tried, and will say it cannot be read. */
+    private static boolean isIn(KnowledgeProvider store, TriageStore.Page page) {
+        try {
+            return store.storeId().equals(page.store());
+        } catch (UncheckedIOException e) {
+            return true;
+        }
     }
 
     /** What happened to a meeting, oldest first. */

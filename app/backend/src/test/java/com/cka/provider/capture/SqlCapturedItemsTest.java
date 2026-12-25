@@ -84,7 +84,7 @@ class SqlCapturedItemsTest {
     }
 
     @Test
-    @DisplayName("A meeting is listed as unstored until its note is written, and as stored only where that was")
+    @DisplayName("A meeting is listed as unstored until its note is written, and then as stored where that was")
     void whereANoteIs() {
         captured.remember("drive:2", "Planning");
         assertThat(captured.unstored()).extracting(UnstoredCapture::sourceId).contains("drive:2");
@@ -93,13 +93,14 @@ class SqlCapturedItemsTest {
         captured.confirmStored("drive:2", page("vault A", "second"));
 
         assertThat(captured.unstored()).extracting(UnstoredCapture::sourceId).doesNotContain("drive:2");
-        assertThat(captured.storedIn("vault A"))
-                .containsExactly(new CapturedItems.StoredCapture("drive:2", "Planning", "second"));
-        assertThat(captured.storedIn("vault B")).isEmpty();
+        assertThat(captured.stored())
+                .contains(new CapturedItems.StoredCapture("drive:2", "Planning", "vault A", "second"));
 
         captured.forget("drive:2");
         captured.remember("drive:2", "Planning");
-        assertThat(captured.storedIn("vault A")).isEmpty();
+        assertThat(captured.stored())
+                .extracting(CapturedItems.StoredCapture::sourceId)
+                .doesNotContain("drive:2");
     }
 
     @Test
@@ -114,11 +115,11 @@ class SqlCapturedItemsTest {
 
         assertThat(others.remember(id, "Weekly")).isTrue();
         captured.confirmStored(id, page("shared", "ours"));
-        assertThat(others.storedIn("shared")).isEmpty();
+        assertThat(others.stored()).isEmpty();
         others.confirmStored(id, page("shared", "theirs"));
 
         captured.forget(id);
-        assertThat(others.storedIn("shared"))
+        assertThat(others.stored())
                 .extracting(CapturedItems.StoredCapture::pageId)
                 .containsExactly("theirs");
 
@@ -133,7 +134,9 @@ class SqlCapturedItemsTest {
     void confirmingAnUncapturedMeetingRecordsNothing() {
         captured.confirmStored("drive:never", page("nowhere", "p"));
 
-        assertThat(captured.storedIn("nowhere")).isEmpty();
+        assertThat(captured.stored())
+                .extracting(CapturedItems.StoredCapture::sourceId)
+                .doesNotContain("drive:never");
         assertThat(captured.alreadyCaptured("drive:never")).isFalse();
     }
 }

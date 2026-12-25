@@ -33,8 +33,8 @@ public interface CapturedItems {
     /** Records where this meeting's note was written. The latest counts. Does nothing for a meeting not remembered. */
     void confirmStored(String sourceId, PageReference page);
 
-    /** The remembered meetings whose note was written to this store. */
-    List<StoredCapture> storedIn(String store);
+    /** The remembered meetings whose note was written, and where. Without those from before T24, which did not say. */
+    List<StoredCapture> stored();
 
     /** The remembered meetings whose note has not been written. */
     List<UnstoredCapture> unstored();
@@ -54,5 +54,5 @@ public interface CapturedItems {
      */
     void forget(String sourceId);
 
-    record StoredCapture(String sourceId, String title, String pageId) {}
+    record StoredCapture(String sourceId, String title, String store, String pageId) {}
 }

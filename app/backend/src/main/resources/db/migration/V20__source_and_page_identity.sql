@@ -32,6 +32,8 @@ ALTER TABLE captured_item_by_source RENAME TO captured_item;
 ALTER TABLE meeting ADD COLUMN source_id TEXT;
 ALTER TABLE meeting ADD COLUMN page_store TEXT;
 UPDATE meeting SET source_id = title;
+-- To leave out a page a later meeting was written over, every page is looked up by its ID.
+CREATE INDEX idx_meeting_page ON meeting (page_id);
 
 ALTER TABLE failed_event ADD COLUMN source_id TEXT;
 UPDATE failed_event SET source_id = title;

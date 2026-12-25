@@ -127,13 +127,13 @@ class PipelineConfigurationTest {
 
         Thread.sleep(200);
 
-        verify(captured, never()).storedIn(any());
+        verify(captured, never()).stored();
     }
 
     private void aDeletedNote() {
         when(vault.storeId()).thenReturn("vault");
-        when(captured.storedIn("vault"))
-                .thenReturn(List.of(new CapturedItems.StoredCapture("Deleted", "Retro", "page")));
+        when(captured.stored())
+                .thenReturn(List.of(new CapturedItems.StoredCapture("Deleted", "Retro", "vault", "page")));
         when(vault.deleted("default", Set.of("page"))).thenReturn(Set.of("page"));
     }
 

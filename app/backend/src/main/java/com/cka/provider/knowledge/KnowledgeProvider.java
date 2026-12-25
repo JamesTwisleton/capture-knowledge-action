@@ -29,7 +29,7 @@ public interface KnowledgeProvider extends Provider {
     /**
      * Which product this is, and which folder or space of it: what {@link #store} puts in
      * {@link PageReference#store}. Another product, or another folder, has never held those pages, so not
-     * finding one there says nothing.
+     * finding one there says nothing. Throws if that cannot be told now.
      */
     String storeId();
 

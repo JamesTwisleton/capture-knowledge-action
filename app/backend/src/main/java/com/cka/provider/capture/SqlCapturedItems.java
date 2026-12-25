@@ -61,13 +61,16 @@ public class SqlCapturedItems implements CapturedItems {
     }
 
     @Override
-    public List<StoredCapture> storedIn(String store) {
+    public List<StoredCapture> stored() {
         return jdbc.query(
-                "SELECT source_id, title, page_id FROM captured_item WHERE pipeline_id = ? AND page_store = ?",
-                (row, n) ->
-                        new StoredCapture(row.getString("source_id"), row.getString("title"), row.getString("page_id")),
-                pipelineId,
-                store);
+                "SELECT source_id, title, page_store, page_id FROM captured_item"
+                        + " WHERE pipeline_id = ? AND page_store IS NOT NULL",
+                (row, n) -> new StoredCapture(
+                        row.getString("source_id"),
+                        row.getString("title"),
+                        row.getString("page_store"),
+                        row.getString("page_id")),
+                pipelineId);
     }
 
     @Override

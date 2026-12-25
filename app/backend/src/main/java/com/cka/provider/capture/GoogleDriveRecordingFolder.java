@@ -1,7 +1,6 @@
 package com.cka.provider.capture;
 
 import com.cka.provider.ProviderHealth;
-import com.google.api.client.auth.oauth2.TokenResponseException;
 import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
@@ -164,15 +163,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         }
     }
 
-    /** This ends up in the log, so a refusal leaves out Google's own words: they may quote the token. */
+    /** This ends up in the log, so a refusal by Drive leaves out Google's own words: they may quote the token. */
     private static IllegalStateException failed(String what, IOException e) {
-        if (!(e instanceof HttpResponseException refusal)) {
-            return new IllegalStateException(what, e);
-        }
-        var code = refusal instanceof TokenResponseException token && token.getDetails() != null
-                ? " " + token.getDetails().getError()
-                : "";
-        return new IllegalStateException(what + ": Google answered " + refusal.getStatusCode() + code);
+        return e instanceof HttpResponseException refusal
+                ? new IllegalStateException(what + ": Google answered " + refusal.getStatusCode())
+                : new IllegalStateException(what, e);
     }
 
     /**

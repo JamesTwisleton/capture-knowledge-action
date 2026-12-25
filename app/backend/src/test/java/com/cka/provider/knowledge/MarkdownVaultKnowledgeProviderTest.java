@@ -499,7 +499,7 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
-    @DisplayName("A stored note leaves nothing else in the vault")
+    @DisplayName("A stored note leaves nothing else in the vault but its hidden ID")
     void aStoredNoteLeavesNothingElseInTheVault() throws IOException {
         // The note is written to a temporary file and moved into place, so the vault must hold
         // the note and nothing else — a .cka-writing- file left behind would sit in somebody's
@@ -507,10 +507,12 @@ class MarkdownVaultKnowledgeProviderTest {
         provider().store("default", content("Sprint Refinement 2026-10-07"), SUMMARY);
 
         try (var files = Files.list(vault)) {
-            assertThat(files).singleElement().satisfies(f -> {
-                assertThat(f.getFileName().toString()).isEqualTo("Sprint Refinement 2026-10-07.md");
-                assertThat(f).isNotEmptyFile();
-            });
+            assertThat(files.filter(file -> !file.endsWith(".cka-vault-id")))
+                    .singleElement()
+                    .satisfies(f -> {
+                        assertThat(f.getFileName().toString()).isEqualTo("Sprint Refinement 2026-10-07.md");
+                        assertThat(f).isNotEmptyFile();
+                    });
         }
     }
 

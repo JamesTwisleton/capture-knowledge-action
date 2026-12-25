@@ -112,7 +112,7 @@ class FolderWatcherTest {
         }
 
         @Override
-        public List<StoredCapture> storedIn(String store) {
+        public List<StoredCapture> stored() {
             throw new UnsupportedOperationException();
         }
 
@@ -549,9 +549,12 @@ class FolderWatcherTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
             Retro started 2026/11/08 16:00 GMT | google-drive:Retro started 2026/11/08 16:00 GMT
+            Retro Jun 27, 2026 at 21:43 BST    | google-drive:Retro Jun 27, 2026 at 21:43 BST
             Retro                              | google-drive:retro-folder/Retro
+            Budget 2027-01-01 review           | google-drive:retro-folder/Budget 2027-01-01 review
             """)
-    @DisplayName("A meeting is known by its title if that has a date, and otherwise by its folder as well")
+    @DisplayName(
+            "A meeting is known by its title if that has the date and time Meet adds, and otherwise by its folder as well")
     void whatAMeetingIsKnownBy(String title, String sourceId) {
         folder.put(title + " - Transcript", "Priya: #142 is merged.");
 

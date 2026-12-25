@@ -17,7 +17,7 @@ class GitHubCommentTest {
 
     /** {@code printf 'google-drive:Sprint Refinement' | shasum -a 256} */
     private static final String MARKER =
-            "<!-- cka-source:75b1d443a0ca39845dc086df9cfd2c99b2cd0dd72745a697b28de87e55242fa8 cka-chain:" + CHAIN
+            "<!-- cka-meeting:75b1d443a0ca39845dc086df9cfd2c99b2cd0dd72745a697b28de87e55242fa8 cka-chain:" + CHAIN
                     + " -->";
 
     /** What CKA wrote before T24: {@code printf 'Sprint Refinement' | shasum -a 256} */
@@ -97,6 +97,9 @@ class GitHubCommentTest {
         assertThat(GitHubComment.isAbout(another, GitHubComment.text(meeting))).isFalse();
         assertThat(GitHubComment.isAbout(meeting, OLD_MARKER)).isTrue();
         assertThat(GitHubComment.isAbout(another, OLD_MARKER)).isTrue();
+        // An event from before the upgrade may still be waiting when the new version starts.
+        var waiting = meeting.toBuilder().sourceId("Sprint Refinement").build();
+        assertThat(GitHubComment.isAbout(meeting, GitHubComment.text(waiting))).isTrue();
         assertThat(GitHubComment.isAbout(comment("Retrospective", null), OLD_MARKER))
                 .isFalse();
         assertThat(GitHubComment.isCkas(OLD_MARKER)).isTrue();
