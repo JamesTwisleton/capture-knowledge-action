@@ -24,9 +24,9 @@ A meeting can be judged again in four ways:
 
 1. **You say no in the second the comment is on its way to GitHub.** It is posted, and CKA goes on showing it as
    rejected. CKA asks just before each comment, not during.
-2. **CKA knows a meeting by its title.** Rename the meeting's files, or copy them, and CKA sees a new meeting. It does not
-   know your "no" there, and may post. The other way round, if you delete a note, and a different meeting with exactly that title is
-   captured, a comment you had rejected for the first one waits for you. The same goes for ticket 142 of another
+2. **CKA knows a meeting by its ID or its title.** Rename the files of a meeting in Google Drive, and CKA sees a new meeting.
+   It does not know your "no" there, and may post. The other way round, if a different meeting has exactly the same title, a
+   comment you had rejected for the first one waits for you. The same goes for ticket 142 of another
    tracker, after you change trackers.
 3. **It errs on the side of asking.** Even if you approve that comment the second time, a third capture asks again.
 
