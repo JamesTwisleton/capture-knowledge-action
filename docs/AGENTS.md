@@ -5,6 +5,8 @@ All documentation lives here: the product requirements and the engineering notes
 - [`prd/`](prd/) — the PRD from Section 7 onward, plus the [ticket breakdown](prd/mvp-tickets.md),
   the [demo script](prd/demo-script.md) and the [changelog](prd/changelog.md). Sections 1–6 are
   the repository [`README.md`](../README.md).
+- [`mcp-spec.md`](mcp-spec.md) — what an AI assistant finds in CKA, and what an MCP server needs to be a provider. A test,
+  `McpSpecTest`, writes its schemas and compares its table.
 - [`delivery/`](delivery/) — how it gets built: the agent [playbook](delivery/playbook.md), the
   [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
