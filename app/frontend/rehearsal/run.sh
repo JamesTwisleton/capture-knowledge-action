@@ -7,8 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."   # app/
 
-if [ "${GITHUB_ACTIONS:-}" != true ] || [ -e .env ] || [ -e data ]; then
-  echo "This is for GitHub's CI. It writes made-up keys to app/.env and app/data, so it runs only where neither is there."
+if [ "${GITHUB_ACTIONS:-}" != true ] || [ -e .env ] || [ -e data/secrets ]; then
+  echo "This is for GitHub's CI. It writes made-up keys to app/.env and app/data/secrets, so it runs only where neither is there."
   exit 1
 fi
 

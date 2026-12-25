@@ -7,8 +7,8 @@ check that carries one meeting through all of CKA before the real demo. To remov
 ## The brief
 
 **Purpose.** Each part of CKA has tests, but nothing had ever carried one meeting through all of them. This performs the
-[demo script](../../prd/demo-script.md) on every pull request that changes the code: the whole stack in demo mode, a browser pressing the real
-buttons, and a picture at each beat. If a beat cannot be performed, the check fails and names it.
+[demo script](../../prd/demo-script.md) on every pull request that changes the code: the whole stack in demo mode, a
+browser pressing the real buttons, and a picture at each beat. If a beat cannot be performed, the check fails and names it.
 
 **What is real and what is not**
 
@@ -58,7 +58,7 @@ CKA has no setting for this, and did not get one. Docker gives the services' nam
 trusting that container's certificate and no other. So the back end cannot reach a real one of them, even by mistake.
 Google's library keeps its own list of whom to trust, which a file of the same name replaces.
 
-`run.sh` refuses to start outside GitHub's CI, or where `app/.env` or `app/data` exists.
+`run.sh` refuses to start outside GitHub's CI, or where `app/.env` or `app/data/secrets` exists.
 
 ## Reading order
 
