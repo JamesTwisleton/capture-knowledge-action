@@ -7,7 +7,7 @@ services:
         condition: service_started
     volumes:
       - ./frontend/rehearsal/certificates:/certificates:ro
-    # The image's own command, and the two last settings. Google's library has a list of its own of whom to
+    # The image's own command without its debugger, and with whom to trust. Google's library has a list of its own of whom to
     # trust, in its jar: a file of that name earlier on the class path replaces it.
     command:
       - mvn

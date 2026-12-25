@@ -52,5 +52,4 @@ trap 'docker compose logs --no-color >frontend/test-results/stack.log 2>&1 || tr
 mkdir -p frontend/test-results
 docker compose up -d --build --wait --wait-timeout 600
 
-cd frontend
-npx playwright test --config rehearsal
+(cd frontend && npx playwright test --config rehearsal)

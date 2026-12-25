@@ -1,13 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** The demo script's beats (docs/prd/demo-script.md), in order. Each needs the ones before it. */
 test.describe.configure({ mode: 'serial' });
 
 const STAND_INS = 'http://localhost:4000';
-const APP = '../..'; // app/, from this folder
-const at = (path: string) => new URL(`${APP}/${path}`, import.meta.url).pathname;
+/** A file in app/. */
+const at = (path: string) => join(__dirname, '../..', path);
 const PICTURES = at('frontend/test-results/pictures');
 
 let page: Page;
