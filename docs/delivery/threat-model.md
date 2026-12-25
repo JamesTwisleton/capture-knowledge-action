@@ -11,7 +11,8 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | Transcripts, summaries, meeting titles | Markdown files in `data/vault` | None. Files are deliberately readable by every account on the host (`provider/knowledge/MarkdownVaultKnowledgeProvider.java`) |
 | Meeting titles, prompts, passages quoted from meetings, and the audit table, with the email address of whoever decided | SQLite file in `data/db` | File permissions only |
 | Whole transcripts, on disk until handled. If a step fails, until a person retries or dismisses it, even if the meeting is deleted meanwhile | RabbitMQ messages, then `failed_event` in the database | A password RabbitMQ makes for itself (`scripts/start-broker.sh`). File permissions for the database |
-| Google, LLM, GitHub, identity provider and broker credentials, the laptop account's password, and the assistant key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
+| All of the first two rows again, for 14 days | Backups, in the folder `scripts/backup.sh` is given | Only the account that made them can read them. Not encrypted |
+| Google, LLM, GitHub, identity provider and broker credentials, the laptop account's password, the assistant key and the metrics key | Files in `data/secrets`, or `app/.env` and the back end's environment variables. RabbitMQ's is in a Docker volume | Ignored by git and kept out of images (`backend/.dockerignore:14-18`). Not encrypted |
 
 ## What it sends, and to whom
 
@@ -24,13 +25,14 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 | A viewer | Every meeting's note, which holds its transcript, and what was decided about it and by whom, by email address; every proposal and unmatched mention, with the passage quoted from the meeting; which providers are connected, with the vault's path, the Drive folder, the GitHub repository and the broker's address; titles of meetings not yet stored; titles of meetings a step failed for, and why | `api/MeetingsController.java`; `api/ActionsController.java`; `api/StatusController.java`; `api/UnstoredCapturesController.java`; `api/FailedStepsController.java` |
 | An administrator | Also open tickets' titles and addresses, a private repository's included; summary prompts; where the lines sit, and suggestions with the number of decisions behind them; migration history | `api/WorkItemsController.java`; `api/PromptsController.java`; `api/CalibrationController.java`; `application.yaml` |
 | An assistant with CKA's key, and the company that runs it | Every meeting's note, which holds its transcript and a link to the recording; what CKA proposed and did about each, with the passage quoted from the meeting; unmatched mentions, with theirs; which steps failed and when; titles of meetings with no note; which providers are up. Not sent: error text, paths, other addresses, and which person decided. A key or a name that somebody said in a meeting is in its transcript | `mcp/AssistantTools.java` |
+| Whoever has the metrics key, or an administrator | How many meetings wait, fail and are stored, how long each step takes, tokens used, comments posted, the age of the last backup, which connections work, and the usual numbers about Java and web requests. No title, text, person or ticket | `config/OperatorMetrics.java`; `security/MetricsKey.java` |
 | The identity provider | That a person is signing in to CKA, and when | `security/SecurityConfiguration.java` |
 | GitHub (T13) | Meeting title, date, note location and chain ID. What was said, only if a setting is on | `provider/workitem/CommentPolicy.java`, `GitHubComment.java` |
 | Anthropic or TypeSafe, whichever `CKA_PROVIDER_DECISION` names (T08), or the other one, for a meeting a person sends to it (T17) | Every passage; with each, every ticket's number and title, closed tickets included, and the first 300 characters of each open one's description | `provider/decision/QuestionDecisionProvider.java` |
 
 ## Trust boundaries
 
-1. **Network to CKA.** The API needs sign-in and a role, and `/mcp` needs a shared key, which does not say who is calling. The debug ports need nothing.
+1. **Network to CKA.** The API needs sign-in and a role, and `/mcp` needs a shared key, which does not say who is calling. `/actuator/prometheus` needs an administrator or the metrics key. The debug ports need nothing.
 2. **Meeting to CKA.** Anyone who speaks, or can edit the Drive folder, supplies text that CKA processes.
 3. **Ticket to CKA** (T08, T13). In a public repository, anyone can write that text.
 4. **CKA to its suppliers.** Each receives the data above under its own terms.
@@ -95,7 +97,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 |---|---|---|
 | Can you show who approved what? | Yes, from T26 on. Accepts, rejects, links, dismissals, moved lines and retries of a failure are recorded with the verified address of whoever was signed in, or `local` for the laptop account, which anybody with its password shares. What an assistant did says so, with whose key it used. Older entries carry the one name the installation was set up with. Not recorded: who asked for a meeting to be captured again, who saved a prompt, who dismissed a failure CKA could not read, and sign-ins | No ticket for those |
 | Can the audit record be altered? | Yes, by anyone who can write to the database file | No ticket |
-| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
+| Can you delete a meeting on request? | Not by deleting the note: that makes CKA capture the meeting and send it to Anthropic again (`pipeline/RecaptureDeletedNotes.java`). The Drive files must go first. Backups keep it for up to 14 days more. Titles stay in the logs and the database. The database also keeps the passage behind every proposal, automatic comment and mention of a ticket CKA does not know, up to about 1,000 characters each (`V8__triage.sql`; the last kind is in the audit table too). James chose to keep them (T15, 3A) | **T29** |
 | How long is data kept? | Indefinitely | **T29** |
 | Do participants know? | CKA does nothing to tell them | T28 requires it for the trial; no ticket for the product |
 | Is data encrypted on disk? | Not by CKA. In [the cloud deployment](../google-cloud.md) Google encrypts every disk, with keys it holds | Otherwise the operator |

@@ -45,6 +45,8 @@ resume
 
 scripts/restore.sh --check "$partial"
 mv "$partial" "$archive"
+# For the metric with the time of the last good backup. One that has stopped cannot be told.
+docker exec "$backend" touch /data/db/cka.db.backed-up || echo "The backup is good, but CKA does not know of it." >&2
 # Only after a good one, so that failing backups never delete the last that worked. An hour short of
 # 14 days, so that one is gone on the 14th night and not the 15th. The last * is for one cut off.
 find "$folder" -maxdepth 1 -type f -name 'cka-*T*Z.tar.gz*' -mmin +$((14 * 24 * 60 - 60)) -delete
