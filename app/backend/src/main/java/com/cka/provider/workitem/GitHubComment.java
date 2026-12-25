@@ -7,7 +7,6 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -46,13 +45,15 @@ public final class GitHubComment {
     }
 
     /**
-     * Whether this text ends in the marker of the meeting this comment is about. The chain is ignored, because capturing a
-     * meeting again starts a new one. Its title's hash will do too, from before T24 when nothing else was kept. It does not prove CKA wrote it: a marker can be copied.
+     * Whether this text ends in the marker of the meeting this comment is about. The chain is ignored, because
+     * capturing a meeting again starts a new one. The title's hash will do too: before T24 nothing else was kept.
+     * It does not prove CKA wrote it, because a marker can be copied.
      */
     static boolean isAbout(MeetingComment comment, String text) {
         var marker = MARKER.matcher(text);
         return marker.find()
-                && Set.of(hash(comment.sourceId()), hash(comment.meeting())).contains(marker.group(1));
+                && (marker.group(1).equals(hash(comment.sourceId()))
+                        || marker.group(1).equals(hash(comment.meeting())));
     }
 
     /** Whether CKA wrote this text, about any meeting. T19's reset deletes the comments this accepts. */

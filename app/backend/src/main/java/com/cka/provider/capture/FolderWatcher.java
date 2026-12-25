@@ -151,6 +151,7 @@ public class FolderWatcher implements ContentListener {
                 var content = meeting.read();
                 // One that is not complete is not remembered, so the next poll tries again.
                 if (content.isPresent() && handOn(content.get(), onContent)) {
+                    meeting.handedOn();
                     found++;
                 }
             } catch (Exception e) {

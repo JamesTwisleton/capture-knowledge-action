@@ -100,6 +100,8 @@ class GitHubCommentTest {
         // An event from before the upgrade may still be waiting when the new version starts.
         var waiting = meeting.toBuilder().sourceId("Sprint Refinement").build();
         assertThat(GitHubComment.isAbout(meeting, GitHubComment.text(waiting))).isTrue();
+        assertThat(GitHubComment.isAbout(waiting, OLD_MARKER)).isTrue();
+        assertThat(GitHubComment.isAbout(waiting, GitHubComment.text(meeting))).isFalse();
         assertThat(GitHubComment.isAbout(comment("Retrospective", null), OLD_MARKER))
                 .isFalse();
         assertThat(GitHubComment.isCkas(OLD_MARKER)).isTrue();

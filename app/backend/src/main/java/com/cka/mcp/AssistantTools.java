@@ -212,7 +212,6 @@ class AssistantTools {
                     .filter(page -> page.store() != null)
                     .map(TriageStore.Page::id)
                     .collect(Collectors.toSet());
-            // Without one to ask about, the vault may not exist yet, and reading it would be an error.
             var deleted = ids.isEmpty() ? Set.of() : knowledge.deleted(PipelineConfiguration.PIPELINE_ID, ids);
             var found = here.stream()
                     .filter(page -> page.title().toLowerCase(Locale.ROOT).contains(wanted))

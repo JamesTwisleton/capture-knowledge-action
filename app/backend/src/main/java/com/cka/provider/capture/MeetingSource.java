@@ -35,5 +35,8 @@ public interface MeetingSource extends Provider {
          * be read, which is not the same thing.
          */
         Optional<CapturedContent> read();
+
+        /** Told once {@link #read}'s answer has been handed on, for a source that keeps something until then. */
+        default void handedOn() {}
     }
 }

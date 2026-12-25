@@ -141,7 +141,7 @@ class LaterMigrationTest {
                 .extracting(UnstoredCapture::sourceId)
                 .containsExactly("Just written");
         assertThat(jdbc.queryForMap(
-                        "SELECT captured_at, stored_at, page_store FROM captured_item" + " WHERE title = 'Stored'"))
+                        "SELECT captured_at, stored_at, page_store FROM captured_item WHERE title = 'Stored'"))
                 .hasToString("{captured_at=1000, stored_at=2000, page_store=null}");
         assertThat(jdbc.queryForList("SELECT source_id FROM meeting ORDER BY chain_id", String.class))
                 .containsExactly("Just written", "Captured again", "Captured again");

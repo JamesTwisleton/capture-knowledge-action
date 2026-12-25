@@ -628,6 +628,22 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A meeting that has waited long enough does not wait again because the bus was down")
+    void aFailedHandOffStartsNoNewWait() throws InterruptedException {
+        var patient = watcher(Duration.ofMillis(300));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        Thread.sleep(350);
+
+        patient.pollOnce(_ -> {
+            throw new IllegalStateException("the broker is down");
+        });
+        patient.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
     @DisplayName("Notes that never arrive stop being waited for")
     void notesThatNeverArriveStopBeingWaitedFor() throws InterruptedException {
         var patient = watcher(Duration.ofMillis(300));
