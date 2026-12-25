@@ -12,6 +12,8 @@ import com.google.api.client.testing.http.MockHttpTransport;
 import com.google.api.client.testing.http.MockLowLevelHttpRequest;
 import com.google.api.client.testing.http.MockLowLevelHttpResponse;
 import com.google.api.services.drive.Drive;
+import com.google.auth.http.HttpCredentialsAdapter;
+import com.google.auth.oauth2.UserCredentials;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -88,6 +90,31 @@ class GoogleDriveRecordingFolderTest {
 
         assertThat(folder.checkHealth())
                 .isEqualTo(ProviderHealth.down("cannot reach the Drive folder google-meet: Google answered 401"));
+    }
+
+    @Test
+    @DisplayName("So is a refused sign-in, which Google's library wraps in an exception of its own")
+    void aRefusedSignInIsNotQuoted() throws Exception {
+        answers.put(
+                "/token", new MockLowLevelHttpResponse().setStatusCode(400).setContent("{\"error\": \"1//made-up\"}"));
+        var credentials = UserCredentials.newBuilder()
+                .setClientId("client")
+                .setClientSecret("secret")
+                .setRefreshToken("1//made-up")
+                .setHttpTransportFactory(() -> transport)
+                .build();
+        var signedOut = new GoogleDriveRecordingFolder(
+                new Drive.Builder(transport, GsonFactory.getDefaultInstance(), new HttpCredentialsAdapter(credentials))
+                        .setApplicationName("test")
+                        .build(),
+                "google-meet");
+
+        assertThat(signedOut.checkHealth())
+                .isEqualTo(ProviderHealth.down(
+                        "cannot reach the Drive folder google-meet: Google answered 400 to CKA's sign-in"));
+        assertThatThrownBy(signedOut::list)
+                .hasNoCause()
+                .hasMessage("Could not list the Drive folder google-meet: Google answered 400 to CKA's sign-in");
     }
 
     @Test

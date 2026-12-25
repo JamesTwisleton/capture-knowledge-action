@@ -165,6 +165,8 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         Path partial = null;
         try {
             Files.createDirectories(vault);
+            // Before the note, or a vault that cannot say would gain one more at every retry.
+            var store = storeId();
             note = claimFilename(filenameFor(content.title()));
             var id = UUID.randomUUID().toString();
             partial = writeToTempFile(render(id, pipelineId, content, summary));
@@ -176,7 +178,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
             var written = note;
             note = null;
             return PageReference.builder()
-                    .store(storeId())
+                    .store(store)
                     .id(id)
                     .location(written.toUri().toString())
                     .build();

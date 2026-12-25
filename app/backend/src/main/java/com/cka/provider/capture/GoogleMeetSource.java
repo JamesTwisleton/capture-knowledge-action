@@ -93,6 +93,8 @@ class GoogleMeetSource implements MeetingSource {
                 if (speech == null || speech.summary() == null && stillWaiting(meeting.key())) {
                     return Optional.empty();
                 }
+                // It waits anew if somebody asks for it again.
+                waitingSince.remove(meeting.key());
                 return Optional.of(CapturedContent.builder()
                         .sourceId(sourceId())
                         .sourceUri(meeting.anyFile().uri())

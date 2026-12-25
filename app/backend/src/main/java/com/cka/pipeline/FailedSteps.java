@@ -96,7 +96,7 @@ public class FailedSteps {
 
     /**
      * The source IDs of meetings with a failed step still to be retried or dismissed, if it is the summary, the
-     * note, or the recording of either.
+     * note, or recording what happened.
      */
     public Set<String> unfinishedMeetings() {
         return failed.open(pipelineId).stream()

@@ -605,6 +605,29 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A meeting asked for again waits for its notes again")
+    void askedForAgainItWaitsAgain() throws InterruptedException {
+        var patient = watcher(Duration.ofMillis(300));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        folder.put("Retro - Notes by Gemini", "The team agreed #142 is done.");
+        patient.pollOnce(captured::add);
+        assertThat(captured).hasSize(1);
+        Thread.sleep(350);
+
+        remembered.forget(captured.getFirst().sourceId());
+        folder.unreadable = "Retro - Notes by Gemini";
+        patient.pollOnce(captured::add);
+        assertThat(captured).as("Drive failed once").hasSize(1);
+        folder.unreadable = null;
+        patient.pollOnce(captured::add);
+
+        assertThat(captured)
+                .extracting(CapturedContent::platformSummary)
+                .containsExactly("The team agreed #142 is done.", "The team agreed #142 is done.");
+    }
+
+    @Test
     @DisplayName("Notes that never arrive stop being waited for")
     void notesThatNeverArriveStopBeingWaitedFor() throws InterruptedException {
         var patient = watcher(Duration.ofMillis(300));

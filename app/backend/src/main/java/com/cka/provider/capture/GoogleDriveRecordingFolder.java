@@ -9,9 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -163,11 +165,20 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         }
     }
 
-    /** This ends up in the log, so a refusal by Drive leaves out Google's own words: they may quote the token. */
     private static IllegalStateException failed(String what, IOException e) {
-        return e instanceof HttpResponseException refusal
-                ? new IllegalStateException(what + ": Google answered " + refusal.getStatusCode())
-                : new IllegalStateException(what, e);
+        return refusal(e)
+                .map(refusal -> new IllegalStateException(what + ": " + refusal))
+                .orElseGet(() -> new IllegalStateException(what, e));
+    }
+
+    /**
+     * A refusal in CKA's words, because Google's go to the log and the status page, and may quote the token. One
+     * of the sign-in, such as a refresh token that has been withdrawn, comes wrapped.
+     */
+    private static Optional<String> refusal(Exception e) {
+        return NestedExceptionUtils.getMostSpecificCause(e) instanceof HttpResponseException refused
+                ? Optional.of("Google answered " + refused.getStatusCode() + (refused == e ? "" : " to CKA's sign-in"))
+                : Optional.empty();
     }
 
     /**
@@ -180,11 +191,11 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
         try {
             var folder = drive.files().get(folderId).setFields("id, name").execute();
             return ProviderHealth.up("watching the Drive folder \"" + folder.getName() + "\"");
-        } catch (HttpResponseException e) {
-            return ProviderHealth.down(
-                    "cannot reach the Drive folder " + folderId + ": Google answered " + e.getStatusCode());
         } catch (Exception e) {
-            return ProviderHealth.down("cannot reach the Drive folder " + folderId, e);
+            var what = "cannot reach the Drive folder " + folderId;
+            return refusal(e)
+                    .map(refusal -> ProviderHealth.down(what + ": " + refusal))
+                    .orElseGet(() -> ProviderHealth.down(what, e));
         }
     }
 
