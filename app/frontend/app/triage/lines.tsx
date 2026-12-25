@@ -85,19 +85,19 @@ function places(name: Name, { mention, mentionFloor }: Thresholds) {
 
 /** What the last weeks would have been like. Undefined until the answer is about this very move. */
 function usePreview(name: Name, now: number, to?: number) {
-  const [answer, setAnswer] = useState<{ to: number; preview?: MovePreview; problem?: string }>();
+  const [answer, setAnswer] = useState<{ preview?: MovePreview; problem?: string }>();
   useEffect(() => {
     if (to === undefined) return;
     let wanted = true;
     setAnswer(undefined);
     request<MovePreview>(`/api/thresholds/preview?${name}=${to}`)
-      .then((preview) => wanted && setAnswer({ to, preview }))
-      .catch((e: Error) => wanted && setAnswer({ to, problem: `${e.message} Choose again to ask again.` }));
+      .then((preview) => wanted && setAnswer({ preview }))
+      .catch((e: Error) => wanted && setAnswer({ problem: `${e.message} Choose again to ask again.` }));
     return () => {
       wanted = false;
     };
   }, [name, now, to]);
-  return answer?.to === to ? { ...answer } : {};
+  return to === undefined || !answer ? {} : answer;
 }
 
 function wouldHave(name: Name, { from, to, windowDays, comments, mentions }: MovePreview) {
