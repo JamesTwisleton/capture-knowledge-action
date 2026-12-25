@@ -6,6 +6,10 @@ Tests for [`main/.../provider/capture`](../../../../../../main/java/com/cka/prov
 |---|---|
 | `CaptureContract` | what every source must do. Abstract: each source has a test that extends it |
 | `GoogleMeetSourceContractTest` | the same for Meet, with Google's own client over a made-up Drive |
+| `LocalFolderSourceContractTest` | the same for a folder on this computer |
+| `LocalFolderSourceTest` | files half written, renamed, dropped twice, or links that lead outside |
+| `LocalFolderWiringTest` | selecting `local-folder` watches the configured folder |
+| `WebVttTest` | Zoom's and Teams' ways of writing a VTT transcript |
 | `FolderWatcherTest` | what the watcher and Meet's source decide, over a hand-written `RecordingFolder` |
 | `GeminiNotesTest` | splitting a real notes export into its summary and transcript |
 | `SqlCapturedItemsTest` | the capture record against a real SQLite file of its own |

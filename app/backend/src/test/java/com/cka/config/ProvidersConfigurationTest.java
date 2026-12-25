@@ -2,6 +2,7 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -123,6 +124,22 @@ class ProvidersConfigurationTest {
                                     argThat(kept ->
                                             kept.get("cka.provider.capture").equals("google-drive")),
                                     eq("settings"));
+                });
+    }
+
+    @ParameterizedTest
+    @DisplayName("The settings kept for a meeting name the place it was captured from")
+    @ValueSource(strings = {"google-drive", "local-folder"})
+    void eachSource(String source) {
+        context.withPropertyValues("cka.provider.capture=" + source, "TRANSCRIPTS_PATH=/somewhere")
+                .run(app -> {
+                    providers(app);
+                    verify(versions)
+                            .use(
+                                    any(),
+                                    argThat(kept -> source.equals(kept.get("cka.provider.capture"))
+                                            && "/somewhere".equals(kept.get("cka.capture.local-folder.path"))),
+                                    any());
                 });
     }
 
