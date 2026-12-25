@@ -3,10 +3,16 @@ name: CI
 # Every ticket's acceptance criteria get a test that runs here. Unit tests prove the
 # code; verify-acceptance.sh proves the thing the ticket actually promised.
 
+# Once for each commit of a PR, whatever its base. A branch without a PR gets no run: open a draft.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+
+# A new push to a PR cancels the run for the commit it replaces. Every other run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   formatting:
