@@ -13,6 +13,9 @@ What waits for a person, what failed, how often people agreed to a close, and wh
   refuses a mixture as well.
 - **What the back end last said decides what a card shows.** A failed request proves nothing, because the answer
   may have been carried out, so the page asks again after one.
-- **Ask for `/api/work-items` through [`lib/use-tickets.ts`](../../lib/AGENTS.md).** Each call reads every ticket.
-- The failed cards have no buttons yet: Retry and Dismiss are in PR 71's back end, and go in `ProposalCard`'s
-  `children`. Suggestions and unmatched mentions are part E of T16.
+- **Ask for a ticket's title through [`lib/use-tickets.ts`](../../lib/AGENTS.md).** Each call to `/api/work-items` reads
+  every ticket from the ticket system.
+- **Failed cards keep their place too** (`failed.tsx`), with the buttons from [`Answers`](../../components/AGENTS.md).
+- **Unmatched mentions** (`unmatched.tsx`) read the tickets once, when somebody first wants to choose one, and keep them until the
+  page is left.
+- **Suggestions** (`suggestions.tsx`) send `from` and `to` back exactly as they came, and always show `caution`.
