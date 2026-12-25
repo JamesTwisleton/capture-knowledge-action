@@ -407,7 +407,8 @@ for (const next of ['a later press', 'the keyboard']) {
     state.actions = [action(1), second, COMMENT];
     // A browser may scroll to hide the move, but older ones do not.
     await page.addStyleTag({ content: `* { overflow-anchor: none } [aria-label^="Accept: comment on 160"] { position: absolute; top: ${was.y + (await page.evaluate(() => scrollY))}px; left: ${was.x}px }` });
-    await page.clock.runFor(3_000);
+    // Up to the next answer and no further: the 600 ms that `open` waits are part of the 3 seconds.
+    await page.clock.runFor(2_400);
     await expect(accept).toBeAttached();
     const { x, y } = (await accept.boundingBox())!;
     // Another change straight after does not make the first one old.

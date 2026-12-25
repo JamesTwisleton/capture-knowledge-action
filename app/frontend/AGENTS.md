@@ -41,6 +41,9 @@ check before assuming it still is).
 - `Dockerfile` — dev image running `next dev` as the base image's `node` user (UID 1000).
   `node_modules` and `.next` are named volumes so host copies never shadow the container's.
   Alpine, deliberately: for Node it scans far cleaner than the Debian variants.
+- `Dockerfile.production` — what an organisation runs: the output of `next build`, no source. Its
+  `NEXT_PUBLIC_API_URL` is empty, and fixed when the image is built, because Caddy serves the
+  backend from the same address. So write `${API_URL}/api/…`, and never assume `API_URL` has a host.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

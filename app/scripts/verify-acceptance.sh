@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves the acceptance criteria for T01–T10, T14, T20 and T26 against a real running stack.
-# CI runs this on every push; so can you:
+# CI runs this on every PR; so can you:
 #
 #     ./app/scripts/verify-acceptance.sh        KEEP_UP=1 to leave the stack running
 #                                               (store a password first, to sign in to it)

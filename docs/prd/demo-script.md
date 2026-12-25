@@ -19,9 +19,9 @@ Capture-Knowledge-Action allows you to turn meetings, unstructured documentation
 
 Those actions could be a mention of a ticket during a meeting ending up as a comment on that ticket, or they could be changing a ticket's status, or reassigning it. These are examples: it can be any action you want to configure. And the key thing is that this happens safely, with a human in the loop. Status-changing actions are triaged by a human, and trust is earned over time before the system is ever allowed to act automatically.
 
-There are already pipelines out there that do something like this, that take meeting notes, store them canonically, and turn them into agentic actions. But every existing solution is tightly bound to one vendor's ecosystem. If you're using Atlassian, you pay a hefty fee and Atlassian gives you this functionality, on Atlassian's terms. Change your meeting provider, your knowledge store, or your work item provider, and you're stuck: that's lock-in, you're paying for a managed solution from one provider.
+There are already products that do something like this, and some are good. note1 will comment on a GitHub issue with the words somebody said. Atlassian will suggest changes to your Jira tickets from a Loom recording. If one of those does all you need, use it.
 
-The key differentiator CKA offers is composability and configuration. Want Teams for your meeting recordings, Confluence for your knowledge store, and GitHub for your work item provider? That's entirely possible. Want to use this LLM, another one, or your own self-hosted model? That's your choice too. CKA lets you compose the solution that actually works for your organisation, and it's open source, so you can shape it however works best for you.
+What CKA adds is narrower. It is open source and you run it yourself, and for every change it proposes it keeps the words, the score, the model and the decision. Each piece sits behind an interface, so that Teams, Confluence, Jira or a self-hosted model could be added. Today it works with Google Meet, a folder of Markdown notes, GitHub and Claude.
 
 Let me show you an example.
 
@@ -31,15 +31,15 @@ Let me show you an example.
 
 Here we have a Google Meet meeting summary and transcript, produced automatically by Google Meet.
 
-Something important to note here, and this is important across the whole project, is that you can use any meeting provider, or you could simply have existing documentation, or unstructured notes, any kind of knowledge that can be captured. That's the capture part of Capture-Knowledge-Action.
+Something important to note here, and this is important across the whole project, is that it is designed for other meeting providers too, and for existing documentation or unstructured notes. Today it reads Google Meet. That's the capture part of Capture-Knowledge-Action.
 
 I'm going to drop that recording, with its transcript and summary, into the folder CKA is watching.
 
 ### Setup: capture source, work item provider, trigger phrase
 
-When you set CKA up, you configure your capture source: that could be Google Meet, Teams recordings, or simply a folder containing documents.
+When you set CKA up, you configure your capture source: today that is Google Meet; Teams, or simply a folder of documents, could follow.
 
-You also set up your work item provider: Jira, GitHub, Azure DevOps, whichever you use. As part of that, you set your **candidate pool** — the tickets that are actually in scope and might get mentioned during a meeting.
+You also set up your work item provider: GitHub today, with Jira planned. As part of that, you set your **candidate pool** — the tickets that are actually in scope and might get mentioned during a meeting.
 
 And you set a **trigger phrase**, which you can think of as a wake word: the term that tells CKA an instruction is deliberate. For example, "for the rubber duck" could be your trigger phrase. So in a meeting, someone might say, "for the rubber duck, please close ticket one-two-three," or "for the rubber duck, please assign ticket four-five-six to John." That's what the decision service picks up later.
 
@@ -47,9 +47,9 @@ And you set a **trigger phrase**, which you can think of as a wake word: the ter
 
 When a new piece of content lands in your capture source, this is noticed by the CKA **content listener**. For this example, we're using a simple folder watcher, one implementation of the content listener, polling the folder. It could equally be set up with a webhook. You can see it here, polling — and there, it's found something.
 
-Once the content listener sees new content, it emits a **content-captured event** onto the event bus. This is picked up by the **LLM provider**: this could be your organisation's corporate LLM, an external service, or a private LLM running entirely offline. Google Meet has already given us the transcript, so there's nothing to transcribe — the LLM provider summarises the transcript and Meet's own summary together, using the prompt configured for this meeting type. When it's done, it emits a **content-summarised event**.
+Once the content listener sees new content, it emits a **content-captured event** onto the event bus. This is picked up by the **LLM provider**: that is Claude today, and the design leaves room for others, including one you run yourself. Google Meet has already given us the transcript, so there's nothing to transcribe — the LLM provider summarises the transcript and Meet's own summary together, using the prompt configured for this meeting type. When it's done, it emits a **content-summarised event**.
 
-The **knowledge provider** subscribes to that event and takes care of actually storing it, in whatever format its implementation uses under the hood: an Obsidian-compatible Markdown vault here, but Confluence or otherwise if that's what you've configured. Once it's saved, it emits a **knowledge-stored event**.
+The **knowledge provider** subscribes to that event and takes care of actually storing it, in whatever format its implementation uses under the hood: an Obsidian-compatible Markdown vault here, with Confluence planned. Once it's saved, it emits a **knowledge-stored event**.
 
 Notice that each of those handoffs goes through the event bus. The LLM provider doesn't call the knowledge provider; it announces that it's finished and the knowledge provider picks the work up. That's what lets you swap either one without touching the other.
 
@@ -59,7 +59,7 @@ Here's the note it wrote. Let me open it — you can see the summary, the transc
 
 With your capture source, work item provider, candidate pool and trigger phrase all configured, and knowledge now sitting in the vault, we're ready for the decision service to spring into action.
 
-The decision service listens for the knowledge-stored event. It takes the knowledge and passes it to Jev, a decision-oriented AI, or your LLM of choice, to work out whether any actions need to be taken, based on the knowledge, your configured work items, and your trigger phrase.
+The decision service listens for the knowledge-stored event. It takes the knowledge and passes it to Jev, a decision-oriented AI, or to Claude, to work out whether any actions need to be taken, based on the knowledge, your configured work items, and your trigger phrase.
 
 For example, someone in the meeting says, "I completed ticket one-two-three today," and later, "for the rubber duck, please close ticket seven-eight-nine." That goes to Jev, which determines: was a ticket mentioned, and was any ticket action requested?
 
