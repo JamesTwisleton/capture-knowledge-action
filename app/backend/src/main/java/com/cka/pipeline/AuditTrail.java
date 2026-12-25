@@ -131,6 +131,20 @@ public class AuditTrail {
                 .build());
     }
 
+    /** As {@link #applied}, when a trial kept it from being carried out. */
+    public void heldBack(ActionProposed accepted) {
+        audit.record(about(accepted, AuditStep.HELD_BACK_IN_TRIAL, accepted.action())
+                .detail(describe("Did not carry out", accepted.action()) + ", because the meeting is part of a trial")
+                .build());
+    }
+
+    public void trialSwitched(String pipelineId, boolean on, Decider by) {
+        audit.record(entry(pipelineId, ChainId.next(), AuditStep.TRIAL_MODE_SWITCHED)
+                .detail("Switched trial mode " + (on ? "on" : "off"))
+                .decider(by)
+                .build());
+    }
+
     /** As {@link #applied}, when it could not be carried out. */
     public void failed(ActionProposed accepted, String error) {
         audit.record(about(accepted, AuditStep.ACTION_FAILED, accepted.action())
@@ -247,7 +261,8 @@ public class AuditTrail {
                         .build();
             case ActionProposed e ->
                 about(e, AuditStep.ACTION_PROPOSED, e.action())
-                        .detail(describe("Proposed", e.action()))
+                        .detail(describe("Proposed", e.action())
+                                + (e.heldBack() ? ", which it would have done by itself but for the trial" : ""))
                         .build();
             case ActionApplied e ->
                 about(e, AuditStep.ACTION_APPLIED, e.action())

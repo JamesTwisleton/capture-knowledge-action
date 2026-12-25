@@ -61,11 +61,21 @@ public class TriageStore {
 
     /** @param error what went wrong, or {@code null} unless it failed */
     public void addAction(String pipelineId, UUID chainId, Action action, ActionState state, String error) {
+        addAction(pipelineId, chainId, action, state, error, false);
+    }
+
+    /** @param heldBack whether CKA would have done it by itself, and a trial stopped that */
+    public void addProposal(String pipelineId, UUID chainId, Action action, boolean heldBack) {
+        addAction(pipelineId, chainId, action, ActionState.PENDING, null, heldBack);
+    }
+
+    private void addAction(
+            String pipelineId, UUID chainId, Action action, ActionState state, String error, boolean heldBack) {
         jdbc.update(
                 """
                 INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
-                    provider, model, created_at, state, error)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    provider, model, created_at, state, error, held_back)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (chain_id, work_item_id, type) DO UPDATE SET
                     state = excluded.state, error = NULL, excerpt = excluded.excerpt,
                     confidence = excluded.confidence, threshold = excluded.threshold,
@@ -83,7 +93,8 @@ public class TriageStore {
                 action.decidedBy().model(),
                 now(),
                 state.name(),
-                error);
+                error,
+                heldBack);
     }
 
     /** @param threshold the mention floor its confidence was compared with */
@@ -111,18 +122,20 @@ public class TriageStore {
      * @return whether this call decided it. If not, somebody already had, or there is no such action
      */
     public boolean decide(String pipelineId, long actionId, boolean accept, Decider by, boolean inBulk) {
+        return decide(pipelineId, actionId, accept ? ActionState.ACCEPTED : ActionState.REJECTED, by, inBulk);
+    }
+
+    /** As {@link #decide}, for a proposal that is agreed with and never carried out. */
+    public boolean acceptInTrial(String pipelineId, long actionId, Decider by, boolean inBulk) {
+        return decide(pipelineId, actionId, ActionState.ACCEPTED_IN_TRIAL, by, inBulk);
+    }
+
+    private boolean decide(String pipelineId, long actionId, ActionState state, Decider by, boolean inBulk) {
         return jdbc.update(
                         """
                         UPDATE action SET state = ?, decided_by = ?, decided_by_assistant = ?, decided_at = ?,
                             decided_in_bulk = ?
-                        WHERE pipeline_id = ? AND id = ? AND state = 'PENDING'""",
-                        (accept ? ActionState.ACCEPTED : ActionState.REJECTED).name(),
-                        by.inWords(),
-                        by.isAssistant(),
-                        now(),
-                        inBulk ? 1 : 0,
-                        pipelineId,
-                        actionId)
+                        WHERE pipeline_id = ? AND id = ? AND state = 'PENDING'""", state.name(), by.inWords(), by.isAssistant(), now(), inBulk ? 1 : 0, pipelineId, actionId)
                 > 0;
     }
 
@@ -151,15 +164,17 @@ public class TriageStore {
     /**
      * Adds the comment a person asked for by linking a mention: already accepted, so it was never a proposal.
      *
+     * @param state {@code ACCEPTED}, or {@code ACCEPTED_IN_TRIAL} if it is not to be carried out
      * @return whether it was added. If not, this meeting already has a comment for that ticket, in any state
      */
-    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, Decider by) {
+    public boolean addLinked(
+            String pipelineId, UnmatchedMention mention, String workItemId, ActionState state, Decider by) {
         return jdbc.update(
                         """
                         INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
                             provider, model, created_at, state, decided_by, decided_by_assistant, decided_at,
                             decided_in_bulk)
-                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, ?, 0)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                         ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
                         pipelineId,
                         mention.chainId().toString(),
@@ -170,6 +185,7 @@ public class TriageStore {
                         mention.scoredBy().provider(),
                         mention.scoredBy().model(),
                         now(),
+                        state.name(),
                         by.inWords(),
                         by.isAssistant(),
                         now())

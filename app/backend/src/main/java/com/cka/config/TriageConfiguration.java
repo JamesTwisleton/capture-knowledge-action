@@ -6,14 +6,17 @@ import com.cka.pipeline.CalibrationService;
 import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.Meetings;
 import com.cka.pipeline.TriageService;
+import com.cka.pipeline.Trial;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
+import com.cka.provider.workitem.TrialGate;
 import java.time.Clock;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,7 +41,8 @@ class TriageConfiguration {
             ConfigurationVersions versions,
             CommentPolicy comments,
             Clock clock,
-            TransactionOperations transaction) {
+            TransactionOperations transaction,
+            TrialStore trial) {
         return new TriageService(
                 PipelineConfiguration.PIPELINE_ID,
                 triage,
@@ -46,7 +50,18 @@ class TriageConfiguration {
                 providers,
                 madeAt -> versions.sameTracker(PipelineConfiguration.PIPELINE_ID, madeAt),
                 comments,
-                transaction);
+                transaction,
+                trial);
+    }
+
+    @Bean
+    Trial trial(
+            TrialStore store,
+            TrialGate gate,
+            ObjectProvider<AuditStore> auditStore,
+            Clock clock,
+            TransactionOperations transaction) {
+        return new Trial(PipelineConfiguration.PIPELINE_ID, store, gate, auditTrail(auditStore, clock), transaction);
     }
 
     /** Retries run one at a time, so that "retry all" does not put every meeting to a model at once. */

@@ -1,8 +1,10 @@
 package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.WorkItem;
+import com.cka.provider.triage.TrialStore;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,7 @@ class GitHubLiveTest {
     @Test
     @DisplayName("Lists the issue, comments once when asked twice, and closes it")
     void listsCommentsOnceAndCloses() {
-        var provider = new GitHubWorkItemProvider(API, repository, token);
+        var provider = new GitHubWorkItemProvider(API, repository, token, new TrialGate(mock(TrialStore.class)));
         var meeting = "GitHubLiveTest " + UUID.randomUUID();
         var comment = GitHubCommentTest.comment(meeting, "@octocat `synthetic` -->");
 

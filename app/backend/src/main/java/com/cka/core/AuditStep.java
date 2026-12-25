@@ -38,6 +38,10 @@ public enum AuditStep {
     ACTION_DISMISSED,
     ACTION_APPLIED,
     ACTION_FAILED,
+    /** A person agreed with an action in a trial, so it was not carried out and never will be (T28). */
+    HELD_BACK_IN_TRIAL,
+    /** An administrator switched trial mode on or off. It belongs to no meeting, as the next. */
+    TRIAL_MODE_SWITCHED,
     /** A person moved a mention line (PRD 9.2). It belongs to no meeting, so it is a chain of its own. */
     THRESHOLD_CHANGED;
 

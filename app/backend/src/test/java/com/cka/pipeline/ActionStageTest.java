@@ -46,6 +46,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -118,7 +119,7 @@ class ActionStageTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit,
-                        new TriageRecorder(triage, bus))
+                        new TriageRecorder(triage, mock(TrialStore.class), bus))
                 .start();
     }
 

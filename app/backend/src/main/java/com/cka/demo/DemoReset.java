@@ -14,6 +14,7 @@ import com.cka.provider.eventbus.FailedEvent;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.RabbitEventBus;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import java.time.Clock;
 import java.util.List;
@@ -47,6 +48,7 @@ public class DemoReset {
     private final ObjectProvider<FolderWatcher> watcher;
     private final ObjectProvider<RabbitEventBus> bus;
     private final Clock clock;
+    private final TrialStore trial;
 
     @Value("${cka.vault.path}")
     String vault;
@@ -62,6 +64,10 @@ public class DemoReset {
      * @throws IllegalStateException if a check fails, or GitHub does not do what it was asked
      */
     public synchronized void reset(String repository) {
+        if (trial.isOn()) {
+            throw new IllegalStateException(
+                    "Demo reset refused, and nothing was changed: trial mode is on. Switch it off first.");
+        }
         // Asked once, because the providers can change while CKA runs: the one checked is the one written to.
         var using = providers.current(PIPELINE_ID);
         if (!(using.workItems() instanceof GitHubWorkItemProvider github)) {

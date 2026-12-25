@@ -62,6 +62,15 @@ public class FakeGitHub implements AutoCloseable {
         return url() + ISSUES + "/" + number;
     }
 
+    /** Every request that would change something, whether or not it was allowed. */
+    public List<String> writes() {
+        return requests.stream().filter(request -> !request.startsWith("GET ")).toList();
+    }
+
+    public void forgetRequests() {
+        requests.clear();
+    }
+
     /** Every request from now on gets this answer. */
     void failWith(int status, String body) {
         failWith = status;

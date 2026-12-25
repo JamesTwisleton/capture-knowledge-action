@@ -88,6 +88,7 @@ class SecurityConfiguration {
                         "/api/meetings/{chainId}/chain",
                         "/api/meetings/{chainId}/note",
                         "/api/status",
+                        "/api/trial",
                         "/api/trust",
                         "/api/unmatched-mentions")
                 .hasRole(Role.VIEWER.name())
@@ -97,7 +98,8 @@ class SecurityConfiguration {
                         "/api/actions/reject",
                         "/api/actions/{id}/retry",
                         "/api/captures/unstored/retry",
-                        "/api/failed-steps/{id}/retry")
+                        "/api/failed-steps/{id}/retry",
+                        "/api/trial/meetings/{chainId}/tickets")
                 .hasRole(Role.APPROVER.name())
                 // Settings, and whatever nobody has yet decided an approver may do.
                 .requestMatchers(
@@ -118,7 +120,7 @@ class SecurityConfiguration {
                         "/api/unmatched-mentions/{id}/dismiss",
                         "/api/unmatched-mentions/{id}/link")
                 .hasRole(Role.ADMINISTRATOR.name())
-                .requestMatchers(PUT, "/api/thresholds")
+                .requestMatchers(PUT, "/api/thresholds", "/api/trial")
                 .hasRole(Role.ADMINISTRATOR.name())
                 .anyRequest()
                 .denyAll());

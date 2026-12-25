@@ -12,6 +12,7 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TriageRecorder {
 
     private final TriageStore triage;
+    private final TrialStore trial;
     private final EventBus bus;
 
     public void start() {
@@ -51,6 +53,22 @@ public class TriageRecorder {
                 action);
     }
 
+    /**
+     * Whether nothing may be posted about this meeting, because a trial is on or it was in an earlier one. Puts it
+     * in the trial that is on.
+     *
+     * @param judged whether CKA has finished judging it
+     */
+    public boolean inTrial(KnowledgeStored stored, boolean judged) {
+        if (trial.isOn()) {
+            triage.addMeeting(
+                    stored.pipelineId(), stored.chainId(), stored.knowledge().content());
+            trial.add(stored.pipelineId(), stored.chainId(), judged);
+            return true;
+        }
+        return trial.covers(stored.pipelineId(), stored.knowledge().content().title());
+    }
+
     private void record(PipelineEvent event) {
         var pipeline = event.pipelineId();
         var chain = event.chainId();
@@ -58,7 +76,7 @@ public class TriageRecorder {
             case ContentCaptured e -> triage.addMeeting(pipeline, chain, e.content());
             case ContentSummarised _ -> {} // The note comes next, and is what a person can open.
             case KnowledgeStored e -> triage.addNote(pipeline, chain, e.knowledge());
-            case ActionProposed e -> triage.addAction(pipeline, chain, e.action(), ActionState.PENDING, null);
+            case ActionProposed e -> triage.addProposal(pipeline, chain, e.action(), e.heldBack());
             case ActionApplied e -> triage.addAction(pipeline, chain, e.action(), ActionState.APPLIED, null);
             case ActionFailed e -> triage.addAction(pipeline, chain, e.action(), ActionState.FAILED, e.error());
         }

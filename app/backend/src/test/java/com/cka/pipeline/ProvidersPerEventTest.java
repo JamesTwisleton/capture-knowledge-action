@@ -33,6 +33,7 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -86,7 +87,7 @@ class ProvidersPerEventTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit,
-                        new TriageRecorder(mock(TriageStore.class), bus))
+                        new TriageRecorder(mock(TriageStore.class), mock(TrialStore.class), bus))
                 .start();
     }
 

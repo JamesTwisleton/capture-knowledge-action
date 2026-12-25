@@ -85,11 +85,15 @@ public class ActionStage {
     private void handle(KnowledgeStored stored, UnaryOperator<ProviderSet> choice) {
         ProviderSet used;
         Verdict verdict;
+        boolean inTrial;
         try {
+            // Before too, or a meeting that fails in a trial could be judged again after it, and be posted about.
+            triage.inTrial(stored, false);
             used = choice.apply(providers.current(stored.pipelineId()));
             var judged = judgeInTime(stored, used);
             judged.auditEntries().forEach(Runnable::run);
             verdict = judged.verdict();
+            inTrial = triage.inTrial(stored, true);
         } catch (RuntimeException e) {
             // The bus sets the event aside, so without this entry the chain would simply stop. Logged
             // first, in case the audit store is what failed.
@@ -103,12 +107,14 @@ public class ActionStage {
         }
         // First, so that a meeting cut off twice while posting comments still has its proposals.
         var unpublished = new ArrayList<RuntimeException>();
-        verdict.propose().forEach(action -> publish(proposed(stored, action), action, unpublished));
+        verdict.propose().forEach(action -> publish(proposed(stored, action, false), action, unpublished));
         for (var action : verdict.apply()) {
             // Asked just before each comment, because a person can say no while the meeting is judged again.
             if (triage.turnedDown(stored, action)) {
                 audit.notPostedAgain(stored, action);
-                publish(proposed(stored, action), action, unpublished);
+                publish(proposed(stored, action, false), action, unpublished);
+            } else if (inTrial) {
+                publish(proposed(stored, action, true), action, unpublished);
             } else {
                 publish(apply(stored, action, used.workItems()), action, unpublished);
             }
@@ -345,11 +351,12 @@ public class ActionStage {
     }
 
     /** For a person to decide on, unless this meeting already has one: then the row that is there stays. */
-    private static PipelineEvent proposed(KnowledgeStored stored, Action action) {
+    private static PipelineEvent proposed(KnowledgeStored stored, Action action, boolean heldBack) {
         return ActionProposed.builder()
                 .pipelineId(stored.pipelineId())
                 .chainId(stored.chainId())
                 .action(action)
+                .heldBack(heldBack)
                 .build();
     }
 

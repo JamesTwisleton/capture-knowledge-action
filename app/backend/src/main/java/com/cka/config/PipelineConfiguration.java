@@ -19,6 +19,7 @@ import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import java.time.Clock;
 import java.time.Duration;
@@ -91,6 +92,7 @@ public class PipelineConfiguration {
             SqlThresholds thresholds,
             CommentPolicy comments,
             TriageStore triageStore,
+            TrialStore trial,
             Clock clock,
             FailedSteps failedSteps,
             ObjectProvider<OtherQuestionProvider> other,
@@ -114,7 +116,7 @@ public class PipelineConfiguration {
                 audit.start();
                 log.info("Audit trail listening");
             }
-            var triage = new TriageRecorder(triageStore, bus);
+            var triage = new TriageRecorder(triageStore, trial, bus);
             triage.start();
             // Last stage first, and Capture last. It starts handing meetings on at once, and one
             // published before the next stage has ever listened goes to nobody. Each stage is still

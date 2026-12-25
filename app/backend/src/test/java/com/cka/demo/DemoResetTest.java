@@ -24,8 +24,10 @@ import com.cka.provider.eventbus.FailedEvents;
 import com.cka.provider.eventbus.RabbitEventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import com.cka.provider.workitem.TrialGate;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -390,7 +392,7 @@ class DemoResetTest {
     @DisplayName("A provider changed during a reset is not used: the one that was checked does all of it")
     void keepsTheProviderItChecked() {
         needsRepair();
-        var real = new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_synthetic");
+        var real = new GitHubWorkItemProvider(github.url(), "acme/shop", "github_pat_synthetic", new TrialGate(trial));
         var answers = Stream.concat(Stream.of(provider()), Stream.generate(() -> real))
                 .iterator();
         var reset = demoReset(_ -> using(answers.next()), folders.vault());
@@ -407,7 +409,8 @@ class DemoResetTest {
     @ValueSource(strings = {"acme/shop", "cka-demo/shop", "acme/not-cka-demo", "acme/cka-demolition"})
     @DisplayName("A repository not named as a demo is refused without a request, even if it is the one configured")
     void refusesARepositoryNotNamedAsADemo(String configured) {
-        var provider = new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic");
+        var provider =
+                new GitHubWorkItemProvider(github.url(), configured, "github_pat_synthetic", new TrialGate(trial));
 
         assertThatThrownBy(() -> demoReset(provider, folders.vault()).reset(configured))
                 .hasMessageContaining("is not named cka-demo");
@@ -561,6 +564,8 @@ class DemoResetTest {
         return reset;
     }
 
+    private final TrialStore trial = mock(TrialStore.class);
+
     private DemoReset withItsPauses(PipelineProviders providers, Path vault) {
         var beans = new StaticListableBeanFactory(Map.of("watcher", watcher, "bus", bus));
         var reset = new DemoReset(
@@ -571,7 +576,8 @@ class DemoResetTest {
                 failed,
                 beans.getBeanProvider(FolderWatcher.class),
                 beans.getBeanProvider(RabbitEventBus.class),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                trial);
         reset.vault = vault.toString();
         return reset;
     }
@@ -585,7 +591,7 @@ class DemoResetTest {
     }
 
     private GitHubWorkItemProvider provider() {
-        return new GitHubWorkItemProvider(github.url(), REPOSITORY, "github_pat_synthetic");
+        return new GitHubWorkItemProvider(github.url(), REPOSITORY, "github_pat_synthetic", new TrialGate(trial));
     }
 
     private static List<String> startingState() {

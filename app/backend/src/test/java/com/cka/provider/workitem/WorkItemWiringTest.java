@@ -1,6 +1,7 @@
 package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.Knowledge;
@@ -8,6 +9,7 @@ import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.provider.triage.TrialStore;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
@@ -46,7 +48,7 @@ class WorkItemWiringTest {
                 var theirs = new FakeGitHub()) {
             ours.addIssue(1, "Ours");
             theirs.addIssue(1, "Theirs");
-            var factory = new GitHubConfiguration().gitHub();
+            var factory = new GitHubConfiguration().gitHub(new TrialGate(mock(TrialStore.class)));
             var first = factory.create().apply(settings(ours, "our-token"));
             var second = factory.create().apply(settings(theirs, "their-token"));
 

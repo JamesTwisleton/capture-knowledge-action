@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -42,7 +43,8 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     private final GitHubIssueMapper mapper;
     private final RestClient github;
 
-    public GitHubWorkItemProvider(String apiUrl, String repository, String token) {
+    /** @param trial sees every request, the demo's too, and can refuse it */
+    public GitHubWorkItemProvider(String apiUrl, String repository, String token, ClientHttpRequestInterceptor trial) {
         require(repository.matches("[\\w.-]+/[\\w.-]+"), "GITHUB_ISSUES_REPOSITORY", "owner/name");
         // Checked here because the JDK's client quotes an invalid header value in its exception.
         require(token.matches("[!-~]+"), "GITHUB_ISSUES_TOKEN", "a fine-grained token");
@@ -55,6 +57,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
         http.setReadTimeout(Duration.ofSeconds(30));
         this.github = RestClient.builder()
                 .requestFactory(http)
+                .requestInterceptor(trial)
                 .defaultHeaders(headers -> headers.setBearerAuth(token))
                 .defaultHeader("X-GitHub-Api-Version", "2026-03-10")
                 // Not only 4xx and 5xx: a renamed repository answers 301, and a comment posted to

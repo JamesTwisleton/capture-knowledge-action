@@ -10,5 +10,7 @@ public enum ActionState {
     FAILED,
     REJECTED,
     /** It failed, and a person said to stop trying. */
-    DISMISSED
+    DISMISSED,
+    /** A person agreed with it in a trial (T28). Nothing was done to the ticket, and nothing will be. */
+    ACCEPTED_IN_TRIAL
 }

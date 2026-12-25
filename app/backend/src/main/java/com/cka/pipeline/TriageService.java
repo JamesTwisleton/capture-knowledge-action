@@ -11,6 +11,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -55,6 +56,7 @@ public class TriageService {
 
     private final CommentPolicy comments;
     private final TransactionOperations transaction;
+    private final TrialStore trial;
 
     /** Newest first. @param state only these, or {@code null} for all */
     public List<TriagedAction> actions(ActionState state, int limit) {
@@ -63,7 +65,8 @@ public class TriageService {
 
     /**
      * Accepts these and carries them out, each one before the next is accepted. So if CKA stops, those
-     * it had not reached still wait. One that somebody had already decided is left alone.
+     * it had not reached still wait. One that somebody had already decided is left alone. One about a meeting
+     * in a trial is only recorded.
      *
      * @return these actions as they now stand
      */
@@ -75,9 +78,12 @@ public class TriageService {
         var tracker = requireTracker();
         var actions = named(ids, true);
         actions.forEach(action -> requireAPersonUnlessComment(action, by));
-        actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(this::requireSameTracker);
+        actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(action -> {
+            requireSameTracker(action);
+            requireNoTrialUnlessItsOwn(action.meetingTitle());
+        });
         for (var action : actions) {
-            if (decide(action, true, by, actions.size() > 1)) {
+            if (decide(action, true, by, actions.size() > 1) && !inTrial(action.meetingTitle())) {
                 carryOut(action, tracker);
             }
         }
@@ -118,6 +124,7 @@ public class TriageService {
         if (triage.pageLocation(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
+        requireNoTrialUnlessItsOwn(mention.meetingTitle());
         requireOpenTicket(workItemId, tracker);
         var comment = transaction.execute(_ -> saveLink(mention, workItemId, by));
         if (comment != null) {
@@ -161,6 +168,12 @@ public class TriageService {
             requireAPersonUnlessComment(action, by);
             if (action.state() == ActionState.FAILED) {
                 requireSameTracker(action);
+                requireNoTrialUnlessItsOwn(action.meetingTitle());
+                if (inTrial(action.meetingTitle())) {
+                    throw new Refused(
+                            Refused.Why.CONFLICT,
+                            "This meeting is part of a trial, so CKA never posts about it. Dismiss this instead");
+                }
             }
             if (!triage.retry(pipelineId, id)) {
                 return null;
@@ -245,6 +258,20 @@ public class TriageService {
         }
     }
 
+    private boolean inTrial(String meetingTitle) {
+        return trial.covers(pipelineId, meetingTitle);
+    }
+
+    /** Refused and not only recorded, so that what waited before a trial can still be done after it. */
+    private void requireNoTrialUnlessItsOwn(String meetingTitle) {
+        if (trial.isOn() && !inTrial(meetingTitle)) {
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "Trial mode is on, so CKA changes no ticket. This is from before the trial, and can be done"
+                            + " when an administrator has switched trial mode off");
+        }
+    }
+
     private void requireAudit() {
         if (audit == null) {
             throw new Refused(Refused.Why.NOT_CONFIGURED, "Nothing can be decided while CKA_PROVIDER_AUDIT is none");
@@ -281,8 +308,13 @@ public class TriageService {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, by);
-        var added = triage.addLinked(pipelineId, mention, workItemId, by);
+        var inTrial = inTrial(mention.meetingTitle());
+        var added = triage.addLinked(
+                pipelineId, mention, workItemId, inTrial ? ActionState.ACCEPTED_IN_TRIAL : ActionState.ACCEPTED, by);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
+        if (added && inTrial) {
+            audit.heldBack(proposal(comment));
+        }
         if (!sameTracker.test(comment.createdAt())) {
             // Thrown inside the transaction, so the mention stays open.
             throw new Refused(
@@ -296,7 +328,7 @@ public class TriageService {
         }
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
-            case APPLIED -> null;
+            case APPLIED, ACCEPTED_IN_TRIAL -> null;
             // Thrown inside the transaction, so the mention stays open.
             case PENDING ->
                 throw new Refused(
@@ -326,9 +358,15 @@ public class TriageService {
     /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
     private boolean decide(TriagedAction action, boolean accept, Decider by, boolean inBulk) {
         return transaction.execute(_ -> {
-            var decided = triage.decide(pipelineId, action.id(), accept, by, inBulk);
+            var heldBack = accept && inTrial(action.meetingTitle());
+            var decided = heldBack
+                    ? triage.acceptInTrial(pipelineId, action.id(), by, inBulk)
+                    : triage.decide(pipelineId, action.id(), accept, by, inBulk);
             if (decided && accept) {
                 audit.accepted(proposal(action), by);
+                if (heldBack) {
+                    audit.heldBack(proposal(action));
+                }
             } else if (decided) {
                 audit.rejected(proposal(action), by);
             }

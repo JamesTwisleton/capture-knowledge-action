@@ -57,7 +57,8 @@ class ActingTools {
             name = "approve_comment",
             description = "Approves one comment CKA proposed, and posts it on the ticket. The state in the answer says"
                     + " how that went: APPLIED means it is there, FAILED or DISMISSED that it may not be,"
-                    + " ACCEPTED that it is on its way, and REJECTED that it was not posted. It does not approve a"
+                    + " ACCEPTED that it is on its way, REJECTED that it was not posted, and"
+                    + " ACCEPTED_IN_TRIAL that a trial kept it from being posted, for good. It does not approve a"
                     + " close: only a person can, on CKA's triage page." + ONLY_WHEN_ASKED + QUOTED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))

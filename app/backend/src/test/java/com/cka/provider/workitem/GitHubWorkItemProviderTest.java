@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import com.cka.provider.triage.TrialStore;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -34,13 +36,15 @@ class GitHubWorkItemProviderTest {
 
     private static final String TOKEN = "github_pat_synthetic";
 
+    private final TrialStore trial = mock(TrialStore.class);
+    private final TrialGate gate = new TrialGate(trial);
     private FakeGitHub github;
     private GitHubWorkItemProvider provider;
 
     @BeforeEach
     void start() throws Exception {
         github = new FakeGitHub();
-        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN);
+        provider = new GitHubWorkItemProvider(github.url(), "acme/shop", TOKEN, gate);
     }
 
     @AfterEach
@@ -391,7 +395,7 @@ class GitHubWorkItemProviderTest {
     @ValueSource(strings = {"github_pat_\nsecret", "github_pat_\u2013secret", "github_pat_ secret"})
     @DisplayName("A token with a line break, a pasted dash or a space is refused at startup, unrepeated")
     void aBrokenTokenIsRefusedWithoutBeingRepeated(String token) {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", token, gate))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN")
                 .hasMessageNotContaining("secret");
     }
@@ -399,9 +403,9 @@ class GitHubWorkItemProviderTest {
     @Test
     @DisplayName("A missing token or repository stops startup and names the variable to set")
     void missingSettingsNameTheVariable() {
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", ""))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "acme/shop", "", gate))
                 .hasMessageContaining("GITHUB_ISSUES_TOKEN");
-        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN))
+        assertThatThrownBy(() -> new GitHubWorkItemProvider(github.url(), "shop", TOKEN, gate))
                 .hasMessageContaining("GITHUB_ISSUES_REPOSITORY");
     }
 

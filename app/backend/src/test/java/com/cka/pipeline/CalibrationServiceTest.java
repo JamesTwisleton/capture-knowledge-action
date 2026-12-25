@@ -19,6 +19,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.SqlThresholds.Line;
 import com.cka.provider.triage.TriageStore;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -325,7 +326,8 @@ class CalibrationServiceTest {
                         _ -> new ProviderSet(null, null, null, mock(WorkItemProvider.class)),
                         _ -> true,
                         new CommentPolicy(true),
-                        transaction)
+                        transaction,
+                        mock(TrialStore.class))
                 .accept(List.of(jdbc.queryForObject("SELECT max(id) FROM action", Long.class)), "Sam");
 
         for (var look = 0; look < 3; look++) {

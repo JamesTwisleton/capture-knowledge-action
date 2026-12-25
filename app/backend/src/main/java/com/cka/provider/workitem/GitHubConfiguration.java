@@ -8,12 +8,13 @@ import org.springframework.context.annotation.Configuration;
 class GitHubConfiguration {
 
     @Bean
-    ProviderFactory<WorkItemProvider> gitHub() {
+    ProviderFactory<WorkItemProvider> gitHub(TrialGate trial) {
         return new ProviderFactory<>(
                 "github",
                 settings -> new GitHubWorkItemProvider(
                         settings.getRequiredProperty("cka.workitem.github.api-url"),
                         settings.getRequiredProperty("cka.workitem.github.repository"),
-                        settings.getRequiredProperty("cka.workitem.github.token")));
+                        settings.getRequiredProperty("cka.workitem.github.token"),
+                        trial));
     }
 }

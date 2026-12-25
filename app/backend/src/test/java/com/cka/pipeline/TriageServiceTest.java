@@ -36,6 +36,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
+import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -1164,7 +1165,8 @@ class TriageServiceTest {
                 _ -> new ProviderSet(null, null, null, workItems.get()),
                 sameTracker,
                 new CommentPolicy(true),
-                transaction);
+                transaction,
+                mock(TrialStore.class));
     }
 
     private void propose(ActionType type, String ticket) {

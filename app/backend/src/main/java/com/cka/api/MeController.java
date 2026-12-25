@@ -1,5 +1,6 @@
 package com.cka.api;
 
+import com.cka.provider.triage.TrialStore;
 import com.cka.security.Role;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
@@ -24,6 +25,7 @@ class MeController {
     private final RequestMappingHandlerMapping requestMappingHandlerMapping;
 
     private final WebInvocationPrivilegeEvaluator access;
+    private final TrialStore trial;
 
     @GetMapping("/api/me")
     Me me(Principal person, HttpServletRequest request, CsrfToken csrf) {
@@ -31,7 +33,7 @@ class MeController {
                 .filter(role -> request.isUserInRole(role.name()))
                 .reduce((lower, higher) -> higher)
                 .orElse(null);
-        return new Me(person.getName(), highest, mayAsk(), csrf.getToken());
+        return new Me(person.getName(), highest, mayAsk(), csrf.getToken(), trial.isOn());
     }
 
     /** Asked of the list in {@code SecurityConfiguration}, so that no other list of who may do what is needed. */
@@ -51,6 +53,7 @@ class MeController {
      * @param role null for somebody signed in whom no administrator has named
      * @param may each request that will not be refused for want of a role, such as {@code POST /api/actions/{id}/retry}
      * @param csrfToken to send back as {@code X-CSRF-TOKEN} with every change
+     * @param trialMode whether CKA changes no ticket now. Here, because every page asks this
      */
-    record Me(String name, Role role, List<String> may, String csrfToken) {}
+    record Me(String name, Role role, List<String> may, String csrfToken, boolean trialMode) {}
 }
