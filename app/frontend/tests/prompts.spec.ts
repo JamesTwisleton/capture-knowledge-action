@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import type { Prompt } from '../lib/api';
-import { open, signedInAs } from './people';
+import { open, seen, signedInAs } from './people';
 
 const BACK_END = 'http://localhost:8180';
 const EXAMPLES: Prompt[] = JSON.parse(readFileSync('../backend/src/test/resources/api/prompts.json', 'utf8'));
@@ -118,7 +118,7 @@ test('the editor and what became of it are on the screen, however long the promp
   await expect(card(page).getByRole('status')).toContainText('Saved as version 4.');
   await expect(card(page).getByText('- mine 59')).toBeVisible(); // The longer text is there.
   await page.clock.runFor(100);
-  await expect(card(page).getByRole('status')).toBeInViewport();
+  await expect.poll(() => seen(card(page).getByRole('status'))).toBe(true);
 
   // A new one gets a card of its own, which must not push the answer away.
   await page.clock.runFor(600);
@@ -130,7 +130,7 @@ test('the editor and what became of it are on the screen, however long the promp
   await expect(card(page, 'Retro')).toBeVisible();
   await page.clock.runFor(100);
   await expect(another(page).getByRole('status')).toContainText('Saved.');
-  await expect(another(page).getByRole('status')).toBeInViewport();
+  await expect.poll(() => seen(another(page).getByRole('status'))).toBe(true);
 });
 
 test('“Saved” goes once somebody else has saved a newer one', async ({ page }) => {
