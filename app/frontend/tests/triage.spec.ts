@@ -104,7 +104,7 @@ test('a comment held back by the limit says so', async ({ page }) => {
   await open(page, '/triage');
   const comment = card(page, 'Comment on ticket 149');
   const why =
-    'CKA is 95.5% sure this ticket was discussed. It comments by itself from 90%, but this meeting had used up its automatic comments.';
+    'CKA is 95.5% sure this ticket was discussed. It comments by itself from 90%, but it held this one back for a person.';
   await expect(comment).toContainText(why);
   await comment.getByRole('button', { name: 'Accept' }).click();
   await expect(comment.getByRole('status')).toHaveText(/^Comment posted/);

@@ -78,7 +78,7 @@ function why({ type, confidence, threshold, decidedBy }: Action, waited: boolean
     return `Somebody said the trigger phrase with this ticket's number, and CKA is ${sure} sure they asked to close it. A person always decides that.`;
   }
   const line = `CKA is ${sure} sure this ticket was discussed. It comments by itself from ${percent.format(threshold)}`;
-  if (confidence >= threshold && waited) return `${line}, but this meeting had used up its automatic comments.`;
+  if (confidence >= threshold && waited) return `${line}, but it held this one back for a person.`;
   if (confidence < threshold || !decidedBy) return `${line}.`;
   // It was held back like that, or a person linked a passage to this ticket. The back end does not say which.
   return `CKA's score for it was ${sure}.`;

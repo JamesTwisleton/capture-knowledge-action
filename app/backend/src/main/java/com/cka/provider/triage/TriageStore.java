@@ -215,22 +215,21 @@ public class TriageStore {
 
     /**
      * Whether somebody rejected this action on this meeting, or gave it up after it failed. A meeting captured
-     * again has a new chain, so an earlier one with its source and title counts too.
+     * again has a new chain, and perhaps another source, so its title is what tells: no two share one.
      */
-    public boolean turnedDown(String pipelineId, UUID chainId, CapturedContent content, Action action) {
+    public boolean turnedDown(String pipelineId, UUID chainId, String title, Action action) {
         return jdbc.queryForObject(
                 """
                 SELECT EXISTS (SELECT 1 FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
                     WHERE a.pipeline_id = ? AND a.work_item_id = ? AND a.type = ?
                         AND a.state IN ('REJECTED', 'DISMISSED')
-                        AND (a.chain_id = ? OR (m.source_uri = ? AND m.title = ?)))""",
+                        AND (a.chain_id = ? OR m.title = ?))""",
                 Boolean.class,
                 pipelineId,
                 action.workItemId(),
                 action.type().name(),
                 chainId.toString(),
-                content.sourceUri(),
-                content.title());
+                title);
     }
 
     /** Where this meeting's notes are, or empty if CKA could not record it. */

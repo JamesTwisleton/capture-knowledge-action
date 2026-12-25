@@ -49,7 +49,7 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
   uses its place, because it may have been posted before the error.
 - **A comment somebody rejected, or gave up after it failed, is never posted automatically for that meeting**, however it
   comes to be judged again. `ActionStage` asks just before each comment and proposes it instead. The row that is there
-  wins, so a person is asked again only when the meeting was captured again.
+  wins, so a person is asked again only when the meeting was captured again. It still uses one of the ten places.
 - **Below the mention floor is not a mention.** Without it, one question per ticket proposes a
   comment on every ticket in the repository. What was ignored is one audit entry per meeting.
 - **Check 2 is code.** `TriggerPhrase` finds the phrase and the id in one sentence before a model is

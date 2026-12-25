@@ -21,14 +21,19 @@ A meeting can be judged again in four ways:
 
 **What could go wrong**
 
-1. **You say no in the second the comment is on its way to GitHub.** It is posted. CKA asks just before each comment,
-   not during.
-2. **A new recording with the same file and the same title counts as the same meeting.** Its comment then waits for you
-   instead of being posted.
+1. **You say no in the second the comment is on its way to GitHub.** It is posted, and CKA goes on showing it as
+   rejected. CKA asks just before each comment, not during.
+2. **CKA knows a meeting by its title.** If you delete a note, and a different meeting with exactly that title is
+   captured, a comment you had rejected for the first one waits for you. The same goes for ticket 142 of another
+   tracker, after you change trackers.
+3. **It errs on the side of asking.** Even if you approve that comment the second time, a third capture asks again.
 
 **What proves it.** `aNoHolds` rejects a comment and judges the meeting again in each of the four ways.
 `whatCountsAsANo` checks that nothing else counts as a no. `aNoGivenMeanwhileCounts` says no while the meeting's other
-comments are being posted. `anUnreadableNoStopsTheComment` checks that when the database cannot answer, nothing is posted.
+comments are being posted. `anUnreadableNoStopsTheComment` checks that a comment is not posted if CKA cannot read whether you had said no.
+
+**What the reviewers found.** The first version also compared where the recording came from. That can change between two
+captures, for example when the recording arrives after the transcript, and your "no" was then lost.
 
 **For you to decide.** After you delete a note, should CKA ask again about a comment you had rejected? *Suggested: yes,
 as built. You asked for the meeting to be done again, and nothing is posted unless you say so.*

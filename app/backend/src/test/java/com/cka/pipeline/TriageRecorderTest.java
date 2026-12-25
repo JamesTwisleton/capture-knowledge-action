@@ -139,32 +139,27 @@ class TriageRecorderTest {
         triage.decide("default", 3, true, Decider.human("Sam"), false);
         triage.dismiss("default", 5);
         triage.decide("default", 6, false, Decider.human("Sam"), false);
-        var meeting = captured(REFINEMENT, "Refinement").content();
 
         assertThat(List.of("1", "2", "3", "4", "5"))
-                .filteredOn(ticket -> turnedDown("default", REFINEMENT, meeting, ticket))
+                .filteredOn(ticket -> turnedDown("default", REFINEMENT, "Refinement", ticket))
                 .containsExactly("2", "5");
-        var again = ChainId.next();
-        assertThat(turnedDown("default", again, meeting, "2"))
+        assertThat(turnedDown("default", ChainId.next(), "Refinement", "2"))
                 .as("captured again")
                 .isTrue();
-        assertThat(turnedDown("default", again, captured(again, "Planning").content(), "2"))
+        assertThat(turnedDown("default", ChainId.next(), "Planning", "2"))
                 .as("another meeting")
                 .isFalse();
-        assertThat(turnedDown("default", again, new CapturedContent("x", meeting.title(), "x", "x", null), "2"))
-                .as("another meeting with that title")
-                .isFalse();
-        assertThat(turnedDown("team-b", REFINEMENT, meeting, "2"))
+        assertThat(turnedDown("team-b", REFINEMENT, "Refinement", "2"))
                 .as("another pipeline")
                 .isFalse();
 
         // Its row can be missing, because the event that adds it can fail.
         jdbc.update("DELETE FROM meeting");
-        assertThat(turnedDown("default", REFINEMENT, meeting, "2")).isTrue();
+        assertThat(turnedDown("default", REFINEMENT, "Refinement", "2")).isTrue();
     }
 
-    private boolean turnedDown(String pipeline, UUID chainId, CapturedContent meeting, String ticket) {
-        return triage.turnedDown(pipeline, chainId, meeting, action(ActionType.COMMENT, ticket, "x", 0.95));
+    private boolean turnedDown(String pipeline, UUID chainId, String title, String ticket) {
+        return triage.turnedDown(pipeline, chainId, title, action(ActionType.COMMENT, ticket, "x", 0.95));
     }
 
     @Test

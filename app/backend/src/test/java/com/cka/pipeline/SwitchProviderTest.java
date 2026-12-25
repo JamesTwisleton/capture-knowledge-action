@@ -203,9 +203,9 @@ class SwitchProviderTest {
                 keepAsFailed(meeting, new DecisionFailedException("the LLM is down", null));
                 steps.switchProvider(failedStep(meeting.chainId()).orElseThrow().id(), "Sam");
             }
-            // Captured again, so the same content under a new chain.
+            // Captured again: a new chain and, if its recording has arrived since, another source.
             case AFTER_ITS_NOTE_WAS_DELETED -> {
-                again = new KnowledgeStored(meeting.pipelineId(), ChainId.next(), meeting.knowledge());
+                again = stored(meeting.knowledge().content().title(), "memory://recording");
                 bus.publish(again);
             }
         }
@@ -215,7 +215,6 @@ class SwitchProviderTest {
                 .extracting(AuditEntry::detail)
                 .contains("Did not comment on 142, because somebody had already turned that down for this meeting");
         verify(tracker, never()).comment(any(), any());
-        assertThat(commentOn(meeting.chainId())).isEqualTo(triage.find(proposal.id()));
         assertThat(triage.find(proposal.id()).state()).isEqualTo(ActionState.REJECTED);
         // A new capture may ask again, but only ask.
         assertThat(commentOn(again.chainId()).state())
@@ -259,6 +258,10 @@ class SwitchProviderTest {
     }
 
     private static KnowledgeStored stored(String title) {
+        return stored(title, "memory://" + title);
+    }
+
+    private static KnowledgeStored stored(String title, String source) {
         return KnowledgeStored.builder()
                 .pipelineId("default")
                 .chainId(ChainId.next())
@@ -267,7 +270,7 @@ class SwitchProviderTest {
                         .content(CapturedContent.builder()
                                 .title(title)
                                 .contentType("Unknown")
-                                .sourceUri("memory://" + title)
+                                .sourceUri(source)
                                 .transcript("Tom: the login bug is fixed.")
                                 .build())
                         .summary(Summary.builder()

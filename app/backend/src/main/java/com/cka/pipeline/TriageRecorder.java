@@ -45,7 +45,10 @@ public class TriageRecorder {
     /** Whether a person's "no" stands in the way. Throws if that cannot be read, so that nothing is posted. */
     public boolean turnedDown(KnowledgeStored stored, Action action) {
         return triage.turnedDown(
-                stored.pipelineId(), stored.chainId(), stored.knowledge().content(), action);
+                stored.pipelineId(),
+                stored.chainId(),
+                stored.knowledge().content().title(),
+                action);
     }
 
     private void record(PipelineEvent event) {
