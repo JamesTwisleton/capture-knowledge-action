@@ -2,6 +2,7 @@ package com.cka.pipeline;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
+import com.cka.core.Decider;
 import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
@@ -29,6 +30,9 @@ import org.springframework.transaction.support.TransactionOperations;
  * that call. So of two clicks one decides, and if CKA stops halfway the action is still
  * {@code ACCEPTED} when it starts again. {@link #failInterrupted} then says so, and tries nothing:
  * the change may have arrived.
+ *
+ * <p>Each method takes the name of a person who is signed in, or a {@link Decider}, which can be an
+ * assistant. What an assistant may not do is refused here, whichever tool asks (T18, 1A).
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -64,11 +68,16 @@ public class TriageService {
      * @return these actions as they now stand
      */
     public List<TriagedAction> accept(List<Long> ids, String person) {
+        return accept(ids, Decider.human(person));
+    }
+
+    public List<TriagedAction> accept(List<Long> ids, Decider by) {
         var tracker = requireTracker();
         var actions = named(ids, true);
+        actions.forEach(action -> requireAPersonUnlessComment(action, by));
         actions.stream().filter(action -> action.state() == ActionState.PENDING).forEach(this::requireSameTracker);
         for (var action : actions) {
-            if (decide(action, true, person, actions.size() > 1)) {
+            if (decide(action, true, by, actions.size() > 1)) {
                 carryOut(action, tracker);
             }
         }
@@ -77,8 +86,12 @@ public class TriageService {
 
     /** As {@link #accept}, and nothing is done to any ticket. */
     public List<TriagedAction> reject(List<Long> ids, String person) {
+        return reject(ids, Decider.human(person));
+    }
+
+    public List<TriagedAction> reject(List<Long> ids, Decider by) {
         var actions = named(ids, false);
-        actions.forEach(action -> decide(action, false, person, actions.size() > 1));
+        actions.forEach(action -> decide(action, false, by, actions.size() > 1));
         return asTheyNowStand(actions);
     }
 
@@ -91,6 +104,10 @@ public class TriageService {
      * @return the mention as it now stands, unchanged if somebody had already resolved it
      */
     public UnmatchedMention link(long mentionId, String workItemId, String person) {
+        return link(mentionId, workItemId, Decider.human(person));
+    }
+
+    public UnmatchedMention link(long mentionId, String workItemId, Decider by) {
         var tracker = requireTracker();
         requireAudit();
         var mention = findMention(mentionId);
@@ -102,7 +119,7 @@ public class TriageService {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
         requireOpenTicket(workItemId, tracker);
-        var comment = transaction.execute(_ -> saveLink(mention, workItemId, person));
+        var comment = transaction.execute(_ -> saveLink(mention, workItemId, by));
         if (comment != null) {
             carryOut(comment, tracker);
         }
@@ -111,11 +128,15 @@ public class TriageService {
 
     /** Says an unmatched mention meant no ticket. @return as for {@link #link} */
     public UnmatchedMention dismiss(long mentionId, String person) {
+        return dismiss(mentionId, Decider.human(person));
+    }
+
+    public UnmatchedMention dismiss(long mentionId, Decider by) {
         requireAudit();
         var mention = findMention(mentionId);
         transaction.executeWithoutResult(_ -> {
-            if (triage.resolve(pipelineId, mentionId, null, person)) {
-                audit.mentionDismissed(pipelineId, mention, person);
+            if (triage.resolve(pipelineId, mentionId, null, by)) {
+                audit.mentionDismissed(pipelineId, mention, by);
             }
         });
         return findMention(mentionId);
@@ -129,17 +150,22 @@ public class TriageService {
      * @return the action as it now stands, unchanged if it had not failed or somebody was quicker
      */
     public TriagedAction retry(long id, String person) {
+        return retry(id, Decider.human(person));
+    }
+
+    public TriagedAction retry(long id, Decider by) {
         var tracker = requireTracker();
         requireAudit();
         var failed = transaction.execute(_ -> {
             var action = find(id);
+            requireAPersonUnlessComment(action, by);
             if (action.state() == ActionState.FAILED) {
                 requireSameTracker(action);
             }
             if (!triage.retry(pipelineId, id)) {
                 return null;
             }
-            audit.retried(proposal(action), person);
+            audit.retried(proposal(action), by);
             return action;
         });
         if (failed != null) {
@@ -150,11 +176,15 @@ public class TriageService {
 
     /** Gives a failed action up: nothing tries it again. @return as for {@link #retry} */
     public TriagedAction dismissFailed(long id, String person) {
+        return dismissFailed(id, Decider.human(person));
+    }
+
+    public TriagedAction dismissFailed(long id, Decider by) {
         requireAudit();
         transaction.executeWithoutResult(_ -> {
             var failed = find(id);
             if (triage.dismiss(pipelineId, id)) {
-                audit.dismissed(proposal(failed), failed.error(), person);
+                audit.dismissed(proposal(failed), failed.error(), by);
             }
         });
         return find(id);
@@ -182,6 +212,16 @@ public class TriageService {
         return named;
     }
 
+    /** Whatever else CKA learns to do to a ticket needs a person too, until somebody decides otherwise. */
+    private static void requireAPersonUnlessComment(TriagedAction action, Decider by) {
+        if (by.isAssistant() && action.type() != ActionType.COMMENT) {
+            throw new Refused(
+                    Refused.Why.NEEDS_A_PERSON,
+                    "An assistant may only have comments carried out. This is a " + action.type() + " on "
+                            + action.workItemId() + ", which a person has to decide in CKA");
+        }
+    }
+
     /** The one that carries out the whole request, whatever is configured meanwhile. */
     private WorkItemProvider requireTracker() {
         var tracker = providers.current(pipelineId).workItems();
@@ -199,7 +239,9 @@ public class TriageService {
                     Refused.Why.CONFLICT,
                     "Ticket " + action.workItemId() + " is in the tracker CKA used before CKA_PROVIDER_WORKITEM or "
                             + "GITHUB_ISSUES_REPOSITORY changed. Change it back, or "
-                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this");
+                            + (action.state() == ActionState.FAILED ? "dismiss" : "reject") + " this",
+                    "Ticket " + action.workItemId() + " is in the tracker CKA used before. Tell the user, who decides "
+                            + "what becomes of this");
         }
     }
 
@@ -215,7 +257,10 @@ public class TriageService {
         try {
             tickets = tracker.candidatePool();
         } catch (RuntimeException e) {
-            throw new Refused(Refused.Why.TRACKER_FAILED, "Could not look for the ticket: " + reason(e));
+            throw new Refused(
+                    Refused.Why.TRACKER_FAILED,
+                    "Could not look for the ticket: " + reason(e),
+                    "Could not look for the ticket");
         }
         var ticket = tickets.stream()
                 .filter(item -> item.id().equals(workItemId))
@@ -231,12 +276,12 @@ public class TriageService {
      *
      * @return the comment to post, or {@code null} if there is nothing to post
      */
-    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, String person) {
-        if (!triage.resolve(pipelineId, mention.id(), workItemId, person)) {
+    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, Decider by) {
+        if (!triage.resolve(pipelineId, mention.id(), workItemId, by)) {
             return null;
         }
-        audit.mentionLinked(pipelineId, mention, workItemId, person);
-        var added = triage.addLinked(pipelineId, mention, workItemId, person);
+        audit.mentionLinked(pipelineId, mention, workItemId, by);
+        var added = triage.addLinked(pipelineId, mention, workItemId, by);
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
         if (!sameTracker.test(comment.createdAt())) {
             // Thrown inside the transaction, so the mention stays open.
@@ -244,7 +289,10 @@ public class TriageService {
                     Refused.Why.CONFLICT,
                     "This meeting already has a comment on ticket " + workItemId
                             + " of the tracker CKA used before, and"
-                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this");
+                            + " CKA cannot tell the two apart. Comment on the ticket yourself and dismiss this",
+                    "This meeting already has a comment on ticket " + workItemId
+                            + " of the tracker CKA used before, so CKA cannot link this. Tell the user, who decides"
+                            + " what becomes of it");
         }
         return switch (comment.state()) {
             case ACCEPTED -> added ? comment : null;
@@ -253,27 +301,36 @@ public class TriageService {
             case PENDING ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
-                        "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first");
-            case REJECTED, FAILED, DISMISSED ->
+                        "This meeting's comment on " + workItemId + " is waiting for a decision. Decide that first",
+                        "This meeting's comment on " + workItemId
+                                + " is waiting for a decision. Ask the user about that one first");
+            case REJECTED ->
                 throw new Refused(
                         Refused.Why.CONFLICT,
-                        "This meeting's comment on " + workItemId + " was "
-                                + switch (comment.state()) {
-                                    case REJECTED -> "rejected by " + comment.decidedBy();
-                                    case DISMISSED -> "dismissed after it failed";
-                                    default -> "not confirmed: " + comment.error() + ". Retry that first";
-                                });
+                        "This meeting's comment on " + workItemId + " was rejected by " + comment.decidedBy(),
+                        "This meeting's comment on " + workItemId + " was rejected");
+            case DISMISSED ->
+                throw new Refused(
+                        Refused.Why.CONFLICT,
+                        "This meeting's comment on " + workItemId + " was dismissed after it failed");
+            case FAILED ->
+                throw new Refused(
+                        Refused.Why.CONFLICT,
+                        "This meeting's comment on " + workItemId + " was not confirmed: " + comment.error()
+                                + ". Retry that first",
+                        "This meeting's comment on " + workItemId
+                                + " was not confirmed. Ask the user whether to retry it");
         };
     }
 
     /** Saves the decision and its audit entry together. Returns whether this call was the one that decided. */
-    private boolean decide(TriagedAction action, boolean accept, String person, boolean inBulk) {
+    private boolean decide(TriagedAction action, boolean accept, Decider by, boolean inBulk) {
         return transaction.execute(_ -> {
-            var decided = triage.decide(pipelineId, action.id(), accept, person, inBulk);
+            var decided = triage.decide(pipelineId, action.id(), accept, by, inBulk);
             if (decided && accept) {
-                audit.accepted(proposal(action), person);
+                audit.accepted(proposal(action), by);
             } else if (decided) {
-                audit.rejected(proposal(action), person);
+                audit.rejected(proposal(action), by);
             }
             return decided;
         });
@@ -389,6 +446,7 @@ public class TriageService {
         public enum Why {
             UNKNOWN,
             NOT_TOGETHER,
+            NEEDS_A_PERSON,
             CONFLICT,
             NOT_CONFIGURED,
             TRACKER_FAILED,
@@ -396,10 +454,21 @@ public class TriageService {
         }
 
         private final Why why;
+        private final String forAssistants;
 
+        /** @param message without an error's words, a name, or a task for a person: an assistant is sent it too */
         Refused(Why why, String message) {
+            this(why, message, message);
+        }
+
+        Refused(Why why, String message, String forAssistants) {
             super(message);
             this.why = why;
+            this.forAssistants = forAssistants;
+        }
+
+        public String forAssistants() {
+            return forAssistants;
         }
 
         public Why why() {

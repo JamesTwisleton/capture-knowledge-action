@@ -62,12 +62,51 @@ export type Action = {
   provider: string;
   model: string;
   createdAt: string;
-  /** ACCEPTED is being carried out now. DISMISSED comes with PR 71. */
+  /** ACCEPTED is being carried out now. DISMISSED failed, and somebody gave it up. */
   state: 'PENDING' | 'ACCEPTED' | 'APPLIED' | 'FAILED' | 'REJECTED' | 'DISMISSED';
   error: string | null;
   /** Null when nobody has decided, or when CKA acted by itself. */
   decidedBy: string | null;
   decidedAt: string | null;
+};
+
+/** A step CKA could not finish for a whole meeting. */
+export type FailedStep = {
+  id: number;
+  /** Null for an event CKA cannot read, which can only be dismissed. */
+  chainId: string | null;
+  meetingTitle: string | null;
+  step: string;
+  error: string;
+  failedAt: string;
+  state: 'FAILED' | 'RETRYING' | 'DONE' | 'DISMISSED';
+  /** The other provider that could do it, or null and then why not. */
+  switchTo: string | null;
+  whyNotSwitch: string | null;
+};
+
+/** Talk that may be about a ticket CKA could not name. */
+export type Mention = {
+  id: number;
+  meetingTitle: string | null;
+  excerpt: string;
+  confidence: number;
+  foundAt: string;
+  state: 'OPEN' | 'LINKED' | 'DISMISSED';
+  workItemId: string | null;
+  decidedBy: string | null;
+};
+
+/** Where people's decisions say that a line should sit. */
+export type Suggestion = {
+  kind: 'LOWER_THRESHOLD' | 'RAISE_FLOOR' | 'CHANGE_MODEL';
+  from: number | null;
+  to: number | null;
+  supporting: number;
+  decisions: number;
+  windowDays: number;
+  /** How weak the evidence is. Always shown. */
+  caution: string;
 };
 
 export type Ticket = { id: string; title: string; url: string | null };
@@ -79,6 +118,8 @@ export type Me = {
   name: string;
   /** Null for somebody whom no administrator has given access. */
   role: 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
+  /** Each request that the back end will not refuse them, such as "POST /api/actions/{id}/retry". */
+  may: string[];
   csrfToken: string;
 };
 
@@ -122,10 +163,10 @@ export const useUnsentBy = () =>
     () => undefined,
   );
 
-/** Whether to show the buttons that accept, reject and try again. */
-export function useMayDecide() {
-  const role = useMe()?.role;
-  return role === 'APPROVER' || role === 'ADMINISTRATOR';
+/** Whether the back end would let them, for whether to offer it. The list of who may do what is the back end's. */
+export function useMay() {
+  const me = useMe();
+  return (request: string) => !!me?.may.includes(request);
 }
 
 /** Refused because of who is asking, so nothing was done. */
@@ -134,8 +175,8 @@ export class NoAccess extends Error {}
 /** Somebody else is signed in now, or nobody, so the change was not sent. */
 export class NotSent extends NoAccess {}
 
-/** Asks the back end. What it throws has a message a person can read. Given a body, it is a POST. */
-export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS): Promise<T> {
+/** Asks the back end. What it throws has a message a person can read. Given a body, it is a change. */
+export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_ANSWER_MS, method = 'POST'): Promise<T> {
   const csrf = body !== undefined && (await tokenForAChange());
   let response: Response;
   let text: string;
@@ -145,7 +186,7 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       ...(csrf && {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
         body: JSON.stringify(body),
       }),

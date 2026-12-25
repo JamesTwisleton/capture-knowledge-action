@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
-import { type Action, NoAccess, request, useMayDecide } from '../../lib/api';
+import { type Action, NoAccess, request, useMay } from '../../lib/api';
 import { outcome } from './outcome';
 import type { Tickets } from '../../lib/use-tickets';
 
@@ -48,7 +48,7 @@ export function Waiting({
     if (failed) learn(failed);
   }, [failed]);
 
-  const mayDecide = useMayDecide();
+  const mayDecide = useMay()('POST /api/actions/accept');
   const { decide, sending, failure, dismiss, clear } = useDecision(learn, refresh);
 
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);

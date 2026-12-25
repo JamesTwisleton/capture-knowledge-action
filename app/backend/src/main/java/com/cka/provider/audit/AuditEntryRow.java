@@ -35,8 +35,8 @@ import org.springframework.data.relational.core.mapping.Table;
  * @param confidence  {@code null} where nothing scored the step, rather than a zero that would
  *                    read as a real score
  * @param threshold   what the confidence was compared with, {@code null} with it
- * @param deciderKind SYSTEM or HUMAN, never null — every step is decided by one or the other
- * @param deciderName the human's name, {@code null} for the system
+ * @param deciderKind SYSTEM, HUMAN or ASSISTANT, never null — every step is decided by one of them
+ * @param deciderName the human's name, or whom the assistant acts for; {@code null} for the system
  * @param promptVersion the prompt version behind the chain, set on the summarised step only
  */
 @Table("audit_entry")
