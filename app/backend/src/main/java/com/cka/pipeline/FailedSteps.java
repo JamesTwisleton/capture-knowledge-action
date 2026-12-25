@@ -219,12 +219,14 @@ public class FailedSteps {
         return shown(step, other);
     }
 
-    private static FailedStep shown(FailedEvent step, Other other) {
+    private FailedStep shown(FailedEvent step, Other other) {
         var whyNot = !step.subscriber().equals(JUDGING)
                 ? "CKA has no other provider for this step"
                 : !step.decisionFailed()
                         ? "Another decision provider would not help: that is not what failed"
-                        : other.whyNot();
+                        : judge == null
+                                ? "CKA is not looking for tickets: a provider for that is missing"
+                                : other.whyNot();
         return new FailedStep(
                 step.id(),
                 step.chainId(),

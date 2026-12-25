@@ -56,12 +56,26 @@ class PipelineSettingsTest {
                 .with(Map.of(
                         "cka.llm.model", "claude-opus-5",
                         "cka.llm.api-key", "spring.rabbitmq.password",
+                        "cka.provider.llm", "LangChain4j",
+                        "cka.provider.decision", "tsk_a_key_on_the_wrong_line",
                         "cka.workitem.github.token", "ghp_pasted",
                         "spring.rabbitmq.password", "x"));
 
         assertThat(other.getProperty("cka.llm.model")).isEqualTo("claude-opus-5");
         assertThat(other.getProperty("cka.llm.api-key")).isEqualTo(KEY);
         assertThat(other.values().toString()).doesNotContain("rabbitmq", "ghp_");
+        assertThat(other.values())
+                .containsEntry("cka.provider.llm", "langchain4j")
+                .containsEntry("cka.provider.decision", "unknown")
+                .containsEntry("cka.provider.workitem", "none");
+        for (var key : List.of("acme/ghp_0123456789abcdefghij", "hey sk-ant-api03-0123456789abcdef")) {
+            assertThatThrownBy(() -> settings().with(Map.of("cka.decision.trigger-phrase", key)))
+                    .hasMessageContaining("looks like a key");
+        }
+        assertThat(settings()
+                        .with(Map.of("cka.workitem.github.repository", "acme/gho_st"))
+                        .values())
+                .containsEntry("cka.workitem.github.repository", "acme/gho_st");
         assertThatThrownBy(() -> settings().with(Map.of("cka.llm.model", "sk-ant-pasted")))
                 .hasMessageContaining("looks like a key")
                 .hasMessageNotContaining("pasted");

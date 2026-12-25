@@ -12,7 +12,7 @@
   },
   {
     "id": 2,
-    "state": "LIVE",
+    "state": "SWITCHED",
     "changes": [{ "setting": "cka.decision.max-automatic-comments", "from": "10", "to": "5" }],
     "outOfDate": false,
     "proposedBy": "pat@example.com",

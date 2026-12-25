@@ -119,11 +119,11 @@ class LivePipeline implements PipelineProviders {
         try {
             afterChange.run();
             saving.accept(() -> versions.add(ID, next.settings().values(), file.values(), madeBy));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             inUse = before;
             try {
                 afterChange.run();
-            } catch (RuntimeException again) {
+            } catch (RuntimeException | Error again) {
                 e.addSuppressed(again);
             }
             throw e;
