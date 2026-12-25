@@ -80,7 +80,7 @@ test('a failed close says what trying again does to the ticket', async ({ page }
   await backEnd(page, { actions: [CLOSE] });
   await open(page, '/triage');
   await expect(failed(page, 'Close ticket 142')).toContainText(
-    'Try again: closes the ticket, unless somebody has ever reopened it. No AI model is asked.',
+    'Try again: closes the ticket if it is open, unless somebody has ever reopened it, and posts the comment saying why if CKA is set to. No AI model is asked.',
   );
 });
 

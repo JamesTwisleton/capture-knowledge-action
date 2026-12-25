@@ -124,7 +124,7 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state, TriagedAction::decidedBy, TriagedAction::error)
                 .containsExactly(tuple(ActionState.APPLIED, "Sam", null));
 
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "about 149"));
+        verify(tracker).comment("149", new CommentPolicy(true, false, false).comment(chain, notes(), "about 149"));
         assertThat(entries.chain(chain))
                 .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
                 .containsExactly(
@@ -268,7 +268,7 @@ class TriageServiceTest {
         verify(tracker)
                 .comment(
                         "149",
-                        new CommentPolicy(true)
+                        new CommentPolicy(true, false, false)
                                 .comment(other, notes().content().title(), "file:///vault/other.md", "about 149"));
     }
 
@@ -572,8 +572,62 @@ class TriageServiceTest {
         when(tracker.close("142", true)).thenReturn(false);
         assertThat(explaining.retry(1L, "Priya").state()).isEqualTo(ActionState.APPLIED);
 
+        assertThat(entries.chain(chain).getLast().detail())
+                .isEqualTo("Applied CLOSE on 142: an earlier try had closed it, and the ticket says why");
         // Both times it names the person who approved the close, not the one who retried.
         verify(tracker, times(2)).sayWhyClosed(eq("142"), argThat(why -> "Sam".equals(why.approvedBy())));
+    }
+
+    @Test
+    @DisplayName("A failure on the way to the comment does not make the retry after it forget the comment")
+    void anUnexplainedCloseIsRemembered() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("No")).doNothing().when(tracker).sayWhyClosed(any(), any());
+        explaining.accept(List.of(1L), "Sam");
+        doThrow(new IllegalStateException("Bad gateway"))
+                .doReturn(false)
+                .when(tracker)
+                .close("142", true);
+
+        assertThat(explaining.retry(1L, "Sam").error())
+                .isEqualTo(
+                        "Bad gateway. An earlier try closed the ticket." + " The comment saying why was not confirmed");
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        verify(tracker, times(2)).sayWhyClosed(any(), any());
+    }
+
+    @Test
+    @DisplayName(
+            "Turned off before the retry, nothing is posted, and the audit trail says that the ticket gives no reason")
+    void turnedOffBeforeTheRetry() {
+        propose(ActionType.CLOSE, "142");
+        doThrow(new IllegalStateException("No")).when(tracker).sayWhyClosed(any(), any());
+        service(TestSettings.explainingCloses(false, false)).accept(List.of(1L), "Sam");
+        when(tracker.close("142", true)).thenReturn(false);
+
+        triage.retry(1L, "Sam");
+
+        verify(tracker, times(1)).sayWhyClosed(any(), any());
+        assertThat(entries.chain(chain).getLast().detail())
+                .isEqualTo("Applied CLOSE on 142: an earlier try had closed it, and it does not say why");
+    }
+
+    @Test
+    @DisplayName("A close that never reached the tracker is not explained by a retry that finds somebody else's")
+    void aRetryDoesNotClaimSomebodyElsesClose() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("Refused"))
+                .doReturn(false)
+                .when(tracker)
+                .close(any(), anyBoolean());
+        explaining.accept(List.of(1L), "Sam");
+
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        verify(tracker, never()).sayWhyClosed(any(), any());
     }
 
     @Test
@@ -689,7 +743,10 @@ class TriageServiceTest {
                 .extracting(UnmatchedMention::state, UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
                 .containsExactly("LINKED", "149", "Sam");
 
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "the old payments ticket"));
+        verify(tracker)
+                .comment(
+                        "149",
+                        new CommentPolicy(true, false, false).comment(chain, notes(), "the old payments ticket"));
         assertThat(triage.actions(null, 10))
                 .extracting(TriagedAction::type, TriagedAction::state, TriagedAction::decidedBy)
                 .containsExactly(tuple(ActionType.COMMENT, ActionState.APPLIED, "Sam"));
@@ -1059,7 +1116,7 @@ class TriageServiceTest {
         assertThat(triage.retry(1L, "Sam"))
                 .extracting(TriagedAction::state, TriagedAction::decidedBy)
                 .containsExactly(ActionState.APPLIED, null);
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "about 149"));
+        verify(tracker).comment("149", new CommentPolicy(true, false, false).comment(chain, notes(), "about 149"));
     }
 
     @Test

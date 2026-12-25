@@ -39,6 +39,9 @@ import org.springframework.transaction.support.TransactionOperations;
 @RequiredArgsConstructor
 public class TriageService {
 
+    /** In the failure of a close that did close the ticket. A retry reads it. */
+    private static final String NOT_EXPLAINED = "The comment saying why was not confirmed";
+
     private static final String NO_NOTES = "CKA has no record of where this meeting's notes are";
 
     static final String INTERRUPTED = "CKA stopped before this finished. It " + WorkItemProvider.MAY_BE_DONE;
@@ -368,7 +371,7 @@ public class TriageService {
         try {
             switch (action.type()) {
                 case COMMENT -> comment(action, using);
-                case CLOSE -> note = close(action, using) ? null : "it was already closed";
+                case CLOSE -> note = close(action, using);
             }
         } catch (RuntimeException e) {
             log.warn("Could not apply {} on {} [chain {}]", action.type(), action.workItemId(), action.chainId(), e);
@@ -381,35 +384,40 @@ public class TriageService {
      * Closes, then says why if that is turned on. When only the saying fails, the action fails, so that a
      * retry can finish it: that finds the ticket closed, leaves it alone, and looks for the comment first.
      *
-     * @return whether this call closed it
+     * @return what the audit trail should add, or {@code null}
      */
-    private boolean close(TriagedAction action, ProviderSet using) {
-        var tracker = using.workItems();
-        var comments = MeetingRules.from(using.settings()).comments();
-        var retry = action.state() == ActionState.FAILED;
-        var closed = tracker.close(action.workItemId(), retry);
-        // One that was closed before CKA ever tried was closed for somebody else's reason.
-        if (closed || retry) {
-            // Read again, because the action held here is from before a person approved it.
-            comments.closeReason(find(action.id())).ifPresent(why -> {
-                try {
-                    tracker.sayWhyClosed(action.workItemId(), why);
-                } catch (RuntimeException e) {
-                    throw new IllegalStateException(
-                            "Ticket " + action.workItemId() + " is closed. The comment saying why was not confirmed: "
-                                    + reason(e),
-                            e);
-                }
-            });
+    private String close(TriagedAction action, ProviderSet using) {
+        var ticket = action.workItemId();
+        // Read again, for who approved it, and first: a failure after closing would read as a close that failed.
+        var why = MeetingRules.from(using.settings()).comments().closeReason(find(action.id()));
+        var before = action.error() == null ? "" : action.error();
+        var closed = using.workItems().close(ticket, action.state() == ActionState.FAILED);
+        var closedBefore = before.contains(NOT_EXPLAINED);
+        var note = closed ? null : closedBefore ? "an earlier try had closed it" : "it was already closed";
+        // One that CKA cannot have closed was closed for somebody else's reason.
+        if (!closed && !closedBefore && !before.contains(WorkItemProvider.MAY_BE_DONE)) {
+            return note;
         }
-        return closed;
+        if (why.isEmpty()) {
+            return closedBefore ? note + ", and it does not say why" : note;
+        }
+        try {
+            using.workItems().sayWhyClosed(ticket, why.get());
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Ticket " + ticket + " is closed. " + NOT_EXPLAINED + ": " + reason(e), e);
+        }
+        return (note == null ? "" : note + ", and ") + "the ticket says why";
     }
 
-    /** Keeps an earlier try's warning, because this failure does not show whether that try arrived. */
+    /** Keeps what an earlier try left behind, because this failure does not show whether that arrived. */
     private static String stillUncertain(String before, String error) {
-        return before == null
-                        || !before.contains(WorkItemProvider.MAY_BE_DONE)
-                        || error.contains(WorkItemProvider.MAY_BE_DONE)
+        if (before == null) {
+            return error;
+        }
+        if (before.contains(NOT_EXPLAINED) && !error.contains(NOT_EXPLAINED)) {
+            error += ". An earlier try closed the ticket. " + NOT_EXPLAINED;
+        }
+        return !before.contains(WorkItemProvider.MAY_BE_DONE) || error.contains(WorkItemProvider.MAY_BE_DONE)
                 ? error
                 : error + ". An earlier try " + WorkItemProvider.MAY_BE_DONE;
     }

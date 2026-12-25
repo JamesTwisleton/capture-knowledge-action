@@ -25,11 +25,6 @@ public class CommentPolicy {
         this.includeApprover = includeApprover;
     }
 
-    /** Closes are not explained. */
-    public CommentPolicy(boolean includeExcerpt) {
-        this(includeExcerpt, false, false);
-    }
-
     public MeetingComment comment(UUID chainId, Knowledge knowledge, String excerpt) {
         return comment(chainId, knowledge.content().title(), knowledge.page().location(), excerpt);
     }

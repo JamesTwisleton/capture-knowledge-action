@@ -127,7 +127,6 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
     @Override
     public synchronized void sayWhyClosed(String workItemId, CloseReason reason) {
         var doing = "say on issue " + workItemId + " why it was closed";
-        issue(workItemId, doing);
         if (!hasComment(workItemId, doing, text -> GitHubComment.saysWhyClosed(reason.chainId(), text))) {
             post(workItemId, doing, GitHubComment.text(reason));
         }

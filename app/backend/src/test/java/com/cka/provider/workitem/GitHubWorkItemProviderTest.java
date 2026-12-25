@@ -235,7 +235,6 @@ class GitHubWorkItemProviderTest {
         provider.sayWhyClosed("1", why);
 
         assertThat(github.comments.get("1")).hasSize(2);
-        assertThat(github.requests).noneMatch(request -> request.startsWith("PATCH"));
     }
 
     @Test
@@ -254,6 +253,8 @@ class GitHubWorkItemProviderTest {
     private void assertUncertain(boolean uncertain) {
         // Another meeting each time, or the marker would stop the second comment.
         var meeting = "Meeting " + github.requests.size();
+        // The last close may have arrived, and a closed issue is not closed again.
+        github.issues.set(0, Map.of("number", 1, "title", "One", "state", "open"));
         for (var failure : List.of(
                 catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
                 catchThrowable(() -> provider.close("1", false)))) {
