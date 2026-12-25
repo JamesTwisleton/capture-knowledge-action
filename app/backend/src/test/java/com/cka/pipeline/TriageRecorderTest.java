@@ -142,6 +142,91 @@ class TriageRecorderTest {
     }
 
     @Test
+    @DisplayName("A no is a rejection or giving up, for that ticket and that meeting, also when captured again")
+    void whatCountsAsANo() {
+        bus.publish(captured(REFINEMENT, "Refinement"));
+        for (var ticket : List.of("1", "2", "3")) {
+            bus.publish(proposed(action(ActionType.COMMENT, ticket, "x", 0.7)));
+        }
+        bus.publish(failed(action(ActionType.COMMENT, "4", "x", 0.95)));
+        bus.publish(failed(action(ActionType.COMMENT, "5", "x", 0.95)));
+        bus.publish(proposed(action(ActionType.CLOSE, "1", "x", 0.95)));
+        triage.decide("default", 2, false, Decider.human("Sam"), false);
+        triage.decide("default", 3, true, Decider.human("Sam"), false);
+        triage.dismiss("default", 5);
+        triage.decide("default", 6, false, Decider.human("Sam"), false);
+
+        assertThat(List.of("1", "2", "3", "4", "5"))
+                .filteredOn(ticket -> turnedDown("default", REFINEMENT, "Refinement", ticket))
+                .containsExactly("2", "5");
+        assertThat(turnedDown("default", ChainId.next(), "Refinement", "2"))
+                .as("captured again")
+                .isTrue();
+        assertThat(turnedDown("default", ChainId.next(), "Planning", "2"))
+                .as("another meeting")
+                .isFalse();
+        assertThat(turnedDown("team-b", REFINEMENT, "Refinement", "2"))
+                .as("another pipeline")
+                .isFalse();
+
+        var again = ChainId.next();
+        for (var ticket : List.of("2", "5")) {
+            triage.addAction(
+                    "default", again, action(ActionType.COMMENT, ticket, "x", 0.95), ActionState.PENDING, null);
+        }
+        triage.decide("default", 7, true, Decider.human("Sam"), false);
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved this time")
+                .isFalse();
+        triage.finish("default", 7, "GitHub answered 502");
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved, and it failed")
+                .isFalse();
+        triage.retry("default", 7);
+        triage.finish("default", 7, null);
+        assertThat(turnedDown("default", again, "Refinement", "2"))
+                .as("approved and posted")
+                .isFalse();
+        assertThat(turnedDown("default", again, "Refinement", "5"))
+                .as("asked again and not answered")
+                .isTrue();
+        var failed = ChainId.next();
+        triage.addAction("default", failed, action(ActionType.COMMENT, "2", "x", 0.95), ActionState.FAILED, "x");
+        assertThat(turnedDown("default", failed, "Refinement", "2"))
+                .as("failed, and approved by nobody")
+                .isTrue();
+
+        // Its row can be missing, because the event that adds it can fail.
+        jdbc.update("DELETE FROM meeting");
+        assertThat(turnedDown("default", REFINEMENT, "Refinement", "2")).isTrue();
+    }
+
+    @Test
+    @DisplayName("A no is for the meeting with that source ID, or one from before T24 with that title")
+    void whichMeetingANoIsAbout() {
+        var monday = content("Stand-up", "drive:monday");
+        triage.addMeeting("default", REFINEMENT, monday);
+        triage.addAction("default", REFINEMENT, action(ActionType.COMMENT, "1", "x", 0.95), ActionState.REJECTED, null);
+        var comment = action(ActionType.COMMENT, "1", "x", 0.95);
+
+        assertThat(triage.turnedDown("default", ChainId.next(), content("Renamed", "drive:monday"), comment))
+                .as("the same meeting, renamed and captured again")
+                .isTrue();
+        assertThat(triage.turnedDown("default", ChainId.next(), content("Stand-up", "drive:tuesday"), comment))
+                .as("another meeting with the same title")
+                .isFalse();
+
+        jdbc.update("UPDATE meeting SET source_id = title"); // As V20 leaves a meeting captured before it.
+        assertThat(triage.turnedDown("default", ChainId.next(), monday, comment))
+                .as("captured before T24, and again since")
+                .isTrue();
+    }
+
+    private boolean turnedDown(String pipeline, UUID chainId, String title, String ticket) {
+        return triage.turnedDown(pipeline, chainId, content(title), action(ActionType.COMMENT, ticket, "x", 0.95));
+    }
+
+    @Test
     @DisplayName("Judged again after a restart, an applied comment replaces what nobody decided, and nothing else does")
     void aSecondJudgingKeepsDecisionsAndShowsWhatWasPosted() {
         bus.publish(captured(REFINEMENT, "Refinement"));
@@ -379,7 +464,12 @@ class TriageRecorderTest {
     }
 
     private static CapturedContent content(String title) {
+        return content(title, null);
+    }
+
+    private static CapturedContent content(String title, String sourceId) {
         return CapturedContent.builder()
+                .sourceId(sourceId)
                 .title(title)
                 .contentType(title.equals("Stand-up") ? "Unknown" : "Sprint Refinement")
                 .sourceUri("https://drive.example/" + (title.equals("Stand-up") ? "stand-up" : "refinement"))

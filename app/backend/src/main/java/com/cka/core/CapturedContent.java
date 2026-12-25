@@ -2,6 +2,7 @@ package com.cka.core;
 
 import lombok.Builder;
 import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What a capture provider found: the normalised output of the Capture stage, whatever
@@ -24,7 +25,7 @@ public record CapturedContent(
         @NonNull String title,
         @NonNull String contentType,
         @NonNull String transcript,
-        String platformSummary) {
+        @Nullable String platformSummary) {
 
     /** An event written before T24 has no ID, and its title is what the item was known by then. */
     public CapturedContent {

@@ -286,6 +286,34 @@ class ActionStageTest {
     }
 
     @Test
+    @DisplayName("A no given while the meeting's other comments are being posted still counts")
+    void aNoGivenMeanwhileCounts() {
+        scores("Tom: 142 and 156.", Map.of("142", 0.96, "156", 0.95), 0);
+        doAnswer(_ -> when(triage.turnedDown(
+                                any(), any(), any(), argThat(a -> a.workItemId().equals("156"))))
+                        .thenReturn(true))
+                .when(workItems)
+                .comment(eq("142"), any());
+
+        store("Tom: 142 and 156.");
+
+        verify(workItems, never()).comment(eq("156"), any());
+        assertThat(actions(ActionProposed.class)).extracting(Action::workItemId).containsExactly("156");
+    }
+
+    @Test
+    @DisplayName("When CKA cannot read whether somebody said no, it posts nothing and the meeting has failed")
+    void anUnreadableNoStopsTheComment() {
+        pool = List.of(ticket("142"));
+        scores("Tom: 142.", Map.of("142", 0.95), 0);
+        when(triage.turnedDown(any(), any(), any(), any())).thenThrow(new IllegalStateException("database is locked"));
+
+        assertThatThrownBy(() -> store("Tom: 142.")).hasMessage("database is locked");
+
+        verify(workItems, never()).comment(any(), any());
+    }
+
+    @Test
     @DisplayName("A comment cut off as CKA stops is not a failed action, so the meeting is judged again")
     void aCommentCutOffIsNotAFailedAction() {
         pool = List.of(ticket("142"));
