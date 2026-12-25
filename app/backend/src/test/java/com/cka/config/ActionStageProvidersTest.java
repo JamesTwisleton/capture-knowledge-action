@@ -7,7 +7,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.cka.core.event.ContentCaptured;
+import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.FailedSteps;
@@ -17,6 +20,7 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.SqlThresholds;
+import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
@@ -24,7 +28,10 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.TestSettings;
 import java.time.Clock;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -78,6 +85,52 @@ class ActionStageProvidersTest {
         assertThat(output)
                 .contains(on + " stage listening")
                 .contains(off + " stage not started: no provider (" + missing + ")");
+    }
+
+    @Test
+    @DisplayName(
+            "After a change a stage that has its providers now starts, once, and the other provider is found again")
+    void afterAChange() {
+        var bus = mock(EventBus.class);
+        var failed = mock(FailedSteps.class);
+        when(failed.remembering(bus)).thenReturn(bus);
+        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, TestSettings.rules(10, false)));
+        var change = new AtomicReference<Runnable>();
+        var providers = new PipelineProviders() {
+            @Override
+            public ProviderSet current(String pipelineId) {
+                return using.get();
+            }
+
+            @Override
+            public void afterChange(Runnable listener) {
+                change.set(listener);
+            }
+        };
+
+        pipelineOn(bus, null)
+                .withAllowBeanDefinitionOverriding(true)
+                .withBean(PipelineProviders.class, () -> providers)
+                .withBean(FailedSteps.class, () -> failed)
+                .withBean(OtherQuestionProvider.class, () -> mock(OtherQuestionProvider.class))
+                .withBean(AuditStore.class, () -> mock(AuditStore.class))
+                .run(context -> {
+                    context.publishEvent(mock(ApplicationReadyEvent.class));
+                    verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
+
+                    using.set(new ProviderSet(
+                            mock(LlmProvider.class),
+                            mock(KnowledgeProvider.class),
+                            mock(DecisionProvider.class),
+                            mock(WorkItemProvider.class),
+                            TestSettings.rules(10, false)));
+                    change.get().run();
+                    change.get().run();
+                    for (var event : List.of(ContentCaptured.class, ContentSummarised.class, KnowledgeStored.class)) {
+                        verify(bus, times(1)).subscribe(any(), eq(event), any());
+                    }
+                    verify(failed, times(3)).useInstead(any());
+                });
     }
 
     private static ApplicationContextRunner pipelineOn(EventBus bus, ProviderSet providers) {
