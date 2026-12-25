@@ -15,7 +15,8 @@ check before assuming it still is).
 ## Conventions
 
 - **Dependencies are hand-picked and few.** Four runtime (`next`, `react`, `react-dom`, and
-  `react-markdown` for notes) and five for types, building and tests. Adding one needs a reason a reviewer
+  `react-markdown` for notes) and six for types, building and tests, of which
+  `@axe-core/playwright` finds what somebody with a screen reader or a keyboard cannot use. Adding one needs a reason a reviewer
   would accept, and [a step on every running copy](../../docs/docker-environment.md#a-new-front-end-package).
 - **The browser, not the container, calls the backend.** Use `NEXT_PUBLIC_API_URL`, which points
   at a host port — Docker service names don't resolve outside the network.

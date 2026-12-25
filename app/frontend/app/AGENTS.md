@@ -15,6 +15,7 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
 3. Send a change with `request(path, body)`, then call `refresh()`.
 4. Its styles are probably in `globals.css` already, under a heading that names the page.
 5. Add the endpoints it calls to `mock/server.mjs`, and its tests to `tests/`.
+6. Give it its own `<title>`. `tests/accessibility.spec.ts` finds the page by its folder and fails without one.
 
 ## Conventions
 
@@ -36,6 +37,15 @@ dependencies, `NEXT_PUBLIC_API_URL`, polling-based file watching, the dev Docker
 - **Say what it costs and sends before it is pressed.** [`Answers`](../components/AGENTS.md) makes you.
 - **Nothing may slide under a finger.** `aim.tsx` wraps every page, and ignores a press where another button was half
   a second ago. In a test the clock is stopped, so let 600 ms pass before pressing a button that has just come back.
+
+## For a keyboard, a screen reader and a finger
+
+- **Before the focused button goes, or is off, move the focus**, usually to the `role="status"` that will say what
+  happened. Use `preventScroll`, or the page moves under a finger. While something is sent, use `aria-disabled`.
+- **A name must make sense alone and begin with the words on the button**: "Reject: close 142, from Payments".
+- **Put news in an element that was there already.** `Section` does it for "cannot connect", and with `arrives` for what
+  comes by itself.
+- **On touch, 44 by 44 points** for all but links inside a sentence. The test measures it.
 
 ## Who may do what
 

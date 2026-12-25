@@ -83,6 +83,25 @@ const small = (page: Page) =>
       .map(({ control, box }) => `${control.outerHTML.slice(0, 90)} is ${Math.round(box.width)} by ${Math.round(box.height)}`),
   );
 
+/** What weak eyes could miss: a box to fill in, or the tab you are on, whose edge is under three times as light as what is round it. */
+const faint = (page: Page) =>
+  page.evaluate(() => {
+    const numbers = (colour: string) => colour.match(/[\d.]+/g)!.map(Number);
+    const light = ([r, g, b]: number[]) => {
+      const [x, y, z] = [r, g, b].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * x + 0.7152 * y + 0.0722 * z + 0.05;
+    };
+    return [...document.querySelectorAll('input, select, textarea, [aria-current]')]
+      .filter((box) => {
+        const { borderTopColor, backgroundColor } = getComputedStyle(box);
+        const [r, g, b, alpha = 1] = numbers(borderTopColor);
+        const inside = numbers(backgroundColor);
+        const edge = [r, g, b].map((colour, i) => colour * alpha + inside[i] * (1 - alpha));
+        return light(edge) / light(inside) < 3;
+      })
+      .map((box) => box.outerHTML.slice(0, 90));
+  });
+
 for (const address of PAGES) {
   for (const [state, { set, shows, then }] of Object.entries(STATES)) {
     test(`${address} works for everybody ${state}`, async ({ page }, { project }) => {
@@ -92,6 +111,7 @@ for (const address of PAGES) {
       if (state !== 'loading') await expect(page.getByText('Loading…')).toHaveCount(0);
       await then?.(page);
       expect.soft(await problems(page)).toEqual([]);
+      expect.soft(await faint(page)).toEqual([]);
       if (project.name !== 'desktop') expect.soft([...new Set(await small(page))]).toEqual([]);
       // As narrow as a laptop's window zoomed to four times its size.
       await page.setViewportSize({ width: 320, height: 256 });
@@ -180,7 +200,7 @@ test('what arrives while the page is open is announced, once', async ({ page }) 
 });
 
 test('the keyboard keeps its place when a button that was pressed goes', async ({ page }) => {
-  const long = { ...pending[0], excerpt: 'A long passage. '.repeat(60) };
+  const long = { ...pending[0], type: 'COMMENT', excerpt: 'A long passage. '.repeat(60) };
   await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ json: [long] }));
   await page.route(`${BACK_END}/api/actions/accept`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
   await page.goto('/triage');
