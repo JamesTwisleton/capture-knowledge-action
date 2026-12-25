@@ -57,3 +57,32 @@ test('an administrator dismisses a mention, and it does not come back', async ({
   await expect(mentions.getByText('Loading…')).toHaveCount(0);
   await expect(mine).toHaveCount(0); // The other browser's may still be there.
 });
+
+test('an administrator writes a prompt, changes it, and puts the first text back', async ({ page }, { project }) => {
+  await signInAs(page, 'administrator');
+  await page.getByRole('link', { name: 'Prompts' }).click();
+  const name = `Planning on ${project.name}`;
+  const text = page.getByRole('textbox', { name: 'What to tell the AI model' });
+  const save = async () => {
+    await page.waitForTimeout(600); // A press just after the buttons have moved is ignored.
+    await page.getByRole('button', { name: 'Save' }).click();
+  };
+  await page.getByRole('button', { name: 'Add a prompt' }).click();
+  await page.getByRole('combobox').fill(name);
+  await text.fill('What was planned?');
+  await save();
+
+  const mine = page.getByRole('article', { name });
+  await expect(mine).toContainText('Version 1 is in use');
+  await page.waitForTimeout(600);
+  await mine.getByRole('button', { name: 'Edit' }).click();
+  await text.fill('Who does what?');
+  await save();
+  await expect(mine.getByRole('status')).toHaveText('Saved as version 2. The next summary uses it.');
+
+  await mine.getByText('Earlier versions (1)').click();
+  await page.waitForTimeout(600);
+  await mine.getByRole('button', { name: 'Use this text again: version 1' }).click();
+  await save();
+  await expect(mine).toContainText('Version 3 is in use');
+});

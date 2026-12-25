@@ -17,12 +17,15 @@ export type Provider = {
 };
 
 export type Status = {
+  /** Whether everything here is the demo's, and may be deleted. */
+  demo: boolean;
   /** Null when no folder is watched. */
   polling: { polls: number; captured: number; lastPolledAt: string | null } | null;
   providers: Provider[];
 };
 
-export type UnstoredCapture = { title: string; capturedAt: string };
+/** Two meetings may share a title, so `sourceId` is what says which one. */
+export type UnstoredCapture = { sourceId: string; title: string; capturedAt: string };
 
 export type Meeting = {
   chainId: string;
@@ -108,6 +111,9 @@ export type Suggestion = {
   /** How weak the evidence is. Always shown. */
   caution: string;
 };
+
+/** One version of what the model is told for one type of meeting. */
+export type Prompt = { contentType: string; version: number; instructions: string };
 
 export type Ticket = { id: string; title: string; url: string | null };
 

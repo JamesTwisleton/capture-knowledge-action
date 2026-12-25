@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Instant;
@@ -114,6 +116,37 @@ abstract class WorkItemContract {
         provider().comment(second, comment);
         assertThat(commentsWithoutPlainText(first)).hasSize(5);
         assertThat(commentsWithoutPlainText(second)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Two meetings with one title each get a comment, and a meeting that is renamed gets no second one")
+    void theSourceIdSaysWhichMeeting() {
+        var id = addTicket("Discussed every week");
+        var monday = about("Weekly");
+
+        provider().comment(id, monday);
+        provider()
+                .comment(id, monday.toBuilder().sourceId("google-drive:tuesday").build());
+        assertThat(commentsWithoutPlainText(id)).hasSize(2);
+
+        provider().comment(id, monday.toBuilder().meeting("Weekly, renamed").build());
+        assertThat(commentsWithoutPlainText(id)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("Only a comment that was posted is counted, not one that was there already (T27)")
+    void postedCommentsAreCounted() {
+        var counted = new SimpleMeterRegistry();
+        Metrics.addRegistry(counted);
+        try {
+            var id = addTicket("To do");
+            provider().comment(id, about("Sprint Refinement"));
+            provider().comment(id, about("Sprint Refinement"));
+
+            assertThat(counted.get("cka.comments.posted").counter().count()).isEqualTo(1);
+        } finally {
+            Metrics.removeRegistry(counted);
+        }
     }
 
     @Test
@@ -326,6 +359,7 @@ abstract class WorkItemContract {
     static MeetingComment comment(String meeting, String excerpt) {
         return MeetingComment.builder()
                 .chainId(CHAIN)
+                .sourceId("google-drive:" + meeting)
                 .meeting(meeting)
                 .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
                 .pageLocation("file:///data/vault/Sprint%20Refinement.md")
