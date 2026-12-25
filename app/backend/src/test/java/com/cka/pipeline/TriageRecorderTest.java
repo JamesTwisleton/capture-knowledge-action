@@ -126,6 +126,48 @@ class TriageRecorderTest {
     }
 
     @Test
+    @DisplayName("A no is a rejection or giving up, for that ticket and that meeting, also when captured again")
+    void whatCountsAsANo() {
+        bus.publish(captured(REFINEMENT, "Refinement"));
+        for (var ticket : List.of("1", "2", "3")) {
+            bus.publish(proposed(action(ActionType.COMMENT, ticket, "x", 0.7)));
+        }
+        bus.publish(failed(action(ActionType.COMMENT, "4", "x", 0.95)));
+        bus.publish(failed(action(ActionType.COMMENT, "5", "x", 0.95)));
+        bus.publish(proposed(action(ActionType.CLOSE, "1", "x", 0.95)));
+        triage.decide("default", 2, false, Decider.human("Sam"), false);
+        triage.decide("default", 3, true, Decider.human("Sam"), false);
+        triage.dismiss("default", 5);
+        triage.decide("default", 6, false, Decider.human("Sam"), false);
+        var meeting = captured(REFINEMENT, "Refinement").content();
+
+        assertThat(List.of("1", "2", "3", "4", "5"))
+                .filteredOn(ticket -> turnedDown("default", REFINEMENT, meeting, ticket))
+                .containsExactly("2", "5");
+        var again = ChainId.next();
+        assertThat(turnedDown("default", again, meeting, "2"))
+                .as("captured again")
+                .isTrue();
+        assertThat(turnedDown("default", again, captured(again, "Planning").content(), "2"))
+                .as("another meeting")
+                .isFalse();
+        assertThat(turnedDown("default", again, new CapturedContent("x", meeting.title(), "x", "x", null), "2"))
+                .as("another meeting with that title")
+                .isFalse();
+        assertThat(turnedDown("team-b", REFINEMENT, meeting, "2"))
+                .as("another pipeline")
+                .isFalse();
+
+        // Its row can be missing, because the event that adds it can fail.
+        jdbc.update("DELETE FROM meeting");
+        assertThat(turnedDown("default", REFINEMENT, meeting, "2")).isTrue();
+    }
+
+    private boolean turnedDown(String pipeline, UUID chainId, CapturedContent meeting, String ticket) {
+        return triage.turnedDown(pipeline, chainId, meeting, action(ActionType.COMMENT, ticket, "x", 0.95));
+    }
+
+    @Test
     @DisplayName("Judged again after a restart, an applied comment replaces what nobody decided, and nothing else does")
     void aSecondJudgingKeepsDecisionsAndShowsWhatWasPosted() {
         bus.publish(captured(REFINEMENT, "Refinement"));
