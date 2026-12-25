@@ -122,6 +122,27 @@ class MeetingsControllerTest {
     }
 
     @Test
+    @DisplayName("Two meetings with one title are both listed, while neither has its note yet")
+    void oneTitleTwoMeetings() {
+        var monday = ChainId.next();
+        var tuesday = ChainId.next();
+        triage.addMeeting(PIPELINE, monday, meetingFrom("drive:monday"));
+        triage.addMeeting(PIPELINE, tuesday, meetingFrom("drive:tuesday"));
+
+        assertThat(chainIds("/api/meetings")).containsExactly(tuesday, monday);
+    }
+
+    private static CapturedContent meetingFrom(String sourceId) {
+        return CapturedContent.builder()
+                .sourceId(sourceId)
+                .title("Stand-up")
+                .contentType("Unknown")
+                .sourceUri("x")
+                .transcript("x")
+                .build();
+    }
+
+    @Test
     @DisplayName("An attempt that never got its note is hidden once the meeting was captured again")
     void anAbandonedAttemptIsHidden() throws Exception {
         var first = ChainId.next();

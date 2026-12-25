@@ -132,15 +132,15 @@ class MarkdownVaultKnowledgeProviderTest {
     @DisplayName("A note from before T24, known by its path, is read there, if its title and pipeline are right")
     void aNoteFromBeforeIsReadByItsPath() throws IOException {
         // "Plan: A" and "Plan? A" are given the same file name, so a deleted note's can be reused.
-        Files.writeString(vault.resolve("Plan_ A.md"), "---\ntitle: \"Plan? A\"\n---\n\nText\n");
-        assertThat(provider().read("default", "Plan_ A.md", "Plan? A")).contains("Text\n");
-        assertThat(provider().read("default", "Plan_ A.md", "Plan: A")).isEmpty();
-        assertThat(provider().read("team-b", "Plan_ A.md", "Plan? A")).isEmpty();
+        Files.writeString(vault.resolve("Plan A.md"), "---\ntitle: \"Plan? A\"\n---\n\nText\n");
+        assertThat(provider().read("default", "Plan A.md", "Plan? A")).contains("Text\n");
+        assertThat(provider().read("default", "Plan A.md", "Plan: A")).isEmpty();
+        assertThat(provider().read("team-b", "Plan A.md", "Plan? A")).isEmpty();
 
-        Files.delete(vault.resolve("Plan_ A.md"));
+        Files.delete(vault.resolve("Plan A.md"));
         var later = provider().store("default", content("Plan? A"), SUMMARY);
-        assertThat(nameOf(later)).isEqualTo("Plan_ A.md");
-        assertThat(provider().read("default", "Plan_ A.md", "Plan? A"))
+        assertThat(nameOf(later)).isEqualTo("Plan A.md");
+        assertThat(provider().read("default", "Plan A.md", "Plan? A"))
                 .as("the later meeting's note has an ID of its own")
                 .isEmpty();
     }

@@ -2,12 +2,19 @@ package com.cka.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cka.provider.capture.SqlCapturedItems;
+import com.cka.provider.capture.UnstoredCapture;
+import com.cka.testsupport.EmptyDatabase;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * T10's second acceptance criterion: "a migration added by a later ticket applies cleanly to an
@@ -97,6 +104,49 @@ class LaterMigrationTest {
             assertThat(rows.getDouble("threshold")).isEqualTo(0.5);
             assertThat(rows.getString("state")).isEqualTo("OPEN");
         }
+    }
+
+    @Test
+    @DisplayName("Meetings from before V20 are known by their title, and none is captured or paid for again")
+    void v20KeepsWhatWasCaptured(@TempDir Path folder) {
+        var jdbc = EmptyDatabase.in(folder, "13");
+        var id = "INSERT INTO captured_item (pipeline_id, title, captured_at, stored_at) VALUES ";
+        jdbc.update(id + "('default', 'Stored', 1000, 2000)");
+        // Its note is written, and the check that would have said so had not run yet.
+        jdbc.update(id + "('default', 'Just written', 3000, NULL)");
+        jdbc.update(id + "('default', 'Never written', 4000, NULL)");
+        // Its note was deleted, and the summary of the second capture failed.
+        jdbc.update(id + "('default', 'Captured again', 5000, NULL)");
+        jdbc.update(id + "('team-b', 'Just written', 6000, NULL)");
+        var meeting = "INSERT INTO meeting (pipeline_id, chain_id, title, content_type, source_uri, page_id,"
+                + " page_location) VALUES ";
+        jdbc.update(meeting + "('default', '1', 'Just written', 'Unknown', 'x', 'Just written.md', 'file:///a.md')");
+        jdbc.update(
+                meeting + "('default', '2', 'Captured again', 'Unknown', 'x', 'Captured again.md', 'file:///b.md')");
+        jdbc.update(meeting + "('default', '3', 'Captured again', 'Unknown', 'x', NULL, NULL)");
+        jdbc.update("INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, error,"
+                + " decision_failed, failed_at, state)"
+                + " VALUES ('default', '3', 'Captured again', 'summarise', 'm', 'x', 0, 1, 'FAILED')");
+
+        EmptyDatabase.in(folder);
+
+        var captured = new SqlCapturedItems("default", jdbc, Clock.systemUTC());
+        assertThat(List.of("Stored", "Just written", "Never written", "Captured again"))
+                .allMatch(captured::alreadyCaptured);
+        assertThat(captured.unstored())
+                .containsExactlyInAnyOrder(
+                        new UnstoredCapture("Never written", "Never written", Instant.ofEpochMilli(4000)),
+                        new UnstoredCapture("Captured again", "Captured again", Instant.ofEpochMilli(5000)));
+        assertThat(new SqlCapturedItems("team-b", jdbc, Clock.systemUTC()).unstored())
+                .extracting(UnstoredCapture::sourceId)
+                .containsExactly("Just written");
+        assertThat(jdbc.queryForMap(
+                        "SELECT captured_at, stored_at, page_store FROM captured_item" + " WHERE title = 'Stored'"))
+                .hasToString("{captured_at=1000, stored_at=2000, page_store=null}");
+        assertThat(jdbc.queryForList("SELECT source_id FROM meeting ORDER BY chain_id", String.class))
+                .containsExactly("Just written", "Captured again", "Captured again");
+        assertThat(jdbc.queryForList("SELECT source_id FROM failed_event", String.class))
+                .containsExactly("Captured again");
     }
 
     /**

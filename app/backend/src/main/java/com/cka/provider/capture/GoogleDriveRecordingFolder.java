@@ -1,6 +1,7 @@
 package com.cka.provider.capture;
 
 import com.cka.provider.ProviderHealth;
+import com.google.api.client.auth.oauth2.TokenResponseException;
 import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.File;
@@ -96,7 +97,7 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
             // Unchecked, because ContentListener's contract has no checked exception and the
             // watcher is the one place that decides what a failed look means — it logs and polls
             // again. Wrapping here keeps that decision in one place rather than two.
-            throw new IllegalStateException("Could not list the Drive folder " + folderId, e);
+            throw failed("Could not list the Drive folder " + folderId, e);
         }
     }
 
@@ -159,8 +160,19 @@ public class GoogleDriveRecordingFolder implements RecordingFolder {
             }
         } catch (IOException e) {
             // Thrown, not reported as empty, so the watcher can tell a failure from no text.
-            throw new IllegalStateException("Could not read \"" + file.name() + "\" from Drive", e);
+            throw failed("Could not read \"" + file.name() + "\" from Drive", e);
         }
+    }
+
+    /** This ends up in the log, so a refusal leaves out Google's own words: they may quote the token. */
+    private static IllegalStateException failed(String what, IOException e) {
+        if (!(e instanceof HttpResponseException refusal)) {
+            return new IllegalStateException(what, e);
+        }
+        var code = refusal instanceof TokenResponseException token && token.getDetails() != null
+                ? " " + token.getDetails().getError()
+                : "";
+        return new IllegalStateException(what + ": Google answered " + refusal.getStatusCode() + code);
     }
 
     /**
