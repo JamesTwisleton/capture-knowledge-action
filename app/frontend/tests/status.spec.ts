@@ -190,7 +190,7 @@ test('a retry with no answer fails after 10 seconds, and trying again clears the
   await expect(button).toBeDisabled();
   await settle(page); // It asks who is signed in first.
   await page.clock.runFor(10_000);
-  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('Cannot connect to the back end.');
+  await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveText('The back end did not answer in time.');
   await button.click();
   await expect(section(page, 'Stuck meetings').getByRole('alert')).toHaveCount(0);
 });

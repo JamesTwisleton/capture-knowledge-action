@@ -62,6 +62,7 @@ export function Waiting({
     decide('accept', comments, acceptAll);
   };
 
+  const aloud = notRead === CANNOT_CONNECT ? undefined : 'status';
   const old = notRead && `${notRead} This is the last answer it gave.`;
 
   const { problem } = failure;
@@ -74,7 +75,7 @@ export function Waiting({
     return () => clearTimeout(timer);
   }, [problem, showing]);
 
-  if (!cards.length) return <p className="muted">{old ?? 'Nothing is waiting.'}</p>;
+  if (!cards.length) return <p role={aloud} className="muted">{old ?? 'Nothing is waiting.'}</p>;
   return (
     <>
       <div className="accept-all">
@@ -83,7 +84,7 @@ export function Waiting({
             {acceptAll}
           </button>
         )}
-        <span ref={beside} tabIndex={-1} role={notRead === CANNOT_CONNECT ? undefined : 'status'} className={`two-lines ${old ? 'problem' : 'muted'}`}>
+        <span ref={beside} tabIndex={-1} role={aloud} className={`two-lines ${old ? 'problem' : 'muted'}`}>
           {old ??
             (mayDecide
               ? 'Closing a ticket is never included. Each one needs its own answer.'

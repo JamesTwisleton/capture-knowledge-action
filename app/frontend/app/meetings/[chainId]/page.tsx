@@ -17,11 +17,10 @@ export default function MeetingPage() {
       <p>
         <Link className="tap" href="/">All meetings</Link>
       </p>
-      <h1>{note.data?.title ?? 'Meeting'}</h1>
-      {/* The title was said before the name was known. */}
-      <p role="status" className="only-heard">
-        {note.data?.title}
-      </p>
+      {/* The name comes after the page's title has been said. */}
+      <div role="status">
+        <h1>{note.data?.title ?? 'Meeting'}</h1>
+      </div>
       <Section title="Note" polled={note}>
         {({ title, markdown }) => <NoteText title={title} markdown={markdown} />}
       </Section>

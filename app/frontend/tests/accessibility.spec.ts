@@ -187,13 +187,34 @@ test('so does the list of what is waiting, though its buttons must not move', as
   await expect(said.filter({ hasText: 'Closing a ticket is never included.' })).toHaveCount(1);
   await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
   await expect(said.filter({ hasText: 'The disk is full. This is the last answer it gave.' })).toHaveCount(1);
+
+  await page.unrouteAll();
+  await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ json: [] }));
+  await page.reload();
+  await expect(said.filter({ hasText: 'Nothing is waiting.' })).toHaveCount(1);
+  await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
+  await expect(said.filter({ hasText: 'The disk is full. This is the last answer it gave.' })).toHaveCount(1);
+});
+
+test('one part that hangs while the rest answers says so aloud', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+  await page.route(`${BACK_END}/api/meetings?*`, () => {});
+  const failed = page.getByRole('region', { name: 'Meetings', exact: true }).getByRole('status');
+  await expect(async () => {
+    await page.clock.runFor(1_000);
+    await expect(failed).toHaveText('The back end did not answer in time. This is the last answer it gave.', { timeout: 100 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test('a lost connection is said once, and not for each part of the page', async ({ page }) => {
+  await page.clock.install();
   for (const address of ['/', '/triage']) {
     await page.goto(address);
     await expect(page.getByText('Loading…')).toHaveCount(0);
     await page.route(`${BACK_END}/**`, (route) => route.abort());
+    await page.clock.runFor(3_000);
     await expect.poll(() => page.getByText('Cannot connect to the back end.').count()).toBeGreaterThan(5);
     await expect(page.getByRole('status').filter({ hasText: 'Cannot connect' })).toHaveCount(1);
     await page.unrouteAll();

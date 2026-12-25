@@ -79,6 +79,7 @@ Nothing new. The check uses axe-core, which is a test tool under the MPL 2.0 lic
   VoiceOver may say nothing there. If you meet one in the list above, note it.
 - **A long ticket title is cut after two lines**, sooner when zoomed. The whole of it is on the ticket. Showing it all
   would push the buttons down when it arrives, under a finger.
+- **"Try again" on an iPad**: if you swipe on to plain text before CKA has answered, you are taken to the answer.
 - **The exact time of "5 minutes ago"** shows only under a mouse.
 - **A meeting that becomes stuck** is not announced; proposals, failures and unmatched mentions are.
 - **Links inside a note** are as high as its text, which the rules allow.
