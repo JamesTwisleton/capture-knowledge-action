@@ -33,8 +33,13 @@ public interface KnowledgeProvider extends Provider {
      */
     String storeId();
 
+    /** Whether somebody who deletes a page there is asking for its meeting again. */
+    default boolean deletingAsksAgain() {
+        return true;
+    }
+
     /**
-     * Those of these pages that somebody has deleted, which is how a person asks for a meeting again.
+     * Those of these pages that somebody has deleted.
      *
      * <p>Only those known to be: a page that may be behind something unreadable is left out. Throws if the
      * store cannot be reached.

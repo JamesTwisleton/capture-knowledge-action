@@ -96,6 +96,18 @@
             <artifactId>snakeyaml</artifactId>
         </dependency>
 
+        <!-- Confluence's pages (T24): a summary's Markdown to HTML, and a page's HTML back to Markdown. -->
+        <dependency>
+            <groupId>org.commonmark</groupId>
+            <artifactId>commonmark</artifactId>
+            <version>0.33.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>1.24.1</version>
+        </dependency>
+
         <!-- SQLite: the default database, and the only one the MVP tests (T10). A single file,
              so there is no server to run and no credentials to configure. Runtime scope — nothing
              compiles against the driver, Boot resolves it from the jdbc:sqlite: URL. -->

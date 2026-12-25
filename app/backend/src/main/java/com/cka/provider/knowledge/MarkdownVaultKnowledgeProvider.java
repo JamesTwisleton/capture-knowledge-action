@@ -102,7 +102,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * either form. Spaces in a name are unavoidable, since they come from the title, and Obsidian
      * encodes those itself; adding a character it has to escape is the avoidable part.
      */
-    private static final DateTimeFormatter SUFFIX = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss");
+    static final DateTimeFormatter SUFFIX = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss");
 
     /**
      * How much of a note is read to find its front matter, which is at the top by definition. A
@@ -469,10 +469,14 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
     }
 
+    static String fileName(String uri) {
+        return Path.of(URI.create(uri)).getFileName().toString();
+    }
+
     /** Of a file dropped into a folder only the name, because its address means nothing to whoever reads the note. */
     private static String source(String uri) {
         return uri.startsWith("file:")
-                ? "From `" + Path.of(URI.create(uri)).getFileName().toString().replaceAll("[`\\s]", " ") + "`"
+                ? "From `" + fileName(uri).replaceAll("[`\\s]", " ") + "`"
                 : "[Recording](" + uri + ")";
     }
 
@@ -560,7 +564,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
      * {@code ##} and {@code ###}, and one that already starts at {@code ##} is left alone.
      * Clamped at six, below which Markdown has no headings left.
      */
-    private String demoted(String markdown) {
+    static String demoted(String markdown) {
         var lines = markdown.lines().toList();
         var levels = headingLevels(lines);
         var shallowest = Arrays.stream(levels).filter(level -> level > 0).min().orElse(0);
