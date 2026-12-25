@@ -40,11 +40,7 @@ const STATES: Record<string, { set: (page: Page) => Promise<unknown>; shows: str
   },
   'with nothing in it': {
     set: (page) =>
-      answerAll(page, async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        return route.fulfill({ json: Array.isArray(json) ? [] : json });
-      }),
+      answerAll(page, (route, request) => (/(status|health|note|me)$/.test(request.url()) ? route.fallback() : route.fulfill({ json: [] }))),
     shows: 'Connected',
   },
   loading: { set: (page) => answerAll(page, () => {}), shows: 'Loading…' },
@@ -200,7 +196,7 @@ test('what arrives while the page is open is announced, once', async ({ page }) 
 });
 
 test('the keyboard keeps its place when a button that was pressed goes', async ({ page }) => {
-  const comment = { ...pending[0], type: 'COMMENT' };
+  const comment = { ...pending[0], id: 903, type: 'COMMENT' }; // In no other list, which would say what it was.
   await page.route(`${BACK_END}/api/actions?state=PENDING*`, (route) => route.fulfill({ json: [comment] }));
   await page.route(`${BACK_END}/api/actions/accept`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
   await page.goto('/triage');
@@ -208,9 +204,8 @@ test('the keyboard keeps its place when a button that was pressed goes', async (
   expect(await focused(page)).toContain('Closing a ticket is never included');
   await page.getByRole('button', { name: 'Dismiss', exact: true }).last().press('Enter');
   await expect(page.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(0);
-  expect(await focused(page)).toBe(''); // Where the answer to that proposal will be said.
-  await page.keyboard.press('Shift+Tab');
-  expect(await focused(page)).toMatch(/^Reject: /);
+  // Where the answer to that proposal will be said, beside its buttons.
+  await expect(page.getByRole('article', { name: /^Comment on/ }).first().getByRole('status')).toBeFocused();
 });
 
 test('asking for a stuck meeting again keeps the keyboard’s place, whether it works or not', async ({ page }) => {
