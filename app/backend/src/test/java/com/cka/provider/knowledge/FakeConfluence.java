@@ -19,9 +19,9 @@ import org.xml.sax.InputSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * As much of Confluence's REST API v2 as CKA uses, over real HTTP, as its OpenAPI description has it. It is
- * as strict as the real one is documented to be: one title once in a space, at most 255 characters, and a
- * body that is XML.
+ * As much of Confluence's REST API v2 as CKA uses, over real HTTP, as its OpenAPI description has it. It
+ * refuses what the real one is documented to refuse, as far as CKA could get it wrong: a title used twice in a
+ * space or over 255 characters, and a body that is not XML. It gives a page's body only when asked.
  */
 class FakeConfluence implements AutoCloseable {
 
@@ -100,7 +100,10 @@ class FakeConfluence implements AutoCloseable {
                                 .toList()));
             } else {
                 var page = pages.get(uri.getPath().substring((API + "/pages/").length()));
-                respond(exchange, page == null ? 404 : 200, json.writeValueAsString(page == null ? Map.of() : page));
+                respond(
+                        exchange,
+                        page == null ? 404 : 200,
+                        page == null ? "{}" : shown(page, "storage".equals(query.get("body-format"))));
             }
         }
     }
@@ -112,7 +115,9 @@ class FakeConfluence implements AutoCloseable {
                 .anyMatch(page -> page.get("status").equals("current")
                         && page.get("spaceId").equals(asked.get("spaceId"))
                         && title.equalsIgnoreCase((String) page.get("title")));
-        if (isTaken || title.isBlank() || title.length() > 255 || !isXml(storage)) {
+        var isPublished = "current".equals(asked.get("status"))
+                && "storage".equals(((Map<?, ?>) asked.get("body")).get("representation"));
+        if (!isPublished || isTaken || title.isBlank() || title.length() > 255 || !isXml(storage)) {
             respond(exchange, 400, "{\"errors\":[{\"status\":400,\"title\":\"Not this page\"}]}");
             return;
         }
@@ -128,12 +133,19 @@ class FakeConfluence implements AutoCloseable {
                 asked.get("spaceId"),
                 "storage",
                 storage,
-                "body",
-                Map.of("storage", Map.of("representation", "storage", "value", storage)),
                 "_links",
                 Map.of("base", "https://acme.atlassian.net/wiki", "webui", "/spaces/CKA/pages/" + id + "/Retro")));
         pages.put(id, page);
-        respond(exchange, 200, json.writeValueAsString(page));
+        respond(exchange, 200, shown(page, false));
+    }
+
+    /** With its body only if that was asked for. */
+    private String shown(Map<String, Object> page, boolean withBody) {
+        var answer = new HashMap<>(page);
+        var storage = answer.remove("storage");
+        answer.put(
+                "body", withBody ? Map.of("storage", Map.of("representation", "storage", "value", storage)) : Map.of());
+        return json.writeValueAsString(answer);
     }
 
     private static boolean isXml(String storage) {

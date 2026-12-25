@@ -146,16 +146,15 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
-    @DisplayName("What is not a readable note is not found: a folder, a missing vault, a name no file can have")
+    @DisplayName("What is not a readable note is not found, and a missing vault cannot say")
     void whatIsNotANoteIsNotFound() throws IOException {
         Files.writeString(vault.resolve("broken.md"), "---\ntitle: [\n---\nText");
         Files.writeString(vault.resolve("plain.md"), "No properties.");
         for (var id : List.of("", ".", "broken.md", "plain.md", "plain.md/x.md", "nul\0.md")) {
             assertThat(provider().read("default", id, "Refinement")).as(id).isEmpty();
         }
-        assertThat(new MarkdownVaultKnowledgeProvider(vault.resolve("gone").toString(), CLOCK)
-                        .read("default", "a.md", "Refinement"))
-                .isEmpty();
+        var gone = new MarkdownVaultKnowledgeProvider(vault.resolve("gone").toString(), CLOCK);
+        assertThatThrownBy(() -> gone.read("default", "a.md", "Refinement")).isInstanceOf(UncheckedIOException.class);
     }
 
     @Test

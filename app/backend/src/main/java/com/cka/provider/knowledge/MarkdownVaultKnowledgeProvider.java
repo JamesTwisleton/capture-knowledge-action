@@ -328,7 +328,7 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                     : Optional.empty();
         } catch (NoSuchFileException e) {
             return Optional.empty();
-        } catch (IOException | UncheckedIOException | InvalidPathException | YAMLException e) {
+        } catch (IOException | InvalidPathException | YAMLException e) {
             log.warn("Could not read the note {}: {}", pageId, e.getClass().getSimpleName());
             return Optional.empty();
         }

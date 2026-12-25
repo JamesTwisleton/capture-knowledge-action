@@ -2,13 +2,23 @@ package com.cka.provider.knowledge;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.Summary;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.BulletList;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
+import org.commonmark.node.LinkReferenceDefinition;
+import org.commonmark.node.OrderedList;
+import org.commonmark.node.Paragraph;
+import org.commonmark.node.SourceSpan;
+import org.commonmark.node.Text;
+import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.jsoup.Jsoup;
@@ -27,11 +37,15 @@ import org.springframework.web.util.HtmlUtils;
  */
 record ConfluencePage(boolean includeTranscript) {
 
-    private static final Parser MARKDOWN = Parser.builder().build();
+    private static final Parser MARKDOWN =
+            Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS).build();
 
     /** What a model writes is text: its HTML is escaped, and only web and mail addresses become links. */
     private static final HtmlRenderer STORAGE =
             HtmlRenderer.builder().escapeHtml(true).sanitizeUrls(true).build();
+
+    /** Stands for a line break in code, whose spaces and empty lines stay as they are. */
+    private static final char CODE_LINE = '\uE000';
 
     private static final Set<String> BLOCKS = Set.of(
             "h1",
@@ -93,21 +107,83 @@ record ConfluencePage(boolean includeTranscript) {
     }
 
     private static String section(String heading, String markdown) {
-        var parsed = MARKDOWN.parse(printable(MarkdownVaultKnowledgeProvider.demoted(markdown)));
-        parsed.accept(new AbstractVisitor() {
-            /** A link instead, because opening the page would tell the image's server so, and who did. */
-            @Override
-            public void visit(Image image) {
-                visitChildren(image);
-                var link = new Link(image.getDestination(), image.getTitle());
-                while (image.getFirstChild() != null) {
+        var written = MarkdownVaultKnowledgeProvider.demoted(markdown);
+        var parsed = MARKDOWN.parse(written);
+        parsed.accept(new AsWritten(written.lines().toList()));
+        // Last, because Markdown can spell any character: "&#1;".
+        return "<h1>" + text(heading) + "</h1>" + printable(STORAGE.render(parsed));
+    }
+
+    /** Changes what would load something, or would not show what the summary says. */
+    @RequiredArgsConstructor
+    private static final class AsWritten extends AbstractVisitor {
+
+        private final List<String> lines;
+
+        /** Its words instead, because opening the page would tell the image's server so, and who did. */
+        @Override
+        public void visit(Image image) {
+            if (image.getFirstChild() == null) {
+                image.appendChild(new Text(image.getDestination()));
+            }
+            var isInLink = false;
+            for (var parent = image.getParent(); parent != null; parent = parent.getParent()) {
+                isInLink |= parent instanceof Link;
+            }
+            var link = new Link(image.getDestination(), image.getTitle());
+            image.insertBefore(link);
+            while (image.getFirstChild() != null) {
+                if (isInLink) {
+                    link.insertBefore(image.getFirstChild());
+                } else {
                     link.appendChild(image.getFirstChild());
                 }
-                image.insertAfter(link);
-                image.unlink();
             }
-        });
-        return "<h1>" + text(heading) + "</h1>" + STORAGE.render(parsed);
+            if (isInLink) {
+                link.unlink();
+            }
+            image.unlink();
+        }
+
+        /** "[142]: closed" is where a link leads, to Markdown, and would not be shown. */
+        @Override
+        public void visit(LinkReferenceDefinition definition) {
+            var paragraph = new Paragraph();
+            definition.getSourceSpans().forEach(span -> paragraph.appendChild(new Text(sourceOf(span))));
+            definition.insertAfter(paragraph);
+            definition.unlink();
+        }
+
+        /** "142." then "149." are tickets, and a list would count on from the first: 142, 143. */
+        @Override
+        public void visit(OrderedList list) {
+            visitChildren(list);
+            var numbers = new ArrayList<String>();
+            var isCount = true;
+            for (var item = list.getFirstChild(); item != null; item = item.getNext()) {
+                numbers.add(sourceOf(item.getSourceSpans().getFirst()).replaceFirst("(?s)^(\\d+[.)]).*", "$1"));
+                isCount &= numbers.getLast().matches("0*" + numbers.size() + "\\D");
+            }
+            if (isCount) {
+                return;
+            }
+            var bullets = new BulletList();
+            bullets.setTight(list.isTight());
+            for (var number : numbers) {
+                var item = list.getFirstChild();
+                if (!(item.getFirstChild() instanceof Paragraph)) {
+                    item.prependChild(new Paragraph());
+                }
+                item.getFirstChild().prependChild(new Text(number + " "));
+                bullets.appendChild(item);
+            }
+            list.insertAfter(bullets);
+            list.unlink();
+        }
+
+        private String sourceOf(SourceSpan span) {
+            return lines.get(span.getLineIndex()).substring(span.getColumnIndex());
+        }
     }
 
     /** Of a file dropped into a folder only the name, because its address means nothing to whoever reads the page. */
@@ -146,7 +222,9 @@ record ConfluencePage(boolean includeTranscript) {
                 ? Optional.of(blocks(page)
                                 .replaceAll(" +\n", "\n")
                                 .replaceAll("\n{3,}", "\n\n")
-                                .strip() + "\n")
+                                .replace(CODE_LINE, '\n')
+                                .strip()
+                        + "\n")
                 : Optional.empty();
     }
 
@@ -179,14 +257,21 @@ record ConfluencePage(boolean includeTranscript) {
             case "blockquote" -> "\n\n" + indented(blocks(element).strip(), "> ", "> ") + "\n\n";
             case "strong", "b" -> marked(element, "**");
             case "em", "i" -> marked(element, "*");
-            case "code" -> marked(element, "`");
-            case "pre", "ac:plain-text-body" ->
-                "\n\n```\n" + element.wholeText().strip() + "\n```\n\n";
+            case "code" -> marked(element, fence(element, 1));
+            case "pre", "ac:plain-text-body" -> {
+                var code = element.wholeText().replaceFirst("\n$", "").replace('\n', CODE_LINE);
+                yield "\n\n" + fence(element, 3) + CODE_LINE + code + CODE_LINE + fence(element, 3) + "\n\n";
+            }
             case "a" -> "[" + blocks(element) + "](" + element.attr("href") + ")";
             case "br" -> "\\\n";
             case "hr" -> "\n\n---\n\n";
-            // A macro's settings are not on the page.
-            case "ac:parameter" -> "";
+            case "ac:task-list" -> "\n" + blocks(element) + "\n";
+            case "ac:task" -> indented(blocks(element).strip(), "- ", "  ") + "\n";
+            case "time" -> element.attr("datetime");
+            case "ri:user" -> "@somebody";
+            case "ri:page" -> element.attr("ri:content-title");
+            // The page does not show them.
+            case "ac:parameter", "ac:task-id", "ac:task-uuid", "ac:task-status" -> "";
             default -> blocks(element);
         };
     }
@@ -201,7 +286,8 @@ record ConfluencePage(boolean includeTranscript) {
 
     private static String items(Element list) {
         var items = new StringBuilder();
-        var number = 1;
+        var start = list.attr("start");
+        var number = start.matches("\\d{1,8}") ? Integer.parseInt(start) : 1;
         for (var item : list.children()) {
             var bullet = list.normalName().equals("ol") ? number++ + ". " : "- ";
             items.append(indented(blocks(item).strip(), bullet, " ".repeat(bullet.length())))
@@ -211,7 +297,16 @@ record ConfluencePage(boolean includeTranscript) {
     }
 
     private static String indented(String text, String first, String others) {
-        return first + text.replace("\n", "\n" + others);
+        return first + text.replaceAll("[\n" + CODE_LINE + "]", "$0" + others);
+    }
+
+    /** Longer than any inside the code. */
+    private static String fence(Element code, int atLeast) {
+        var fence = "`".repeat(atLeast);
+        while (code.wholeText().contains(fence)) {
+            fence += "`";
+        }
+        return fence;
     }
 
     /** Markdown does not take a space just inside its marks. */

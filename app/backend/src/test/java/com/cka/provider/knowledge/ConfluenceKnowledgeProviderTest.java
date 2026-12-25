@@ -160,9 +160,15 @@ class ConfluenceKnowledgeProviderTest {
                 > We agreed.
 
                 ```
-                a  <b>
-                  c
+                  a  <b>
+
+
+                c
                 ```
+
+                ````
+                ```
+                ````
 
                 ---
 
@@ -173,11 +179,33 @@ class ConfluenceKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("Tickets' numbers stay theirs, on the page and read back, where Markdown would count on or hide them")
+    void ticketNumbers() {
+        var page = store("142. Login\n149. Search\n\n[150]: closed\n\n2. Two");
+
+        assertThat(confluence.bodyOf(page.id()))
+                .contains("<li>142. Login</li>", "<li>149. Search</li>", "<p>[150]: closed</p>", "<li>2. Two</li>")
+                .doesNotContain("<ol");
+        assertThat(provider(false).read("default", page.id(), "Retro").orElseThrow())
+                .contains("- 142. Login\n- 149. Search\n", "[150]: closed", "- 2. Two\n");
+    }
+
+    @Test
+    @DisplayName("A character that XML cannot hold does not stop a page, even spelled out")
+    void unprintable() {
+        assertThat(readBack("One &#1; two \u0001 three")).contains("One", "two", "three");
+    }
+
+    @Test
     @DisplayName("Opening the page loads no picture, and a link runs nothing")
     void nothingIsLoadedOrRun() {
         var body = confluence.bodyOf(store("![chart](https://evil.example/?q=142) [x](javascript:alert(1))")
                 .id());
 
+        assertThat(confluence.bodyOf(store("[![logo](https://a.example)](https://b.example) ![](https://c.example)")
+                        .id()))
+                .contains("href=\"https://b.example\">logo</a> ", "href=\"https://c.example\">https://c.example</a>")
+                .doesNotContain("<img", "a.example");
         assertThat(body)
                 .contains("href=\"https://evil.example/?q=142\">chart</a>")
                 .doesNotContain("<img", "javascript");
@@ -194,12 +222,20 @@ class ConfluenceKnowledgeProviderTest {
                         <ac:structured-macro ac:name="code"><ac:parameter ac:name="language">sql</ac:parameter>
                         <ac:plain-text-body><![CDATA[select <1>]]></ac:plain-text-body></ac:structured-macro>
                         <table><tbody><tr><th>Who</th><th>What</th></tr><tr><td>Sam</td><td>142</td></tr></tbody></table>
+                        <p>Ask <ac:link><ri:user ri:account-id="1"/></ac:link> by <time datetime="2027-01-05"/></p>
+                        <ac:task-list><ac:task><ac:task-id>7</ac:task-id><ac:task-status>incomplete</ac:task-status>
+                        <ac:task-body>Fix it</ac:task-body></ac:task></ac:task-list>
                         <h1>Summary""");
-        confluence.pages.get(page.id()).put("body", Map.of("storage", Map.of("value", edited)));
+        confluence.pages.get(page.id()).put("storage", edited);
 
         assertThat(provider(false).read("default", page.id(), "Retro").orElseThrow())
-                .contains("Agreed by all.", "```\nselect <1>\n```", "Who What\nSam 142")
-                .doesNotContain("sql", "cka-pipeline");
+                .contains(
+                        "Agreed by all.",
+                        "```\nselect <1>\n```",
+                        "Who What\nSam 142",
+                        "Ask @somebody by 2027-01-05",
+                        "\n- Fix it\n")
+                .doesNotContain("incomplete", "sql", "cka-pipeline");
     }
 
     @Test
@@ -298,7 +334,20 @@ class ConfluenceKnowledgeProviderTest {
         confluence.failWith(401, "");
         assertThat(used.checkHealth())
                 .satisfies(health -> assertThat(health.up()).isFalse())
-                .satisfies(health -> assertThat(health.detail()).contains("refused the API token", "expired"));
+                .satisfies(
+                        health -> assertThat(health.detail()).contains("refused the API token", "expired", "scopes"));
+    }
+
+    @Test
+    @DisplayName(
+            "The status page does not quote Confluence, and an answer with half a token in it is not quoted at all")
+    void quotesNothing() {
+        var provider = provider(FakeConfluence.CLOUD_ID, "CKA", "cka@example.com", "made-up-token-0123=456", false);
+        confluence.failWith(500, "{\"key\":\"made-up-token-0123\\u003d456\"}");
+
+        assertThat(provider.checkHealth().detail()).isEqualTo("cannot look for the space CKA: Confluence answered 500");
+        assertThatThrownBy(provider::storeId)
+                .hasMessageEndingWith("Confluence answered 500: (its answer repeated the token)");
     }
 
     @ParameterizedTest

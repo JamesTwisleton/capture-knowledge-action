@@ -1,7 +1,7 @@
 # `com.cka.provider.knowledge` — knowledge providers
 
-`KnowledgeProvider.store`: one page per captured item, holding its transcript, summary and a link
-to the source, returning a `PageReference`. `MarkdownVaultKnowledgeProvider` (T06) ships selected and is
+`KnowledgeProvider.store`: one page per captured item, holding its summary, a link to the source and,
+if the store keeps them, its transcript, returning a `PageReference`. `MarkdownVaultKnowledgeProvider` (T06) ships selected and is
 Obsidian-compatible, not Obsidian-dependent. `ConfluenceKnowledgeProvider` (T24) is the other. The table is the vault's.
 
 | | |

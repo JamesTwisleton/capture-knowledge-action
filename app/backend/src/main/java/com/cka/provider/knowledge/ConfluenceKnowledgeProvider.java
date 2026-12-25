@@ -20,7 +20,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -30,7 +29,6 @@ import org.springframework.web.client.RestClientException;
  *
  * <p>Every request that fails or is refused is a {@link ConfluenceException}, and nothing is retried here.
  */
-@Slf4j
 public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
 
     /** Enough of Confluence's answer to act on, and not a proxy's whole error page. */
@@ -64,7 +62,7 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
             boolean recaptureDeletedPages,
             Clock clock) {
         require(cloudId.matches("[0-9a-fA-F-]{36}"), "CONFLUENCE_CLOUD_ID", "the site's cloud ID");
-        require(spaceKey.matches("~?[A-Za-z0-9]+"), "CONFLUENCE_SPACE", "a space's key, for example CKA");
+        require(spaceKey.matches("~?[\\w.-]+"), "CONFLUENCE_SPACE", "a space's key, for example CKA");
         require(
                 email.matches("[!-~&&[^:]]+@[!-~&&[^:]]+"),
                 "CONFLUENCE_EMAIL",
@@ -91,13 +89,18 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                     // token. Reading that much more means one that is cut short is still recognised.
                     var answer = new String(
                             response.getBody().readNBytes(MAX_REASON + signIn.length()), StandardCharsets.UTF_8);
-                    var reason = answer.contains(token) || answer.contains(signIn)
+                    // Its beginning will do: "=" and "/" are written differently in JSON and in addresses.
+                    var reason = answer.contains(start(token)) || answer.contains(start(signIn))
                             ? "(its answer repeated the token)"
                             : answer.substring(0, Math.min(answer.length(), MAX_REASON));
                     var status = response.getStatusCode().value();
                     throw new Refusal("Confluence answered " + status + ": " + reason, status);
                 })
                 .build();
+    }
+
+    private static String start(String secret) {
+        return secret.substring(0, Math.min(secret.length(), 16));
     }
 
     private static void require(boolean valid, String setting, String expected) {
@@ -215,8 +218,10 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
                     ? Optional.empty()
                     : ConfluencePage.read(pipelineId, found.body().storage().value());
         } catch (ConfluenceException e) {
-            log.warn("Page {} was not read: {}", pageId, e.getMessage());
-            return Optional.empty();
+            if (e.isStatus(404)) {
+                return Optional.empty();
+            }
+            throw e;
         }
     }
 
@@ -260,8 +265,10 @@ public class ConfluenceKnowledgeProvider implements KnowledgeProvider {
         } catch (ConfluenceException e) {
             return ProviderHealth.down(
                     e.isStatus(401)
-                            ? "Confluence refused the API token. It may have expired, as each does within a year"
-                            : e.getMessage());
+                            ? "Confluence refused the API token. It may have expired, as each does within a year, or lack "
+                                    + "one of the scopes that .env.example lists"
+                            : "cannot look for the space " + spaceKey + ": Confluence "
+                                    + (e.status() == null ? "did not answer" : "answered " + e.status()));
         } catch (Exception e) {
             return ProviderHealth.down("cannot look for the space " + spaceKey, e);
         }

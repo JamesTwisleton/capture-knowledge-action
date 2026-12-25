@@ -22,7 +22,7 @@ public interface KnowledgeProvider extends Provider {
      * @param pageId {@link PageReference#id}, as {@link #store} returned it
      * @param title  the meeting's. A page from before T24 has only its file name for an ID, which may have
      *               been given to another meeting's page since
-     * @return empty if that page is not there any more
+     * @return empty if that page is not there any more. Throws if the store cannot be reached
      */
     Optional<String> read(String pipelineId, String pageId, String title);
 

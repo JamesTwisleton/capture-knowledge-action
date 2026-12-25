@@ -7,6 +7,7 @@ import com.cka.core.CapturedContent;
 import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
+import java.io.UncheckedIOException;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -145,6 +146,9 @@ abstract class KnowledgeContract {
 
         var asked = catchThrowable(() -> deleted(page));
         assertThat(asked).isNotNull();
+        assertThat(catchThrowable(() -> read(page, "Retro")))
+                .as("nor that it is not there")
+                .isInstanceOf(UncheckedIOException.class);
         assertThat(provider().checkHealth())
                 .satisfies(health -> assertThat(health.up()).isFalse())
                 .satisfies(health -> assertThat(health.detail()).doesNotContain(TOKEN));

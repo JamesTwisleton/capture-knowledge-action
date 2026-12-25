@@ -14,6 +14,10 @@ class ConfluenceException extends UncheckedIOException {
         this.status = status;
     }
 
+    Integer status() {
+        return status;
+    }
+
     boolean isStatus(int status) {
         return this.status != null && this.status == status;
     }
