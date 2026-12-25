@@ -85,8 +85,8 @@ The decision provider answers questions; `ActionStage` makes every comparison (P
 - **It knows when an assistant is asking** (T18). A name as text is a person who is signed in; a `Decider` can be an
   assistant, and then only a comment is accepted or retried. `FailedSteps` lets one have a meeting judged again, and
   no other step. `switchProvider` and `CalibrationService.move` take only a name, because no assistant may call them.
-- **A `Refused` that holds an error or a name needs a second wording for assistants.** What they are told goes to
-  another company.
+- **A `Refused` that holds an error, a name or a task for a person needs a second wording for assistants.** What they
+  are told goes to another company, and "comment on the ticket yourself" is something one could do.
 
 ## `FailedSteps` runs one step again, and only that one (T17)
 

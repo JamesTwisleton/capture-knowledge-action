@@ -35,6 +35,7 @@ class TriageConfiguration {
             TriageStore triage,
             ObjectProvider<AuditStore> auditStore,
             PipelineProviders providers,
+            ConfigurationVersions versions,
             CommentPolicy comments,
             Clock clock,
             TransactionOperations transaction) {
@@ -43,6 +44,7 @@ class TriageConfiguration {
                 triage,
                 auditTrail(auditStore, clock),
                 providers,
+                madeAt -> versions.sameTracker(PipelineConfiguration.PIPELINE_ID, madeAt),
                 comments,
                 transaction);
     }

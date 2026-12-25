@@ -223,7 +223,8 @@ class DemoDataTest {
     }
 
     @Test
-    @DisplayName("Every table is left exactly as a new installation has it, prompts and lines included")
+    @DisplayName(
+            "Every table is left exactly as a new installation has it, except that no version of the settings is lost")
     void leavesANewDatabase() {
         var jdbc = open(folders.database());
         var fresh = open(directory.resolve("fresh.db"));
@@ -240,6 +241,8 @@ class DemoDataTest {
                         + " AND name <> 'flyway_schema_history'",
                 String.class);
         assertThat(tables).contains("meeting", "action", "audit_entry", "failed_event", "action_threshold");
+        assertThat(jdbc.queryForList("SELECT * FROM pipeline_configuration")).hasSize(1);
+        tables.remove("pipeline_configuration");
         assertThat(tables)
                 .allSatisfy(table -> assertThat(jdbc.queryForList("SELECT * FROM " + table))
                         .as(table)
