@@ -6,9 +6,6 @@ import com.cka.provider.triage.TriagedAction;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * What a comment may contain, whichever tracker it goes to. What was said is left out unless
@@ -16,18 +13,13 @@ import org.springframework.stereotype.Component;
  * than were in the meeting. For the same reason a close is explained only if {@code CKA_COMMENT_ON_CLOSE}
  * is on, and names who approved it only if {@code CKA_COMMENT_INCLUDE_APPROVER} is on too.
  */
-@Component
 public class CommentPolicy {
 
     private final boolean includeExcerpt;
     private final boolean onClose;
     private final boolean includeApprover;
 
-    @Autowired
-    public CommentPolicy(
-            @Value("${cka.comment.include-excerpt}") boolean includeExcerpt,
-            @Value("${cka.comment.on-close}") boolean onClose,
-            @Value("${cka.comment.include-approver}") boolean includeApprover) {
+    public CommentPolicy(boolean includeExcerpt, boolean onClose, boolean includeApprover) {
         this.includeExcerpt = includeExcerpt;
         this.onClose = onClose;
         this.includeApprover = includeApprover;

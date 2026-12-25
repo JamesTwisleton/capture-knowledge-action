@@ -14,6 +14,12 @@ public interface WorkItemProvider extends Provider {
     String MAY_BE_DONE = "may have been done, so check the ticket";
 
     /**
+     * Which tracker this is, for a person to read: {@code github acme/shop}. A ticket number means the same
+     * ticket for two providers that say the same here, and only for those.
+     */
+    String tracker();
+
+    /**
      * The work items mention detection classifies against (PRD 7.5), and the closed ones, which are
      * known but not scored.
      */

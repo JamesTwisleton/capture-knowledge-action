@@ -33,9 +33,9 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import com.cka.testsupport.Ticket;
 import com.cka.testsupport.TicketMapper;
 import java.time.Clock;
@@ -233,21 +233,18 @@ class PipelineWiringTest {
     }
 
     private ProviderSet providers() {
-        return new ProviderSet(llm, knowledge, decision, workItems);
+        return new ProviderSet(llm, knowledge, decision, workItems, TestSettings.rules(10, false));
     }
 
     private ActionStage actionStage() {
         return new ActionStage(
                 _ -> providers(),
-                new CommentPolicy(false),
                 _ -> Thresholds.builder()
                         .mention(0.9)
                         .mentionFloor(0.5)
                         .close(0.9)
                         .build(),
-                10,
                 Duration.ofMinutes(1),
-                new TriggerPhrase("for the rubber duck"),
                 bus,
                 auditTrail(),
                 new TriageRecorder(mock(TriageStore.class), bus));

@@ -45,6 +45,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.PropertyResolver;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -72,9 +73,9 @@ class SwitchProviderTest {
                     .answeredBy(new Provenance("jev", "test"))
                     .latency(Duration.ZERO)
                     .build();
-            return new OtherQuestionProvider(null, null) {
+            return new OtherQuestionProvider(null) {
                 @Override
-                public Other find() {
+                public Other find(PropertyResolver settings) {
                     return new Other("jev", new QuestionDecisionProvider(certain), null);
                 }
             };

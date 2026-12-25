@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -78,6 +79,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
             throw new IllegalStateException("Set " + variable + " in app/.env to " + expected
                     + ", or set CKA_PROVIDER_WORKITEM=none to start the stack without work items.");
         }
+    }
+
+    /** In lower case, because GitHub does not mind which case a repository is written in. */
+    @Override
+    public String tracker() {
+        var server = repositoryUrl.startsWith("https://api.github.com/")
+                ? "github "
+                : "github at " + URI.create(repositoryUrl).getAuthority() + " ";
+        return (server + repository).toLowerCase(Locale.ROOT);
     }
 
     /** Open and closed: without the closed ones, a mention of one would look like a ticket that does not exist. */

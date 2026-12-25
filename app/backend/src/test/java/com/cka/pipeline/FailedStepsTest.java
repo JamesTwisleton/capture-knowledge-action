@@ -24,6 +24,7 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionFailedException;
+import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent.State;
@@ -116,7 +117,8 @@ class FailedStepsTest {
         remembered.subscribe("summarise", ContentCaptured.class, _ -> step("summarise"));
         remembered.subscribe("knowledge", ContentSummarised.class, _ -> step("knowledge"));
         remembered.subscribe("action", KnowledgeStored.class, _ -> step("action"));
-        service.judgeInstead(new Other("jev", null, null), (_, _) -> step("jev"));
+        service.useInstead(new Other("jev", null, null));
+        service.judgeWith((_, _) -> step("jev"));
         service.failInterrupted();
         return service;
     }
@@ -321,11 +323,22 @@ class FailedStepsTest {
                 .extracting(AuditEntry::detail)
                 .containsExactly("Retried judging the meeting, with jev instead");
 
+        // The settings change between the click and the judging: the entry above named jev, so jev judges.
         fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
-        steps.judgeInstead(new Other(null, null, "Jev needs a key"), null);
+        var jev = mock(DecisionProvider.class);
+        var judges = new ArrayList<DecisionProvider>();
+        steps.useInstead(new Other("jev", jev, null));
+        steps.judgeWith((_, judge) -> judges.add(judge));
+        steps.switchProvider(4, "Sam");
+        steps.useInstead(new Other("langchain4j", mock(DecisionProvider.class), null));
+        runRetries();
+        assertThat(judges).containsExactly(jev);
+
+        fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
+        steps.useInstead(new Other(null, null, "Jev needs a key"));
         assertThat(steps.open().getFirst().switchTo()).isNull();
         assertThat(steps.open().getFirst().whyNotSwitch()).isEqualTo("Jev needs a key");
-        assertRefused(() -> steps.switchProvider(4, "Sam"), Refused.Why.CONFLICT);
+        assertRefused(() -> steps.switchProvider(5, "Sam"), Refused.Why.CONFLICT);
     }
 
     @Test
@@ -353,7 +366,7 @@ class FailedStepsTest {
     @DisplayName("The list is sent as the agreed example")
     void theListIsTheContract() throws IOException {
         jdbc.update("DELETE FROM meeting");
-        steps.judgeInstead(new Other("langchain4j", null, null), null);
+        steps.useInstead(new Other("langchain4j", null, null));
         new FailedEvents(jdbc, Clock.fixed(Instant.parse("2026-12-22T10:06:05Z"), ZoneOffset.UTC))
                 .add(
                         "knowledge",

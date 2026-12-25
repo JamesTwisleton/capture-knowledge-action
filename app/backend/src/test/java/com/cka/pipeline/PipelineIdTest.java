@@ -118,8 +118,8 @@ class PipelineIdTest {
         var others = new SqlCapturedItems("team-b", jdbc, Clock.systemUTC());
         var ours = noteOf("default", captured);
         noteOf("team-b", others);
-        var ourCheck = new RecaptureDeletedNotes("default", captured, vault, Duration.ofMinutes(1), true);
-        var theirCheck = new RecaptureDeletedNotes("team-b", others, vault, Duration.ofMinutes(1), true);
+        var ourCheck = new RecaptureDeletedNotes("default", captured, () -> vault, Duration.ofMinutes(1), true);
+        var theirCheck = new RecaptureDeletedNotes("team-b", others, () -> vault, Duration.ofMinutes(1), true);
         ourCheck.reconcileOnce();
         theirCheck.reconcileOnce();
 

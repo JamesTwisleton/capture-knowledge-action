@@ -16,6 +16,7 @@ import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -175,6 +176,28 @@ class ConfigurationVersionsTest {
         }
     }
 
+    @Test
+    @DisplayName("What a person approved is still in use after every restart with the same settings file")
+    void approvedAndRestarted() {
+        start("acme/shop", TOKEN, app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            var values = new HashMap<>(pipeline.current("default").settings().values());
+            values.put("cka.workitem.github.repository", "acme/approved");
+            pipeline.use(pipeline.build(values), "sam@example.com");
+        });
+        // The second start shows that the first did not take what is in use for what the file says.
+        for (var restart = 0; restart < 2; restart++) {
+            start("acme/shop", TOKEN, app -> {
+                assertThat(app.getBean(LivePipeline.class)
+                                .current("default")
+                                .workItems()
+                                .tracker())
+                        .endsWith(" acme/approved");
+                assertThat(versions(app)).hasSize(2);
+            });
+        }
+    }
+
     /** On the same database, without the application. */
     private ConfigurationVersions versionsAt(long now) {
         Flyway.configure().dataSource(url, null, null).load().migrate();
@@ -188,17 +211,56 @@ class ConfigurationVersionsTest {
     @DisplayName("Each pipeline has its own versions, counted from 1, and the database refuses to change or delete one")
     void ofEachPipelineAndNeverEdited() {
         var versions = versionsAt(1000);
-        versions.use("team-a", Map.of("cka.llm.model", "one"), "settings");
-        versions.use("team-b", Map.of("cka.llm.model", "other"), "sam@example.com");
+        versions.add("team-a", Map.of("cka.llm.model", "one"), Map.of(), "settings");
+        versions.add("team-b", Map.of("cka.llm.model", "other"), Map.of("cka.llm.model", "file"), "sam@example.com");
 
         assertThat(versions.all("team-b"))
                 .containsExactly(new ConfigurationVersions.Version(
-                        1, Instant.ofEpochMilli(1000), "sam@example.com", Map.of("cka.llm.model", "other")));
+                        1,
+                        Instant.ofEpochMilli(1000),
+                        "sam@example.com",
+                        Map.of("cka.llm.model", "other"),
+                        Map.of("cka.llm.model", "file")));
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url));
         assertThatThrownBy(() -> jdbc.update("UPDATE pipeline_configuration SET settings = '{}'"))
                 .hasStackTraceContaining("never edited");
         assertThatThrownBy(() -> jdbc.update("DELETE FROM pipeline_configuration"))
                 .hasStackTraceContaining("never deleted");
+    }
+
+    @Test
+    @DisplayName("A start keeps what a person approved, and takes from the settings file only what changed there")
+    void theFileAndWhatWasApproved() {
+        var versions = versionsAt(1000);
+        var file = Map.of("model", "file", "folder", "file", "gone", "file");
+        assertThat(versions.toStartWith("default", file)).isEqualTo(file);
+        versions.add("default", file, file, "settings");
+        // As one from before CKA kept what the file said.
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(url));
+        jdbc.execute("DROP TRIGGER pipeline_configuration_never_edited");
+        jdbc.update("UPDATE pipeline_configuration SET settings_file = NULL");
+        assertThat(versions.toStartWith("default", Map.of("model", "file"))).isEqualTo(Map.of("model", "file"));
+
+        var approved = Map.of("model", "approved", "folder", "approved", "gone", "file");
+        versions.add("default", approved, file, "sam@example.com");
+        assertThat(versions.toStartWith("default", file)).isEqualTo(approved);
+
+        // The owner changes one line, and an upgrade of CKA adds a setting and drops another.
+        var edited = Map.of("model", "file", "folder", "edited", "new", "default");
+        var merged = Map.of("model", "approved", "folder", "edited", "new", "default");
+        assertThat(versions.toStartWith("default", edited)).isEqualTo(merged);
+        versions.add("default", merged, edited, "settings");
+        versions.add("default", merged, edited, "settings");
+        assertThat(versions.all("default"))
+                .extracting(ConfigurationVersions.Version::madeBy)
+                .containsExactly("settings", "sam@example.com", "settings");
+
+        // Writing in the file what was approved changes nothing, and is remembered as what the file says.
+        var caughtUp = Map.of("model", "approved", "folder", "edited", "new", "default");
+        versions.add("default", versions.toStartWith("default", caughtUp), caughtUp, "settings");
+        assertThat(versions.toStartWith("default", edited)).containsEntry("model", "file");
+        versions.add("default", Map.of("model", "later"), caughtUp, "sam@example.com");
+        assertThat(versions.toStartWith("default", caughtUp)).isEqualTo(Map.of("model", "later"));
     }
 
     @Test
@@ -223,6 +285,14 @@ class ConfigurationVersionsTest {
         assertThat(sameTracker(4999)).isFalse();
         use(7000, "another", "github.com", "acme/shop", "two");
         assertThat(sameTracker(4999)).isFalse();
+
+        // While a change is being made, a request can still go by the settings from before it.
+        var versions = versionsAt(0);
+        var before = versions.all("default").get(1).settings();
+        assertThat(versions.sameTracker("default", before, Instant.ofEpochMilli(6000)))
+                .isTrue();
+        assertThat(versions.sameTracker("default", before, Instant.ofEpochMilli(7000)))
+                .isFalse();
     }
 
     private void use(long at, String tracker, String address, String repository, String model) {
@@ -232,10 +302,12 @@ class ConfigurationVersionsTest {
                 "cka.workitem.github.repository", repository,
                 "cka.workitem.jira.url", model, // Of a tracker that is not chosen.
                 "cka.llm.model", model);
-        versionsAt(at).use("default", settings, "settings");
+        versionsAt(at).add("default", settings, settings, "settings");
     }
 
     private boolean sameTracker(long recorded) {
-        return versionsAt(0).sameTracker("default", Instant.ofEpochMilli(recorded));
+        var versions = versionsAt(0);
+        var using = versions.all("default").getFirst().settings();
+        return versions.sameTracker("default", using, Instant.ofEpochMilli(recorded));
     }
 }

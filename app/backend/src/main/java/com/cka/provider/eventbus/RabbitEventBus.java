@@ -170,7 +170,7 @@ public class RabbitEventBus implements EventBus {
 
     @Override
     public <E extends PipelineEvent> void subscribe(String name, Class<E> type, Consumer<? super E> handler) {
-        if (!names.add(name)) {
+        if (names.contains(name)) {
             throw new IllegalArgumentException(
                     "Two subscribers are called " + name + ", so each would get only half the events");
         }
@@ -264,6 +264,8 @@ public class RabbitEventBus implements EventBus {
         // manual initialisation to make here.
         container.start();
         containers.add(container);
+        // Not before, or one that failed could not be tried again without a restart.
+        names.add(name);
     }
 
     private <E extends PipelineEvent> void handle(Message message, Class<E> type, Consumer<? super E> handler) {

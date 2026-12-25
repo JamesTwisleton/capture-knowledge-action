@@ -26,14 +26,12 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.ActionStage;
 import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.TriageRecorder;
-import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.questions.FakeModelServer;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
 import com.cka.testsupport.TestProviders;
@@ -224,11 +222,8 @@ class QuestionsToGatesTest {
         var trail = new AuditTrail(audit, hurried, Clock.systemUTC());
         new ActionStage(
                         providers,
-                        new CommentPolicy(false),
                         thresholds::current,
-                        10,
                         Duration.ofSeconds(1),
-                        new TriggerPhrase("for the rubber duck"),
                         hurried,
                         trail,
                         new TriageRecorder(mock(TriageStore.class), hurried))

@@ -1,0 +1,147 @@
+package com.cka.config;
+
+import com.cka.pipeline.MeetingRules;
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.PipelineSettings;
+import com.cka.provider.Provider;
+import com.cka.provider.ProviderFactory;
+import com.cka.provider.ProviderSet;
+import com.cka.provider.UnknownProvider;
+import com.cka.provider.decision.DecisionProvider;
+import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.llm.LlmProvider;
+import com.cka.provider.workitem.WorkItemProvider;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+
+/**
+ * The one pipeline's providers and the settings they were built from, which can change while CKA runs
+ * (T25). An event takes the set once, so it finishes with the set it began with. An old set needs no
+ * closing: none of these four providers holds more than a connection that ends by itself.
+ */
+@Slf4j
+@Component
+class LivePipeline implements PipelineProviders {
+
+    private static final String ID = PipelineConfiguration.PIPELINE_ID;
+
+    private final ConfigurationVersions versions;
+    private final ObjectProvider<ProviderFactory<LlmProvider>> llm;
+    private final ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge;
+    private final ObjectProvider<ProviderFactory<DecisionProvider>> decision;
+    private final ObjectProvider<ProviderFactory<WorkItemProvider>> workItems;
+
+    private final PipelineSettings file;
+    private volatile ProviderSet inUse;
+    private volatile Runnable afterChange = () -> {};
+
+    LivePipeline(
+            Environment installation,
+            ConfigurationVersions versions,
+            ObjectProvider<ProviderFactory<LlmProvider>> llm,
+            ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge,
+            ObjectProvider<ProviderFactory<DecisionProvider>> decision,
+            ObjectProvider<ProviderFactory<WorkItemProvider>> workItems) {
+        this.versions = versions;
+        this.llm = llm;
+        this.knowledge = knowledge;
+        this.decision = decision;
+        this.workItems = workItems;
+        file = PipelineSettings.from(
+                installation,
+                Map.of(
+                        "capture", List.of("google-drive"), // It has no factory yet.
+                        "llm", names(llm),
+                        "knowledge", names(knowledge),
+                        "decision", names(decision),
+                        "workitem", names(workItems)));
+        inUse = build(versions.toStartWith(ID, file.values()));
+        // Not before: with settings that build no provider, CKA does not start.
+        versions.add(ID, inUse.settings().values(), file.values(), ConfigurationVersions.FROM_SETTINGS);
+    }
+
+    @Override
+    public ProviderSet current(String pipelineId) {
+        if (!pipelineId.equals(ID)) {
+            throw new IllegalStateException("There is no pipeline called " + pipelineId);
+        }
+        return inUse;
+    }
+
+    @Override
+    public synchronized void onEachChange(Runnable listener) {
+        listener.run();
+        afterChange = listener;
+    }
+
+    /**
+     * Builds what these settings describe, and leaves what is in use alone.
+     *
+     * @throws IllegalStateException saying what to set, if a provider cannot be built from them
+     */
+    ProviderSet build(Map<String, String> values) {
+        var settings = file.with(values);
+        MeetingRules.from(settings); // Fails now, and not for each meeting.
+        return new ProviderSet(
+                chosen(LlmProvider.class, "llm", llm, settings),
+                chosen(KnowledgeProvider.class, "knowledge", knowledge, settings),
+                chosen(DecisionProvider.class, "decision", decision, settings),
+                chosen(WorkItemProvider.class, "workitem", workItems, settings),
+                settings);
+    }
+
+    /**
+     * Uses these from now on, and records them as a new version. If anything fails, what was in use still is.
+     *
+     * @param madeBy who approved them
+     */
+    synchronized void use(ProviderSet next, String madeBy) {
+        var before = inUse;
+        inUse = next;
+        try {
+            afterChange.run();
+            versions.add(ID, next.settings().values(), file.values(), madeBy);
+        } catch (RuntimeException e) {
+            inUse = before;
+            try {
+                afterChange.run();
+            } catch (RuntimeException again) {
+                e.addSuppressed(again);
+            }
+            throw e;
+        }
+    }
+
+    private static <P extends Provider> List<String> names(ObjectProvider<ProviderFactory<P>> factories) {
+        return factories.stream().map(ProviderFactory::name).sorted().toList();
+    }
+
+    /**
+     * {@code null} for none. A provider that is known but cannot be built stops CKA from starting, because
+     * a missing credential is the likely reason and the person who left it out is there to read it.
+     */
+    private static <P extends Provider> P chosen(
+            Class<P> type, String capability, ObjectProvider<ProviderFactory<P>> factories, PipelineSettings settings) {
+        var name = settings.getProperty("cka.provider." + capability);
+        if (ProviderFactory.isNone(name)) {
+            return null;
+        }
+        return factories.stream()
+                .filter(factory -> factory.name().equalsIgnoreCase(name))
+                .findFirst()
+                .map(factory -> factory.create().apply(settings))
+                .orElseGet(() -> {
+                    // Not what it does say: a key pasted on the wrong line would be in every log and failure.
+                    var reason = "CKA_PROVIDER_" + capability.toUpperCase(Locale.ROOT)
+                            + " names a provider that CKA does not have. It can be none, or one of: "
+                            + String.join(", ", names(factories));
+                    log.warn("Every meeting that reaches this step will fail: {}", reason);
+                    return UnknownProvider.of(type, reason);
+                });
+    }
+}

@@ -114,6 +114,22 @@ public final class PipelineSettings extends AbstractPropertyResolver {
         }
     }
 
+    /**
+     * Another version, whose secrets are looked up in the same place. A setting CKA does not have is left out, and a
+     * secret is always the one of its own name: another name would send that to whichever server uses this one.
+     *
+     * @throws IllegalStateException as {@link #from}
+     */
+    public PipelineSettings with(Map<String, String> values) {
+        var known = new TreeMap<String, String>();
+        PLAIN.stream().filter(values::containsKey).forEach(setting -> {
+            refuseSecret(setting, values.get(setting), secrets);
+            known.put(setting, values.get(setting));
+        });
+        SECRET.forEach(setting -> known.put(setting, setting));
+        return new PipelineSettings(known, secrets);
+    }
+
     /** What is stored: the value of each setting, and the name of each secret. */
     public Map<String, String> values() {
         return values;

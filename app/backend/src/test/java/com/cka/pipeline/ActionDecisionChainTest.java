@@ -29,9 +29,9 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -107,7 +107,8 @@ class ActionDecisionChainTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
 
-    private final ProviderSet providers = new ProviderSet(llm, knowledge, decision, workItems);
+    private final ProviderSet providers =
+            new ProviderSet(llm, knowledge, decision, workItems, TestSettings.rules(10, false));
 
     private AuditTrail auditTrail;
 
@@ -135,11 +136,8 @@ class ActionDecisionChainTest {
         new KnowledgeStage(_ -> providers, bus).start();
         new ActionStage(
                         _ -> providers,
-                        new CommentPolicy(false),
                         thresholds::current,
-                        10,
                         Duration.ofMinutes(1),
-                        new TriggerPhrase("for the rubber duck"),
                         bus,
                         auditTrail,
                         new TriageRecorder(mock(TriageStore.class), bus))

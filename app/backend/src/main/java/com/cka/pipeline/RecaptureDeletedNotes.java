@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
@@ -35,7 +36,9 @@ public class RecaptureDeletedNotes {
     private final String pipelineId;
     private final CapturedItems captured;
 
-    private final KnowledgeProvider knowledge;
+    /** The store in use, asked for each time. It gives {@code null} while there is none. */
+    private final Supplier<KnowledgeProvider> knowledge;
+
     private final Duration interval;
 
     /** Off, notes are still confirmed as stored, or every meeting would be listed as unstored. */
@@ -109,7 +112,11 @@ public class RecaptureDeletedNotes {
                 // exist yet, before the first note, is not reported as a failure every interval.
                 return;
             }
-            var stored = knowledge.storedTitles(pipelineId);
+            var store = knowledge.get();
+            if (store == null) {
+                return;
+            }
+            var stored = store.storedTitles(pipelineId);
             var confirmed = captured.confirmedStored();
             titles.stream()
                     .filter(title -> stored.titles().contains(title) && !confirmed.contains(title))
