@@ -8,7 +8,7 @@ The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTool
 | `list_items_to_review`, `list_items_about_ticket`, `get_review_item` | `TriageService` | `GET /api/actions` |
 | `list_unmatched_mentions` | `TriageStore` | `GET /api/unmatched-mentions` |
 | `get_decision_history`, `read_meeting_note` | `Meetings` | `GET /api/meetings/{chainId}/chain` and `/note` |
-| `search_meeting_notes` | `CapturedItems`, the note store, `TriageStore` | none |
+| `search_meeting_notes` | `TriageStore`, the note store | none |
 | `list_failures` | `FailedSteps`, `TriageService`, `Meetings` | `GET /api/failed-steps`, `/api/actions`, `/api/captures/unstored` |
 | `get_status` | `ProviderChecks.latest()`, `FolderWatcher` | `GET /api/status` |
 | `approve_comment`, `reject_proposal` | `TriageService` | `POST /api/actions/accept` and `/reject` |

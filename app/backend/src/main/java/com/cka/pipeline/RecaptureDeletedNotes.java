@@ -1,13 +1,15 @@
 package com.cka.pipeline;
 
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.capture.CapturedItems;
-import com.cka.provider.knowledge.KnowledgeProvider;
+import com.cka.provider.capture.CapturedItems.StoredCapture;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
@@ -36,13 +38,8 @@ public class RecaptureDeletedNotes {
     private final String pipelineId;
     private final CapturedItems captured;
 
-    /** The store in use, asked for each time. It gives {@code null} while there is none. */
-    private final Supplier<KnowledgeProvider> knowledge;
-
+    private final PipelineProviders providers;
     private final Duration interval;
-
-    /** Off, notes are still confirmed as stored, or every meeting would be listed as unstored. */
-    private final boolean recapture;
 
     /** More missing at once than this is a moved vault, not a person. */
     private static final int DELETED_BY_HAND = 3;
@@ -62,7 +59,7 @@ public class RecaptureDeletedNotes {
      */
     public void start() {
         checking.scheduleWithFixedDelay(this::reconcileOnce, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
-        log.info("Deleting a note will {}capture its meeting again", recapture ? "" : "not ");
+        log.info("Deleting a note will capture its meeting again");
     }
 
     /**
@@ -84,75 +81,58 @@ public class RecaptureDeletedNotes {
     }
 
     /**
-     * Forgets every captured meeting whose note was in the store and no longer is.
+     * Forgets every captured meeting whose note was in the store and has been deleted.
      *
-     * <p><strong>Was</strong>, and that word is the whole of it. A meeting is remembered as
-     * captured the moment it is handed on, and its note is written only after summarising — so
-     * for tens of seconds every new meeting is captured with no note. Reading that as a deletion
-     * forgot the meeting, the next poll captured it again, and that wrote a second note while
-     * the cycle repeated: a vault filling with timestamped copies of one meeting, each paid for.
-     * So a note has to be seen before its absence means anything, and the sighting is recorded
-     * beside the capture so it survives the restarts DevTools performs. The cost is a note
-     * deleted within one interval of being written, before it was ever seen, which is not
-     * noticed — the cheap direction to be wrong in.
+     * <p><strong>Was in this store</strong>, and that is the whole of it. A meeting is remembered the moment
+     * it is handed on, and its note is written tens of seconds later: taking that for a deletion
+     * once filled a vault with copies of one meeting, each paid for. And with another product or
+     * folder, no note so far is where CKA now looks. So only the notes written to the store in use are asked
+     * about, whichever that is now.
      *
-     * <p>Nothing thrown, and nothing forgotten when the store cannot be read: an exception from
-     * {@code storedTitles} means "I do not know what I have", and treating that as "I have
-     * nothing" would clear every record of capture and re-summarise the entire folder — the most
-     * expensive possible reading of a temporary failure. The same goes for a store that answers
+     * <p>Nothing thrown, and nothing forgotten when the store cannot be read. The same goes for a store that
      * is missing more than a few notes, which is what a volume that did not mount looks like: the
      * folder is there, and empty. A count, not a share of all notes: a share shrinks as new notes
      * arrive, and the protection would end by itself.
      */
     void reconcileOnce() {
         try {
-            var titles = captured.allTitles();
-            if (titles.isEmpty()) {
-                // Nothing to reconcile, so the store is not read — and a vault that does not
-                // exist yet, before the first note, is not reported as a failure every interval.
-                return;
-            }
-            var store = knowledge.get();
-            if (store == null) {
-                return;
-            }
-            var stored = store.storedTitles(pipelineId);
-            var confirmed = captured.confirmedStored();
-            titles.stream()
-                    .filter(title -> stored.titles().contains(title) && !confirmed.contains(title))
-                    .forEach(captured::confirmStored);
-
+            var knowledge = providers.current(pipelineId).knowledge();
+            var everywhere = captured.stored();
+            // Not asked before the first note, because until then the vault may not exist.
+            var here = knowledge == null || everywhere.isEmpty() ? null : knowledge.storeId();
+            var stored = everywhere.stream()
+                    .filter(note -> note.store().equals(here))
+                    .collect(Collectors.toMap(StoredCapture::pageId, Function.identity()));
             var missingBefore = missingLastTime;
             missingLastTime = Set.of();
-            var missing = confirmed.stream()
-                    .filter(title -> !stored.titles().contains(title))
-                    .toList();
-            if (!recapture || !stored.complete() || missing.isEmpty()) {
+            if (stored.isEmpty()) {
                 return;
             }
+            var missing = knowledge.deleted(pipelineId, stored.keySet());
             if (missing.size() > DELETED_BY_HAND) {
                 log.warn(
                         "{} of {} notes are missing from the knowledge store, so none will be captured again. "
                                 + "Check that it is the right folder and that it is mounted. If you deleted them, "
                                 + "put back all but {} to have those captured again.",
                         missing.size(),
-                        confirmed.size(),
+                        stored.size(),
                         DELETED_BY_HAND);
                 return;
             }
-            for (var title : missing) {
-                if (!missingBefore.contains(title)) {
+            for (var page : missing) {
+                if (!missingBefore.contains(page)) {
                     continue;
                 }
-                captured.forget(title);
-                log.info("\"{}\" is no longer in the knowledge store, so it will be captured again", title);
+                var meeting = stored.get(page);
+                captured.forget(meeting.sourceId());
+                log.info("The note about \"{}\" was deleted, so it will be captured again", meeting.title());
             }
             missingLastTime = Set.copyOf(missing);
         } catch (Exception e) {
             // The root cause, not the wrapper: "Failed to obtain JDBC Connection" says nothing
             // about why, and the sentence underneath it usually does.
             log.warn(
-                    "Could not reconcile the knowledge store against what was captured: {}",
+                    "Could not check the knowledge store for deleted notes: {}",
                     NestedExceptionUtils.getMostSpecificCause(e).getMessage());
         }
     }

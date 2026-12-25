@@ -5,7 +5,7 @@ tickets, its implementations (PRD 7.2):
 
 | Package | Interface | Reference implementation (ticket) |
 |---|---|---|
-| [`capture`](capture/AGENTS.md) | `ContentListener` | Google Drive folder watcher (T09) |
+| [`capture`](capture/AGENTS.md) | `ContentListener` | `FolderWatcher` over a `MeetingSource`; Google Meet's (T09) |
 | [`llm`](llm/AGENTS.md) | `LlmProvider` | LangChain4j (T12) — **landed** |
 | [`knowledge`](knowledge/AGENTS.md) | `KnowledgeProvider` | Markdown vault (T06) — **landed** |
 | [`decision`](decision/AGENTS.md) | `DecisionProvider` | `QuestionDecisionProvider`, answered by Jev or by an LLM (T08) |
@@ -31,6 +31,9 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
   around MCP tool schemas (T18 wraps this API later), and not around any one vendor's SDK.
 - **Providers never touch the bus.** They are called by a [`pipeline`](../pipeline/AGENTS.md)
   stage and return a value; the stage publishes. `EventBus` is the one exception, being the bus.
+
+- **Capture and knowledge providers share a set of tests each** (T24): `CaptureContract` and `KnowledgeContract`,
+  in the test tree. A new one extends it, and its fake vendor quotes the key in every error.
 
 ## Selecting an implementation
 
@@ -74,9 +77,8 @@ request. So providers can change while CKA runs, and two pipelines can differ.
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
 - **Only capture still goes by the settings file**, even after a restart. Anything else that outlives an event
-  asks again, or is told by `PipelineProviders.onEachChange`.
-- **Do not let a second kind of store be chosen while CKA runs before T24.** Every note in the old one would look
-  deleted, and up to three would be captured again.
+  asks again, or is told by `PipelineProviders.onEachChange`. `RecaptureDeletedNotes` asks each time, and only about
+  notes in the store it is given.
 
 ## Gotchas
 
