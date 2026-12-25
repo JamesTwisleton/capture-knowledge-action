@@ -41,15 +41,15 @@ class UnstoredCapturesController {
     }
 
     /**
-     * The title in the body rather than the path: a meeting's name is a person's free text, and
-     * a slash in it would be read as another path segment, or refused by Tomcat when encoded.
+     * The ID in the body rather than the path: it can hold a meeting's name, and a slash in that
+     * would be read as another path segment, or refused by Tomcat when encoded.
      */
     @PostMapping("/retry")
     ResponseEntity<Void> retry(@RequestBody Retry request) {
-        return !failed.unfinishedMeetings().contains(request.title()) && captured.retry(request.title())
+        return !failed.unfinishedMeetings().contains(request.sourceId()) && captured.retry(request.sourceId())
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.notFound().build();
     }
 
-    record Retry(String title) {}
+    record Retry(String sourceId) {}
 }
