@@ -13,6 +13,7 @@ import com.cka.testsupport.SignedInAsPat;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -214,7 +215,6 @@ class ConfigurationControllerTest {
             cka.decision.max-automatic-comments | 10                   | changes nothing
             cka.llm.model                       |                      | a model's name
             """)
-    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void refused(String setting, String value, String says) throws Exception {
         var refused = propose(setting, value);
 
@@ -273,9 +273,8 @@ class ConfigurationControllerTest {
     }
 
     private HttpResponse<String> propose(String setting, String value) {
-        var change = new java.util.HashMap<String, String>();
-        change.put(setting, value);
-        return browser.post(PROPOSALS, JSON.writeValueAsString(Map.of("changes", change)));
+        var changes = Collections.singletonMap(setting, value); // Which takes null.
+        return browser.post(PROPOSALS, JSON.writeValueAsString(Map.of("changes", changes)));
     }
 
     private JsonNode find(long id) {

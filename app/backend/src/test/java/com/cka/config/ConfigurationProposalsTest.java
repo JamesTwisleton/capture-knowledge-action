@@ -35,7 +35,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
@@ -43,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What ConfigurationControllerTest cannot arrange: connections that hang or break, and CKA stopping halfway. */
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("Nothing that goes wrong while switching leaves CKA with other settings than it says (T25)")
 class ConfigurationProposalsTest {
 
@@ -166,7 +170,7 @@ class ConfigurationProposalsTest {
 
     @Test
     @DisplayName("If the audit trail cannot be written, no version is saved either")
-    void allOrNothing() {
+    void allOrNothing(CapturedOutput log) {
         doThrow(new NoClassDefFoundError("a secret")).when(audit).settingsChanged(any(), any(), any(), any());
 
         approved();
@@ -174,6 +178,7 @@ class ConfigurationProposalsTest {
         assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
         assertThat(proposals.find(1).reason())
                 .isEqualTo("CKA could not switch to these settings: NoClassDefFoundError");
+        assertThat(log).contains("NoClassDefFoundError").doesNotContain("a secret");
         assertThat(versions.all("default")).hasSize(1);
     }
 
@@ -190,6 +195,23 @@ class ConfigurationProposalsTest {
         approved();
         assertThat(proposals.find(1).reason()).isEqualTo("CKA was cut off while it was checking");
         assertThat(proposals.find(2).state()).isEqualTo(State.SWITCHED);
+    }
+
+    @Test
+    @DisplayName("One approved in the moment another ends is not taken for one that was cut off")
+    void approvedAsAnotherEnds() {
+        var first = proposed("new");
+        var second = proposed("other");
+        when(tracker.checkHealth()).thenReturn(ProviderHealth.down("away"));
+        proposals.approve(first, "Sam");
+        var endOfFirst = waiting.remove();
+        // The page sees that the first failed, and somebody approves the second at once.
+        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED' WHERE id = ?", first);
+        proposals.approve(second, "Sam");
+        endOfFirst.run();
+
+        assertThatThrownBy(() -> proposals.approve(first, "Sam")).hasMessageContaining("checking another");
+        assertThat(proposals.find(second).state()).isEqualTo(State.CHECKING);
     }
 
     @Test
