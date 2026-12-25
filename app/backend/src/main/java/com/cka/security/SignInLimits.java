@@ -50,7 +50,6 @@ public class SignInLimits {
         session.setMaxInactiveInterval((int) REMEMBERED.toSeconds());
         session.setAttribute(SIGNED_IN_AT, clock.instant());
         session.setAttribute(LAST_ACTIVE_AT, clock.instant());
-        session.removeAttribute(ENDED);
     }
 
     /** Signs the session out if its time is up. Otherwise notes whether the person did something. */

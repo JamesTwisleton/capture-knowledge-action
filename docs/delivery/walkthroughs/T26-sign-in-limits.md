@@ -12,7 +12,7 @@ limit never ended anybody's sign-in while a page was showing.
 
 | When | What happens |
 |---|---|
-| Nobody touches a page for 30 minutes | You are signed out. Pressing, typing and scrolling count. Moving the mouse does not, nor does the page refreshing itself |
+| Nobody touches a page for 30 minutes | You are signed out. Pressing, typing and scrolling with a finger or a wheel count. Moving the mouse does not, nor does the page refreshing itself |
 | 12 hours after you signed in | You are signed out, whatever you are doing |
 | 5 minutes before either | Your name in the header gives way to a warning, with a button to stay signed in, or to sign in again |
 | You are signed out | What you were reading goes, and the page says which limit it was |
@@ -25,7 +25,8 @@ first one that does must keep what was typed.
 **What could go wrong.**
 
 1. **Reading without touching.** Somebody who reads a long transcript for 30 minutes without scrolling is signed out.
-   They get the warning first.
+   So is somebody moving through it with a screen reader, which the browser does not report. Both get the warning first.
+   A page behind another tab cannot warn: you find the reason when you return.
 2. **Your identity provider may sign you straight back in.** CKA ends its own sign-in, not Google's or Okta's. So after
    12 hours one press may be enough, unless the provider asks for a password.
 3. **Removing somebody's access still needs a restart.** The 12 hours limit how long someone removed only at the
@@ -39,7 +40,7 @@ first one that does must keep what was typed.
 | Refreshing does not count | A test refreshes each minute, with a clock it moves, and is signed out at 30 |
 | 12 hours is the end | A test is active every 20 minutes, and is signed out at 12 hours with the reason |
 | It is too late once the time is up | Activity after 30 minutes does not bring the sign-in back, and a change is refused |
-| The page tells CKA only about people | In Chrome and in Safari's engine, a page that refreshes itself says nothing, and one key press is told once |
+| The page tells CKA only about people | In Chrome and in Safari's engine, a page that refreshes itself says nothing, and each press, key or turn of the wheel is told once |
 | The warning moves no button | A test compares a button's place before and during it, on the smallest iPhone too |
 | You come back to the same page | A test signs in again from Triage and lands on Triage |
 

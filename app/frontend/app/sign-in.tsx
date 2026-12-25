@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { API_URL, type Me, NotSent, request, useEnded, useMe, usePerson, usePolled, useUnsentBy } from '../lib/api';
 
 const WARN_SECONDS = 5 * 60;
@@ -60,6 +60,7 @@ export function SignIn() {
   const { refresh } = usePolled<Me>('/api/me'); // Another tab or window may have signed out, or signed somebody else in.
   const me = useMe();
   const [leaving, setLeaving] = useState(false);
+  const says = useRef<HTMLSpanElement>(null);
 
   const signOut = async () => {
     setLeaving(true);
@@ -86,24 +87,23 @@ export function SignIn() {
   const minutes = Math.max(1, Math.ceil(me.secondsLeft / 60));
   return (
     <p className="who" data-signed-in-as={me.name}>
-      {ending ? (
-        <>
-          <span role="alert" className="ending">
-            Signing out in {minutes} min.
-          </span>
-          {me.endsBecause === 'IDLE' ? (
-            <button className="btn" onClick={refresh}>
-              Stay signed in
-            </button>
-          ) : (
-            <SignInLink className="btn">Sign in again</SignInLink>
-          )}
-        </>
-      ) : (
-        <span>
-          {me.name} {me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}
-        </span>
+      <span ref={says} tabIndex={-1} role={ending ? 'alert' : undefined} className={ending ? 'ending' : undefined}>
+        {ending
+          ? `Signing out in ${minutes} min.`
+          : `${me.name} ${me.role ? `(${me.role.toLowerCase()})` : 'has not been given access yet. Ask your CKA administrator.'}`}
+      </span>
+      {ending && me.endsBecause === 'IDLE' && (
+        <button
+          className="btn"
+          onClick={() => {
+            says.current?.focus(); // The button is about to go, and the keyboard's place with it.
+            refresh();
+          }}
+        >
+          Stay signed in
+        </button>
       )}
+      {ending && me.endsBecause === 'LONGEST' && <SignInLink className="btn">Sign in again</SignInLink>}
       <button className="btn" onClick={signOut} disabled={leaving}>
         {leaving ? 'Signing out…' : 'Sign out'}
       </button>

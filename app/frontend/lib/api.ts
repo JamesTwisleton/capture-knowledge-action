@@ -216,7 +216,7 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       headers: {
-        ...(Date.now() - touch < TOUCH_COUNTS_MS && { 'X-Person-Active': 'true' }),
+        ...(Math.abs(Date.now() - touch) < TOUCH_COUNTS_MS && { 'X-Person-Active': 'true' }),
         ...(csrf && { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }),
       },
       ...(csrf && { method, body: JSON.stringify(body) }),

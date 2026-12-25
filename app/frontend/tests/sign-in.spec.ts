@@ -30,6 +30,7 @@ test('somebody signed out is sent to the back end to sign in, and sees nothing e
   await expect(page.getByRole('main').getByText('Sign in to see this.')).toHaveCount(5);
   await expect(page.locator('[data-connection-state=connected]')).toBeVisible();
   await expect(page.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('no longer signed in')).toHaveCount(0); // Nobody was.
 });
 
 test('when a session ends, what was on the page goes', async ({ page }) => {
@@ -266,12 +267,15 @@ test('the back end is told when somebody touches the page, and not when the page
   await settle(page);
   expect(told).toEqual([]);
 
-  await page.keyboard.press('Shift');
-  await page.clock.runFor(3_000);
-  await expect.poll(() => told.length).toBe(1);
-  await page.clock.runFor(9_000);
-  await settle(page);
-  expect(told).toHaveLength(1);
+  // A finger that scrolls sends only the first of these, and a mouse only the second.
+  for (const [i, touch] of ['pointerdown', 'wheel', 'click', 'keydown'].entries()) {
+    await page.locator('body').dispatchEvent(touch);
+    await page.clock.runFor(3_000);
+    await expect.poll(() => told.length).toBe(i + 1);
+    await page.clock.runFor(9_000);
+    await settle(page);
+    expect(told).toHaveLength(i + 1);
+  }
 });
 
 test('a touch that the back end did not hear of is told again', async ({ page }) => {
@@ -337,6 +341,7 @@ test('somebody who has done nothing is warned first, and one press keeps them si
   await page.getByRole('button', { name: 'Stay signed in' }).click();
   await told;
   await expect(who(page).getByRole('alert')).toHaveCount(0);
+  await expect(who(page).getByText('pat@example.com')).toBeFocused();
 });
 
 /** Signing in at the back end, which always returns to the first page. */
@@ -348,9 +353,9 @@ const triage = (page: Page) => page.getByRole('heading', { name: 'Triage', level
 
 test('somebody near 12 hours can sign in again before it, and comes back to the page they were on', async ({ page }) => {
   await signInPage(page);
-  await endsSoon(page, 'LONGEST', 50);
+  await endsSoon(page, 'LONGEST', 61);
   await page.goto('/triage');
-  await expect(who(page).getByRole('alert')).toHaveText('Signing out in 1 min.');
+  await expect(who(page).getByRole('alert')).toHaveText('Signing out in 2 min.');
   await page.getByRole('link', { name: 'Sign in again' }).click();
   await page.getByRole('link', { name: 'Now signed in' }).click();
   await expect(triage(page)).toBeVisible();
@@ -367,9 +372,10 @@ test('somebody signed out comes back to the page they were on, unless they went 
   await refuse(page, 401);
   await page.goto('/triage');
   await page.getByRole('link', { name: 'Sign in' }).click();
-  await page.goto('/triage');
-  await expect(triage(page)).toBeVisible();
+  await page.goto('/meetings');
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
   await settle(page);
+  await expect(page).toHaveURL('/meetings');
   await page.goto('/');
   await settle(page);
   await expect(page).toHaveURL('/');
