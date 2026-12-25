@@ -4,6 +4,8 @@ Tests for [`main/.../provider/knowledge`](../../../../../../main/java/com/cka/pr
 
 | Class | What it proves |
 |---|---|
+| `KnowledgeContract` | What every store must do. Abstract: each store has a test that extends it |
+| `MarkdownVaultContractTest` | The same for the vault |
 | `MarkdownVaultKnowledgeProviderTest` | What is written, where, and what a hostile title cannot do |
 | `StoreAcrossTheBusTest` | T06's acceptance criterion: an event in, a readable note and an event out |
 

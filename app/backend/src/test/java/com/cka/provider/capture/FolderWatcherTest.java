@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.cka.core.CapturedContent;
+import com.cka.core.PageReference;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import java.time.Duration;
@@ -55,7 +56,7 @@ class FolderWatcherTest {
                 throw new IllegalStateException("folder unreachable");
             }
             var listing = files.keySet().stream()
-                    .map(name -> new FolderFile(name, name, "https://drive.test/" + name, "text/plain"))
+                    .map(name -> new FolderFile(name, "retro-folder", name, "https://drive.test/" + name, "text/plain"))
                     .toList();
             firstList.countDown();
             return Stream.concat(listing.stream(), alsoListed.stream()).toList();
@@ -77,54 +78,51 @@ class FolderWatcherTest {
         }
     }
 
-    /** The simplest thing that honours the contract: remembered titles, in a set. */
+    /** The simplest thing that honours the contract: remembered meetings, in a set. */
     private static class RememberedInMemory implements CapturedItems {
-        private final java.util.Set<String> titles = new java.util.HashSet<>();
+        private final java.util.Set<String> sourceIds = new java.util.HashSet<>();
         private boolean unreachable;
         private boolean readOnly;
 
         @Override
-        public boolean alreadyCaptured(String title) {
+        public boolean alreadyCaptured(String sourceId) {
             if (unreachable) {
                 throw new IllegalStateException("database is locked");
             }
-            return titles.contains(title);
+            return sourceIds.contains(sourceId);
         }
 
         @Override
-        public boolean remember(String title) {
+        public boolean remember(String sourceId, String title) {
             if (readOnly) {
                 throw new IllegalStateException("database is locked");
             }
-            return titles.add(title);
+            return sourceIds.add(sourceId);
         }
 
         @Override
-        public java.util.Set<String> allTitles() {
-            return java.util.Set.copyOf(titles);
+        public void forget(String sourceId) {
+            sourceIds.remove(sourceId);
+        }
+
+        // Nothing under test calls the rest.
+        @Override
+        public void confirmStored(String sourceId, PageReference page) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public void forget(String title) {
-            titles.remove(title);
+        public List<StoredCapture> stored() {
+            throw new UnsupportedOperationException();
         }
 
-        @Override
-        public void confirmStored(String title) {}
-
-        @Override
-        public java.util.Set<String> confirmedStored() {
-            return java.util.Set.of();
-        }
-
-        // A person's, from the API; nothing under test calls them.
         @Override
         public List<UnstoredCapture> unstored() {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public boolean retry(String title) {
+        public boolean retry(String sourceId) {
             throw new UnsupportedOperationException();
         }
     }
@@ -132,7 +130,11 @@ class FolderWatcherTest {
     private final FakeFolder folder = new FakeFolder();
     private final RememberedInMemory remembered = new RememberedInMemory();
     private final List<CapturedContent> captured = new ArrayList<>();
-    private final FolderWatcher watcher = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ZERO);
+    private final FolderWatcher watcher = watcher(Duration.ZERO);
+
+    private FolderWatcher watcher(Duration notesWait) {
+        return new FolderWatcher(new GoogleMeetSource(folder, notesWait), remembered, Duration.ofMillis(20));
+    }
 
     private void aMeetingCalled(String name) {
         folder.put(name + " - Recording.mp4", "");
@@ -374,7 +376,7 @@ class FolderWatcherTest {
         }
 
         assertThat(captured).hasSize(1);
-        assertThat(remembered.allTitles()).containsExactly("Sprint Refinement");
+        assertThat(remembered.sourceIds).hasSize(1);
     }
 
     @Test
@@ -519,14 +521,15 @@ class FolderWatcherTest {
         // new, and the other records it before this one can.
         var claimedMeanwhile = new RememberedInMemory() {
             @Override
-            public boolean alreadyCaptured(String title) {
+            public boolean alreadyCaptured(String sourceId) {
                 return false;
             }
         };
-        claimedMeanwhile.remember("Retro");
+        claimedMeanwhile.remember("google-drive:retro-folder/Retro", "Retro");
         folder.put("Retro - Transcript", "Priya: #142 is merged.");
 
-        new FolderWatcher(folder, claimedMeanwhile, Duration.ofMillis(20), Duration.ZERO).pollOnce(captured::add);
+        new FolderWatcher(new GoogleMeetSource(folder, Duration.ZERO), claimedMeanwhile, Duration.ofMillis(20))
+                .pollOnce(captured::add);
 
         assertThat(captured).isEmpty();
     }
@@ -536,17 +539,59 @@ class FolderWatcherTest {
     void ofTwoTranscriptsWithOneNameTheFirstIsRead() {
         // The folder lists shortcuts last, and this one points at a deleted document.
         folder.put("Retro - Transcript", "Priya: #142 is merged.");
-        folder.alsoListed.add(new FolderFile("deleted", "Retro - Transcript", "", "text/plain"));
+        folder.alsoListed.add(new FolderFile("deleted", "retro-folder", "Retro - Transcript", "", "text/plain"));
 
         watcher.pollOnce(captured::add);
 
         assertThat(captured).extracting(CapturedContent::transcript).containsExactly("Priya: #142 is merged.");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            Retro started 2026/11/08 16:00 GMT | google-drive:Retro started 2026/11/08 16:00 GMT
+            Retro Jun 27, 2026 at 21:43 BST    | google-drive:Retro Jun 27, 2026 at 21:43 BST
+            Retro                              | google-drive:retro-folder/Retro
+            Budget 2027-01-01 review           | google-drive:retro-folder/Budget 2027-01-01 review
+            """)
+    @DisplayName(
+            "A meeting is known by its title if that has the date and time Meet adds, and otherwise by its folder as well")
+    void whatAMeetingIsKnownBy(String title, String sourceId) {
+        folder.put(title + " - Transcript", "Priya: #142 is merged.");
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).extracting(CapturedContent::sourceId).containsExactly(sourceId);
+    }
+
+    @Test
+    @DisplayName("A dated meeting's files are one meeting though somebody filed them apart")
+    void filesFiledApartAreOneMeeting() {
+        folder.put("Retro started 2026/11/08 16:00 GMT - Transcript", "Priya: #142 is merged.");
+        folder.alsoListed.add(new FolderFile(
+                "recording", "elsewhere", "Retro started 2026/11/08 16:00 GMT - Recording.mp4", "the video", ""));
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).extracting(CapturedContent::sourceUri).containsExactly("the video");
+    }
+
+    @Test
+    @DisplayName("A meeting captured before T24, when only its title was kept, is not captured again")
+    void whatWasCapturedBeforeStaysCaptured() {
+        aMeetingCalled("Retro started 2026/11/08 16:00 GMT");
+        aMeetingCalled("Retro");
+        remembered.remember("Retro started 2026/11/08 16:00 GMT", "Retro started 2026/11/08 16:00 GMT");
+        remembered.remember("Retro", "Retro");
+
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).isEmpty();
+    }
+
     @Test
     @DisplayName("Notes that arrive after the transcript are waited for")
     void notesThatArriveAfterTheTranscriptAreWaitedFor() {
-        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+        var patient = watcher(Duration.ofHours(1));
         folder.put("Retro - Transcript", "Priya: #142 is merged.");
         patient.pollOnce(captured::add);
         assertThat(captured).isEmpty();
@@ -560,9 +605,48 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A meeting asked for again waits for its notes again")
+    void askedForAgainItWaitsAgain() throws InterruptedException {
+        var patient = watcher(Duration.ofMillis(300));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        folder.put("Retro - Notes by Gemini", "The team agreed #142 is done.");
+        patient.pollOnce(captured::add);
+        assertThat(captured).hasSize(1);
+        Thread.sleep(350);
+
+        remembered.forget(captured.getFirst().sourceId());
+        folder.unreadable = "Retro - Notes by Gemini";
+        patient.pollOnce(captured::add);
+        assertThat(captured).as("Drive failed once").hasSize(1);
+        folder.unreadable = null;
+        patient.pollOnce(captured::add);
+
+        assertThat(captured)
+                .extracting(CapturedContent::platformSummary)
+                .containsExactly("The team agreed #142 is done.", "The team agreed #142 is done.");
+    }
+
+    @Test
+    @DisplayName("A meeting that has waited long enough does not wait again because the bus was down")
+    void aFailedHandOffStartsNoNewWait() throws InterruptedException {
+        var patient = watcher(Duration.ofMillis(300));
+        folder.put("Retro - Transcript", "Priya: #142 is merged.");
+        patient.pollOnce(captured::add);
+        Thread.sleep(350);
+
+        patient.pollOnce(_ -> {
+            throw new IllegalStateException("the broker is down");
+        });
+        patient.pollOnce(captured::add);
+
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
     @DisplayName("Notes that never arrive stop being waited for")
     void notesThatNeverArriveStopBeingWaitedFor() throws InterruptedException {
-        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofMillis(300));
+        var patient = watcher(Duration.ofMillis(300));
         folder.put("Retro - Transcript", "Priya: #142 is merged.");
         patient.pollOnce(captured::add);
         assertThat(captured).isEmpty();
@@ -576,7 +660,7 @@ class FolderWatcherTest {
     @Test
     @DisplayName("Notes that fail to read once are not lost")
     void notesThatFailToReadOnceAreNotLost() {
-        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+        var patient = watcher(Duration.ofHours(1));
         aMeetingCalled("Retro");
         folder.unreadable = "Retro - Notes by Gemini";
         patient.pollOnce(captured::add);
@@ -610,7 +694,7 @@ class FolderWatcherTest {
     void oneFailedReadDoesNotSettleForTheNotesCopy() {
         folder.put("Retro - Transcript", "Priya: the whole meeting.");
         folder.put("Retro - Notes by Gemini", "Agreed.\nNov 8, 2026\nRetro - Transcript\n00:00:00\nPriya: part of it.");
-        var patient = new FolderWatcher(folder, remembered, Duration.ofMillis(20), Duration.ofHours(1));
+        var patient = watcher(Duration.ofHours(1));
 
         folder.unreadable = "Retro - Transcript";
         patient.pollOnce(captured::add);

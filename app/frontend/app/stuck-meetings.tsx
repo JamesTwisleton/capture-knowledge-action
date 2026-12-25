@@ -23,7 +23,7 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
     <>
       {stuck.map((capture) => (
         // Captured again is a new row, or its button would still be off from last time.
-        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={(button) => {
+        <StuckMeeting key={capture.sourceId + capture.capturedAt} {...capture} refresh={refresh} onAsked={(button) => {
           // This row is about to go. Somebody who has moved on meanwhile stays where they are.
           // Safari puts the focus on nothing after a tap.
           if ([button, document.body].includes(document.activeElement as HTMLElement)) status.current?.focus({ preventScroll: true });
@@ -40,6 +40,7 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
 }
 
 function StuckMeeting({
+  sourceId,
   title,
   capturedAt,
   refresh,
@@ -54,7 +55,7 @@ function StuckMeeting({
     setStep('sending');
     setProblem(undefined);
     try {
-      await request('/api/captures/unstored/retry', { title });
+      await request('/api/captures/unstored/retry', { sourceId });
       // The button stays off until the refreshed list drops this meeting: a second retry is refused.
       setStep('asked');
       onAsked(currentTarget);

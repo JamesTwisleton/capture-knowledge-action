@@ -1,5 +1,6 @@
 package com.cka.provider.eventbus;
 
+import com.cka.core.CapturedContent;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.KnowledgeStored;
@@ -56,14 +57,17 @@ public class FailedEvents {
                 () -> UUID.nameUUIDFromBytes(message.getBody()).toString());
         untilWritten(() -> jdbc.update(
                 """
-                INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, type, body,
+                INSERT INTO failed_event (pipeline_id, chain_id, source_id, title, subscriber, message_id, type, body,
                     unsent_type, unsent_body, error, decision_failed, failed_at, state)
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED'
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FAILED'
                 WHERE NOT EXISTS (SELECT 1 FROM started_event WHERE subscriber = ? AND message_id = ? AND finished = 1)
                 ON CONFLICT (subscriber, message_id) DO NOTHING""",
                 event.map(PipelineEvent::pipelineId).orElse(null),
                 event.map(PipelineEvent::chainId).map(UUID::toString).orElse(null),
-                event.map(FailedEvents::title).orElse(null),
+                event.flatMap(FailedEvents::content)
+                        .map(CapturedContent::sourceId)
+                        .orElse(null),
+                event.flatMap(FailedEvents::content).map(CapturedContent::title).orElse(null),
                 subscriber,
                 id,
                 type,
@@ -152,6 +156,17 @@ public class FailedEvents {
         return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.state IN ('FAILED', 'RETRYING')", pipelineId);
     }
 
+    /** How many each subscriber has in {@link #open}, over every pipeline. One with none is left out. */
+    public Map<String, Long> countOpen() {
+        return jdbc
+                .query(
+                        "SELECT subscriber, count(*) FROM failed_event WHERE state IN ('FAILED', 'RETRYING')"
+                                + " GROUP BY subscriber",
+                        (row, _) -> Map.entry(row.getString(1), row.getLong(2)))
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     public Optional<FailedEvent> find(String pipelineId, long id) {
         return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.id = ?", pipelineId, id).stream()
                 .findFirst();
@@ -196,7 +211,8 @@ public class FailedEvents {
 
     private List<FailedEvent> select(String where, Object... values) {
         return jdbc.query(
-                "SELECT f.*, COALESCE(f.title, m.title) AS meeting FROM failed_event f"
+                "SELECT f.*, COALESCE(f.title, m.title) AS meeting, COALESCE(f.source_id, m.source_id) AS source"
+                        + " FROM failed_event f"
                         + " LEFT JOIN meeting m ON m.chain_id = f.chain_id WHERE " + where + " ORDER BY f.id DESC",
                 FailedEvents::toFailedEvent,
                 values);
@@ -207,6 +223,7 @@ public class FailedEvents {
         return new FailedEvent(
                 row.getLong("id"),
                 chainId == null ? null : UUID.fromString(chainId),
+                row.getString("source"),
                 row.getString("meeting"),
                 row.getString("subscriber"),
                 row.getString("error"),
@@ -215,12 +232,12 @@ public class FailedEvents {
                 FailedEvent.State.valueOf(row.getString("state")));
     }
 
-    private static String title(PipelineEvent event) {
+    private static Optional<CapturedContent> content(PipelineEvent event) {
         return switch (event) {
-            case ContentCaptured e -> e.content().title();
-            case ContentSummarised e -> e.content().title();
-            case KnowledgeStored e -> e.knowledge().content().title();
-            default -> null;
+            case ContentCaptured e -> Optional.of(e.content());
+            case ContentSummarised e -> Optional.of(e.content());
+            case KnowledgeStored e -> Optional.of(e.knowledge().content());
+            default -> Optional.empty();
         };
     }
 

@@ -12,6 +12,7 @@ detail of one implementation, while this package is the composition of the whole
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
 | `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
+| `MeasuredEventBus`, `OperatorMetrics` | What an operator watches (T27): [`docs/metrics.md`](../../../../../../../../docs/metrics.md) lists every metric |
 | `ClockConfiguration` | The one clock the application reads time from, in UTC (T06) |
 | `AllowedHostsConfiguration` | The names CKA answers to; a request for any other is refused (T26) |
 
@@ -50,6 +51,16 @@ detail of one implementation, while this package is the composition of the whole
 - **The bus is the one shared requirement**, so it is reported once rather than per stage. With
   no bus there is nothing for any stage to subscribe to, and saying that three times tells a
   reader nothing the first line did not.
+
+## Metrics
+
+- **A label holds one of a few fixed words**: a step, a connection, an event type, a vendor, a kind of error. Never
+  a title, a name, a ticket, a message or a model's name. `MetricsTest` searches everything published for a word that is
+  in all of a meeting's parts.
+- **A new step is timed without doing anything**, because it subscribes through `MeasuredEventBus`.
+- **Providers count through Micrometer's `Metrics`**, its global registry, which Spring Boot joins to its own. They are
+  built by name and are not beans, so nothing could inject one.
+- **Nothing slow is asked when the metrics are read.** `OperatorMetrics` asks the broker on a timer.
 
 ## Gotchas
 

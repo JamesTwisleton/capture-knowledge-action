@@ -5,6 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")"   # app/
 
 [ -f .env ] || { echo "Run ./app/setup.sh first."; exit 1; }
+if grep -q '^SPRING_PROFILES_ACTIVE=.*production' .env; then
+  echo "This starts the development version, and app/.env is for production. Follow \"Starting it\" in docs/production-environment.md."
+  exit 1
+fi
 # Left to Docker, on Linux these would belong to root, and CKA could not write to them.
 mkdir -p data/db data/vault data/demo
 
