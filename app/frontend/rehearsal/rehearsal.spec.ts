@@ -1,0 +1,213 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+/** The demo script's beats (docs/prd/demo-script.md), in order. Each needs the ones before it. */
+test.describe.configure({ mode: 'serial' });
+
+const STAND_INS = 'http://localhost:4000';
+const APP = '../..'; // app/, from this folder
+const at = (path: string) => new URL(`${APP}/${path}`, import.meta.url).pathname;
+const PICTURES = at('frontend/test-results/pictures');
+
+let page: Page;
+let pictures = 0;
+
+/** A picture of one part of the page, or of all of it. */
+async function picture(name: string, of: Page | Locator = page) {
+  const path = `${PICTURES}/${`${++pictures}`.padStart(2, '0')}-${name}.png`;
+  await ('goto' in of ? of.screenshot({ path, fullPage: true }) : of.screenshot({ path }));
+}
+
+const part = (name: string) => page.getByRole('region', { name, exact: true });
+const card = (name: string, where = 'Waiting for an answer') => part(where).getByRole('article', { name, exact: true });
+
+async function signIn() {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.locator('input[name=username]').fill('local');
+  await page.locator('input[name=password]').fill(readFileSync(at('data/secrets/cka.access.local-password'), 'utf8'));
+  await page.locator('button[type=submit]').click();
+  await expect(page.locator('[data-signed-in-as=local]')).toBeVisible();
+}
+
+/** What GitHub's stand-in holds. */
+type GitHub = { issues: { number: number; state: string }[]; comments: { issue: number; body: string }[] };
+const gitHub = async (): Promise<GitHub> => (await fetch(`${STAND_INS}/state`)).json();
+const commentedOn = async () => [...new Set((await gitHub()).comments.map(({ issue }) => issue))].sort((a, b) => a - b);
+const closed = async () => (await gitHub()).issues.filter(({ state }) => state === 'closed').map(({ number }) => number);
+
+/** The way README's demo mode does it, as no page has a button for it yet. */
+const reset = () =>
+  page.evaluate(async () => {
+    const backEnd = 'http://localhost:8080';
+    const me = await (await fetch(`${backEnd}/api/me`, { credentials: 'include' })).json();
+    const answer = await fetch(`${backEnd}/api/demo/reset`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'X-CSRF-TOKEN': me.csrfToken },
+      body: JSON.stringify({ repository: 'acme/cka-demo' }),
+    });
+    return `${answer.status} ${await answer.text()}`;
+  });
+
+const useGitHubToken = (token: string) => {
+  writeFileSync(at('data/secrets/cka.workitem.github.token'), token);
+  execSync('docker compose restart backend && docker compose up -d --wait backend', { cwd: at(''), stdio: 'inherit' });
+};
+
+let closedInTheSeed: number[];
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(300_000);
+  mkdirSync(PICTURES, { recursive: true });
+  page = await browser.newPage();
+  await signIn();
+  expect(await reset(), 'the reset that seeds the demo').toBe('204 ');
+  closedInTheSeed = await closed();
+  expect((await gitHub()).issues).toHaveLength(40);
+});
+
+test('1. The recording is dropped into the watched folder', async () => {
+  await page.goto('/');
+  await expect(part('Watching for meetings')).toContainText('Meetings captured since CKA started: 0.');
+  await picture('polling-and-nothing-found', part('Watching for meetings'));
+
+  await fetch(`${STAND_INS}/drop`);
+  const folder = await page.context().newPage();
+  await folder.goto(`${STAND_INS}/drive`);
+  await expect(folder.getByText('Notes by Gemini')).toBeVisible();
+  await picture('recording-in-the-folder', folder);
+  await folder.close();
+});
+
+const meeting = () => part('Meetings').getByRole('listitem').filter({ hasText: 'Sprint Refinement started' });
+
+test('2. The interface shows that it is polling, and that it found something', async () => {
+  await expect(part('Watching for meetings')).toContainText('Meetings captured since CKA started: 1.');
+  await picture('polling-and-one-found', part('Watching for meetings'));
+});
+
+test('3. It is processing', async () => {
+  await expect(meeting()).toContainText('Note not written yet');
+  await picture('processing', meeting());
+});
+
+test('4. The note is saved, and opens', async () => {
+  await meeting().getByRole('link').click();
+  await expect(part('Note')).toContainText('Agreed for the next sprint');
+  await expect(part('Note')).toContainText('Is it recording?');
+  await picture('note');
+
+  const [file, ...others] = readdirSync(at('data/demo/vault')).filter((name) => name.startsWith('Sprint Refinement started'));
+  expect(others).toEqual([]);
+  expect(readFileSync(at(`data/demo/vault/${file}`), 'utf8')).toContain('https://drive.google.com/file/d/');
+});
+
+test('5. The triage list', async () => {
+  await page.goto('/triage');
+  // The order is the back end's. That these four are here, and no others, is what matters.
+  await expect(part('Waiting for an answer').getByRole('article')).toHaveCount(4);
+  for (const name of ['Close ticket 37', 'Close ticket 28', 'Comment on ticket 21', 'Comment on ticket 20']) {
+    await expect(card(name)).toBeVisible();
+  }
+  await picture('triage-list', part('Waiting for an answer'));
+});
+
+test('6. Proposals are accepted, and the wrong one is rejected', async () => {
+  await card('Close ticket 37').getByRole('button', { name: 'Accept' }).click();
+  await expect(card('Close ticket 37').getByRole('status')).toHaveText('Ticket closed. Accepted by local.');
+  await card('Close ticket 28').getByRole('button', { name: 'Reject' }).click();
+  await expect(card('Close ticket 28').getByRole('status')).toHaveText('Rejected by local. Nothing was done to the ticket.');
+  await card('Comment on ticket 20').getByRole('button', { name: 'Reject' }).click();
+  await expect(card('Comment on ticket 20').getByRole('status')).toContainText('Rejected by local.');
+  await picture('accepted-and-rejected', part('Waiting for an answer'));
+});
+
+test('7. The comments and the closed ticket are in GitHub', async () => {
+  expect(await commentedOn()).toEqual([23, 26, 28, 29, 31, 32, 34, 37]);
+  expect((await closed()).filter((ticket) => !closedInTheSeed.includes(ticket))).toEqual([37]);
+
+  const gitHubPage = await page.context().newPage();
+  await gitHubPage.goto(`${STAND_INS}/issues/37`);
+  await expect(gitHubPage.getByText('Closed', { exact: true })).toBeVisible();
+  await picture('github-closed-and-commented', gitHubPage);
+  await gitHubPage.goto(`${STAND_INS}/issues/23`);
+  await expect(gitHubPage.getByText('This item was discussed in')).toBeVisible();
+  await picture('github-commented', gitHubPage);
+  await gitHubPage.close();
+});
+
+test('8. The audit trail has the accept and the reject', async () => {
+  await page.goto('/');
+  await meeting().getByRole('link').click();
+  const steps = part('What CKA did').getByRole('listitem');
+  await expect(steps.filter({ hasText: 'Content captured' })).toHaveCount(1);
+  for (const answer of ['Action accepted', 'Action rejected']) {
+    await expect(steps.filter({ hasText: answer }).filter({ hasText: 'Decided by local' }).first()).toBeVisible();
+  }
+  await picture('audit-trail', part('What CKA did'));
+});
+
+test('9. One mention is linked, another dismissed, and a suggestion says how many decisions are behind it', async () => {
+  await page.goto('/triage');
+  const mentions = part('Unmatched mentions').getByRole('article');
+  const misheard = mentions.filter({ hasText: 'What about 61' });
+  const lights = mentions.filter({ hasText: 'The council have had a ticket open' });
+  await expect(misheard).toBeVisible();
+  await expect(lights).toBeVisible();
+  await picture('unmatched-mentions', part('Unmatched mentions'));
+
+  await misheard.getByRole('button', { name: 'Link to a ticket…' }).click();
+  await misheard.getByRole('combobox').selectOption('16');
+  await misheard.getByRole('button', { name: 'Link' }).click();
+  await expect(misheard.getByRole('status')).toContainText('Linked to ticket 16 by local.');
+  await expect.poll(commentedOn).toContain(16);
+  await lights.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(lights.getByRole('status')).toHaveText('Dismissed by local.');
+  await picture('linked-and-dismissed', part('Unmatched mentions'));
+
+  const suggestion = part('Suggestions').getByRole('article', { name: 'Comment without asking from' });
+  await expect(suggestion).toContainText(/That is \d+ of \d+ decisions in \d+ days\./);
+  await picture('suggestion', part('Suggestions'));
+});
+
+test('10. With a broken GitHub token, a failure is shown and can be tried again', async () => {
+  test.setTimeout(300_000);
+  useGitHubToken('nonsense');
+  await signIn();
+  await expect(part('Connections').getByRole('listitem').filter({ hasText: 'GitHub answered 401' })).toContainText('Not working');
+  await picture('github-not-working', part('Connections'));
+
+  await page.goto('/triage');
+  await card('Comment on ticket 21').getByRole('button', { name: 'Accept' }).click();
+  const failed = card('Comment on ticket 21', 'Failed');
+  await expect(failed).toContainText('Bad credentials');
+  await expect(failed.getByRole('button')).toHaveText(['Try again', 'Dismiss']);
+  await picture('failed', failed);
+  expect(await commentedOn()).not.toContain(21);
+
+  useGitHubToken('rehearsal-github');
+  await signIn();
+  await page.goto('/triage');
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed.getByRole('status')).toHaveText('Comment posted. Accepted by local.');
+  await picture('tried-again', failed);
+  expect(await commentedOn()).toContain(21);
+});
+
+test('11. A reset puts everything back', async () => {
+  test.setTimeout(300_000);
+  // The demo script presses a button. When this fails, somebody has built one: press it here instead.
+  await page.goto('/');
+  await expect(part('Meetings').getByRole('listitem').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /reset/i })).toHaveCount(0);
+
+  expect(await reset()).toBe('204 ');
+  expect(await commentedOn()).toEqual([]);
+  expect(await closed()).toEqual(closedInTheSeed);
+  await expect(meeting()).toHaveCount(0);
+  await picture('after-the-reset');
+  await page.goto('/triage');
+  await expect(part('Waiting for an answer')).toContainText('Nothing is waiting.');
+});
