@@ -9,8 +9,8 @@ The Capture stage's provider: `ContentListener`, which finds new content and han
 | Drive | `GoogleDriveRecordingFolder`, built by `GoogleDriveConfiguration` from a refresh token |
 | Consent | `GoogleConsent`, run once through `app/scripts/google-consent.sh` to get that token |
 | Gemini | `GeminiNotes`, which splits a notes document into its summary and transcript tabs |
-| Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table) |
-| Never stored | `CapturedItems.unstored()` and `retry()`, served by `api/UnstoredCapturesController` |
+| Handed on | `CapturedItems`, in SQLite as `SqlCapturedItems` (the `captured_item` table), one for each pipeline |
+| Never stored | `CapturedItems.unstored()` and `retry()`, read through `pipeline/Meetings`; served by `api/UnstoredCapturesController` |
 | Interval | `cka.capture.poll-interval`, measured from the end of the previous poll |
 | Status | `FolderWatcher.status()`, a `PollingStatus` for T16's activity log |
 
@@ -56,7 +56,8 @@ is a `RecordingFolder` implementation and nothing else.
 - **A meeting is claimed before it is handed on**, and the claim is given back if the hand-off
   throws, so that is retried. Claimed afterwards, a database that could be read but not written
   handed the same meeting on every poll, a paid summary each time. The price is a crash between
-  the two: the meeting is then on the unstored list for a person rather than retried by itself.
+  the two: the meeting is then on the unstored list for a person rather than retried by itself. An
+  `EventBus.UnconfirmedException` keeps the claim for the same reason: the event may have arrived.
 - **A transcript waits up to `cka.capture.notes-wait` for Gemini's notes**, which arrive
   separately. A meeting is never looked at again once handed on, so without the wait late notes
   were lost.

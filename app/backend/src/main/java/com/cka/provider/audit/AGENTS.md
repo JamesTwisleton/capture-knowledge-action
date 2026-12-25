@@ -8,7 +8,7 @@ and the record to everything PRD 9.3 requires and added the decision history.
 
 | | |
 |---|---|
-| Table | `audit_entry`, created by `V1__audit_entry.sql`, widened by `V2__audit_entry_decision_chain.sql` |
+| Table | `audit_entry`, created by `V1__audit_entry.sql`, widened by `V2__audit_entry_decision_chain.sql`; `V5__action_threshold.sql` adds `threshold`; `V7__pipeline_id.sql` adds `pipeline_id` |
 | Ordering column | `id`, `INTEGER PRIMARY KEY AUTOINCREMENT` |
 | Selected by | `cka.provider.audit=sql` (`CKA_PROVIDER_AUDIT`) |
 | Written by | `AuditTrail` only — see [`pipeline/AGENTS.md`](../../pipeline/AGENTS.md) |
@@ -21,17 +21,18 @@ and the record to everything PRD 9.3 requires and added the decision history.
   of a deleted row and lets a later entry sort before an earlier one. Not a timestamp: two
   entries written in the same millisecond would tie — including now that every entry has one.
 - **`decisions()` is the human half of the chain, and the only query that spans chains.** Accept
-  and reject both, per action type, since a time: one query, two consumers — the trust ramp's
+  and reject both, per pipeline and action type, since a time: one query, two consumers — the trust ramp's
   per-action-type score (PRD 9.2) and the front end's accept/reject history (the J5 groundwork).
   The steps it reads are `AuditStep.humanDecisions()`, so an action CKA applied by itself is not
-  counted as a person's opinion of it.
+  counted as a person's opinion of it. Nor is what an assistant decided for somebody (T18).
 - **Calibration (T23) needs a different query, not a wider `decisions()`.** PRD 9.2 learns from
   two sets of human decisions and changes two different things with them: decisions on *actions*
   move the trust score, decisions on *mentions* move a threshold. They share a shape — a human, an
   outcome, a confidence — which is exactly why widening this query is the tempting wrong move: it
   would feed mention verdicts into a per-action-type score and nothing would fail. A threshold is
   also calibrated from confidences in bands rather than a single rate, so the query it wants
-  groups differently anyway.
+  groups differently anyway. The verdicts on mentions are rows of `unmatched_mention`, and `MENTION_LINKED` and
+  `MENTION_DISMISSED` are not in `humanDecisions()`.
 - **Columns exist for what is queried; everything else is `detail`.** A chain, a trust window and
   an action type are columns. How a step is phrased is not — `detail` is what triage and the
   activity view show a person, and the one place its wording is decided is `AuditTrail`.

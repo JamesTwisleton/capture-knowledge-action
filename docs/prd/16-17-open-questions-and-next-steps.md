@@ -10,7 +10,7 @@
 - How much of a vendor's newer API surface to expose as optional capabilities in v1.
 - Multi-tenancy: does one deployment ever serve more than one organisation, or is that explicitly out of scope? (Several pipelines within one organisation are decided: [7.10](07-core-concepts-and-domain-model.md#710-pipelines).)
 - **Several pipelines:** whether access is per pipeline, to be settled before a second team's meetings go in; whether two pipelines may read the same source; and what happens to a removed pipeline's history.
-- A secrets provider abstraction beyond `.env`: which secrets providers are supported in v1, and how the Google refresh token is held once the MVP's `.env` is no longer the answer.
+- A secrets provider abstraction: which secrets providers are supported in v1, and how credentials such as the Google refresh token are held once the MVP's unencrypted files in `app/data/secrets/` are no longer the answer.
 - **MCP authentication.** One thing is decided: an assistant can approve comments only, never a state change ([9.4](09-trust-safety-and-audit.md#94-who-can-do-what)). Its other mutating tools, such as retrying a failed comment, need at least the same protection as the equivalent REST endpoints. How it proves who it is acting for is open.
 - **The exact MCP tool list**, and which tools if any are read-only rather than mutating in the MVP.
 - **Whether provider-side MCP adapters are ever built.** The spec covers them; whether CKA or the ecosystem around it implements one is a product call for later, not the MVP.

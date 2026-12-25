@@ -1,6 +1,7 @@
 package com.cka.provider.llm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -14,6 +15,7 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.exception.AuthenticationException;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -183,6 +185,17 @@ class LangChain4jLlmProviderTest {
 
         assertThat(health.up()).isTrue();
         assertThat(health.detail()).contains("anthropic");
+        assertThat(provider.checkIsPaid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A failed summary says what kind of failure it was, and not what the vendor answered (T17)")
+    void aFailedSummaryDoesNotRepeatTheVendorsAnswer() {
+        given(prompt("Sprint Refinement", 1, "Summarise."), "unused");
+        when(chat.chat(anyList())).thenThrow(new IllegalArgumentException("400: you sent 'We fixed login'"));
+
+        assertThatThrownBy(() -> provider.summarise(REFINEMENT))
+                .hasMessage("The LLM could not be asked: IllegalArgumentException");
     }
 
     @Test
@@ -191,11 +204,12 @@ class LangChain4jLlmProviderTest {
         // Must not throw — Provider.checkHealth reports. A revoked API key is the case this
         // exists for, and it surfaces as an exception from the client, not a null answer.
         when(chat.provider()).thenReturn(ModelProvider.ANTHROPIC);
-        when(chat.chat(anyString())).thenThrow(new RuntimeException("401 authentication_error"));
+        when(chat.chat(anyString())).thenThrow(new AuthenticationException("invalid x-api-key: sk-secret"));
 
         var health = provider.checkHealth();
 
         assertThat(health.up()).isFalse();
-        assertThat(health.detail()).contains("401 authentication_error");
+        // The kind of failure and not its words, because the browser is sent this.
+        assertThat(health.detail()).isEqualTo("cannot reach anthropic: AuthenticationException");
     }
 }

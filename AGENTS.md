@@ -96,7 +96,7 @@ test layer.
 
 - **Adding a check is three edits, not one.** The new file under `app/scripts/tests/`, a line
   registering it in the right phase of `verify-acceptance.sh`, and the upper bound of the
-  `acceptance` job's name in `ci.yml` — `Acceptance criteria (T01–T10, T14)` as of T11, which covers
+  `acceptance` job's name in `ci.yml` — `Acceptance criteria (T01–T10, T14, T20, T26)`, which covers
   every criterion the suite reaches; T11 is absent deliberately, see above. That name is the only
   place a reader sees how far the suite reaches, so it goes stale the moment a ticket adds a check
   and leaves it alone. Bump it in the same commit as the test, and say so in the PR.
@@ -113,9 +113,9 @@ runnable — backend, frontend, compose file, scripts, entry points; work from t
 deployed by a workflow. The root holds only `README.md`, `AGENTS.md` and `LICENSE`, and should
 stay that way. Link to `README.md` rather than restating it.
 
-**Secrets live in `app/.env`, which is gitignored.** `app/.env.example` is the committed template.
-From T20, `./setup.sh` writes real credentials into `app/.env` — never track it, never paste its contents
-into a commit, a comment or an issue.
+**Secrets live in `app/data/secrets/`, one file each, named after the Spring property it sets.** Git ignores
+`app/data/`, and `app/.env`, which holds the other settings and, on an older installation, keys too.
+Never track either or paste their contents into a commit, a comment or an issue.
 
 ## Before you raise a PR, review it adversarially — three times
 
@@ -158,7 +158,7 @@ not proof. Three layers, cheapest first:
 
 1. **The host suite** — `./mvnw test` from `app/backend`. Fast, and the only place the
    Testcontainers tests can run, because a container cannot reach the host's Docker socket.
-2. **The same suite on Linux** — `docker compose exec backend mvn test -Dtest='!RabbitEventBusTest'`.
+2. **The same suite on Linux** — `docker compose exec backend mvn test -Dtest='!RabbitEventBusTest,!DurableSubscriptionTest,!PipelineRestartTest'`.
    Catches what the platform decides rather than what the code says: a case-sensitive filesystem
    (APFS is case-*insensitive* by default, so two notes differing only in case are one file on a
    Mac and two on Linux), the default charset and locale, and absolute paths like `/data` that

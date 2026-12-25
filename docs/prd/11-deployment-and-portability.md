@@ -3,7 +3,7 @@
 ## 11. Deployment and portability
 
 - A single Git repository. Run locally first (Docker Compose — which runs the whole stack on one machine in containers) to try providers before committing to anything. The local environment runs a **real RabbitMQ broker**, the offline Markdown vault and the SQLite audit store — not the in-memory event bus, which is kept for tests. Decoupling between the stages is only worth claiming if the local run exercises it against a real bus.
-- **Entry points:** `./setup.sh` (prerequisite checks, a terminal credential wizard, writes `.env`) and `./start.sh` (runs Docker Compose). See [J4](../../README.md#j4--setup-wizard).
+- **Entry points:** `./setup.sh` (prerequisite checks, a terminal wizard that stores each credential in a file of its own and the other settings in `.env`) and `./start.sh` (runs Docker Compose). See [J4](../../README.md#j4--setup-wizard).
 - **Developer experience**, treated as part of the deliverable rather than left to each contributor to rig up:
   - Debug ports exposed and mapped for the JVM, and for other services where applicable, so a debugger can attach to anything in the environment. Every port is to be published on this computer only, not to the network (T26 in the [roadmap](../delivery/roadmap.md)). The ports are listed in the documentation.
   - Backend hot reload: build output mounted as a volume, so `mvn compile` triggers an automatic app restart.

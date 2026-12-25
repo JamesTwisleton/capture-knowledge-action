@@ -9,6 +9,12 @@ three that can differ between them: the event survives being serialised and read
 reaches the right subscribers and no others, and delivery is asynchronous rather than already
 finished when `publish` returns.
 
+`DurableSubscriptionTest` is T27's: what survives a restart, a crash or a failure. It is the slow one,
+because it restarts, kills and freezes its broker.
+
+- **A restarted container gets a new random port**, so that test fixes its broker's port itself.
+- **Change broker limits with a policy, before subscribing.** They are read when a consumer attaches,
+  so a test that changes one afterwards passes whatever the code does.
 - **It needs a Docker daemon.** Run it with `./mvnw test` on the host; Maven inside a container
   cannot start a sibling container unless it can reach the host's Docker socket.
 - **One broker for the whole class, and the tests run in sequence.** Starting one costs seconds
@@ -27,6 +33,6 @@ finished when `publish` returns.
   long enough to make the suite tedious, and still only hides the race.
 - **The composed stack is checked elsewhere**, by
   [`t07_event_bus.test.sh`](../../../../../../../../scripts/tests/t07_event_bus.test.sh). It asserts
-  something this file cannot: that `EVENT_BUS_HOST`, the credentials in `.env` and the exchange
+  something this file cannot: that `EVENT_BUS_HOST`, the broker's password and the exchange
   all line up in the real environment. Boot hands Testcontainers the address, so none of that is
   exercised here. Don't duplicate either check in the other.

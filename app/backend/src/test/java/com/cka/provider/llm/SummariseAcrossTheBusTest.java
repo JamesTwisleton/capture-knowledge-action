@@ -12,6 +12,7 @@ import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.ContentSummarised;
 import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.SummariseStage;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.testsupport.InMemoryEventBus;
@@ -48,7 +49,7 @@ class SummariseAcrossTheBusTest {
     @DisplayName("Publishing content captured publishes content summarised, in the prompt's shape")
     void publishingContentCapturedPublishesContentSummarised() {
         var published = new ArrayList<PipelineEvent>();
-        bus.subscribe(PipelineEvent.class, published::add);
+        bus.subscribe("test", PipelineEvent.class, published::add);
 
         when(prompts.current("Sprint Refinement"))
                 .thenReturn(Prompt.builder()
@@ -63,7 +64,7 @@ class SummariseAcrossTheBusTest {
                         .modelName("claude-sonnet-5")
                         .build());
 
-        new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
+        startTheStage(bus);
 
         var chainId = UUID.randomUUID();
         var content = CapturedContent.builder()
@@ -73,7 +74,11 @@ class SummariseAcrossTheBusTest {
                 .transcript("Priya: #142 is merged and verified, so it can be closed.")
                 .platformSummary("The team agreed #142 is done.")
                 .build();
-        bus.publish(ContentCaptured.builder().chainId(chainId).content(content).build());
+        bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
+                .chainId(chainId)
+                .content(content)
+                .build());
 
         // Filtered by type rather than indexed. published.get(1) would pass only because this
         // subscriber was registered before the stage was — and InMemoryEventBus delivers in
@@ -116,10 +121,11 @@ class SummariseAcrossTheBusTest {
                         .build());
 
         var published = new ArrayList<ContentSummarised>();
-        bus.subscribe(ContentSummarised.class, published::add);
-        new SummariseStage(new LangChain4jLlmProvider(chat, prompts), bus).start();
+        bus.subscribe("test", ContentSummarised.class, published::add);
+        startTheStage(bus);
 
         bus.publish(ContentCaptured.builder()
+                .pipelineId("default")
                 .chainId(UUID.randomUUID())
                 .content(CapturedContent.builder()
                         .sourceUri("https://example.test/notes")
@@ -131,5 +137,10 @@ class SummariseAcrossTheBusTest {
 
         assertThat(published).hasSize(1);
         assertThat(published.getFirst().summary().promptVersion()).isEqualTo(1);
+    }
+
+    private void startTheStage(InMemoryEventBus bus) {
+        var llm = new LangChain4jLlmProvider(chat, prompts);
+        new SummariseStage(_ -> new ProviderSet(llm, null, null, null), bus).start();
     }
 }

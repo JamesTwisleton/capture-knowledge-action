@@ -1,8 +1,12 @@
 name: capture-knowledge-action
 
-# Ports and credentials come from .env (copy .env.example). Compose reads that file
-# twice over: once to interpolate ${...} below, and once per service via env_file, so
-# the same values also land inside the containers where the app can read them.
+# Ports and settings come from .env (copy .env.example). Compose reads that file
+# twice: to interpolate ${...} below, and via env_file to hand every value to the backend.
+# Secrets are files instead, because "docker inspect" shows a container's variables.
+#
+# Every port is published on 127.0.0.1. Without that prefix Docker listens on all network
+# interfaces, and anyone on the same network could run code through the debuggers, which ask for
+# no password. t01_environment.test.sh fails on a port that leaves it out.
 
 services:
   backend:
@@ -11,8 +15,8 @@ services:
       dockerfile: Dockerfile
     container_name: cka-backend
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
-      - "${JVM_DEBUG_PORT:-5005}:5005"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${JVM_DEBUG_PORT:-5005}:5005"
     env_file:
       - .env
     environment:
@@ -33,12 +37,11 @@ services:
       # The Markdown vault (T06), on the volume mounted below for the same reason as the
       # database: the notes outlive the container and open in Obsidian from the host.
       - VAULT_PATH=${VAULT_PATH:-/data/vault}
-      # The browser calls this cross-origin (port 3000 -> 8080), so without CORS
-      # Actuator's response is opaque to fetch() even though curl sees it fine.
-      # Actuator's own CORS support, not a hand-written filter (T04 needs this too).
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_ORIGINS=http://localhost:${FRONTEND_PORT:-3000}
-      - MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOWED_METHODS=GET
-      # The same origin for CKA's own /api/ endpoints, which are not Actuator's.
+      # The laptop trial's account (T26), for the acceptance checks, which make a password up for each
+      # run. Yours is a file in data/secrets, which wins over this.
+      - CKA_LOCAL_PASSWORD=${CKA_LOCAL_PASSWORD:-}
+      # The one origin a browser may call this from: port 3000 to 8080 is cross-origin, so without
+      # it every response is opaque to fetch() even though curl sees it fine.
       - CKA_API_ALLOWED_ORIGIN=http://localhost:${FRONTEND_PORT:-3000}
     volumes:
       - ./backend:/app
@@ -47,6 +50,11 @@ services:
       # database in any SQL client.
       - ./data/vault:/data/vault
       - ./data/db:/data/db
+      # The demo's own database and vault (T19), used only when .env says so.
+      - ./data/demo:/data/demo
+      # The backend reads every file in these two as the Spring setting it is named after.
+      - ./data/secrets:/run/secrets/cka:ro
+      - broker-password:/run/secrets/broker:ro
     networks:
       - cka-network
     depends_on:
@@ -66,10 +74,9 @@ services:
       dockerfile: Dockerfile
     container_name: cka-frontend
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
-      - "${NODE_DEBUG_PORT:-9229}:9229"
-    env_file:
-      - .env
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${NODE_DEBUG_PORT:-9229}:9229"
+    # No env_file: it would hand the front end every credential in .env, and it needs none.
     environment:
       # The browser resolves this, not the container, so it must be a host address:
       # Docker service names mean nothing outside the network (T04).
@@ -93,15 +100,17 @@ services:
       start_period: 40s
 
   event-bus:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4-management-alpine
+    # The broker files its data under its hostname. Without a fixed one, a recreated container
+    # starts empty with the old events still on the volume.
+    hostname: event-bus
     container_name: cka-event-bus
     ports:
-      - "${EVENT_BUS_PORT:-5672}:5672"
-      - "${EVENT_BUS_MGMT_PORT:-15672}:15672"
-    environment:
-      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-guest}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS:-guest}
+      - "127.0.0.1:${EVENT_BUS_PORT:-5672}:5672"
+    entrypoint: ["bash", "/start-broker.sh"]
     volumes:
+      - ./scripts/start-broker.sh:/start-broker.sh:ro
+      - broker-password:/run/broker
       - event-bus-data:/var/lib/rabbitmq
     networks:
       - cka-network
@@ -121,4 +130,5 @@ networks:
 volumes:
   frontend-node-modules:
   frontend-next:
+  broker-password:
   event-bus-data:

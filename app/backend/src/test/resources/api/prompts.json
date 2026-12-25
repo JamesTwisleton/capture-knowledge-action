@@ -1,0 +1,17 @@
+[
+  {
+    "contentType": "Design review",
+    "version": 1,
+    "instructions": "Summarise the decision and who made it."
+  },
+  {
+    "contentType": "Stand-up",
+    "version": 2,
+    "instructions": "Who is blocked, and what changed since yesterday?"
+  },
+  {
+    "contentType": "Stand-up",
+    "version": 1,
+    "instructions": "Who is blocked?"
+  }
+]
