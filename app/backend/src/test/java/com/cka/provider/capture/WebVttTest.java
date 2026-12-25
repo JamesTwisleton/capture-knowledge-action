@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** The examples follow what Zoom and Teams document. Neither has been checked with a real export. */
 @DisplayName("A VTT transcript is read as who said what")
@@ -131,7 +132,7 @@ class WebVttTest {
 
                         and a half
 
-                        a name, 3
+                        name-3
                         00:03.000 --> 00:04.000
                         Tom: three
                         """)).isEqualTo("Priya: one\nSam: two and a half\nTom: three");
@@ -154,6 +155,47 @@ class WebVttTest {
     void invisible() {
         assertThat(WebVtt.transcript("WEBVTT\n\n00:01.000 --> 00:02.000\n\u200EPriya:\u00A0one&nbsp;two\u200F"))
                 .isEqualTo("Priya: one two");
+    }
+
+    @Test
+    @DisplayName("What might be a cue's name, a tag or a time, but might be speech, is kept")
+    void whenInDoubt() {
+        assertThat(cues("", "Priya: close 142")).isEqualTo("Priya: close 142\nSam: ok");
+        assertThat(cues("Priya: Hello", "", "please close 142")).isEqualTo("Priya: Hello please close 142\nSam: ok");
+        assertThat(cues("Priya: which one", "142")).isEqualTo("Priya: which one 142\nSam: ok");
+        assertThat(cues("", "yes")).isEqualTo("yes\nSam: ok");
+        assertThat(cues("3 --> 4 please")).isEqualTo("3 --> 4 please\nSam: ok");
+        assertThat(cues("<v Priya close 142</v>")).contains("Priya close 142").endsWith("\nSam: ok");
+    }
+
+    @Test
+    @DisplayName("Two people's words are never on one line, however their names are written")
+    void neverTwoInOne() {
+        assertThat(cues("+44 7700 900: hello", "(Guest) Al: yo"))
+                .isEqualTo("+44 7700 900: hello\n(Guest) Al: yo\nSam: ok");
+        assertThat(cues("Priya: yes", "<b>Tom</b>: no")).isEqualTo("Priya: yes\nTom: no\nSam: ok");
+        assertThat(cues("<v Priya>Hi</v>", "Tom: no")).isEqualTo("Priya: Hi\nTom: no\nSam: ok");
+        assertThat(cues("<v Priya>Hi</v> no")).isEqualTo("Priya: Hi\nno\nSam: ok");
+    }
+
+    @Test
+    @DisplayName("Words before a colon are not taken for a name and dropped when they are said again")
+    void aSentenceIsNoName() {
+        assertThat(cues("Do not close: 142", "Do not close: 143"))
+                .isEqualTo("Do not close: 142\nDo not close: 143\nSam: ok");
+    }
+
+    @Test
+    @Timeout(20)
+    @DisplayName("A long file does not hold up the others")
+    void aLongFile() {
+        assertThat(cues("Priya: yes\n".repeat(500_000), "a\n".repeat(500_000))).endsWith("Sam: ok");
+    }
+
+    /** One cue with these lines, and after it, with no empty line between, one of Sam's. */
+    private static String cues(String... lines) {
+        return WebVtt.transcript("WEBVTT\n\n00:01.000 --> 00:02.000\n" + String.join("\n", lines)
+                + "\n00:02.000 --> 00:03.000\nSam: ok\n");
     }
 
     @Test
