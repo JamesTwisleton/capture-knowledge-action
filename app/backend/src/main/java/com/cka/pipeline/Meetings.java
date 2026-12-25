@@ -40,7 +40,11 @@ public class Meetings {
         return Optional.ofNullable(providers.current(pipelineId).knowledge())
                 .flatMap(store -> store.read(pipelineId, page.id(), page.title()))
                 .map(markdown -> new Note(page.title(), markdown))
-                .orElseThrow(() -> unknown("The note cannot be opened. It was probably moved, renamed or deleted"));
+                // An assistant is told the same as for a meeting CKA never had, since this read is not recorded.
+                .orElseThrow(() -> new Refused(
+                        Refused.Why.UNKNOWN,
+                        "The note cannot be opened. It was probably moved, renamed or deleted",
+                        "There is no note for meeting " + chainId));
     }
 
     /** What happened to a meeting, oldest first. */

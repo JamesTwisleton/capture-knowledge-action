@@ -431,13 +431,19 @@ class WhatAssistantsReceiveTest {
                 .isTrue();
 
         assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with approve_comment");
+
+        jdbc.update("UPDATE failed_event SET subscriber = 'summarise'");
+        assertThat(answer("retry_failure", Map.of("stepId", 1)).path("isError").asBoolean())
+                .isTrue();
+        assertThat(audit.chain(OURS).getLast().detail()).isEqualTo("Read with retry_failure");
     }
 
     @Test
     @DisplayName("What cannot be recorded is neither sent nor done")
     void noRecordNoAnswer() throws Exception {
         var before = everythingHeld();
-        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        jdbc.execute("CREATE TRIGGER broken BEFORE INSERT ON audit_entry WHEN NEW.step = 'READ_BY_ASSISTANT'"
+                + " BEGIN SELECT RAISE(ABORT, 'disk full'); END");
         try {
             EVERY_TOOL.forEach((tool, arguments) -> {
                 var answer = answer(tool, arguments);

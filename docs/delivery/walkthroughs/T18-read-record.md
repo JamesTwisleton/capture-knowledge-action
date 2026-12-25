@@ -28,8 +28,8 @@ pages do not depend on this.
 2. **It says what CKA sent, not what became of it.** If the connection breaks, the line is there and the assistant may have nothing.
 3. **An assistant that asks often fills the history.** Each question adds a line to each meeting it names. An assistant does not
    see these lines, so its own answers do not grow.
-4. **Two things leave no line:** titles of meetings that have no note, because they have no number to record them under; and
-   people reading on CKA's own page.
+4. **Two things leave no line:** titles of meetings CKA has no number to record them under, which are those with no note and
+   those captured before it kept a list; and people reading on CKA's own page.
 5. **Whoever can write to the database file can remove a line,** as with the rest of the audit log.
 
 **What proves it**
