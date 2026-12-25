@@ -1,7 +1,7 @@
 # CKA and what you could use instead
 
-For James, before presenting CKA. **Every vendor page linked here was read on 24 December 2026, and Verbatim's on the
-25th.** Some pages show their own date, which is given where it matters. "Not stated" means the linked pages do not
+For James, before presenting CKA. **The vendor pages linked here were read on 24 December 2026, except
+Verbatim's, read on the 25th.** Some pages show their own date, which is given where it matters. "Not stated" means the linked pages do not
 say. No product was tried. CKA is described as built on the branch this page starts from (`c8167197`).
 
 ## The answer
@@ -16,9 +16,12 @@ say. No product was tried. CKA is described as built on the branch this page sta
 - [Jira with
   Loom](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/)
   suggests changes to existing tickets after a meeting, and a person accepts or discards each one.
-- [Verbatim](https://github.com/qatcod/verbatim) is the closest in spirit: a small open-source project you run
-  yourself, which can use a local model. It creates GitHub, Jira and Linear issues that carry the words they came
-  from, and asks people to confirm in Slack. We did not find it commenting on or closing tickets that already exist.
+
+**The closest in spirit is not for sale.** [Verbatim](https://github.com/qatcod/verbatim) is a small open-source project
+you run yourself, which can use a local model. It creates GitHub, Jira and Linear issues that carry the words they came
+from, and can close the ones it created. People can confirm or dismiss what it found in Slack; its pages do not say that
+this must happen before a ticket is created. We did not find it matching a meeting to tickets your team already had, or
+commenting on them.
 
 You could also build something close in [n8n](#building-it-from-parts) and host it yourself.
 
@@ -31,7 +34,7 @@ that anybody has asked for it.** For most teams, buying is the better choice tod
 accuracy has been measured in it, it has never run in production, and much of what is described here waits in unmerged
 pull requests.
 
-## The nearest three
+## The nearest three you can buy
 
 | | CKA | note1 | Tactiq | Jira with Loom and Rovo |
 |---|---|---|---|---|
@@ -108,8 +111,8 @@ honest claim is only that CKA's rules are already written and tested.
 - **Spinach and Fireflies:** no server of your own to run.
 - **Built-in notes:** probably already paid for, and no new supplier for security to review.
 - **An assistant:** answers questions nobody planned for.
-- **Verbatim:** also open source and self-hosted, and it works with local models, Slack and more trackers. CKA does
-  not.
+- **Verbatim:** it works with local models, Slack and three trackers. CKA has no local model or Slack connection, and
+  only one tracker. Both are open source and run on your own machine.
 - **Zapier and n8n:** connect to far more products. n8n can also run on your own server.
 
 ## When not to use CKA
@@ -143,7 +146,8 @@ These are our judgement, not something a vendor has said.
 - **Quickly:** a trigger phrase, a score beside each suggestion, a "suggest only" switch, an approval log. note1 already
   has the switch. An approval log would remove much of CKA's lead over it.
 - **Slowly, or not at all:** letting customers read, change and run the whole thing. That is a business choice more than
-  a technical one. But CKA's licence also lets anyone copy it.
+  a technical one. But CKA's licence also lets anyone copy it, and Verbatim is open already, so it could close the gap from
+  the other side.
 
 ## What would widen the gap
 
@@ -171,8 +175,8 @@ and no closed ones, that is about 1.1 million tokens:
   thinking the model does, which we have not estimated
 
 Twice the open tickets costs about twice as much, and 1,000 closed tickets also roughly double it. Claude also writes
-the summary, which adds a few cents either way: nearly as much again as Jev. Somebody's time to run CKA will probably
-cost more than either.
+the summary, whichever model does the scoring. That adds a few cents, so with Jev the total is nearly double. Somebody's
+time to run CKA will probably cost more than the models.
 
 ## Two minutes, to say aloud
 
@@ -208,8 +212,9 @@ cost more than either.
 **1. Why not just buy note1 or Tactiq, use Jira with Loom, or run Verbatim?**
 For most teams, you should. CKA is worth considering if you need to run the software yourself and keep, for each
 proposed change, the words, the score and the decision together. note1 says it has no audit log. We did not find such
-a record described for Tactiq or Loom, but we have not tried them. Verbatim you can run yourself today; we did not
-find it acting on tickets that already exist.
+a record described for Tactiq or Loom, but we have not tried them. You can run Verbatim
+yourself today. It keeps the quote, a confidence level and who confirmed each item, so it is the closest on this point
+too. We did not find it recording the model beside each decision, or working on tickets it did not create.
 
 **2. Isn't this a few MCP calls and a prompt?**
 You could build something close, and with approval switched on it would be reasonably safe. A model decides which
