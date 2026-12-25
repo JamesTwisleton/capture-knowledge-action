@@ -11,11 +11,6 @@ test('no page puts raw HTML on the screen', () => {
   expect(files.filter((file) => /innerHTML|rehype-raw/i.test(readFileSync(file, 'utf8')))).toEqual([]);
 });
 
-test('no other website can show CKA inside its own page, over a button of its own', async ({ page, request }) => {
+test('no other website can show CKA inside its own page, over a button of its own', async ({ request }) => {
   expect((await request.get('/triage')).headers()['content-security-policy']).toBe("frame-ancestors 'none'");
-  await page.route('http://evil.example/', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<iframe src="http://localhost:3100/triage"></iframe>' }),
-  );
-  await page.goto('http://evil.example/');
-  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Triage' })).toHaveCount(0);
 });

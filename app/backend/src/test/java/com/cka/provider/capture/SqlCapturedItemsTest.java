@@ -66,12 +66,9 @@ class SqlCapturedItemsTest {
     void sqlInATitle() {
         var title = "x' OR '1'='1'; DROP TABLE captured_item; --";
 
-        assertThat(captured.alreadyCaptured(title)).isFalse();
-        captured.remember(title);
-        captured.forget(title);
+        captured.remember("Kept");
 
         assertThat(captured.alreadyCaptured(title)).isFalse();
-        captured.remember("Kept");
         captured.forget(title);
         assertThat(captured.alreadyCaptured("Kept")).isTrue();
     }

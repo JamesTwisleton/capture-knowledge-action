@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
  */
 public final class TriggerPhrase {
 
+    /** So that 142 is not found in what a reader sees as 1142. */
+    private static final Pattern UNSEEN = Pattern.compile("[\\p{Cf}\\x{34f}\\x{fe00}-\\x{fe0f}]");
+
     private final Pattern phrase;
 
     /** A blank phrase matches nothing, which leaves state changes off. */
@@ -27,17 +30,17 @@ public final class TriggerPhrase {
         return phrase != null;
     }
 
-    boolean isSaidWith(String workItemId, String sentence) {
+    boolean isSaidWith(String workItemId, String spoken) {
+        var sentence = UNSEEN.matcher(spoken).replaceAll("");
         if (!isSet() || !phrase.matcher(sentence).find()) {
             return false;
         }
         // Without the phrase, so that a number inside the phrase is never read as a ticket.
         var rest = phrase.matcher(sentence).replaceAll(" ");
-        // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142, even if what joins them
-        // cannot be seen.
+        // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142.
         return Pattern.compile(
-                        "(?<![\\p{L}\\p{N}\\p{Cf}_-])(?<!\\p{N}[.,:])" + Pattern.quote(workItemId)
-                                + "(?![\\p{L}\\p{N}\\p{Cf}_]|[-.,:]\\p{N})",
+                        "(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:])" + Pattern.quote(workItemId)
+                                + "(?![\\p{L}\\p{N}_]|[-.,:]\\p{N})",
                         Pattern.CASE_INSENSITIVE)
                 .matcher(rest)
                 .find();

@@ -176,10 +176,11 @@ test('only web links can be opened, and each says which site it goes to', async 
 });
 
 test('hidden characters cannot show the site of a link backwards, or put another beside it', async ({ page }) => {
-  const note = await openNote(page, '\u202e(moc.buhtig) [\u202a\u2066github.com\u2069\u202e](https://evil.example) (moc.buhtig)');
+  const note = await openNote(page, '\u202e(moc.buhtig) [\u202a\u2066github.com\u2069\u202e](https://evil.example) &#x202e;(moc.buhtig) ![&#x202e;tac](x)');
   const left = async (words: string) => (await note.getByText(words, { exact: true }).boundingBox())!.x;
   expect(await left('(evil.example)')).toBeGreaterThan(await left('github.com'));
-  await expect(note).toContainText('(moc.buhtig) github.com (evil.example) (moc.buhtig)');
+  await expect(note).toContainText('(moc.buhtig) github.com (evil.example) (moc.buhtig) [Picture not loaded: tac]');
+  expect(await note.textContent()).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
 });
 
 test('thousands of quotes inside each other do not empty the page, or lose a word', async ({ page }) => {

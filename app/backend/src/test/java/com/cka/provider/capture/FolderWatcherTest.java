@@ -165,6 +165,15 @@ class FolderWatcherTest {
     }
 
     @Test
+    @DisplayName("A title loses the characters nobody can see")
+    void aTitleLosesHiddenCharacters() {
+        aMeetingCalled("Stand\u202e-up\u200b");
+        watcher.pollOnce(captured::add);
+
+        assertThat(captured).extracting(CapturedContent::title).containsExactly("Stand-up");
+    }
+
+    @Test
     @DisplayName("The content type is the meeting's own name, so an unknown one gets the fallback prompt")
     void theContentTypeIsTheMeetingName() {
         // PRD 7.6 keys prompts by content type and PromptStore already falls back to General for

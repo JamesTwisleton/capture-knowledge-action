@@ -63,10 +63,10 @@ record GeminiNotes(String summary, String transcript) {
     }
 
     /**
-     * Drive's plain-text export, as plain text: without {@link HiddenCharacters}, such as the
-     * byte-order mark it begins with, which would otherwise sit inside the first heading (and make a transcript of nothing but that mark
-     * look non-blank), and with {@code \n} for the {@code \r\n} it ends each line with. Empty for
-     * nothing at all, so a caller can ask {@code isBlank} of a document that could not be read.
+     * Drive's plain-text export, as plain text: without {@link HiddenCharacters}, and with
+     * {@code \n} for the {@code \r\n} it ends each line with. The byte-order mark it begins with is
+     * one of them, and would sit inside the first heading, and make a transcript of nothing else
+     * look non-blank. Empty for nothing at all, so a caller can ask {@code isBlank} of a document that could not be read.
      */
     static String cleaned(String exported) {
         if (exported == null) {

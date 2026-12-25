@@ -1,6 +1,7 @@
 import type { Nodes, Root } from 'mdast';
 import { memo, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
+import { forwards } from '../../../lib/api';
 
 /** The note's own headings go below the page's "Note" heading. */
 const SHOWN: Components = {
@@ -67,7 +68,7 @@ function SafeLink({ href, children }: { href?: string; children?: ReactNode }) {
 
 const DEEPEST = 50;
 
-/** Three places where Markdown would not show what the summary says. */
+/** Four places where Markdown would not show what the summary says. */
 function asWritten() {
   return (summary: Root, file: { toString(): string }) => {
     const source = file.toString();
@@ -87,6 +88,9 @@ function asWritten() {
         continue;
       }
       for (const child of children) {
+        // "&#x202e;" shows the words after it backwards, which could hide where a link goes.
+        if (child.type === 'text') child.value = forwards(child.value);
+        if (child.type === 'image') child.alt = forwards(child.alt ?? '');
         // "142." then "149." are tickets, and Markdown would count on from the first: 142, 143.
         if (parent.type === 'list' && parent.ordered) child.data = { hProperties: { value: `${parseInt(written(child))}` } };
         waiting.push({ parent: child, depth: depth + 1 });

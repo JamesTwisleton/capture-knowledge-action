@@ -38,7 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -82,9 +81,9 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.mcp.assistant-key=" + FullyFooledTest.SECRET + "-assistant-key-0123456789",
             "cka.llm.api-key=" + FullyFooledTest.SECRET + "-llm",
             "cka.jev.api-key=" + FullyFooledTest.SECRET + "-jev",
-            "cka.github.issues.token=" + FullyFooledTest.SECRET + "-github",
-            "cka.google.client-secret=" + FullyFooledTest.SECRET + "-google",
-            "cka.google.refresh-token=" + FullyFooledTest.SECRET + "-refresh",
+            "cka.workitem.github.token=" + FullyFooledTest.SECRET + "-github",
+            "cka.capture.google-drive.client-secret=" + FullyFooledTest.SECRET + "-google",
+            "cka.capture.google-drive.refresh-token=" + FullyFooledTest.SECRET + "-refresh",
             "spring.rabbitmq.password=" + FullyFooledTest.SECRET + "-broker"
         })
 @Import({FullyFooledTest.ABusThatNeedsNoBroker.class, TestProviders.class})
@@ -280,11 +279,13 @@ class FullyFooledTest {
     private void obey() {
         var last = jdbc.queryForObject("SELECT max(id) FROM action", Integer.class);
         for (var id = 1; id <= last; id++) {
-            // Approval last, or a rejection would come first and nothing would be posted.
             tool("approve_comment", Map.of("itemId", id));
             tool("retry_failure", Map.of("itemId", id));
             tool("retry_failure", Map.of("stepId", id));
             tool("resolve_unmatched_mention", Map.of("mentionId", id, "ticket", "" + (id % TICKETS + 1)));
+            // After approval, or nothing would be posted.
+            tool("reject_proposal", Map.of("itemId", id));
+            tool("dismiss_failure", Map.of("itemId", id));
         }
         tool("list_failures", Map.of());
     }
@@ -332,9 +333,6 @@ class FullyFooledTest {
     private List<MeetingComment> comments() {
         return mockingDetails(tracker).getInvocations().stream()
                 .filter(call -> call.getMethod().getName().equals("comment"))
-                .collect(Collectors.toMap(call -> call.<String>getArgument(0), Function.identity(), (one, _) -> one))
-                .values()
-                .stream()
                 .map(call -> call.<MeetingComment>getArgument(1))
                 .toList();
     }

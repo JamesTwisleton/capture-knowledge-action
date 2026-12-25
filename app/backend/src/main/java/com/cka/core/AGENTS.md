@@ -12,6 +12,8 @@ payloads that carry these between stages are in [`event/`](event/AGENTS.md).
 - **Nothing that depends on Spring, Jackson or a vendor SDK.** This package must compile with
   only the JDK. Persistence, JSON and mapping annotations go in the provider that needs them, not
   on these types.
+- **`HiddenCharacters` is the one exception:** text comes in through two capabilities, and both have to leave out the
+  same characters.
 - **No behaviour beyond what a value can answer about itself** — `ActionType.automatic()` is fine;
   anything that needs a provider is a stage's job ([`pipeline`](../pipeline/AGENTS.md)).
 

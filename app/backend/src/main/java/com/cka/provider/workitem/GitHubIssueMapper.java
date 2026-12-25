@@ -1,5 +1,6 @@
 package com.cka.provider.workitem;
 
+import com.cka.core.HiddenCharacters;
 import com.cka.core.WorkItem;
 import com.cka.core.WorkItemType;
 import java.util.Arrays;
@@ -20,8 +21,8 @@ class GitHubIssueMapper implements WorkItemMapper<GitHubIssue> {
         var typeName = issue.type() == null ? UNTYPED : issue.type().name();
         return WorkItem.builder()
                 .id(String.valueOf(issue.number()))
-                .title(issue.title())
-                .description(issue.body())
+                .title(HiddenCharacters.removedFrom(issue.title()))
+                .description(issue.body() == null ? null : HiddenCharacters.removedFrom(issue.body()))
                 .type(genericType(typeName))
                 .providerTypeName(typeName)
                 .parentId(parentId(issue.parentIssueUrl()))

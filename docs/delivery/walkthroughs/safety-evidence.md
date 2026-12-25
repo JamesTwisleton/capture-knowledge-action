@@ -7,25 +7,23 @@
 **What you get.** A page that says what happens when somebody attacks CKA, with a test behind each row, and five small
 holes closed.
 
-**The main result.** If the models and an assistant believe everything a meeting says, CKA still closes nothing. It posts
-at most one comment per ticket for each meeting, and quotes nobody unless you turn that on.
-
-**The five holes.** None was serious.
+**The holes.** None was serious.
 
 | Hole | Now | Code from |
 |---|---|---|
 | "Close 1142" with a hidden character inside read as ticket 142 | It matches no ticket | T08 |
-| A transcript could hold words that people cannot see and assistants can | Taken out as the document is read | T09 |
-| So could a GitHub comment | Taken out as it is written | T13 |
-| A title could show a ticket's number backwards | Taken out of every answer the page reads | T14 |
+| A transcript or meeting title could hold words that people cannot see and assistants can | Taken out as the folder is read | T09 |
+| So could a ticket, and a GitHub comment CKA writes | Taken out both ways | T13 |
+| A title could show a ticket's number backwards, and a note could still do it to a link | Taken out before the page shows them | T14 |
 | Another website could show CKA inside its own page | Browsers refuse | T03 |
 
 **What could go wrong**
 
 1. **It is not proof that CKA is safe.** These are the attacks we thought of, and no real model was tried.
 2. **Transcripts already captured keep their hidden characters.** Only new ones are cleaned.
-3. **A meeting title made only to look different is still used as it is** in the vault and as CKA's key for the meeting.
-4. **Text people type is not cleaned.** Only what CKA shows them is.
+3. **A meeting already captured whose title holds such a character is captured once more,** under the clean title. If it was stuck,
+   its old entry on the page cannot be retried. Such titles are rare.
+4. **The flags of England, Scotland and Wales become a black flag.** They are spelled with hidden letters.
 
 **For you to decide**
 
@@ -38,4 +36,4 @@ at most one comment per ticket for each meeting, and quotes nobody unless you tu
 
 1. `FullyFooledTest`: the worst day, on the whole application.
 2. `HiddenCharacters`: what is taken out, and why the joiners stay.
-3. The last two sections of the [page](../safety-evidence.md), which are the honest part.
+3. "What an attacker could still do" and "Not proven" on the [page](../safety-evidence.md).

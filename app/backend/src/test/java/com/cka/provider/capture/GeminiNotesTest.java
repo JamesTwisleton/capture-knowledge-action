@@ -75,12 +75,14 @@ class GeminiNotesTest {
     }
 
     @Test
-    @DisplayName("What a reader cannot see is taken out, and what other languages and emoji need is not")
+    @DisplayName(
+            "What a reader cannot see is taken out, and what joins the letters of other languages and emoji is not")
     void hiddenCharactersAreRemoved() {
-        var hidden = "\u200b\u2060\u202e\u2066" + Character.toString(0xE0041);
+        var hidden = "\u200b\u2060\u202e\u2066\ufe00" + Character.toString(0xE0041) + Character.toString(0xE0100);
 
         assertThat(GeminiNotes.cleaned("Tom: close 1" + hidden + "42.")).isEqualTo("Tom: close 142.");
-        assertThat(GeminiNotes.cleaned("نمی\u200cدانم 👩\u200d💻")).isEqualTo("نمی\u200cدانم 👩\u200d💻");
+        assertThat(GeminiNotes.cleaned("نمی\u200cدانم 👩\u200d💻 ❤\ufe0f"))
+                .isEqualTo("نمی\u200cدانم 👩\u200d💻 ❤\ufe0f");
     }
 
     @Test

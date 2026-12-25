@@ -231,11 +231,12 @@ async function tokenForAChange() {
 
 /** Characters that show the words after them backwards, so a title could disguise a ticket's number, or a link's site. */
 const REVERSERS = /[\u202a-\u202e\u2066-\u2069]/g;
+export const forwards = (text: string) => text.replace(REVERSERS, '');
 
 // Not every answer is JSON: an accepted retry is empty, and so is a refused one.
 function parse(text: string) {
   try {
-    return JSON.parse(text.replace(REVERSERS, ''));
+    return JSON.parse(forwards(text));
   } catch {
     return undefined;
   }

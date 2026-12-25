@@ -1,6 +1,7 @@
 package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
+import com.cka.core.HiddenCharacters;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import jakarta.annotation.PreDestroy;
@@ -420,7 +421,8 @@ public class FolderWatcher implements ContentListener {
         var comparable = normalised(file.name());
         for (var suffix : suffixes) {
             if (comparable.endsWith(suffix)) {
-                var title = file.name().substring(0, file.name().length() - suffix.length());
+                var title = HiddenCharacters.removedFrom(
+                        file.name().substring(0, file.name().length() - suffix.length()));
                 var meeting = meetings.computeIfAbsent(title, t -> new Meeting(t, null, null, null));
                 meetings.put(title, with.apply(meeting, file));
                 return;
