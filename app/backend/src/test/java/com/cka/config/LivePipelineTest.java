@@ -248,6 +248,18 @@ class LivePipelineTest {
                 .hasMessage("There is no pipeline called team-b"));
     }
 
+    @Test
+    @DisplayName("A start uses what the versions say, and not simply the settings file")
+    void whatWasApproved() {
+        when(versions.toStartWith(any(), any())).thenAnswer(call -> {
+            var approved = new HashMap<String, String>(call.getArgument(1));
+            approved.put("cka.workitem.github.repository", "acme/approved");
+            return approved;
+        });
+        context.withPropertyValues(EVERYTHING)
+                .run(app -> assertThat(providers(app).workItems().tracker()).isEqualTo("github acme/approved"));
+    }
+
     /** The settings in use, with these changed. */
     private static Map<String, String> with(LivePipeline pipeline, Map<String, String> changes) {
         var values = new HashMap<>(pipeline.current("default").settings().values());

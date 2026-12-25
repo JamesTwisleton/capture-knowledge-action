@@ -8,6 +8,7 @@ import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.pipeline.MeetingRules;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
@@ -28,8 +29,7 @@ class WorkItemWiringTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             // The container gets app/.env as its environment, and these tests are about the defaults.
             .withInitializer(app -> app.getEnvironment().getPropertySources().remove("systemEnvironment"))
-            .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(CommentPolicy.class);
+            .withInitializer(new ConfigDataApplicationContextInitializer());
 
     @Test
     @DisplayName("GitHub is reached at its own address")
@@ -101,6 +101,6 @@ class WorkItemWiringTest {
                         .promptVersion(1)
                         .build())
                 .build();
-        return app.getBean(CommentPolicy.class).comment(CHAIN, knowledge, "what was said");
+        return MeetingRules.from(app.getEnvironment()).comments().comment(CHAIN, knowledge, "what was said");
     }
 }

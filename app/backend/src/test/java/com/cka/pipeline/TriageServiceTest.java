@@ -184,7 +184,9 @@ class TriageServiceTest {
         assertThat(store.tracker(3)).contains("github acme/shop");
 
         when(tracker.tracker()).thenThrow(new IllegalStateException("There is no such provider"));
-        assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam")).hasMessage("There is no such provider");
+        assertThatThrownBy(() -> triage.accept(List.of(2L), "Sam"))
+                .isInstanceOf(Refused.class)
+                .hasMessage("There is no such provider");
     }
 
     @Test

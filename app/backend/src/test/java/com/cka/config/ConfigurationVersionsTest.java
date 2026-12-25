@@ -216,6 +216,7 @@ class ConfigurationVersionsTest {
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url));
         jdbc.execute("DROP TRIGGER pipeline_configuration_never_edited");
         jdbc.update("UPDATE pipeline_configuration SET settings_file = NULL");
+        assertThat(versions.toStartWith("default", Map.of("model", "file"))).isEqualTo(Map.of("model", "file"));
 
         var approved = Map.of("model", "approved", "folder", "approved", "gone", "file");
         versions.add("default", approved, file, "sam@example.com");
@@ -234,6 +235,7 @@ class ConfigurationVersionsTest {
         // Writing in the file what was approved changes nothing, and is remembered as what the file says.
         var caughtUp = Map.of("model", "approved", "folder", "edited", "new", "default");
         versions.add("default", versions.toStartWith("default", caughtUp), caughtUp, "settings");
+        assertThat(versions.toStartWith("default", edited)).containsEntry("model", "file");
         versions.add("default", Map.of("model", "later"), caughtUp, "sam@example.com");
         assertThat(versions.toStartWith("default", caughtUp)).isEqualTo(Map.of("model", "later"));
     }

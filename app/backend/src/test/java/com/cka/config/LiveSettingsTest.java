@@ -22,6 +22,7 @@ import com.cka.provider.ProviderChecks;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
+import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.testsupport.InMemoryEventBus;
@@ -75,6 +76,9 @@ class LiveSettingsTest {
 
     @Autowired
     private TriageService triage;
+
+    @Autowired
+    private TriageStore store;
 
     @Autowired
     private ProviderChecks checks;
@@ -137,6 +141,11 @@ class LiveSettingsTest {
                 .as("judged once, by the new rule")
                 .extracting(TriagedAction::type)
                 .containsExactlyInAnyOrder(ActionType.COMMENT, ActionType.CLOSE);
+
+        assertThat(triage.actions(ActionState.PENDING, 100))
+                .hasSize(3)
+                .allSatisfy(action ->
+                        assertThat(store.tracker(action.id()).orElseThrow()).endsWith(" acme/shop"));
 
         change(Map.of("cka.workitem.github.repository", "acme/other"));
         assertThatThrownBy(() -> triage.accept(List.of(first.getFirst().id()), "Sam"))
