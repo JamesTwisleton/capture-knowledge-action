@@ -77,11 +77,11 @@ public class TriageStore {
                     provider, model, created_at, state, error, tracker)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (chain_id, work_item_id, type) DO UPDATE SET
-                    state = excluded.state, error = excluded.error, excerpt = excluded.excerpt,
+                    state = excluded.state, error = NULL, excerpt = excluded.excerpt,
                     confidence = excluded.confidence, threshold = excluded.threshold,
                     provider = excluded.provider, model = excluded.model, tracker = excluded.tracker
-                WHERE action.decided_by IS NULL
-                    AND excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')""",
+                WHERE excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')
+                    AND action.decided_by IS NULL""",
                 pipelineId,
                 chainId.toString(),
                 action.workItemId(),
@@ -97,14 +97,18 @@ public class TriageStore {
                 action.tracker());
     }
 
-    /** @param threshold the mention floor its confidence was compared with */
+    /**
+     * One found again was found in the tracker CKA uses now, so it can be linked there.
+     *
+     * @param threshold the mention floor its confidence was compared with
+     */
     public void addUnmatched(String pipelineId, UUID chainId, Mention mention, double threshold) {
         jdbc.update(
                 """
                 INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, threshold, provider,
                     model, found_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT DO NOTHING""",
+                ON CONFLICT (chain_id, excerpt) DO UPDATE SET found_at = excluded.found_at WHERE state = 'OPEN'""",
                 pipelineId,
                 chainId.toString(),
                 mention.excerpt(),

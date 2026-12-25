@@ -51,7 +51,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.jev.api-key");
 
     /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final String START = "(sk-ant-|gh[a-z]_|github_pat_|GOCSPX-|1//)";
+    private static final String START = "(sk-ant-|gh[pousr]_|github_pat_|GOCSPX-|1//)";
 
     /** Long enough inside other text, because a repository can be called gho_st. */
     private static final Pattern A_KEY = Pattern.compile("^" + START + "|(?<![A-Za-z0-9])" + START + "[\\w-]{16,}");
