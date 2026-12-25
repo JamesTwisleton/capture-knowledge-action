@@ -23,8 +23,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
 | `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
-| `delete-meeting-request.json`, `delete-meeting-reply.json` | `POST /api/deleted-meetings` | Beyond scope |
-| `deleted-meetings.json` | `GET /api/deleted-meetings` | Beyond scope |
+| `delete-meeting-request.json`, `delete-meeting-reply.json` | `POST /api/deleted-meetings` | T29 |
+| `deleted-meetings.json` | `GET /api/deleted-meetings` | T29 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions in every state but two.
