@@ -137,9 +137,9 @@ class CalibrationControllerTest {
                 + " (SELECT id FROM unmatched_mention LIMIT 3)");
         jdbc.update("INSERT INTO action SELECT NULL, pipeline_id, chain_id || 'a', work_item_id, type, excerpt,"
                 + " confidence, threshold, provider, model, created_at, 'REJECTED', error, decided_by, decided_at,"
-                + " decided_in_bulk FROM action LIMIT 2");
+                + " decided_in_bulk, decided_by_assistant FROM action LIMIT 2");
         jdbc.update("INSERT INTO action SELECT NULL, pipeline_id, chain_id || 'b', work_item_id, type, excerpt,"
-                + " confidence, threshold, provider, model, created_at, 'PENDING', error, NULL, NULL, NULL"
+                + " confidence, threshold, provider, model, created_at, 'PENDING', error, NULL, NULL, NULL, 0"
                 + " FROM action LIMIT 1");
 
         var response = browser.get("/api/thresholds/preview?mention=0.7");
