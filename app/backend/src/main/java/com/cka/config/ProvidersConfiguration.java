@@ -32,7 +32,7 @@ class ProvidersConfiguration {
             ObjectProvider<ProviderFactory<DecisionProvider>> decision,
             ObjectProvider<ProviderFactory<WorkItemProvider>> workItems) {
         var names = Map.of(
-                "capture", List.of("google-drive"), // It has no factory until T25-3.
+                "capture", List.of("google-drive", "local-folder"), // They have no factory until T25-3.
                 "llm", names(llm),
                 "knowledge", names(knowledge),
                 "decision", names(decision),

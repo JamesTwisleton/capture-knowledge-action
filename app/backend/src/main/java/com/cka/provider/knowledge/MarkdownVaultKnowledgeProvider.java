@@ -451,6 +451,11 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
     }
 
+    /** A file dropped into a folder is on CKA's machine, so its address is shown and does not open anything. */
+    private static String source(String uri) {
+        return uri.startsWith("https://") ? "[Recording](" + uri + ")" : "From `" + uri + "`";
+    }
+
     /**
      * The note itself. Front matter first, because Obsidian only reads properties from the very
      * top of a file; then the summary, which is what a person came for; then the transcript it
@@ -492,9 +497,9 @@ public class MarkdownVaultKnowledgeProvider implements KnowledgeProvider {
                         CapturedContent.UNKNOWN_CONTENT_TYPE.equals(content.contentType())
                                 ? "Capture type: unknown, used default summary prompt"
                                 : "Capture type: [[" + content.contentType() + "]]")
-                .append(" · [Recording](")
-                .append(content.sourceUri())
-                .append(")\n\n");
+                .append(" · ")
+                .append(source(content.sourceUri()))
+                .append("\n\n");
 
         // In the note as well as the front matter: the front matter is for Obsidian's property
         // panel and for searching, and this is for the person reading the page, who should not
