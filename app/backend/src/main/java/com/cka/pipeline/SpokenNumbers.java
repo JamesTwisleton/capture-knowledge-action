@@ -37,43 +37,56 @@ final class SpokenNumbers {
     private static final String END = "(?![\\p{L}\\p{N}_])";
     private static final String COUNTING = "(?:" + String.join("|", DIGITS.keySet()) + "|"
             + String.join("|", TEENS.keySet()) + "|" + String.join("|", TENS.keySet()) + ")" + END;
+    private static final String LARGE = "hundred|thousand|million|billion";
+    private static final String OTHERS = "(?:" + LARGE + "|zero|nought)" + END;
     /** "Oh" only before another number, so that "one forty, oh no" is 140. */
-    private static final String NEXT =
-            "(?:" + COUNTING + "|(?:hundred|thousand|zero|nought)" + END + "|oh?(?=[\\s-]+" + COUNTING + "))";
+    private static final String NEXT = "(?:" + COUNTING + "|" + OTHERS + "|oh?(?=[\\s-]+" + COUNTING + "))";
 
-    /** As many number words as there are, or none: possessive, so that it never settles for some of them. */
+    /**
+     * As many number words as there are, or none: possessive, so that it never settles for some of them. Words
+     * that may be the end of a longer number, or are followed by the rest of one, are none.
+     */
     private static final Pattern WORDS = Pattern.compile(
-            "(?<![\\p{L}\\p{N}_])(?<!\\bpoint\\s)(?:" + COUNTING + "|a(?=\\s+(?:hundred|thousand)" + END + "))"
-                    + "(?:(?:[\\s-]+|(?<=hundred|thousand)\\s+and\\s+)" + NEXT + ")*+"
-                    + "(?!-\\p{L}|\\s+(?:point|per\\s?cent)" + END + ")",
+            "(?<![\\p{L}\\p{N}_])(?<!\\bpoint\\s)(?<!\\p{N}[\\s-])"
+                    + "(?:" + COUNTING + "|" + OTHERS + "|a(?=\\s+(?:hundred|thousand)" + END + "))"
+                    + "(?:(?:[\\s-]+|(?<=" + LARGE + ")(?:\\s+and|,)\\s+)" + NEXT + ")*+"
+                    + "(?!-\\p{L}|\\s+(?:point|per\\s?cent)" + END
+                    + "|(?<=ty)\\s+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)" + END + ")",
             Pattern.CASE_INSENSITIVE);
 
     /** Three or more, because two may well be two numbers: "7 2 days ago". */
     private static final Pattern SPACED_DIGITS =
             Pattern.compile("(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:\\s])\\p{Nd}(?:\\s\\p{Nd}){2,}+(?![\\p{L}\\p{N}_])");
 
-    private static final String TICKET_WORDS = "\\b(?:ticket|issue|number|item|story|bug|task|card)";
+    private static final String TICKET_WORDS = "\\b(?:ticket|issue|number|item|story|bug|task|card)s?";
+
+    /** Longer than any introduction. A line with no full stop can be very long, and is looked at for every ticket. */
+    private static final int INTRODUCTION_LENGTH = 60;
 
     private SpokenNumbers() {}
 
     /**
-     * @param project the pattern of a ticket key's letters, or {@code null}. A number said in one word counts
-     *                only straight after them, or after a word such as "ticket": "close this one" is not ticket 1
+     * @param project the pattern of a ticket key's letters, or {@code null}. A number said in one word, or as two
+     *                digits, counts only straight after them, or after a word such as "ticket": "close this one" is
+     *                not ticket 1, and "one two" is not ticket 12
      */
     static String asDigits(String text, String project) {
         var introduction = Pattern.compile(
-                "(?:" + TICKET_WORDS + (project == null ? "" : "|" + project) + ")[\\s#-]*$",
+                "(?:" + TICKET_WORDS + (project == null ? "" : "|" + project) + ")[\\s#:,-]*$",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-        var joined = SPACED_DIGITS.matcher(text).replaceAll(run -> run.group().replaceAll("\\s", ""));
+        // Transcribers and editors write several dashes and spaces.
+        var plain = text.replaceAll("\\p{Pd}", "-").replaceAll("\\p{Z}", " ");
+        var joined = SPACED_DIGITS.matcher(plain).replaceAll(run -> run.group().replaceAll("\\s", ""));
         return WORDS.matcher(joined).replaceAll(run -> digits(run, joined, introduction));
     }
 
     private static String digits(MatchResult run, String text, Pattern introduction) {
-        var words = Arrays.stream(run.group().toLowerCase(Locale.ROOT).split("[\\s-]+"))
+        var words = Arrays.stream(run.group().toLowerCase(Locale.ROOT).split("[\\s,-]+"))
                 .filter(word -> !word.equals("and"))
                 .toList();
-        if (words.size() == 1
-                && !introduction.matcher(text.substring(0, run.start())).find()) {
+        var few = words.size() == 1 || words.size() == 2 && DIGITS.keySet().containsAll(words);
+        var before = text.substring(Math.max(0, run.start() - INTRODUCTION_LENGTH), run.start());
+        if (few && !introduction.matcher(before).find()) {
             return run.group();
         }
         var number = words.contains("hundred") || words.contains("thousand") ? counted(words) : sideBySide(words);
@@ -103,7 +116,7 @@ final class SpokenNumbers {
         if (words.equals(List.of("a"))) {
             return 1;
         }
-        var parts = parts(words);
+        var parts = words.contains("hundred") ? List.<String>of() : parts(words);
         return parts.size() == 1 ? Integer.valueOf(parts.getFirst()) : null;
     }
 
@@ -124,7 +137,7 @@ final class SpokenNumbers {
         return pairs.stream().skip(1).allMatch(part -> part.length() == 2) ? String.join("", pairs) : null;
     }
 
-    /** "Forty two" is one part, 42. A word that is no number under a hundred is a part of no use to anybody. */
+    /** "Forty two" is one part, 42. */
     private static List<String> parts(List<String> words) {
         var parts = new ArrayList<String>();
         for (var i = 0; i < words.size(); i++) {
@@ -136,7 +149,9 @@ final class SpokenNumbers {
             } else if (ZEROS.contains(word)) {
                 parts.add("0");
             } else {
-                parts.add(String.valueOf(DIGITS.getOrDefault(word, TEENS.getOrDefault(word, -100))));
+                var number = DIGITS.getOrDefault(word, TEENS.get(word));
+                // Too long to be a part, so "two million and forty two" stays words.
+                parts.add(number == null ? word : String.valueOf(number));
             }
         }
         return parts;

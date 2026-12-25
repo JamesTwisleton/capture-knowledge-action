@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -78,7 +79,18 @@ class TriggerPhraseTest {
         "CKA-42, C K A four two",
         "CKA-42, C.K.A. 42",
         "CKA-7, CKA seven",
-        "CKA-7, CKA-seven"
+        "CKA-7, CKA-seven",
+        "CKA-42, C-K-A 42",
+        "CKA-42, CKA #42",
+        "CKA-42, CKA number forty-two",
+        "P2-34, P2 34",
+        "7, tickets seven",
+        "7, ticket: seven",
+        "42, CKA forty-two and ticket four two",
+        "142, one forty\u2013two",
+        "142, one forty\u2011two",
+        "142, one forty\u00a0two",
+        "'10142', 'ten thousand, one hundred and forty-two'"
     })
     void findsASpokenNumber(String id, String said) {
         assertThat(phrase.isSaidWith(id, "For the rubber duck, close " + said + " please."))
@@ -114,11 +126,34 @@ class TriggerPhraseTest {
         "CKA-42, CKA 142",
         "CKA-42, CKA 42.5",
         "CKA-42, blocka 42",
-        "42, CKA-forty-two"
+        "42, CKA-forty-two",
+        "42, hundred forty-two",
+        "42, the hundred and forty-two",
+        "140, one forty\u2011two",
+        "42, 1 forty-two",
+        "142, 'ten thousand, one hundred and forty-two'",
+        "42, zero four two",
+        "42, two million and forty two",
+        "140, one forty second",
+        "100, two hundred hundred",
+        "12, one two days early",
+        "P2-34, P 234"
     })
     void doesNotFindAnother(String id, String said) {
         assertThat(phrase.isSaidWith(id, "For the rubber duck, close " + said + " please."))
                 .isFalse();
+    }
+
+    /** A transcript with no full stops is one sentence, and this is asked about every ticket. */
+    @Test
+    @Timeout(5)
+    @DisplayName("A very long sentence is searched quickly")
+    void aLongSentence() {
+        var sentence = "For the rubber duck, " + "this is the one that we said we would look at ".repeat(3000);
+
+        for (var ticket = 0; ticket < 5; ticket++) {
+            assertThat(phrase.isSaidWith("142", sentence)).isFalse();
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -32,6 +33,8 @@ abstract class WorkItemContract {
 
     /** What the provider signs in with. */
     static final String TOKEN = "synthetic_token_for_tests";
+
+    static final UUID CHAIN = UUID.fromString("019b45f0-0000-7000-8000-000000000000");
 
     abstract WorkItemProvider provider();
 
@@ -272,7 +275,7 @@ abstract class WorkItemContract {
     void healthNeverThrows() {
         assertThat(provider().checkHealth().up()).isTrue();
 
-        for (var status : List.of(401, 404, 500)) {
+        for (var status : List.of(301, 401, 403, 404, 500)) {
             failWith(status, "words from the tracker " + TOKEN);
             assertThat(provider().checkHealth())
                     .matches(health -> !health.up())
@@ -311,6 +314,16 @@ abstract class WorkItemContract {
     }
 
     static MeetingComment about(String meeting) {
-        return GitHubCommentTest.comment(meeting, null);
+        return comment(meeting, null);
+    }
+
+    static MeetingComment comment(String meeting, String excerpt) {
+        return MeetingComment.builder()
+                .chainId(CHAIN)
+                .meeting(meeting)
+                .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
+                .pageLocation("file:///data/vault/Sprint%20Refinement.md")
+                .excerpt(excerpt)
+                .build();
     }
 }

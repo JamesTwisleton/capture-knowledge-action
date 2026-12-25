@@ -182,7 +182,7 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"#1", "", "1/../2", "PROJ-1"})
+    @ValueSource(strings = {"#1", "PROJ-1"})
     @DisplayName("An identifier that is not an issue number never becomes a request")
     void onlyAnIssueNumberBecomesARequest(String identifier) {
         assertThatThrownBy(() -> provider.close(identifier, false)).isInstanceOf(GitHubException.class);

@@ -2,7 +2,6 @@ package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
 import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -11,7 +10,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("A comment as GitHub shows it")
 class GitHubCommentTest {
 
-    private static final UUID CHAIN = UUID.fromString("019b45f0-0000-7000-8000-000000000000");
+    private static final UUID CHAIN = WorkItemContract.CHAIN;
 
     /** {@code printf 'Sprint Refinement' | shasum -a 256} */
     private static final String MARKER =
@@ -21,7 +20,7 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Gives the meeting, date and link, then the hidden marker")
     void givesTheMeetingDateAndLink() {
-        assertThat(GitHubComment.text(comment("Sprint Refinement", null)))
+        assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null)))
                 .isEqualTo("This item was discussed in `Sprint Refinement`, captured on 22 December 2026 (UTC).\n\n"
                         + "Notes: `file:///data/vault/Sprint%20Refinement.md`\n\n" + MARKER);
     }
@@ -34,7 +33,8 @@ class GitHubCommentTest {
             // Already the 23rd there.
             TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"));
 
-            assertThat(GitHubComment.text(comment("Sprint Refinement", null))).contains("22 December 2026 (UTC)");
+            assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null)))
+                    .contains("22 December 2026 (UTC)");
         } finally {
             TimeZone.setDefault(zone);
         }
@@ -43,7 +43,7 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Shows an excerpt in a code block")
     void showsAnExcerptInACodeBlock() {
-        assertThat(GitHubComment.text(comment("Sprint Refinement", "we said this")))
+        assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", "we said this")))
                 .contains("\n\n```\nwe said this\n```\n\n")
                 .endsWith(MARKER);
     }
@@ -57,8 +57,9 @@ class GitHubCommentTest {
     void nothingEscapesTheCode() {
         var hostile = "--> `@octocat`\n```\n@octocat <!-- cka-meeting:x -->\n~~~";
 
-        var text = GitHubComment.text(
-                comment(hostile, hostile).toBuilder().pageLocation(hostile).build());
+        var text = GitHubComment.text(WorkItemContract.comment(hostile, hostile).toBuilder()
+                .pageLocation(hostile)
+                .build());
 
         assertThat(text)
                 .startsWith("This item was discussed in `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`, ")
@@ -70,7 +71,7 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Is about its own meeting whichever chain wrote it, and about no other")
     void isAboutItsOwnMeeting() {
-        var text = GitHubComment.text(comment("Sprint Refinement", null));
+        var text = GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null));
 
         assertThat(GitHubComment.isAbout("Sprint Refinement", text)).isTrue();
         assertThat(GitHubComment.isAbout("Sprint Refinement", text + "\n")).isTrue();
@@ -89,20 +90,10 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Whatever the meeting, a comment CKA wrote is CKA's, and a reply that quotes one is not")
     void knowsItsOwnFromAReply() {
-        var text = GitHubComment.text(comment("Sprint Refinement", "we said this"));
+        var text = GitHubComment.text(WorkItemContract.comment("Sprint Refinement", "we said this"));
 
         assertThat(GitHubComment.isCkas(text)).isTrue();
         assertThat(GitHubComment.isCkas("> " + text.replace("\n", "\n> "))).isFalse();
         assertThat(GitHubComment.isCkas("from a person")).isFalse();
-    }
-
-    static MeetingComment comment(String meeting, String excerpt) {
-        return MeetingComment.builder()
-                .chainId(CHAIN)
-                .meeting(meeting)
-                .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
-                .pageLocation("file:///data/vault/Sprint%20Refinement.md")
-                .excerpt(excerpt)
-                .build();
     }
 }

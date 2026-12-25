@@ -39,7 +39,12 @@ public final class TriggerPhrase {
         var rest = phrase.matcher(sentence).replaceAll(" ; ");
         var key = PROJECT_KEY.matcher(workItemId);
         var project = key.matches() ? spelledOut(key.group(1)) : null;
-        var id = project == null ? Pattern.quote(workItemId) : project + "[\\s-]*" + key.group(2);
+        var id = project == null
+                ? Pattern.quote(workItemId)
+                : project
+                        // Or "P 234" would be P2-34.
+                        + (Character.isDigit(key.group(1).charAt(key.group(1).length() - 1)) ? "[\\s#-]+" : "[\\s#-]*")
+                        + "(?:number\\s+)?" + key.group(2);
         // Not part of a longer number or id: 142 is not in 1142, 1.142, 142.5 or CKA-142.
         return Pattern.compile(
                         "(?<![\\p{L}\\p{N}_-])(?<!\\p{N}[.,:])" + id + "(?![\\p{L}\\p{N}_]|[-.,:]\\p{N})",
@@ -52,7 +57,7 @@ public final class TriggerPhrase {
     private static String spelledOut(String project) {
         return project.chars()
                 .mapToObj(letter -> Pattern.quote(Character.toString(letter)) + "\\.?")
-                .collect(Collectors.joining("\\s?"));
+                .collect(Collectors.joining("[\\s-]?"));
     }
 
     private static Pattern wholeWords(String words) {
