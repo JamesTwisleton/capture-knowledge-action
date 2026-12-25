@@ -3,6 +3,8 @@ package com.cka.security;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.security.authorization.AuthorityAuthorizationManager.hasRole;
+import static org.springframework.security.authorization.AuthorizationManagers.anyOf;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -68,7 +70,10 @@ class SecurityConfiguration {
     /** Every endpoint is listed here with the role it needs. One that is not listed is refused. */
     @Bean
     SecurityFilterChain everythingIsRefusedUnlessListed(
-            HttpSecurity http, AccessLists access, @Value("${cka.api.allowed-origin}") String frontEnd) {
+            HttpSecurity http,
+            AccessLists access,
+            MetricsKey metricsKey,
+            @Value("${cka.api.allowed-origin}") String frontEnd) {
         http.authorizeHttpRequests(requests -> requests
                 // Not a way in: this is how a 400 or 500 from a permitted request reaches the caller.
                 .dispatcherTypeMatchers(DispatcherType.ERROR)
@@ -118,6 +123,9 @@ class SecurityConfiguration {
                         "/api/unmatched-mentions/{id}/dismiss",
                         "/api/unmatched-mentions/{id}/link")
                 .hasRole(Role.ADMINISTRATOR.name())
+                // Prometheus cannot sign in, so it may send a key instead (T27).
+                .requestMatchers(GET, "/actuator/prometheus")
+                .access(anyOf(hasRole(Role.ADMINISTRATOR.name()), metricsKey))
                 .requestMatchers(PUT, "/api/thresholds")
                 .hasRole(Role.ADMINISTRATOR.name())
                 .anyRequest()
