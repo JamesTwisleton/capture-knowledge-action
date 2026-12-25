@@ -2,7 +2,8 @@
 
 For James, before presenting CKA. **The vendor pages linked here were read on 24 December 2026, except
 Verbatim's, read on the 25th.** Some pages show their own date, which is given where it matters. "Not stated" means the linked pages do not
-say. No product was tried. CKA is described as built on the branch this page starts from (`c8167197`).
+say. No product was tried. CKA is described as built at `c8167197`, except running it on a server, which was added
+later.
 
 ## The answer
 
@@ -40,12 +41,12 @@ pull requests.
 |---|---|---|---|---|
 | **Does a person approve first?** | **Closing: always. Comments: not always.** At 90% or above, up to 10 a meeting post by themselves; set the limit to 0 and they all wait. From 50% to 90%, a person decides, or an AI assistant if you connect one. Below 50%, CKA does nothing | [Your choice](https://note1.ai/integrations/github): suggest every match, or link strong ones automatically. New issues are created automatically unless you turn that off | [Yes, always](https://tactiq.io/tickets) | [Yes](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/), for each suggestion, or "Accept all" |
 | **Can a comment be traced to the words?** | In CKA, yes. **On the ticket, only partly:** a comment names the meeting and a note's file path, which others cannot open. Quoting is off by default. A close leaves no reason on the ticket | [Yes, on the ticket](https://note1.ai/integrations/github): quote, speaker and a link to the meeting | A ticket it creates is [linked to the meeting](https://tactiq.io/tickets). Quote: not stated | Not stated. Suggestions come from the transcript |
-| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With the shared laptop password, everyone is recorded as "local" | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (an open beta on 25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
+| **Is there a record of who approved what? Could it be changed unnoticed?** | **Yes, and yes.** Anyone who can write to the database file could change it, and nothing would show. With a laptop's shared password, everyone is recorded as "local"; a server needs your company sign-in, and records each person | [No audit log](https://note1.ai/help/security-privacy-data) (24 December 2026) | Not stated | For AI agents in Jira, approved changes [go in the ticket's history](https://www.atlassian.com/blog/rovo/ai-agents-in-jira?nb=1) (an open beta on 25 February 2026); for Loom's suggestions, not stated. An organisation audit log [needs Guard or Enterprise](https://support.atlassian.com/security-and-access-policies/docs/view-audit-log-activities/). Changed unnoticed: not stated |
 | **Published accuracy?** | **None. Not measured yet** | Not stated | Not stated | No figure. Atlassian says [quality may vary](https://support.atlassian.com/jira-software-cloud/docs/get-ai-suggested-work-item-updates-from-loom-meetings-in-jira/) |
 | **Where do transcripts go?** | Google, your machine and Anthropic. Also TypeSafe if you choose its model, Jev, and your AI assistant's supplier if you connect one. There is no local model | note1, and [up to eight AI suppliers](https://note1.ai/help/security-privacy-data). You cannot choose the region | Tactiq, and [OpenAI, which it says does not train on the data](https://tactiq.io/buy) | Atlassian, and [outside model suppliers that it says do not store it](https://www.atlassian.com/trust/ai) |
 | **Changing product** | Designed for it, **not proven**. Scoring has two choices, Claude or Jev. Everything else has one: Google Meet, Markdown notes, GitHub Issues. The notes are plain files you keep | Works with [Meet, Teams and Zoom, and sends to eight task tools](https://note1.ai/help/connect-slack-and-task-tools). [No whole-workspace export](https://note1.ai/help/security-privacy-data) | Works with [Meet, Teams and Zoom, and four trackers](https://tactiq.io/tickets) | Loom records [Meet, Teams and Zoom](https://support.atlassian.com/loom/docs/set-up-automated-meeting-recording/). The tickets must be in Jira Cloud |
 | **Cost** | No licence fee. You pay for models, a machine and somebody's time ([estimate](#what-cka-costs)) | [$16 a seat a month, or $12 paid yearly](https://note1.ai/pricing) (Pro) | [£11.67 a user a month, paid yearly](https://tactiq.io/buy) (Team). Which plans include tickets: not stated | [Jira Standard, $8.48](https://www.atlassian.com/software/jira/pricing), plus [Loom Business + AI, $24](https://www.atlassian.com/software/loom/pricing), per user, paid monthly. Yearly is cheaper |
-| **Who runs it?** | You. Today that means one computer | note1 | Tactiq | Atlassian |
+| **Who runs it?** | You: on your own computer, or on [one server for an organisation](production-environment.md), which nobody has done yet | note1 | Tactiq | Atlassian |
 
 ## Other meeting-notes products
 
@@ -119,7 +120,8 @@ honest claim is only that CKA's rules are already written and tested.
 
 - Your team uses Jira Cloud and can record in Loom. Use Atlassian's.
 - You want new tickets made from action items. CKA does not create tickets.
-- You need it this month, for several people, or on a server. CKA runs on one computer.
+- You need it this month for several people. CKA [can run on one server for an organisation](production-environment.md),
+  with company sign-in and nightly backups, but nobody has done so yet. AI assistants cannot connect to it there.
 - You use Teams, Zoom, Jira or Confluence. CKA connects to none of them yet.
 - Nobody can look after it. There is no support contract.
 - Transcripts may not leave your network. CKA sends them to Anthropic, and has no local model.
