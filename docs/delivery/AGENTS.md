@@ -11,6 +11,8 @@ needs no version bump.
 - [`decisions.md`](decisions.md) — what is waiting for the owner to decide, on one page.
 - [`threat-model.md`](threat-model.md) — what CKA holds and sends, how it could be attacked, and
   which ticket closes each gap.
+- [`safety-evidence.md`](safety-evidence.md) — each attack tried on CKA, the test that makes it, and what an attacker could
+  still do.
 - [`build-order.md`](build-order.md) — how the later tickets split into PRs, and what can run together.
 - `briefs/TNN.md` — written **before** a ticket is built. The choices a person has to make.
 - `walkthroughs/TNN.md` — written **after**. Opens with a one-page brief for the person merging. How the code works, the evidence, and questions to

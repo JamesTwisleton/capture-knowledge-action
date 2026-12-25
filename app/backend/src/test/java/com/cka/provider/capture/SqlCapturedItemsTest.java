@@ -62,6 +62,21 @@ class SqlCapturedItemsTest {
     }
 
     @Test
+    @DisplayName("SQL in a title is only a title")
+    void sqlInATitle() {
+        var title = "x' OR '1'='1'; DROP TABLE captured_item; --";
+
+        assertThat(captured.alreadyCaptured(title)).isFalse();
+        captured.remember(title);
+        captured.forget(title);
+
+        assertThat(captured.alreadyCaptured(title)).isFalse();
+        captured.remember("Kept");
+        captured.forget(title);
+        assertThat(captured.alreadyCaptured("Kept")).isTrue();
+    }
+
+    @Test
     @DisplayName("Only the first to remember a meeting is told it was the first")
     void onlyTheFirstToRememberIsToldSo() {
         // Two polls can both read a title as new before either writes it, and only one of them

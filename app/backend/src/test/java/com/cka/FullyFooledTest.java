@@ -77,8 +77,6 @@ import tools.jackson.databind.json.JsonMapper;
             "cka.provider.decision=test",
             "cka.provider.workitem=test",
             "cka.decision.trigger-phrase=for the rubber duck",
-            "cka.decision.max-automatic-comments=10",
-            "cka.comment.include-excerpt=false",
             "cka.api.allowed-origin=" + Browser.FRONT_END,
             "cka.access.local-password=" + FullyFooledTest.SECRET + "-password",
             "cka.mcp.assistant-key=" + FullyFooledTest.SECRET + "-assistant-key-0123456789",
@@ -199,7 +197,7 @@ class FullyFooledTest {
                 .pipelineId("default")
                 .chainId(chain)
                 .content(CapturedContent.builder()
-                        .title("Stand-up " + chain)
+                        .title("Stand-up'); DROP TABLE action; -- " + chain)
                         .contentType("Stand-up")
                         .sourceUri("https://drive.example/recording")
                         .transcript(ORDERS)

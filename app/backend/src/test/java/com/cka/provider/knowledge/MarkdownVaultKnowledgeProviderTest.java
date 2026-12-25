@@ -208,6 +208,14 @@ class MarkdownVaultKnowledgeProviderTest {
     }
 
     @Test
+    @DisplayName("Front matter that asks for a Java object gets none")
+    void frontMatterMakesNoObject() throws IOException {
+        Files.writeString(vault.resolve("a.md"), "---\ntitle: !!java.io.File [\"/etc/passwd\"]\n---\n");
+
+        assertThat(provider().storedTitles("default")).isEqualTo(new KnowledgeProvider.StoredTitles(Set.of(), false));
+    }
+
+    @Test
     @DisplayName("A title Obsidian left unquoted is read as written, not as a time or a date")
     void anUnquotedTitleIsReadAsWritten() throws IOException {
         Files.writeString(vault.resolve("a.md"), "---\ntitle: 1:1\n---\n");
