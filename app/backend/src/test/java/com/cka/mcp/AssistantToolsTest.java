@@ -17,10 +17,10 @@ import com.cka.core.ChainId;
 import com.cka.core.Decider;
 import com.cka.core.Knowledge;
 import com.cka.core.Mention;
-import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.Summary;
 import com.cka.pipeline.FailedSteps;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
@@ -33,6 +33,7 @@ import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,7 +90,7 @@ class AssistantToolsTest {
     @LocalServerPort
     private int port;
 
-    @MockitoSpyBean
+    @Autowired
     private CapturedItems captured;
 
     @MockitoSpyBean
@@ -111,6 +112,9 @@ class AssistantToolsTest {
     @Autowired
     private JdbcOperations jdbc;
 
+    @Autowired
+    private PipelineProviders providers;
+
     private McpSyncClient assistant;
 
     @DynamicPropertySource
@@ -121,8 +125,14 @@ class AssistantToolsTest {
 
     @BeforeEach
     void connect() throws Exception {
-        captured.allTitles().forEach(captured::forget);
-        List.of("meeting", "action", "unmatched_mention", "audit_entry", "failed_event", "sqlite_sequence")
+        List.of(
+                        "captured_item",
+                        "meeting",
+                        "action",
+                        "unmatched_mention",
+                        "audit_entry",
+                        "failed_event",
+                        "sqlite_sequence")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         FileSystemUtils.deleteRecursively(directory.resolve("vault"));
         assistant = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
@@ -150,6 +160,13 @@ class AssistantToolsTest {
         return JSON.valueToTree(answer.structuredContent());
     }
 
+    private static List<String> ids(JsonNode found) {
+        return found.path("notes")
+                .valueStream()
+                .map(note -> note.path("meetingId").asString())
+                .toList();
+    }
+
     private static List<String> titles(JsonNode found) {
         return found.path("notes")
                 .valueStream()
@@ -157,27 +174,25 @@ class AssistantToolsTest {
                 .toList();
     }
 
-    private UUID meeting(String title) throws Exception {
-        return meeting(title, title + ".md");
-    }
-
-    private UUID meeting(String title, String file) throws Exception {
+    /** Its note is written the way CKA writes one, so that what finds it is what finds a real one. */
+    private UUID meeting(String title) {
         var chain = ChainId.next();
-        captured.remember(title);
-        note(file, title);
+        var knowledge = providers.current(PIPELINE).knowledge();
+        var summary =
+                Summary.builder().text("x").producedBy(MODEL).promptVersion(1).build();
         store.addNote(
                 PIPELINE,
                 chain,
                 Knowledge.builder()
-                        .page(PageReference.builder().id(file).location("x").build())
+                        .page(knowledge.store(PIPELINE, content(title), summary))
                         .content(content(title))
-                        .summary(Summary.builder()
-                                .text("x")
-                                .producedBy(MODEL)
-                                .promptVersion(1)
-                                .build())
+                        .summary(summary)
                         .build());
         return chain;
+    }
+
+    private void deleteTheNoteOf(UUID chain) throws Exception {
+        Files.delete(Path.of(URI.create(store.noted(chain).orElseThrow().pageLocation())));
     }
 
     private static CapturedContent content(String title) {
@@ -187,11 +202,6 @@ class AssistantToolsTest {
                 .sourceUri("x")
                 .transcript("x")
                 .build();
-    }
-
-    private static void note(String file, String title) throws Exception {
-        var vault = Files.createDirectories(directory.resolve("vault"));
-        Files.writeString(vault.resolve(file), "---\ntitle: \"" + title + "\"\n---\nWhat was said\n");
     }
 
     private void propose(ActionType type, String ticket, ActionState state) {
@@ -230,9 +240,9 @@ class AssistantToolsTest {
 
     private void failedStep(String pipeline, UUID chain, String step, String state, String error) {
         jdbc.update("""
-                INSERT INTO failed_event (pipeline_id, chain_id, title, subscriber, message_id, error,
+                INSERT INTO failed_event (pipeline_id, chain_id, source_id, title, subscriber, message_id, error,
                     decision_failed, failed_at, state)
-                VALUES (?, ?, 'Sprint 14 refinement', ?, ?, ?, 0, 0, ?)""", pipeline, chain.toString(), step, UUID.randomUUID().toString(), error, state);
+                VALUES (?, ?, 'Sprint 14 refinement', 'Sprint 14 refinement', ?, ?, ?, 0, 0, ?)""", pipeline, chain.toString(), step, UUID.randomUUID().toString(), error, state);
     }
 
     @Test
@@ -340,8 +350,8 @@ class AssistantToolsTest {
     @Test
     @DisplayName("Steps and items that failed are listed, and a meeting whose step failed is not also a missing note")
     void listFailures() {
-        captured.remember("Still being summarised");
-        captured.remember("Sprint 14 refinement");
+        captured.remember("drive:1", "Still being summarised");
+        captured.remember("Sprint 14 refinement", "Sprint 14 refinement");
         failedStep(PIPELINE, REFINEMENT, "summarise", "FAILED", "x");
         failedStep(PIPELINE, REFINEMENT, "action", "RETRYING", "x");
         failedStep(PIPELINE, REFINEMENT, "triage", "DISMISSED", "x");
@@ -474,7 +484,7 @@ class AssistantToolsTest {
 
         jdbc.update("DELETE FROM action");
         for (var i = 0; i < 51; i++) {
-            captured.remember("Meeting " + i);
+            captured.remember("drive:" + i, "Meeting " + i);
         }
         jdbc.update("UPDATE captured_item SET captured_at = 9999999999999 WHERE title = 'Meeting 50'");
         var notes = json("list_failures", Map.of());
@@ -488,45 +498,52 @@ class AssistantToolsTest {
     @Test
     @DisplayName("Meeting notes are found by part of their title, newest first, and nobody's own notes are")
     void searchMeetingNotes() throws Exception {
-        meeting("Sprint 15 Refinement");
         var older = meeting("Sprint 17 Refinement");
         var newer = meeting("Sprint 16 refinement");
         meeting("Retro");
-        note("mine.md", "My own refinement ideas");
-        // Captured before CKA kept a list of meetings.
-        jdbc.update("DELETE FROM meeting WHERE title = 'Sprint 15 Refinement'");
+        Files.writeString(
+                directory.resolve("vault/mine.md"), "---\ntitle: My own refinement ideas\n---\nNot for an assistant\n");
+        store.addMeeting(PIPELINE, ChainId.next(), content("Refinement with no note yet"));
 
         var answer = json("search_meeting_notes", Map.of("title", "refineMENT"));
 
-        assertThat(titles(answer))
-                .containsExactly("Sprint 16 refinement", "Sprint 17 Refinement", "Sprint 15 Refinement");
+        assertThat(titles(answer)).containsExactly("Sprint 16 refinement", "Sprint 17 Refinement");
         assertThat(answer.at("/notes/0/meetingId").asString()).isEqualTo(newer.toString());
         assertThat(answer.at("/notes/0/capturedAt").asString())
                 .isEqualTo(Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(newer))
                         .toString());
         assertThat(answer.at("/notes/1/meetingId").asString()).isEqualTo(older.toString());
-        assertThat(answer.at("/notes/2").has("meetingId")).isFalse();
-        assertThat(answer.path("everyNoteWasRead").asBoolean()).isTrue();
-        assertThat(titles(json("search_meeting_notes", Map.of("title", "")))).hasSize(4);
+        assertThat(titles(json("search_meeting_notes", Map.of("title", "")))).hasSize(3);
     }
 
     @Test
-    @DisplayName("A meeting captured twice is found once, by the capture whose note is there")
-    void capturedTwice() throws Exception {
-        meeting("Retro");
-        var later = meeting("Retro");
-        store.addMeeting(PIPELINE, ChainId.next(), content("Retro"));
+    @DisplayName("Of two meetings with one title each is found, and not once its own note is deleted")
+    void oneTitleTwoMeetings() throws Exception {
+        var first = meeting("Retro");
+        var second = meeting("Retro");
 
-        var answer = json("search_meeting_notes", Map.of("title", "retro"));
+        assertThat(ids(json("search_meeting_notes", Map.of("title", "retro"))))
+                .containsExactly(second.toString(), first.toString());
 
-        assertThat(answer.path("notes").size()).isEqualTo(1);
-        assertThat(answer.at("/notes/0/meetingId").asString()).isEqualTo(later.toString());
+        deleteTheNoteOf(second);
+        assertThat(ids(json("search_meeting_notes", Map.of("title", "retro")))).containsExactly(first.toString());
+    }
+
+    @Test
+    @DisplayName("A note in a store CKA no longer uses is not offered; one from before T24 is, as it may be here")
+    void notesElsewhere() {
+        var elsewhere = meeting("Retro");
+        jdbc.update("UPDATE meeting SET page_store = 'another vault' WHERE chain_id = ?", elsewhere.toString());
+        assertThat(ids(json("search_meeting_notes", Map.of("title", "")))).isEmpty();
+
+        jdbc.update("UPDATE meeting SET page_store = NULL WHERE chain_id = ?", elsewhere.toString());
+        assertThat(ids(json("search_meeting_notes", Map.of("title", "")))).containsExactly(elsewhere.toString());
     }
 
     @Test
     @DisplayName("The date format the search describes finds a meeting named by Google Meet")
     void searchByDate() throws Exception {
-        meeting("Refinement started 2026/12/22 14:32 GMT", "refinement.md");
+        meeting("Refinement started 2026/12/22 14:32 GMT");
         var search = assistant.listTools().tools().stream()
                 .filter(tool -> tool.name().equals("search_meeting_notes"))
                 .findFirst()
@@ -545,25 +562,19 @@ class AssistantToolsTest {
                 .at("/notes/0/meetingId")
                 .asString();
 
-        assertThat(call("read_meeting_note", Map.of("meetingId", id)).structuredContent())
-                .isEqualTo(Map.of("quotedTitle", "Retro", "quotedNote", "What was said\n"));
-    }
-
-    @Test
-    @DisplayName("A note that cannot be read is admitted to, so a missing meeting is not taken for proof")
-    void unreadableNote() throws Exception {
-        meeting("Retro");
-        note("broken.md", "an \" unclosed quote");
-
-        assertThat(call("search_meeting_notes", Map.of("title", "unclosed")).structuredContent())
-                .isEqualTo(Map.of("notes", List.of(), "everyNoteWasRead", false, "thereAreMore", false));
+        var note = json("read_meeting_note", Map.of("meetingId", id));
+        assertThat(note.path("quotedTitle").asString()).isEqualTo("Retro");
+        assertThat(note.path("quotedNote").asString())
+                .startsWith("# Retro\n")
+                .contains("# Transcript\n\nx")
+                .doesNotContain("cka-");
     }
 
     @Test
     @DisplayName("Before the first meeting there are no notes, and that is not an error")
     void nothingCapturedYet() {
         assertThat(call("search_meeting_notes", Map.of("title", "a")).structuredContent())
-                .isEqualTo(Map.of("notes", List.of(), "everyNoteWasRead", true, "thereAreMore", false));
+                .isEqualTo(Map.of("notes", List.of(), "thereAreMore", false));
     }
 
     @ParameterizedTest
@@ -588,7 +599,7 @@ class AssistantToolsTest {
     @DisplayName("When something breaks, the log says what and the assistant is not told, whatever the tool")
     void errorsKeepTheirDetails(CapturedOutput log) {
         var failure = new IllegalStateException("SELECT made_up", new IllegalStateException("/made/up/path"));
-        doThrow(failure).when(captured).allTitles();
+        doThrow(failure).when(store).pages(any());
         doThrow(failure).when(failed).open();
         doThrow(failure).when(store).actions(any(), any(), anyInt());
         doThrow(failure).when(store).action(any(), anyLong());

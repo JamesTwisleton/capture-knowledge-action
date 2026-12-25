@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
+import com.cka.core.PageReference;
 import com.cka.core.event.ContentCaptured;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.eventbus.FailedEvents;
@@ -70,40 +71,44 @@ class UnstoredCapturesControllerTest {
         browser = new Browser(port).signInAsLocal("made-up-for-this-test");
     }
 
-    private HttpResponse<String> retry(String title) {
-        return browser.post("/api/captures/unstored/retry", "{\"title\":\"" + title + "\"}");
+    private HttpResponse<String> retry(String sourceId) {
+        return browser.post("/api/captures/unstored/retry", "{\"sourceId\":\"" + sourceId + "\"}");
     }
 
     @Test
     @DisplayName("An unstored meeting is listed with when it was captured")
     void anUnstoredMeetingIsListed() {
-        captured.remember("Sprint Review 2026-11-08");
+        captured.remember("drive:review", "Sprint Review 2026-11-08");
 
         var response = browser.get("/api/captures/unstored");
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("\"title\":\"Sprint Review 2026-11-08\"");
+        assertThat(response.body()).contains("\"sourceId\":\"drive:review\",\"title\":\"Sprint Review 2026-11-08\"");
         // An ISO instant, not epoch milliseconds: the front end shows it to a person.
         assertThat(response.body()).containsPattern("\"capturedAt\":\"\\d{4}-\\d{2}-\\d{2}T");
         assertThat(response.body()).doesNotContain("pipeline");
     }
 
     @Test
-    @DisplayName("Retrying an unstored meeting forgets it, so the next poll captures it again")
+    @DisplayName("Retrying an unstored meeting forgets it and not another with its title, so it is captured again")
     void retryingForgetsTheMeeting() {
-        captured.remember("Design Crit / Mobile 2026-11-08");
+        captured.remember("drive:a/Design Crit / Mobile", "Design Crit / Mobile");
+        captured.remember("drive:b/Design Crit / Mobile", "Design Crit / Mobile");
 
-        var response = retry("Design Crit / Mobile 2026-11-08");
+        var response = retry("drive:a/Design Crit / Mobile");
 
         assertThat(response.statusCode()).isEqualTo(204);
-        assertThat(captured.alreadyCaptured("Design Crit / Mobile 2026-11-08")).isFalse();
+        assertThat(captured.alreadyCaptured("drive:a/Design Crit / Mobile")).isFalse();
+        assertThat(captured.alreadyCaptured("drive:b/Design Crit / Mobile")).isTrue();
     }
 
     @Test
     @DisplayName("Retrying a meeting that is not unstored is a 404, and its note is not written twice")
     void retryingAStoredMeetingIsNotFound() {
-        captured.remember("Stored 2026-11-08");
-        captured.confirmStored("Stored 2026-11-08");
+        captured.remember("Stored 2026-11-08", "Stored");
+        captured.confirmStored(
+                "Stored 2026-11-08",
+                PageReference.builder().store("vault").id("1").location("x").build());
 
         assertThat(retry("Stored 2026-11-08").statusCode()).isEqualTo(404);
         assertThat(retry("Never captured 2026-11-08").statusCode()).isEqualTo(404);
@@ -114,13 +119,14 @@ class UnstoredCapturesControllerTest {
     @DisplayName("One whose summary failed is left to the failed steps, so nobody pays for it twice, until dismissed")
     void aFailedOneIsNotOfferedTwice() throws Exception {
         var title = "Failed 2026-11-08";
-        captured.remember(title);
+        captured.remember("drive:failed", title);
         var properties = new MessageProperties();
         properties.setHeader("__TypeId__", "ContentCaptured");
         var event = ContentCaptured.builder()
                 .pipelineId("default")
                 .chainId(ChainId.next())
                 .content(CapturedContent.builder()
+                        .sourceId("drive:failed")
                         .title(title)
                         .contentType("Unknown")
                         .sourceUri("x")

@@ -267,7 +267,7 @@ class IdentityProviderSignInTest {
     @Test
     @DisplayName("Another website cannot make a signed-in person's browser change anything")
     void forgedRequestsAreRefused() {
-        captured.remember("Forged 2026-12-22");
+        captured.remember("Forged 2026-12-22", "Forged 2026-12-22");
         var approver = signedInAs("approver@example.com");
         var path = "/api/captures/unstored/retry";
         var body = HttpRequest.BodyPublishers.ofString(retry("Forged 2026-12-22"));

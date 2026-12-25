@@ -239,7 +239,8 @@ public class TriageStore {
                 SELECT m.chain_id, m.page_store, m.page_id, m.title FROM meeting m
                 WHERE m.pipeline_id = ? AND m.page_id IS NOT NULL
                     AND NOT EXISTS (SELECT 1 FROM meeting later
-                        WHERE later.page_id = m.page_id AND later.chain_id > m.chain_id)
+                        WHERE later.page_id = m.page_id AND later.page_store IS m.page_store
+                            AND later.chain_id > m.chain_id)
                 ORDER BY m.chain_id DESC""",
                 (row, n) -> new Page(
                         UUID.fromString(row.getString("chain_id")),

@@ -22,7 +22,7 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
     <>
       {stuck.map((capture) => (
         // Captured again is a new row, or its button would still be off from last time.
-        <StuckMeeting key={capture.title + capture.capturedAt} {...capture} refresh={refresh} onAsked={() => setAsked({ title: capture.title })} />
+        <StuckMeeting key={capture.sourceId + capture.capturedAt} {...capture} refresh={refresh} onAsked={() => setAsked({ title: capture.title })} />
       ))}
       <p className="muted" role="status">
         {asked && `Asked for ${asked.title}. It is captured again if its recording is still in the folder.`}
@@ -34,6 +34,7 @@ export function StuckMeetings({ captures, refresh }: { captures: UnstoredCapture
 }
 
 function StuckMeeting({
+  sourceId,
   title,
   capturedAt,
   refresh,
@@ -47,7 +48,7 @@ function StuckMeeting({
     setStep('sending');
     setProblem(undefined);
     try {
-      await request('/api/captures/unstored/retry', { title });
+      await request('/api/captures/unstored/retry', { sourceId });
       // The button stays off until the refreshed list drops this meeting: a second retry is refused.
       setStep('asked');
       onAsked();

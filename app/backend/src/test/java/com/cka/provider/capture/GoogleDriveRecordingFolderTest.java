@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.cka.provider.ProviderHealth;
 import com.google.api.client.http.LowLevelHttpRequest;
@@ -43,7 +44,8 @@ class GoogleDriveRecordingFolderTest {
             asked.add(readable);
             if (readable.contains("in parents")) {
                 // Drive returns only the fields asked for; the answers below would hide a missing one.
-                assertThat(readable).contains("nextPageToken", "shortcutDetails(targetId, targetMimeType)", "mimeType");
+                assertThat(readable)
+                        .contains("nextPageToken", "parents", "shortcutDetails(targetId, targetMimeType)", "mimeType");
             }
             return new MockLowLevelHttpRequest(url) {
                 @Override
@@ -89,9 +91,11 @@ class GoogleDriveRecordingFolderTest {
     void everyPageIsReadAndNothingInTheBin() {
         answer("pageToken=second", "{'files': [{'id': '2', 'name': 'Retro - Transcript'}]}");
         answer("'google-meet' in parents", """
-                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript'}]}""");
+                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript', 'parents': ['f']}]}""");
 
-        assertThat(folder.list()).extracting(FolderFile::id).containsExactly("1", "2");
+        assertThat(folder.list())
+                .extracting(FolderFile::id, FolderFile::folderId)
+                .containsExactly(tuple("1", "f"), tuple("2", ""));
         assertThat(asked).hasSize(2).allMatch(url -> url.contains("trashed = false"));
     }
 
@@ -155,9 +159,10 @@ class GoogleDriveRecordingFolderTest {
         answers.put("/files/doc/export", new MockLowLevelHttpResponse().setContent("exported"));
         answers.put("/files/text", new MockLowLevelHttpResponse().setContent("downloaded"));
 
-        assertThat(folder.read(new FolderFile("doc", "a", "", MEET_DOC))).isEqualTo("exported");
+        assertThat(folder.read(new FolderFile("doc", "", "a", "", MEET_DOC))).isEqualTo("exported");
         assertThat(asked.getLast()).contains("mimeType=text/plain");
-        assertThat(folder.read(new FolderFile("text", "b", "", "text/plain"))).isEqualTo("downloaded");
+        assertThat(folder.read(new FolderFile("text", "", "b", "", "text/plain")))
+                .isEqualTo("downloaded");
     }
 
     @Test
@@ -166,7 +171,7 @@ class GoogleDriveRecordingFolderTest {
         answers.put(
                 "/files/doc", new MockLowLevelHttpResponse().setStatusCode(500).setContent("backend error"));
 
-        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "Retro - Transcript", "", MEET_DOC)))
+        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "", "Retro - Transcript", "", MEET_DOC)))
                 .hasMessageContaining("Retro - Transcript");
     }
 }

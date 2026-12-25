@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -24,6 +25,7 @@ import com.cka.core.event.ActionProposed;
 import com.cka.core.event.ContentCaptured;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.core.event.PipelineEvent;
+import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
@@ -64,6 +66,7 @@ class TriageRecorderTest {
     @Autowired
     private JsonMapper json;
 
+    private final CapturedItems captured = mock(CapturedItems.class);
     private final InMemoryEventBus bus = new InMemoryEventBus();
     private TriageStore triage;
     private TriageStore later;
@@ -82,7 +85,7 @@ class TriageRecorderTest {
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         triage = new TriageStore(jdbc, at("2026-12-22T09:42:52Z"));
         later = new TriageStore(jdbc, at("2026-12-22T10:02:00Z"));
-        recorder = new TriageRecorder(triage, bus);
+        recorder = new TriageRecorder(triage, captured, bus);
         recorder.start();
     }
 
@@ -94,7 +97,10 @@ class TriageRecorderTest {
         assertSentAs("meetings.json", triage.meetings("default", 50));
         assertSentAs("actions.json", triage.actions("default", null, 100));
         assertSentAs("unmatched-mentions.json", triage.unmatched("default", 50));
-        assertSentAs("unstored.json", List.of(new UnstoredCapture("Stand-up", Instant.parse("2026-12-22T10:05:30Z"))));
+        assertSentAs(
+                "unstored.json",
+                List.of(new UnstoredCapture(
+                        "google-drive:Stand-up", "Stand-up", Instant.parse("2026-12-22T10:05:30Z"))));
     }
 
     @Test
@@ -105,10 +111,20 @@ class TriageRecorderTest {
                 .when(broken)
                 .addMeeting(any(), any(), any());
         var brokenBus = new InMemoryEventBus();
-        new TriageRecorder(broken, brokenBus).start();
+        new TriageRecorder(broken, captured, brokenBus).start();
 
         assertThatThrownBy(() -> brokenBus.publish(captured(REFINEMENT, "Refinement")))
                 .hasMessage("the database is locked");
+    }
+
+    @Test
+    @DisplayName("A meeting counts as stored the moment its note is announced, and by its own ID")
+    void aStoredNoteIsConfirmed() {
+        var event = stored(REFINEMENT, "Refinement", "first.md");
+
+        bus.publish(event);
+
+        verify(captured).confirmStored("Refinement", event.knowledge().page());
     }
 
     @Test
@@ -300,7 +316,7 @@ class TriageRecorderTest {
         var broken = mock(TriageStore.class);
         doThrow(new IllegalStateException("disk full")).when(broken).addUnmatched(any(), any(), any(), anyDouble());
 
-        assertThatCode(() -> new TriageRecorder(broken, bus)
+        assertThatCode(() -> new TriageRecorder(broken, captured, bus)
                         .mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched(), 0.5))
                 .doesNotThrowAnyException();
     }

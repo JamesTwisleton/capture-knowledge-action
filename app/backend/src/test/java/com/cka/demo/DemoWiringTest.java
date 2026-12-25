@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.cka.CaptureKnowledgeActionApplication;
 import com.cka.core.MentionScores;
 import com.cka.core.Provenance;
+import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionFailedException;
@@ -236,7 +237,10 @@ class DemoWiringTest {
             assertThat(read(browser, path + "/chain").path(0).path("detail").asString())
                     .contains("There was no such meeting");
         });
-        assertThat(application.getBean(CapturedItems.class).confirmedStored())
+        var vault =
+                application.getBean(PipelineProviders.class).current("default").knowledge();
+        assertThat(application.getBean(CapturedItems.class).storedIn(vault.storeId()))
+                .extracting(CapturedItems.StoredCapture::title)
                 .as("CKA knows the notes as its own")
                 .containsExactlyInAnyOrderElementsOf(meetings.valueStream()
                         .map(meeting -> meeting.path("title").asString())

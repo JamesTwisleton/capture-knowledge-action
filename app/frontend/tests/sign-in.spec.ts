@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-22T10:05:59Z') });
   await page.clock.pauseAt(new Date('2026-12-22T10:06:00Z'));
   await page.route(`${BACK_END}/api/captures/unstored`, (route) =>
-    route.fulfill({ json: [{ title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }] }),
+    route.fulfill({ json: [{ sourceId: 'google-drive:1', title: 'Stand-up', capturedAt: '2026-12-22T09:00:00Z' }] }),
   );
 });
 

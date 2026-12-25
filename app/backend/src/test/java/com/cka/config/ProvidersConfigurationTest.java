@@ -254,7 +254,7 @@ class ProvidersConfigurationTest {
                 List.of(
                         () -> set.knowledge().store("default", null, null),
                         () -> set.knowledge().read("default", null, null),
-                        () -> set.knowledge().storedTitles("default"));
+                        () -> set.knowledge().deleted("default", Set.of()));
             case "decision" ->
                 List.of(
                         () -> set.decision().scoreMentions("", List.of()),
