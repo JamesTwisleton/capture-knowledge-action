@@ -335,6 +335,10 @@ class FailedStepsTest {
         assertThat(judges).containsExactly(jev);
 
         fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
+        steps.judgeWith(null);
+        assertThat(steps.open().getFirst().whyNotSwitch()).contains("not looking for tickets");
+        assertRefused(() -> steps.switchProvider(5, "Sam"), Refused.Why.CONFLICT);
+        steps.judgeWith((_, _) -> {});
         steps.useInstead(new Other(null, null, "Jev needs a key"));
         assertThat(steps.open().getFirst().switchTo()).isNull();
         assertThat(steps.open().getFirst().whyNotSwitch()).isEqualTo("Jev needs a key");

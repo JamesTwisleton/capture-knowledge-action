@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.flywaydb.core.Flyway;
@@ -196,6 +197,27 @@ class ConfigurationVersionsTest {
                 assertThat(versions(app)).hasSize(2);
             });
         }
+    }
+
+    @Test
+    @DisplayName("While a change is being made, an old proposal is judged by the tracker the request would use")
+    void acceptedDuringAChange() {
+        start("acme/shop", TOKEN, app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            var triage = app.getBean(TriageService.class);
+            var values = new HashMap<>(pipeline.current("default").settings().values());
+            values.put("cka.workitem.github.repository", "acme/other");
+            var changing = new AtomicBoolean();
+            pipeline.onEachChange(() -> {
+                if (changing.get()) { // The new tracker is in use, and its version is not saved yet.
+                    assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).hasMessageContaining("used before");
+                }
+            });
+            changing.set(true);
+            pipeline.use(pipeline.build(values), "sam@example.com");
+            assertThat(versions(app)).hasSize(2);
+        });
+        assertThat(github.comments).isEmpty();
     }
 
     /** On the same database, without the application. */

@@ -96,7 +96,9 @@ class ConfigurationVersions {
         log.info(
                 "Settings version {} is in use{}",
                 number,
-                number == 1 ? "" : ". Changed: " + String.join(", ", changed(before, settings)));
+                number == 1 || before.equals(settings)
+                        ? ""
+                        : ". Changed: " + String.join(", ", changed(before, settings)));
     }
 
     private Optional<Version> newest(String pipelineId) {

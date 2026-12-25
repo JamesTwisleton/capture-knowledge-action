@@ -314,7 +314,8 @@ class LivePipelineTest {
 
             broken.set(false);
             seen.clear();
-            doThrow(new IllegalStateException("Disk full")).when(versions).add(any(), any(), any(), any());
+            // An Error too: it must not leave settings in use that nothing records.
+            doThrow(new NoClassDefFoundError("Disk full")).when(versions).add(any(), any(), any(), any());
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(seen).as("and what follows a change is told").containsExactly(next, before);

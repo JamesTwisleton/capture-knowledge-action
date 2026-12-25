@@ -121,6 +121,15 @@ public class TriageService {
         if (!mention.state().equals(UnmatchedMention.OPEN)) {
             return mention;
         }
+        // By when it was found, because a mention does not say which tracker CKA looked in.
+        if (!sameTracker.test(using.settings(), mention.foundAt())) {
+            throw new Refused(
+                    Refused.Why.CONFLICT,
+                    "This was said about a ticket in the tracker CKA used before its settings changed. Change them"
+                            + " back, or dismiss this",
+                    "This was said about a ticket in the tracker CKA used before. Tell the user, who decides what"
+                            + " becomes of it");
+        }
         // A mention is linked once, so what is known to stop the comment is looked for before anything is saved.
         if (triage.pageLocation(mention.chainId()).isEmpty()) {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
