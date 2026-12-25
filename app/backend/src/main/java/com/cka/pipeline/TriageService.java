@@ -7,6 +7,7 @@ import com.cka.core.Provenance;
 import com.cka.core.WorkItem;
 import com.cka.core.event.ActionProposed;
 import com.cka.provider.PipelineProviders;
+import com.cka.provider.PipelineSettings;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
@@ -17,7 +18,7 @@ import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionOperations;
@@ -54,7 +55,7 @@ public class TriageService {
      * Whether an action recorded then is about a ticket in the tracker used now, for one that does not say
      * which tracker it is about.
      */
-    private final Predicate<Instant> sameTracker;
+    private final BiPredicate<PipelineSettings, Instant> sameTracker;
 
     private final TransactionOperations transaction;
 
@@ -80,7 +81,7 @@ public class TriageService {
         actions.forEach(action -> requireAPersonUnlessComment(action, by));
         actions.stream()
                 .filter(action -> action.state() == ActionState.PENDING)
-                .forEach(action -> requireSameTracker(action, tracker));
+                .forEach(action -> requireSameTracker(action, using));
         for (var action : actions) {
             if (decide(action, true, by, actions.size() > 1)) {
                 carryOut(action, using);
@@ -125,7 +126,7 @@ public class TriageService {
             throw new Refused(Refused.Why.CONFLICT, NO_NOTES);
         }
         requireOpenTicket(workItemId, tracker);
-        var comment = transaction.execute(_ -> saveLink(mention, workItemId, by, tracker));
+        var comment = transaction.execute(_ -> saveLink(mention, workItemId, by, using));
         if (comment != null) {
             carryOut(comment, using);
         }
@@ -167,7 +168,7 @@ public class TriageService {
             var action = find(id);
             requireAPersonUnlessComment(action, by);
             if (action.state() == ActionState.FAILED) {
-                requireSameTracker(action, tracker);
+                requireSameTracker(action, using);
             }
             if (!triage.retry(pipelineId, id)) {
                 return null;
@@ -240,8 +241,8 @@ public class TriageService {
         return tracker;
     }
 
-    private void requireSameTracker(TriagedAction action, WorkItemProvider tracker) {
-        if (!isIn(tracker, action)) {
+    private void requireSameTracker(TriagedAction action, ProviderSet using) {
+        if (!isIn(using, action)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
                     "Ticket " + action.workItemId() + " is in the tracker CKA used before its settings changed. "
@@ -252,13 +253,13 @@ public class TriageService {
         }
     }
 
-    private boolean isIn(WorkItemProvider tracker, TriagedAction action) {
+    private boolean isIn(ProviderSet using, TriagedAction action) {
         var recorded = triage.tracker(action.id());
         if (recorded.isEmpty()) {
-            return sameTracker.test(action.createdAt());
+            return sameTracker.test(using.settings(), action.createdAt());
         }
         try {
-            return recorded.get().equals(tracker.tracker());
+            return recorded.get().equals(using.workItems().tracker());
         } catch (IllegalStateException e) { // The tracker's name is misspelt, and this says so.
             throw new Refused(Refused.Why.NOT_CONFIGURED, reason(e));
         }
@@ -295,14 +296,15 @@ public class TriageService {
      *
      * @return the comment to post, or {@code null} if there is nothing to post
      */
-    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, Decider by, WorkItemProvider tracker) {
+    private TriagedAction saveLink(UnmatchedMention mention, String workItemId, Decider by, ProviderSet using) {
         if (!triage.resolve(pipelineId, mention.id(), workItemId, by)) {
             return null;
         }
         audit.mentionLinked(pipelineId, mention, workItemId, by);
-        var added = triage.addLinked(pipelineId, mention, workItemId, by, tracker.tracker());
+        var added = triage.addLinked(
+                pipelineId, mention, workItemId, by, using.workItems().tracker());
         var comment = triage.comment(pipelineId, mention.chainId(), workItemId).orElseThrow();
-        if (!isIn(tracker, comment)) {
+        if (!isIn(using, comment)) {
             // Thrown inside the transaction, so the mention stays open.
             throw new Refused(
                     Refused.Why.CONFLICT,

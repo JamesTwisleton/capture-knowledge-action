@@ -128,13 +128,14 @@ public class FailedSteps {
      */
     public FailedStep switchProvider(long id, String person) {
         var step = find(id);
-        var shown = shown(step);
+        var using = other; // Once: it can change, and the audit trail has to name the one that judges.
+        var shown = shown(step, using);
         if (shown.switchTo() == null) {
             throw new Refused(Refused.Why.CONFLICT, shown.whyNotSwitch());
         }
         return again(
                 step,
-                event -> judge.accept((KnowledgeStored) event, other.provider()),
+                event -> judge.accept((KnowledgeStored) event, using.provider()),
                 Decider.human(person),
                 shown.switchTo());
     }
@@ -215,7 +216,10 @@ public class FailedSteps {
     }
 
     private FailedStep shown(FailedEvent step) {
-        var other = this.other;
+        return shown(step, other);
+    }
+
+    private static FailedStep shown(FailedEvent step, Other other) {
         var whyNot = !step.subscriber().equals(JUDGING)
                 ? "CKA has no other provider for this step"
                 : !step.decisionFailed()

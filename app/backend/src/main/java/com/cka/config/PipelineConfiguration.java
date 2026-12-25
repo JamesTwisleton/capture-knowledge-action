@@ -129,10 +129,10 @@ public class PipelineConfiguration {
                         "cka.provider.llm",
                         () -> new SummariseStage(providers, bus).start());
             };
-            startStages.run();
-            // One that had no provider when CKA started may have one now. None ever stops listening: the bus
-            // cannot do that, so a meeting that reaches a step switched off since is set aside as failed.
-            providers.afterChange(startStages);
+            // One that had no provider when CKA started may have one later. None ever stops listening: the bus
+            // cannot do that, so a meeting that reaches a step switched off since is set aside as failed. So is
+            // one that reaches a step which began listening for a change that then failed.
+            providers.onEachChange(startStages);
             var listener = contentListener.getIfAvailable();
             start(
                     listening,

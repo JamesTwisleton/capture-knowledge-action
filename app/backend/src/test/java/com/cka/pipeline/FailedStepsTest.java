@@ -24,6 +24,7 @@ import com.cka.core.event.PipelineEvent;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.DecisionFailedException;
+import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.decision.questions.OtherQuestionProvider.Other;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedEvent.State;
@@ -322,11 +323,22 @@ class FailedStepsTest {
                 .extracting(AuditEntry::detail)
                 .containsExactly("Retried judging the meeting, with jev instead");
 
+        // The settings change between the click and the judging: the entry above named jev, so jev judges.
+        fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
+        var jev = mock(DecisionProvider.class);
+        var judges = new ArrayList<DecisionProvider>();
+        steps.useInstead(new Other("jev", jev, null));
+        steps.judgeWith((_, judge) -> judges.add(judge));
+        steps.switchProvider(4, "Sam");
+        steps.useInstead(new Other("langchain4j", mock(DecisionProvider.class), null));
+        runRetries();
+        assertThat(judges).containsExactly(jev);
+
         fails("action", stored(), new DecisionFailedException("Jev answered 503", null));
         steps.useInstead(new Other(null, null, "Jev needs a key"));
         assertThat(steps.open().getFirst().switchTo()).isNull();
         assertThat(steps.open().getFirst().whyNotSwitch()).isEqualTo("Jev needs a key");
-        assertRefused(() -> steps.switchProvider(4, "Sam"), Refused.Why.CONFLICT);
+        assertRefused(() -> steps.switchProvider(5, "Sam"), Refused.Why.CONFLICT);
     }
 
     @Test

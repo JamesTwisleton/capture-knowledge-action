@@ -103,7 +103,8 @@ class ActionStageProvidersTest {
             }
 
             @Override
-            public void afterChange(Runnable listener) {
+            public void onEachChange(Runnable listener) {
+                listener.run();
                 change.set(listener);
             }
         };

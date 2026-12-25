@@ -2,9 +2,6 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
 
 import com.cka.core.ActionType;
 import com.cka.core.CapturedContent;
@@ -15,10 +12,12 @@ import com.cka.core.PageReference;
 import com.cka.core.Provenance;
 import com.cka.core.RequestedChange;
 import com.cka.core.Summary;
+import com.cka.core.WorkItem;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.TriageService;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.ProviderChecks;
+import com.cka.provider.ProviderHealth;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.triage.ActionState;
@@ -44,7 +43,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** The whole application, whose settings change while it runs. */
 @SpringBootTest(
@@ -83,9 +81,6 @@ class LiveSettingsTest {
     @Autowired
     private ProviderChecks checks;
 
-    @MockitoBean
-    private DecisionProvider decision;
-
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws IOException {
         var folder = Files.createTempDirectory("cka-live-settings-test");
@@ -112,19 +107,6 @@ class LiveSettingsTest {
     @Test
     @DisplayName("A tracker can be added, given other rules and replaced, and a proposal is only accepted in its own")
     void whileItRuns() {
-        when(decision.scoreMentions(anyString(), any()))
-                .thenReturn(MentionScores.builder()
-                        .byWorkItemId(Map.of("142", 0.72))
-                        .notListed(0.0)
-                        .scoredBy(MODEL)
-                        .build());
-        when(decision.requestedChange(anyString(), any()))
-                .thenReturn(Optional.of(RequestedChange.builder()
-                        .type(ActionType.CLOSE)
-                        .confidence(0.95)
-                        .scoredBy(MODEL)
-                        .build()));
-
         assertThat(proposedBy(meeting())).as("no tracker").isEmpty();
         assertThat(shown("workitem")).isEqualTo("Not configured");
 
@@ -210,8 +192,40 @@ class LiveSettingsTest {
         return chainId;
     }
 
+    /** Not a mock: the status timer asks it from a thread of its own, which breaks stubbing. */
+    private static class Judge implements DecisionProvider {
+
+        @Override
+        public MentionScores scoreMentions(String passage, List<WorkItem> candidatePool) {
+            return MentionScores.builder()
+                    .byWorkItemId(Map.of("142", 0.72))
+                    .notListed(0.0)
+                    .scoredBy(MODEL)
+                    .build();
+        }
+
+        @Override
+        public Optional<RequestedChange> requestedChange(String sentence, WorkItem item) {
+            return Optional.of(RequestedChange.builder()
+                    .type(ActionType.CLOSE)
+                    .confidence(0.95)
+                    .scoredBy(MODEL)
+                    .build());
+        }
+
+        @Override
+        public ProviderHealth checkHealth() {
+            return ProviderHealth.up("synthetic");
+        }
+    }
+
     @TestConfiguration
     static class AnEventBusThatNeedsNoBroker {
+
+        @Bean
+        DecisionProvider judge() {
+            return new Judge();
+        }
 
         @Bean
         EventBus eventBus() {

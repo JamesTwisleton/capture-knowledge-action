@@ -6,7 +6,7 @@ CREATE TABLE configuration_proposal (
     -- The version in use when it was proposed. It can only be approved while that one still is.
     based_on    INTEGER NOT NULL,
     -- JSON, from each setting's name to its new value. Never a secret, nor the name of one.
-    changes     JSON    NOT NULL,
+    changes     TEXT    NOT NULL,
     proposed_by TEXT    NOT NULL,
     proposed_at INTEGER NOT NULL,
     -- PROPOSED, CHECKING, LIVE, FAILED or DISCARDED

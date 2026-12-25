@@ -48,6 +48,25 @@ class PipelineSettingsTest {
         assertThat(settings().values()).isEqualTo(settings.values());
     }
 
+    @Test
+    @DisplayName("Another version cannot hold a key, name another secret for one, or add a setting CKA does not have")
+    void anotherVersion() {
+        installation.setProperty("spring.rabbitmq.password", "the broker's");
+        var other = settings()
+                .with(Map.of(
+                        "cka.llm.model", "claude-opus-5",
+                        "cka.llm.api-key", "spring.rabbitmq.password",
+                        "cka.workitem.github.token", "ghp_pasted",
+                        "spring.rabbitmq.password", "x"));
+
+        assertThat(other.getProperty("cka.llm.model")).isEqualTo("claude-opus-5");
+        assertThat(other.getProperty("cka.llm.api-key")).isEqualTo(KEY);
+        assertThat(other.values().toString()).doesNotContain("rabbitmq", "ghp_");
+        assertThatThrownBy(() -> settings().with(Map.of("cka.llm.model", "sk-ant-pasted")))
+                .hasMessageContaining("looks like a key")
+                .hasMessageNotContaining("pasted");
+    }
+
     @ParameterizedTest
     @DisplayName("A provider's name is kept as CKA writes it, and one it does not have is not repeated")
     @CsvSource({"LangChain4j, langchain4j", "None, none", "'', none", KEY + ", unknown"})

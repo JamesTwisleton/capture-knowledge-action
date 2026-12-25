@@ -197,8 +197,6 @@ public class RabbitEventBus implements EventBus {
                 .build();
         amqpAdmin.declareQueue(queue);
         amqpAdmin.declareBinding(BindingBuilder.bind(queue).to(exchange).with(bindingPattern(type)));
-        // Not before, or one that failed here could not be tried again without a restart.
-        names.add(name);
 
         // Declared and bound before the listener starts, deliberately. The binding is what makes
         // the broker keep an event, so anything published from here on is held in the queue even
@@ -266,6 +264,8 @@ public class RabbitEventBus implements EventBus {
         // manual initialisation to make here.
         container.start();
         containers.add(container);
+        // Not before, or one that failed could not be tried again without a restart.
+        names.add(name);
     }
 
     private <E extends PipelineEvent> void handle(Message message, Class<E> type, Consumer<? super E> handler) {
