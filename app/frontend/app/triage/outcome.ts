@@ -9,9 +9,9 @@ export function outcome({ state, type, error, decidedBy }: Action) {
     case 'ACCEPTED':
       return `Accepted${by}. CKA is doing it now.`;
     case 'APPLIED':
-      return `${type === 'CLOSE' ? 'Ticket closed' : 'Comment posted'}. ${decidedBy ? `Accepted${by}.` : 'CKA did it by itself.'}`;
+      return `${type === 'CLOSE' ? 'Ticket closed' : 'Comment posted'}. ${decidedBy ? `Accepted${by}.` : 'CKA decided this by itself.'}`;
     case 'FAILED':
-      return `Failed: ${error}. ${decidedBy ? `Accepted${by}.` : 'CKA tried it by itself.'}`;
+      return `Failed: ${error}. ${decidedBy ? `Accepted${by}.` : 'CKA decided this by itself.'}`;
     case 'REJECTED':
       return `Rejected${by}. Nothing was done to the ticket.`;
     case 'DISMISSED':
