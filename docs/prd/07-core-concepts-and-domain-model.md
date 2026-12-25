@@ -153,7 +153,7 @@ The core has its own generic work item, and no provider's concept reaches past t
 
 A **pipeline** is one route from a capture source to a knowledge store and, if configured, on to a work item tracker. One installation can run several: engineering's meetings into Confluence and Jira, say, and sales' into Notion.
 
-- Every event and every stored row carries a pipeline ID from the start, so meetings, thresholds and trust history never mix. Summary prompts are the exception: they are shared.
+- Every event, and every stored meeting, decision and threshold, carries a pipeline ID from the start, so meetings, thresholds and trust history never mix. Summary prompts are the exception: they are shared.
 - **While there is one pipeline, nothing mentions pipelines** — no picker, no name to invent, no ID to pass, on any screen, script or assistant tool. Names and a filter appear when a second is added, and go when it is removed.
 - *The MVP runs one pipeline. Running several follows it (T30 and T25 in the [roadmap](../delivery/roadmap.md)).*
 
