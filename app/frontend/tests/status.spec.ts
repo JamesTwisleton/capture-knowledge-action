@@ -133,6 +133,7 @@ test('trying again asks once for that meeting, and it leaves the list', async ({
   const button = section(page, 'Stuck meetings').getByRole('button', { name: 'Try again: Budget / 2027?' });
   await button.click();
   await expect(button).toBeDisabled();
+  await button.press('Enter'); // It is still there for the keyboard, and does nothing.
 
   let showList = () => {};
   const listHeld = new Promise<void>((resolve) => (showList = resolve));
