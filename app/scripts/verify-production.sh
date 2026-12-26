@@ -71,7 +71,7 @@ site() { curl -sS -m 10 --cacert "$WORK/ca.crt" --connect-to "$HOST:443:127.0.0.
 site /actuator/health | has '"UP"' \
   && pass "the back end answers over HTTPS, with a certificate that verifies" \
   || fail "no healthy back end at https://$HOST/actuator/health"
-site / | has '<title>Capture-Knowledge-Action</title>' \
+site / | has '<title>Status · CKA</title>' \
   && pass "the front end answers at the same address" \
   || fail "no front end at https://$HOST/"
 
