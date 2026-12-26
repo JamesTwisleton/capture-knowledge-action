@@ -504,7 +504,7 @@ public class TriageService {
             this(why, message, message);
         }
 
-        Refused(Why why, String message, String forAssistants) {
+        public Refused(Why why, String message, String forAssistants) {
             super(message);
             this.why = why;
             this.forAssistants = forAssistants;

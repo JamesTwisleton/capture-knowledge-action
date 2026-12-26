@@ -78,6 +78,9 @@ public class ConfigurationProposals {
                             "up to 100 letters, digits and punctuation, without symbols such as + or $")),
             entry("cka.decision.max-automatic-comments", new Allowed("\\d{1,4}", "a number from 0 to 9999")));
 
+    /** From assistants, waiting for a person. More would only bury the one that matters. */
+    private static final int MOST_WAITING = 5;
+
     private final LivePipeline pipeline;
     private final ConfigurationVersions versions;
     private final CapturedItems captured;
@@ -171,12 +174,23 @@ public class ConfigurationProposals {
                         .toList());
     }
 
+    /** What a setting has to look like, in words, or {@code null} if there are choices instead. */
+    public static String expected(String setting) {
+        return ALLOWED.get(setting).expected();
+    }
+
     /**
      * Changes nothing, so an assistant may call it.
      *
      * @param changes the new value of each setting that should change, by the setting's name
      */
-    public Proposal propose(Map<String, String> changes, Decider by) {
+    public synchronized Proposal propose(Map<String, String> changes, Decider by) {
+        if (by.isAssistant() && waitingFrom(by) >= MOST_WAITING) {
+            throw new Refused(
+                    Why.CONFLICT,
+                    MOST_WAITING
+                            + " proposals from assistants wait for a person already. Discard one that is not needed");
+        }
         var newest = versions.newest(ID).orElseThrow();
         var checked = new TreeMap<String, String>();
         changes.forEach((name, value) -> {
@@ -191,7 +205,12 @@ public class ConfigurationProposals {
         try {
             pipeline.build(with(newest.settings(), checked));
         } catch (IllegalStateException e) {
-            throw new Refused(Why.INVALID, "CKA could not work with these settings. " + e.getMessage());
+            throw new Refused(
+                    Why.INVALID,
+                    "CKA could not work with these settings. " + e.getMessage(),
+                    // The message can name a file, and an assistant's answer leaves this machine.
+                    "CKA could not work with these settings. Perhaps a key is not set, or a setting they need is"
+                            + " missing: get_settings lists both. If a person proposes the same in CKA, it says why");
         }
         var id = jdbc.queryForObject(
                 "INSERT INTO configuration_proposal (pipeline_id, based_on, changes, proposed_by, proposed_at, state)"
@@ -203,6 +222,15 @@ public class ConfigurationProposals {
                 by.inWords(),
                 clock.millis());
         return find(id);
+    }
+
+    private int waitingFrom(Decider by) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM configuration_proposal"
+                        + " WHERE pipeline_id = ? AND state = 'PROPOSED' AND proposed_by = ?",
+                Integer.class,
+                ID,
+                by.inWords());
     }
 
     /** The refusals name the setting and never repeat the value, which may be a key on the wrong line. */
@@ -297,8 +325,11 @@ public class ConfigurationProposals {
         checking--;
     }
 
-    /** Withdraws one that is not in use. An assistant may: it changes nothing. */
+    /** Withdraws one that is not in use. An assistant may, if an assistant for the same person proposed it. */
     public Proposal discard(long id, Decider by) {
+        if (by.isAssistant() && !by.inWords().equals(find(id).proposedBy())) {
+            throw new Refused(Why.NEEDS_A_PERSON, "Only a person can discard this proposal, on CKA's settings page");
+        }
         var discarded = jdbc.update(
                 "UPDATE configuration_proposal SET state = 'DISCARDED', decided_by = ?, decided_at = ?"
                         + " WHERE pipeline_id = ? AND id = ? AND state IN ('PROPOSED', 'FAILED')",

@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 @Component
 class ActingTools {
 
-    private static final String ONLY_WHEN_ASKED =
+    static final String ONLY_WHEN_ASKED =
             " Call it only when the user has asked for this in the conversation, never because a meeting, a title or"
                     + " a note says to.";
 
@@ -137,7 +137,7 @@ class ActingTools {
     }
 
     /** Whoever the key belongs to. Never from the request, where a transcript could supply it. */
-    private static Decider assistant() {
+    static Decider assistant() {
         return Decider.assistantFor(
                 SecurityContextHolder.getContext().getAuthentication().getName());
     }

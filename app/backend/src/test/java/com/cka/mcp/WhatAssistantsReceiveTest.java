@@ -103,6 +103,8 @@ class WhatAssistantsReceiveTest {
 
     private static final String PERSON = "pat@example.com";
 
+    private static final String PHRASE = "cka.decision.trigger-phrase";
+
     /** Items 1 and 2 are ours, and 3 and 4 are theirs. Of each two, the second failed, after a person accepted it. */
     private static final Map<String, Map<String, Object>> READS = Map.of(
             "get_decision_history", Map.of("meetingId", OURS.toString()),
@@ -113,7 +115,8 @@ class WhatAssistantsReceiveTest {
             "list_items_to_review", Map.of(),
             "list_unmatched_mentions", Map.of(),
             "read_meeting_note", Map.of("meetingId", OURS.toString()),
-            "search_meeting_notes", Map.of("title", ""));
+            "search_meeting_notes", Map.of("title", ""),
+            "get_proposal", Map.of("proposalId", 1));
 
     /** The tracker answers every call with {@link #SECRET}. In whichever order they run, each has an answer. */
     private static final Map<String, Map<String, Object>> ACTS = Map.of(
@@ -121,12 +124,15 @@ class WhatAssistantsReceiveTest {
             "reject_proposal", Map.of("itemId", 1),
             "resolve_unmatched_mention", Map.of("mentionId", 1, "ticket", "none"),
             "retry_failure", Map.of("itemId", 2),
-            "dismiss_failure", Map.of("itemId", 2));
+            "dismiss_failure", Map.of("itemId", 2),
+            "propose_settings", Map.of("changes", Map.of(PHRASE, "for the duck")),
+            "discard_proposal", Map.of("proposalId", 2));
 
     private static final Map<String, Map<String, Object>> EVERY_TOOL = new LinkedHashMap<>(READS);
 
     // Last, because a decision takes an item off a list.
     static {
+        EVERY_TOOL.put("get_settings", Map.of());
         EVERY_TOOL.putAll(ACTS);
     }
 
@@ -160,6 +166,7 @@ class WhatAssistantsReceiveTest {
     @DynamicPropertySource
     static void scratchData(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + directory.resolve("cka.db"));
+        registry.add(PHRASE, () -> SPEECH);
         registry.add("cka.vault.path", () -> directory.resolve("vault").toString());
     }
 
@@ -172,6 +179,7 @@ class WhatAssistantsReceiveTest {
                         "audit_entry",
                         "failed_event",
                         "captured_item",
+                        "configuration_proposal",
                         "sqlite_sequence")
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         FileSystemUtils.deleteRecursively(directory.resolve("vault"));
@@ -181,6 +189,12 @@ class WhatAssistantsReceiveTest {
         doThrow(new IllegalStateException(SECRET)).when(tracker).comment(any(), any());
         holds(PIPELINE, OURS, SPEECH);
         holds("team-b", THEIRS, THEIR_SPEECH);
+        for (var by : List.of(PERSON, "an assistant for local")) {
+            jdbc.update("""
+                    INSERT INTO configuration_proposal (pipeline_id, based_on, changes, proposed_by, proposed_at, state,
+                        decided_by, decided_at, reason)
+                    VALUES (?, 1, ?, ?, 0, 'FAILED', ?, 0, ?)""", PIPELINE, JSON.writeValueAsString(Map.of(PHRASE, SPEECH)), by, PERSON, SECRET);
+        }
         // CKA could not read this one, so nobody knows whose it is.
         failedStep(null, null, THEIR_SPEECH);
     }

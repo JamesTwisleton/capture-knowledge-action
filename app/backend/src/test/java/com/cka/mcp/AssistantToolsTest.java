@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
+import com.cka.config.ConfigurationProposals;
 import com.cka.config.PipelineConfiguration;
 import com.cka.core.Action;
 import com.cka.core.ActionType;
@@ -96,6 +97,9 @@ class AssistantToolsTest {
 
     @Autowired
     private CapturedItems captured;
+
+    @MockitoSpyBean
+    private ConfigurationProposals proposals;
 
     @MockitoSpyBean
     private FailedSteps failed;
@@ -273,7 +277,9 @@ class AssistantToolsTest {
                         "reject_proposal",
                         "resolve_unmatched_mention",
                         "retry_failure",
-                        "dismiss_failure");
+                        "dismiss_failure",
+                        "propose_settings",
+                        "discard_proposal");
     }
 
     @Test
@@ -656,6 +662,8 @@ class AssistantToolsTest {
         doThrow(failure).when(store).unmatched(any(), anyInt());
         doThrow(failure).when(audit).chain(any());
         doThrow(failure).when(checks).latest();
+        doThrow(failure).when(proposals).inUse();
+        doThrow(failure).when(proposals).find(anyLong());
 
         // Those that act are in ActingToolsTest: this CKA has no tracker, so they would be refused first.
         var tools = assistant.listTools().tools().stream()
@@ -663,7 +671,18 @@ class AssistantToolsTest {
                 .toList();
         for (var tool : tools) {
             var answer = call(
-                    tool.name(), Map.of("title", "a", "ticket", "1", "itemId", 1, "meetingId", REFINEMENT.toString()));
+                    tool.name(),
+                    Map.of(
+                            "title",
+                            "a",
+                            "ticket",
+                            "1",
+                            "itemId",
+                            1,
+                            "proposalId",
+                            1,
+                            "meetingId",
+                            REFINEMENT.toString()));
 
             assertThat(answer.isError()).as(tool.name()).isTrue();
             assertThat(answer.content().toString())

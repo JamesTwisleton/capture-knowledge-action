@@ -1,7 +1,7 @@
 # `com.cka.mcp`: what an assistant can ask CKA, and do
 
-The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTools` reads, `ActingTools` acts, and
-[`security`](../security/AGENTS.md) checks the key.
+The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTools` reads, `ActingTools` acts,
+`SettingsTools` proposes settings (T25), and [`security`](../security/AGENTS.md) checks the key.
 
 [`docs/mcp-spec.md`](../../../../../../../../docs/mcp-spec.md) is the published specification: every tool, its schemas
 and the web API's equal. This package implements its first half. Nothing implements the second, the providers.
@@ -31,6 +31,9 @@ and the web API's equal. This package implements its first half. Nothing impleme
   tool that acts passes `assistant()`, a `Decider`, and they refuse. Never pass a name as text: that means a person
   who is signed in. The refusal carries the address of CKA's page.
 - **A tool that acts takes the ID of something CKA proposed**, and never words to post.
+- **Settings can only be proposed** (T25). What is proposed changes nothing until an administrator approves it on the
+  settings page, and at most five from assistants wait at once. Never add a tool that approves, or one that takes a key:
+  a conversation is no place for it. A refusal that names a file has other words for an assistant (`Refused`).
 - **Whom an assistant acts for comes from the key**, never from an argument. The key belongs to the laptop
   account, an administrator, so no role is checked here. T26's PR 5 gives each person a sign-in, and must then check
   the role that the web API asks for.
