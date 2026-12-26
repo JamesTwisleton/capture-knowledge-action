@@ -13,7 +13,7 @@ uses it: [`docs/google-cloud.md`](../../docs/google-cloud.md). AWS and Azure are
 
 - **`main.tf` must work with Terraform 1.5.7,** the newest that Infrastructure Manager runs for free.
 - **No key or setting may go in Terraform.** Its state keeps every value in plain text.
-- **Nothing here may print a setting, a key or a title.** The machine's output is readable by everybody in the project.
+- **Nothing here may print a key or a meeting's title.** A reason for not starting can quote a wrong setting. The machine's output is readable by everybody in the project.
 - **A change to `boot.sh` or `google.sh` reaches a machine only when somebody deploys again** and restarts it.
   Everything else arrives with `CKA_VERSION`. So put new steps in `apply.sh`.
 - **A new key** goes in `main.tf`'s list, under the name of its setting, and in the guide's table.

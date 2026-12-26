@@ -33,6 +33,8 @@ class Google(http.server.BaseHTTPRequestHandler):
             return self.answer(403)
         if host == "secretmanager.googleapis.com":
             file = STATE / "secrets" / url.path.split("/")[5]
+            if (STATE / "broken" / file.name).exists():
+                return self.answer(503)
             if not file.exists():
                 return self.answer(404)
             return self.answer(200, json.dumps({"payload": {"data": base64.b64encode(file.read_bytes()).decode()}}).encode())

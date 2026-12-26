@@ -15,10 +15,11 @@ terraform {
 
 provider "google" {
   project = var.project_id
-  region  = var.region
+  region  = local.region
 }
 
 locals {
+  region = "europe-west2" # London. The commands in docs/google-cloud.md name it too.
   # Each is one of CKA's settings and the name of the file it is read from. Secret Manager allows no
   # dots in a name, so there they are hyphens.
   keys = toset([
@@ -88,7 +89,7 @@ resource "google_compute_address" "cka" {
 resource "google_compute_disk" "data" {
   name       = "cka-data"
   type       = "pd-balanced"
-  zone       = "${var.region}-${var.zone}"
+  zone       = "${local.region}-b"
   size       = var.disk_size_gb
   depends_on = [google_project_service.needed]
   lifecycle {
@@ -99,7 +100,7 @@ resource "google_compute_disk" "data" {
 resource "google_compute_instance" "cka" {
   name                      = "cka"
   machine_type              = var.machine_type
-  zone                      = "${var.region}-${var.zone}"
+  zone                      = "${local.region}-b"
   allow_stopping_for_update = true
 
   boot_disk {
@@ -166,7 +167,7 @@ resource "google_secret_manager_secret_iam_member" "machine_reads" {
 # Not on the machine's disk, so a lost disk loses at most a day.
 resource "google_storage_bucket" "backups" {
   name                        = "${var.project_id}-cka-backups"
-  location                    = var.region
+  location                    = local.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   # 14 days, and then really gone: Google otherwise keeps what is deleted for another week.

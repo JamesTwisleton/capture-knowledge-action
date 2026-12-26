@@ -13,7 +13,7 @@ if [ "${1:-}" != --report ]; then
     # Stopped and copied directly, because backup.sh cannot pause a back end that keeps restarting or never started.
     backend=$(docker ps -q --filter label=com.docker.compose.project=cka-production --filter label=com.docker.compose.service=backend)
     backup=/srv/cka/backups/cka-$(date -u +%Y%m%dT%H%M%SZ).tar.gz
-    trap '[ $? = 0 ] || { rm -f $backup.partial; [ -z "$backend" ] || docker start $backend >/dev/null; }' EXIT
+    trap 'rm -f $backup.partial; [ -z "$backend" ] || docker start $backend >/dev/null' EXIT   # started again, because the update can still fail
     [ -z "$backend" ] || docker stop -t 60 $backend >/dev/null
     (umask 077 && tar -C /srv/cka -czf $backup.partial db vault)
     scripts/restore.sh --check $backup.partial

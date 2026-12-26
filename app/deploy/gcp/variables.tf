@@ -17,18 +17,6 @@ variable "alert_email" {
   type        = string
 }
 
-variable "region" {
-  description = "Where the machine, notes and backups are. The default is London."
-  type        = string
-  default     = "europe-west2"
-}
-
-variable "zone" {
-  description = "Which of the region's data centres: a letter."
-  type        = string
-  default     = "b"
-}
-
 variable "machine_type" {
   description = "The default has 4 GB of memory."
   type        = string

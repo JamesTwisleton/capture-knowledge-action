@@ -152,13 +152,12 @@ in Compute Engine. CKA is away for a few minutes.
 
 ## When an email arrives
 
-Look first at Compute Engine → `cka` → Logs → Serial port 1. Lines with `CKA:` say what the last start did, or why it failed. They hold
-no key and no meeting.
+Look first at Compute Engine → `cka` → Logs → Serial port 1. Lines with `CKA:` say what the last start did, or why it failed. They do not show keys or meetings, but can quote a wrong setting.
 
 | Email | Usual causes |
 |---|---|
-| CKA does not answer | You have just updated it: see above. A wrong setting or a missing key: the serial port names it. The DNS record. The machine is stopped |
-| CKA has not been backed up | The disk is full, or CKA keeps restarting. It comes at about 04:30 UTC after one failed night, and about four hours after the machine falls silent |
+| CKA does not answer | You have just updated it: see above. A wrong setting or a missing key: the serial port usually names it. The DNS record. The machine is stopped |
+| CKA has not been backed up | The disk is full, or CKA keeps restarting. It comes about 26 hours after the last good copy, and about four hours after the machine falls silent |
 
 ## Backups and restoring
 
@@ -180,8 +179,10 @@ Then `sudo -i`, and paste this. It keeps the present notes and database in a fol
 <!-- restore: verify-gcp.sh runs this block -->
 ```bash
 backup=$(ls -t /srv/cka/backups/cka-*.tar.gz | head -1)
+version=$(cat /srv/cka/version)
 cd /opt/cka/app && systemctl stop cka-backup.timer &&
   docker compose -f docker-compose.production.yml down --volumes &&
+  git checkout -q --detach "$version" && git rev-parse HEAD >/srv/cka/version &&
   mkdir -m 700 "/srv/cka/replaced-$(date +%s)" && mv /srv/cka/db /srv/cka/vault /srv/cka/replaced-*/ &&
   install -d -o 1000 -g 1000 /srv/cka/db /srv/cka/vault &&
   scripts/restore.sh "$backup"
@@ -196,9 +197,14 @@ back on. Delete the `replaced-` folder once you are happy.
   pays for every meeting again. Then give `builder` Owner again, and Infra Manager → `cka` → Edit → Update makes a new disk. Restart. Copy
   the newest file **from before the loss** with
   `gcloud storage cp gs://<project>-cka-backups/<file> /srv/cka/backups/`, and name it in the block's first line. At the end, change the setting back and restart.
-- **To go back a version,** put the old one in `CKA_VERSION`, but do not restart. Sign in as above, then, before the block:
-  `git -C /opt/cka checkout -q --detach <old version> && git -C /opt/cka rev-parse HEAD >/srv/cka/version`. In its first line
-  name the backup made just before the update, not the newest. [Why](production-environment.md#going-back-to-an-older-version).
+
+**To go back a version** after an update that went wrong ([why it needs a backup](production-environment.md#going-back-to-an-older-version)):
+
+1. Put the old version in `CKA_VERSION`, but do not restart yet.
+2. Sign in as above, and list the backups with `ls -l /srv/cka/backups`.
+3. Paste the block with its first two lines changed: `backup=` the file made just before the update, and `version=` the old
+   version.
+4. Restart, once you have looked at the notes.
 
 ## Who can reach what
 

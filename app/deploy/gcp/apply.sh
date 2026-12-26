@@ -6,11 +6,12 @@ cd "$(dirname "$0")/../.."   # app/
 source deploy/gcp/google.sh
 umask 077
 say() { echo "CKA: $*"; }
-trap 'say "stopped by an error at line $LINENO of apply.sh. Whatever ran before still runs."' ERR
+trap 'say "stopped by an error at line $LINENO of apply.sh"' ERR
 
 # All of them or none, so that a failure leaves the keys in use as they are.
 rm -rf /srv/cka/keys.new && mkdir /srv/cka/keys.new
-for key in $(metadata instance/attributes/cka-keys); do
+keys=$(metadata instance/attributes/cka-keys)
+for key in $keys; do
   secret "${key//./-}" "/srv/cka/keys.new/$key" || [ $? = 2 ] || { say "could not read the keys, so nothing was changed"; exit 1; }
 done
 # Account 1000 is the one the containers run as.
@@ -34,11 +35,13 @@ systemctl daemon-reload
 
 say "starting version $(git rev-parse --short HEAD). The first time takes about ten minutes"
 git rev-parse HEAD >/srv/cka/version
+before=$(compose ps -aq backend)
 if ! compose --progress quiet up -d --build --force-recreate --wait; then
-  # Not the whole log, which can hold meeting titles. A back end that works has nothing to say about this.
-  reason=""
-  compose ps backend --format '{{.Health}}' | grep -qx healthy \
-    || reason=$(compose logs --no-color backend 2>&1 | grep -o 'Caused by: .*' | tail -1 | cut -c1-400)
+  # Only a new back end's, and only the reason: an older one's log can name meetings.
+  reason="" now=$(compose ps -aq backend)
+  if [ "$now" != "$before" ] && ! compose ps backend --format '{{.Health}}' | grep -qx healthy; then
+    reason=$(compose logs --no-color backend 2>&1 | grep -o 'Caused by: .*' | tail -1 | cut -c1-400 || true)
+  fi
   say "CKA did not start. ${reason:-The reason is above.}"
   exit 1
 fi

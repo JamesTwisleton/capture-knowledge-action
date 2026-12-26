@@ -1,11 +1,11 @@
 # What the machine does each time it starts: prepare the disk and Docker, get the version of CKA that
 # the settings name, and hand over to that version's apply.sh. Google runs it as root, after google.sh.
 #
-# Its output can be read in the browser ("Serial port 1"), so it must never print a setting or a key.
+# Its output can be read in the browser ("Serial port 1"), so it must never print a key.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 say() { echo "CKA: $*"; }
-trap 'say "stopped by an error at line $LINENO of the startup script. Whatever ran before still runs."' ERR
+trap 'say "stopped by an error at line $LINENO of the startup script"' ERR
 # Last, whatever happened: a backup that was missed while the machine was stopped then starts at once,
 # and must not meet containers that are being replaced.
 trap 'systemctl start cka-backup.timer cka-report.timer 2>/dev/null || true' EXIT
@@ -33,8 +33,9 @@ cat >/etc/systemd/system/docker.service.d/cka.conf <<'UNIT'
 ExecStartPre=/bin/sh -c 'iptables -w -N DOCKER-USER 2>/dev/null; r="DOCKER-USER -d 169.254.169.254 -p tcp ! --dport 53 -j REJECT"; iptables -w -C $r 2>/dev/null || iptables -w -I $r'
 UNIT
 systemctl daemon-reload
-if ! command -v docker >/dev/null || ! command -v jq >/dev/null; then
+if ! docker compose version >/dev/null 2>&1 || ! command -v git jq iptables >/dev/null; then
   say "installing Docker"
+  dpkg --configure -a >/dev/null   # finishes an installation that was cut off
   # Again if it fails, because a new machine may be installing its own updates.
   tries=0
   until apt-get -qq update && apt-get -qq install -y docker.io docker-cli docker-compose docker-buildx git iptables jq unattended-upgrades >/dev/null; do
@@ -67,9 +68,9 @@ wanted=$(git -C $code rev-parse -q --verify "origin/$version^{commit}" || git -C
   || { say "there is no version called $version"; exit 1; }
 git -C $code cat-file -e "$wanted:app/deploy/gcp/apply.sh" 2>/dev/null || { say "version $version is too old to run on Google Cloud"; exit 1; }
 # Whether or not the last version worked: an update can change the database.
-if [ -e /srv/cka/db/cka.db ] && [ "$(cat /srv/cka/version 2>/dev/null)" != "$wanted" ]; then
+if [ -s /srv/cka/db/cka.db ] && [ "$(cat /srv/cka/version 2>/dev/null)" != "$wanted" ]; then
   say "making a backup before the update"
   $code/app/deploy/gcp/nightly.sh --before-update >/dev/null || { say "the backup failed, so CKA was not updated"; exit 1; }
 fi
 git -C $code checkout -q --detach "$wanted"
-$code/app/deploy/gcp/apply.sh
+$code/app/deploy/gcp/apply.sh || exit 1   # it has said why

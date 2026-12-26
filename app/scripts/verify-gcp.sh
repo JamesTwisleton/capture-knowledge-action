@@ -118,7 +118,7 @@ reported() { on tail -1 /google/state/reports | python3 -Ic 'import json, sys; p
   && pass "the backup is set for every night, and the report for every hour" || fail "a timer is off: $(on systemctl list-timers --no-pager)"
 on touch /google/state/broken/storage.googleapis.com
 ! on systemctl start cka-backup 2>/dev/null && on touch -d '27 hours ago' /srv/cka/last-backup && on systemctl start cka-report && [ "$(reported)" = 27 ] \
-  && pass "a night whose copy fails counts as no backup, so the hours go on and the email is sent" || fail "after a failed night it reported $(reported)"
+  && pass "a night whose copy fails counts as no backup, so the reported hours go on" || fail "after a failed night it reported $(reported)"
 
 # --- a new version, and trouble ---------------------------------------------------------
 
@@ -142,15 +142,15 @@ starts && healthy_again && on grep -q kept /srv/cka/vault/note.md && wait_for 60
 # "three" cannot start.
 on sh -c 'cd /code && git checkout -qb three && git rm -q app/Caddyfile && git commit -qm three && git checkout -q main'
 settings three
-starts && fail "a version without its Caddyfile started"
+! starts && has "CKA: CKA did not start" <"$WORK/output" || fail "a version without its Caddyfile: $(tail -5 "$WORK/output")"
 before=$(bucket | wc -l)
 settings two
 starts && healthy_again && [ "$(version)" = two ] && [ "$(bucket | wc -l)" -eq $((before + 1)) ] \
   && pass "a version that did not start can be changed for one that does, after a backup" || fail "after a bad version: $(tail -5 "$WORK/output")"
 
-settings two 'pasted without a name'
-! starts && has 'Look for a line' <"$WORK/output" && ! has 'pasted without' <"$WORK/output" && healthy_again \
-  && pass "a line that is no setting is refused without showing it, and CKA keeps running" || fail "a bad line: $(tail -5 "$WORK/output")"
+settings main 'pasted without a name'   # an update as well, which stops CKA for its backup
+! starts && has 'Look for a line' <"$WORK/output" && ! has 'pasted without' <"$WORK/output" && wait_for 120 healthy_again \
+  && pass "a line that is no setting is refused without showing it, and CKA runs again" || fail "a bad line: $(tail -5 "$WORK/output")"
 settings two CKA_PROVIDER_WORKITEM=github GITHUB_ISSUES_REPOSITORY=owner/name
 ! starts && has 'CKA: CKA did not start. Caused by: .*token' <"$WORK/output" \
   && pass "a provider that is on without its key stops CKA, and the reason can be read in the browser" || fail "without a key: $(tail -5 "$WORK/output")"
@@ -163,14 +163,19 @@ on touch /google/state/broken/secretmanager.googleapis.com
 ! starts && [ "$(keys)" = "${two_keys#*$'\n'}" ] && healthy_again \
   && pass "if Secret Manager does not answer, CKA keeps running as it was" || fail "without Secret Manager: $(tail -3 "$WORK/output")"
 on rm /google/state/broken/secretmanager.googleapis.com
+on touch /google/state/broken/cka-jev-api-key
+! starts && has 'could not read the keys' <"$WORK/output" && [ "$(keys)" = "${two_keys#*$'\n'}" ] \
+  && pass "if one key cannot be read, the others stay as they are" || fail "with one key refused: $(keys; tail -3 "$WORK/output")"
+on rm /google/state/broken/cka-jev-api-key
 on bash -c 'source /opt/cka/app/deploy/gcp/google.sh; secret cka-settings /no/such/folder 2>/dev/null; [ $? = 1 ]' \
   && pass "a key that cannot be written, as on a full disk, is a failure and not a success" || fail "a key that was not written counts as read"
 
 # The commands docs/google-cloud.md gives for a restore.
 on sh -c 'rm /srv/cka/vault/note.md && echo later >/srv/cka/vault/later.md'
 sed -n '/<!-- restore/,/<!-- end/{/^```/d;/^<!--/d;p;}' ../docs/google-cloud.md >"$WORK/restore"
-[ -s "$WORK/restore" ] && on bash -e <"$WORK/restore" >"$WORK/output" 2>&1 && on grep -q kept /srv/cka/vault/note.md && ! on test -e /srv/cka/vault/later.md && healthy_again \
-  && pass "the guide's commands put the newest backup back" || fail "the restore: $(tail -8 "$WORK/output")"
+sed -i.bak 's/^version=.*/version=main/' "$WORK/restore"
+grep -q '^version=main$' "$WORK/restore" && on bash -e <"$WORK/restore" >"$WORK/output" 2>&1 && [ "$(version)" = one ] && on grep -q kept /srv/cka/vault/note.md && ! on test -e /srv/cka/vault/later.md && healthy_again \
+  && pass "the guide's commands put the newest backup back, and an older version with it" || fail "the restore: $(tail -8 "$WORK/output")"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "Google Cloud deployment verified."; exit 0; }
