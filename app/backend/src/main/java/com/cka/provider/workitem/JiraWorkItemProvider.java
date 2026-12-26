@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -34,6 +35,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
     private final String project;
     private final String closeStatus;
     private final String api;
+    private final String tracker;
     private final JiraIssueMapper mapper;
     private final TrackerHttp http;
 
@@ -52,9 +54,15 @@ public class JiraWorkItemProvider implements WorkItemProvider {
         this.project = project;
         this.closeStatus = closeStatus.strip();
         this.api = apiUrl + "/ex/jira/" + cloudId + "/rest/api/3";
+        this.tracker = ("jira " + project + " on site " + cloudId).toLowerCase(Locale.ROOT);
         this.mapper = new JiraIssueMapper(this.closeStatus);
         var basic = HttpHeaders.encodeBasicAuth(email, token, StandardCharsets.UTF_8);
         this.http = new TrackerHttp("Jira", project, headers -> headers.setBasicAuth(basic), token, basic);
+    }
+
+    @Override
+    public String tracker() {
+        return tracker;
     }
 
     /**

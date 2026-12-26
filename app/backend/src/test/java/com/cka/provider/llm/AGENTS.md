@@ -25,7 +25,7 @@ Tests for [`main/.../provider/llm`](../../../../../../main/java/com/cka/provider
   to `none`, so every other `@SpringBootTest` in the repository exercises the *off* path — and
   the on path is three things that have to agree: the name finds the provider, its model
   is built, and the stage subscribes. Any of them could break with no existing test noticing,
-  because nothing else turns the provider on. `ProvidersConfigurationTest` checks that the
+  because nothing else turns the provider on. `LivePipelineTest` checks that the
   shipped file leaves it off.
 - **It supplies `InMemoryEventBus` as the `EventBus` bean** rather than standing up a broker.
   Subscribing to RabbitMQ with no broker running throws, on purpose — see

@@ -1,10 +1,10 @@
 package com.cka.provider.decision.questions;
 
-import com.cka.provider.PipelineSettings;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.ChatModels;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.env.PropertyResolver;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class OtherQuestionProvider {
 
-    private final PipelineSettings settings;
     private final ChatModels models;
 
     /**
@@ -25,15 +24,16 @@ public class OtherQuestionProvider {
      */
     public record Other(String name, DecisionProvider provider, String whyNot) {}
 
-    public Other find() {
+    /** @param settings those in use now */
+    public Other find(PropertyResolver settings) {
         var selected = settings.getProperty("cka.provider.decision", "none");
         var factories = new QuestionsConfiguration();
         return selected.equalsIgnoreCase("jev")
-                ? build(factories.askingTheLlm(models), "The LLM needs CKA_PROVIDER_LLM")
-                : build(factories.askingJev(), "Jev needs TYPESAFE_API_KEY");
+                ? build(factories.askingTheLlm(models), settings, "The LLM needs CKA_PROVIDER_LLM")
+                : build(factories.askingJev(), settings, "Jev needs TYPESAFE_API_KEY");
     }
 
-    private Other build(ProviderFactory<DecisionProvider> other, String needs) {
+    private Other build(ProviderFactory<DecisionProvider> other, PropertyResolver settings, String needs) {
         try {
             return new Other(other.name(), other.create().apply(settings), null);
         } catch (IllegalStateException notSetUp) {

@@ -1927,4 +1927,35 @@ Answers nothing.
 
 </details>
 
+#### `tracker`
+
+<details><summary>Schemas</summary>
+
+Takes:
+
+```json
+{
+  "properties" : { },
+  "required" : [ ],
+  "type" : "object"
+}
+```
+
+Answers:
+
+```json
+{
+  "additionalProperties" : false,
+  "properties" : {
+    "result" : {
+      "type" : "string"
+    }
+  },
+  "required" : [ "result" ],
+  "type" : "object"
+}
+```
+
+</details>
+
 <!-- end -->

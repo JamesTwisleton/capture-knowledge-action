@@ -2,14 +2,17 @@ package com.cka.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.returnsSecondArg;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.cka.provider.PipelineProviders;
-import com.cka.provider.PipelineSettings;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
@@ -20,10 +23,15 @@ import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import com.cka.provider.workitem.JiraWorkItemProvider;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.assertj.core.util.Throwables;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +52,7 @@ import org.springframework.core.NestedExceptionUtils;
 /** The real application.yaml, and every provider CKA has. */
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("The settings choose each of the pipeline's providers by name (T25)")
-class ProvidersConfigurationTest {
+class LivePipelineTest {
 
     private static final String SECRET = "synthetic-secret";
 
@@ -75,6 +83,11 @@ class ProvidersConfigurationTest {
 
     private final ConfigurationVersions versions = mock(ConfigurationVersions.class);
 
+    @BeforeEach
+    void nothingApprovedYet() {
+        when(versions.toStartWith(any(), any())).then(returnsSecondArg());
+    }
+
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             // The container gets app/.env as its environment, and these tests are about the defaults.
             .withInitializer(app -> {
@@ -83,7 +96,7 @@ class ProvidersConfigurationTest {
                 app.getEnvironment().getPropertySources().remove("systemProperties");
             })
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(ProvidersConfiguration.class, ClockConfiguration.class, EveryProvider.class)
+            .withUserConfiguration(LivePipeline.class, ClockConfiguration.class, EveryProvider.class)
             .withBean(PromptStore.class, () -> mock(PromptStore.class))
             .withBean(ConfigurationVersions.class, () -> versions);
 
@@ -93,7 +106,7 @@ class ProvidersConfigurationTest {
         context.run(app -> {
             var shipped = providers(app);
             assertThat(shipped.knowledge()).isInstanceOf(MarkdownVaultKnowledgeProvider.class);
-            assertThat(shipped).isEqualTo(new ProviderSet(null, shipped.knowledge(), null, null));
+            assertThat(shipped).isEqualTo(new ProviderSet(null, shipped.knowledge(), null, null, shipped.settings()));
         });
     }
 
@@ -106,7 +119,9 @@ class ProvidersConfigurationTest {
                         "cka.provider.knowledge=" + none,
                         "cka.provider.decision=" + none,
                         "cka.provider.workitem=" + none)
-                .run(app -> assertThat(providers(app)).isEqualTo(new ProviderSet(null, null, null, null)));
+                .run(app -> assertThat(providers(app))
+                        .isEqualTo(new ProviderSet(
+                                null, null, null, null, providers(app).settings())));
     }
 
     @Test
@@ -123,10 +138,11 @@ class ProvidersConfigurationTest {
                             .as("built once, not for each event")
                             .isSameAs(all);
                     verify(versions)
-                            .use(
+                            .add(
                                     eq("default"),
                                     argThat(kept ->
                                             kept.get("cka.provider.capture").equals("google-drive")),
+                                    any(),
                                     eq("settings"));
                 });
     }
@@ -140,7 +156,7 @@ class ProvidersConfigurationTest {
                 .run(app -> {
                     assertThat(providers(app).workItems()).isInstanceOf(JiraWorkItemProvider.class);
                     // A wrong address here would send the token to somebody else.
-                    assertThat(app.getBean(PipelineSettings.class).values())
+                    assertThat(providers(app).settings().values())
                             .containsEntry("cka.workitem.jira.api-url", "https://api.atlassian.com")
                             .containsEntry("cka.workitem.jira.close-status", "Done")
                             .containsEntry("cka.workitem.jira.email", "cka.workitem.jira.email");
@@ -187,7 +203,7 @@ class ProvidersConfigurationTest {
         context.withPropertyValues(EVERYTHING)
                 .withPropertyValues(setting.split(";"))
                 .run(app -> assertThat(app).getFailure().hasStackTraceContaining(says));
-        verifyNoInteractions(versions); // Nothing ever ran with these settings.
+        verify(versions, never()).add(any(), any(), any(), any()); // Nothing ever ran with these settings.
     }
 
     @ParameterizedTest
@@ -210,7 +226,7 @@ class ProvidersConfigurationTest {
     @DisplayName("Another capability's provider is an unknown name here, and a factory is given only recorded settings")
     void fromTheVersion() {
         context.withPropertyValues("cka.provider.workitem=jev")
-                .run(app -> assertThat(app.getBean(PipelineSettings.class).values())
+                .run(app -> assertThat(providers(app).settings().values())
                         .containsEntry("cka.provider.workitem", "unknown"));
         context.withUserConfiguration(Nosy.class)
                 .withPropertyValues("cka.provider.llm=nosy")
@@ -256,6 +272,94 @@ class ProvidersConfigurationTest {
                 .hasMessage("There is no pipeline called team-b"));
     }
 
+    @Test
+    @DisplayName("A start uses what the versions say, and not simply the settings file")
+    void whatWasApproved() {
+        when(versions.toStartWith(any(), any())).thenAnswer(call -> {
+            var approved = new HashMap<String, String>(call.getArgument(1));
+            approved.put("cka.workitem.github.repository", "acme/approved");
+            return approved;
+        });
+        context.withPropertyValues(EVERYTHING)
+                .run(app -> assertThat(providers(app).workItems().tracker()).isEqualTo("github acme/approved"));
+    }
+
+    /** The settings in use, with these changed. */
+    private static Map<String, String> with(LivePipeline pipeline, Map<String, String> changes) {
+        var values = new HashMap<>(pipeline.current("default").settings().values());
+        values.putAll(changes);
+        return values;
+    }
+
+    @Test
+    @DisplayName("Other settings can be built without being used, and are used and recorded once all has gone well")
+    void aChange() {
+        context.withPropertyValues(EVERYTHING).run(app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            var before = pipeline.current("default");
+            var seen = new ArrayList<ProviderSet>();
+            pipeline.onEachChange(() -> seen.add(pipeline.current("default")));
+
+            var next = pipeline.build(with(pipeline, Map.of("cka.workitem.github.repository", "acme/other")));
+            assertThat(pipeline.current("default")).isSameAs(before);
+            assertThat(before.workItems().tracker()).isEqualTo("github acme/shop");
+
+            pipeline.use(next, "sam@example.com");
+            assertThat(pipeline.current("default")).isSameAs(next);
+            assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
+            assertThat(seen).containsExactly(before, next);
+            // The second is what the file still says.
+            verify(versions)
+                    .add("default", next.settings().values(), before.settings().values(), "sam@example.com");
+        });
+    }
+
+    @Test
+    @DisplayName("If a step cannot start listening, or the version cannot be saved, the old settings stay in use")
+    void aChangeThatFails() {
+        context.withPropertyValues(EVERYTHING).run(app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            var before = pipeline.current("default");
+            var next =
+                    pipeline.build(with(pipeline, Map.of("cka.provider.llm", "none", "cka.provider.decision", "none")));
+            var seen = new ArrayList<ProviderSet>();
+            var broken = new AtomicBoolean();
+            pipeline.onEachChange(() -> {
+                seen.add(pipeline.current("default"));
+                if (broken.get()) {
+                    throw new IllegalStateException("No broker");
+                }
+            });
+            broken.set(true);
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("No broker");
+            assertThat(pipeline.current("default")).isSameAs(before);
+            verify(versions, never()).add(any(), any(), any(), eq("sam@example.com"));
+
+            broken.set(false);
+            seen.clear();
+            // An Error too: it must not leave settings in use that nothing records.
+            doThrow(new NoClassDefFoundError("Disk full")).when(versions).add(any(), any(), any(), any());
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
+            assertThat(pipeline.current("default")).isSameAs(before);
+            assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
+        });
+    }
+
+    @ParameterizedTest
+    @DisplayName("Settings that nothing can be built from are refused before anything changes")
+    @CsvSource({
+        "cka.decision.max-automatic-comments, several, a number is expected",
+        "cka.workitem.github.repository,      shop,    owner/name"
+    })
+    void settingsThatCannotWork(String setting, String value, String says) {
+        context.withPropertyValues(EVERYTHING).run(app -> {
+            var pipeline = app.getBean(LivePipeline.class);
+            assertThatThrownBy(() -> pipeline.build(with(pipeline, Map.of(setting, value))))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(says);
+        });
+    }
+
     private static ProviderSet providers(ApplicationContext app) {
         return app.getBean(PipelineProviders.class).current("default");
     }
@@ -284,6 +388,7 @@ class ProvidersConfigurationTest {
                         () -> set.decision().requestedChange("", null));
             default ->
                 List.of(
+                        () -> set.workItems().tracker(),
                         () -> set.workItems().candidatePool(),
                         () -> set.workItems().comment("1", null),
                         () -> set.workItems().close("1", false));

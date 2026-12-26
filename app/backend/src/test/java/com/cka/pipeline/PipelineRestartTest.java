@@ -465,7 +465,8 @@ class PipelineRestartTest {
                         set.llm(),
                         after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
                         set.decision(),
-                        after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED));
+                        after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED),
+                        set.settings());
             };
         }
 

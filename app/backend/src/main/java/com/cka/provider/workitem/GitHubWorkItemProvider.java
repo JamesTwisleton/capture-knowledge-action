@@ -9,6 +9,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,15 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                 },
                 token);
         this.github = http.client();
+    }
+
+    /** In lower case, because GitHub does not mind which case a repository is written in. */
+    @Override
+    public String tracker() {
+        var server = repositoryUrl.startsWith("https://api.github.com/")
+                ? "github "
+                : "github at " + URI.create(repositoryUrl).getAuthority() + " ";
+        return (server + repository).toLowerCase(Locale.ROOT);
     }
 
     /** Open and closed: without the closed ones, a mention of one would look like a ticket that does not exist. */

@@ -12,6 +12,7 @@ import com.cka.core.WorkItemType;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -115,6 +116,18 @@ class JiraWorkItemProviderTest extends WorkItemContract {
     @Override
     void stopTheTracker() {
         jira.close();
+    }
+
+    @Test
+    @DisplayName("It says which tracker it is: another project or site is another one")
+    void whichTracker() {
+        assertThat(provider.tracker()).isEqualTo("jira cka on site " + FakeJira.CLOUD.toLowerCase(Locale.ROOT));
+        assertThat(tracker(FakeJira.CLOUD, "OTHER")).isNotEqualTo(provider.tracker());
+        assertThat(tracker("99999999-2222-3333-4444-555555555555", "CKA")).isNotEqualTo(provider.tracker());
+    }
+
+    private String tracker(String site, String project) {
+        return new JiraWorkItemProvider(jira.url(), site, project, "Done", FakeJira.EMAIL, TOKEN).tracker();
     }
 
     @Test
