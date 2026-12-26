@@ -10,16 +10,20 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 
 | Class | Covers |
 |---|---|
-| `GitHubWorkItemProviderTest` | the provider over real HTTP, against `FakeGitHub` |
+| `WorkItemContract` | what the pipeline relies on from any tracker (T24). A new provider's test extends it |
+| `GitHubWorkItemProviderTest` | that contract, and what only GitHub does, over real HTTP against `FakeGitHub` |
 | `GitHubIssueMapperTest` | the same contract, kept by the GitHub mapper |
 | `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |
 | `WorkItemWiringTest` | GitHub's address and the excerpt setting in the real `application.yaml`, and two GitHubs at once |
 | `AcceptOnGitHubTest` | the whole application: an accepted proposal or a linked mention reaches `FakeGitHub` once, and a stop is recovered at startup |
+| `JiraWorkItemProviderTest` | the same contract, and what only Jira does, against `FakeJira` |
+| `JiraLiveTest` | a real Jira; skipped unless its variables are set, and not yet run by anybody |
 | `GitHubLiveTest` | a real repository; skipped unless its variables are set. Never `cka-demo`, whose numbers are reserved |
 
 - **A new mapper gets its own test.** Treat `WorkItemMapperTest` as the worked example to follow,
   not as coverage that already includes your mapper — it tests the stand-in only.
 - **`FakeGitHub` is a server, not a mock**, because paging, statuses and headers are what is under
-  test. It serves two items a page, whatever it is asked for.
+  test. It serves two items a page, whatever it is asked for, and remembers what is closed. The
+  stand-in for another tracker must do the same, or the contract's paging and closing tests prove nothing.
 - **Don't mock a mapper.** Stubbing `toWorkItem` to return a `WorkItem` asserts nothing, since the
   mapping is what is under test.

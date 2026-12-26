@@ -1,0 +1,5 @@
+[Unit]
+Description=Back CKA up and copy the backup to the bucket
+[Service]
+Type=oneshot
+ExecStart=/opt/cka/app/deploy/gcp/nightly.sh

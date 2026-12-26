@@ -15,7 +15,7 @@ All documentation lives here: the product requirements and the engineering notes
   debugging it, and why it is shaped that way.
 - [`metrics.md`](metrics.md) — what an operator can watch, who may read it, and which alerts to set.
 - [`production-environment.md`](production-environment.md) — running CKA for an organisation, on one
-  machine.
+  machine; and [`google-cloud.md`](google-cloud.md), when Google runs that machine.
 
 **Not to be confused with `site/`**, which is the published GitHub Pages site — the landing page
 and the interactive prototype. Nothing here is served to the public.

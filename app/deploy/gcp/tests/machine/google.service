@@ -1,0 +1,4 @@
+[Service]
+ExecStart=/bin/bash /google/google.sh
+[Install]
+WantedBy=multi-user.target

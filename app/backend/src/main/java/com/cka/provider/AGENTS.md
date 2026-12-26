@@ -9,7 +9,7 @@ tickets, its implementations (PRD 7.2):
 | [`llm`](llm/AGENTS.md) | `LlmProvider` | LangChain4j (T12) — **landed** |
 | [`knowledge`](knowledge/AGENTS.md) | `KnowledgeProvider` | Markdown vault (T06) — **landed** |
 | [`decision`](decision/AGENTS.md) | `DecisionProvider` | `QuestionDecisionProvider`, answered by Jev or by an LLM (T08) |
-| [`workitem`](workitem/AGENTS.md) | `WorkItemProvider`, `WorkItemMapper` | GitHub Issues (T13) — **landed** |
+| [`workitem`](workitem/AGENTS.md) | `WorkItemProvider`, `WorkItemMapper` | GitHub Issues (T13) — **landed**, and Jira (T24) |
 | [`eventbus`](eventbus/AGENTS.md) | `EventBus` | RabbitMQ (T07) |
 | [`audit`](audit/AGENTS.md) | `AuditStore` | SQL (T10, T14) |
 | [`prompt`](prompt/AGENTS.md) | `PromptStore` | SQL (T11) |

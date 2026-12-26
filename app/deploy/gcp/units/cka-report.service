@@ -1,0 +1,5 @@
+[Unit]
+Description=Tell Google how old CKA's last backup is
+[Service]
+Type=oneshot
+ExecStart=/opt/cka/app/deploy/gcp/nightly.sh --report

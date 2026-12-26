@@ -1,11 +1,7 @@
 package com.cka.provider.workitem;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -41,7 +37,7 @@ public final class GitHubComment {
                 + comment.capturedAt().atZone(ZoneOffset.UTC).format(DATE) + " (UTC).\n\n"
                 + "Notes: " + link(comment.pageLocation()) + "\n\n"
                 + (comment.excerpt() == null ? "" : "```\n" + withoutBackticks(comment.excerpt()) + "\n```\n\n")
-                + "<!-- cka-meeting:" + hash(comment.sourceId()) + " cka-chain:" + comment.chainId() + " -->";
+                + "<!-- cka-meeting:" + comment.meetingHash() + " cka-chain:" + comment.chainId() + " -->";
     }
 
     /**
@@ -52,23 +48,13 @@ public final class GitHubComment {
     static boolean isAbout(MeetingComment comment, String text) {
         var marker = MARKER.matcher(text);
         return marker.find()
-                && (marker.group(1).equals(hash(comment.sourceId()))
-                        || marker.group(1).equals(hash(comment.meeting())));
+                && (marker.group(1).equals(comment.meetingHash())
+                        || marker.group(1).equals(MeetingComment.hash(comment.meeting())));
     }
 
     /** Whether CKA wrote this text, about any meeting. T19's reset deletes the comments this accepts. */
     public static boolean isCkas(String text) {
         return MARKER.matcher(text).find();
-    }
-
-    /** Either can hold anything, including the end of the marker, so the marker holds its hash. */
-    private static String hash(String meeting) {
-        try {
-            var sha256 = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(sha256.digest(meeting.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Every Java runtime has SHA-256", e);
-        }
     }
 
     private static String link(String location) {

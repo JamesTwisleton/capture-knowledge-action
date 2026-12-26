@@ -64,7 +64,7 @@ class AssistantTools {
 
     static final String ITEM_ID = "An itemId from list_items_to_review, list_items_about_ticket or list_failures";
 
-    static final String TICKET = "The ticket's number, such as 142";
+    static final String TICKET = "The ticket's ID as the ticket system writes it, such as 142 or CKA-142";
 
     private static final String MEETING_ID = "A meetingId from another CKA tool";
 
