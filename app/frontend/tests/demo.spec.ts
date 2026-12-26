@@ -76,6 +76,21 @@ test('it says what it deletes, and needs the repository’s name', async ({ page
   await expect(name(page)).toHaveValue(''); // So that one more press does not do it again.
 });
 
+test('what became of it can be seen, wherever the page was when the button was pressed', async ({ page }) => {
+  await backEnd(page);
+  await open(page, '/');
+  for (const under of [0, 40, 80, 120, 160]) {
+    await name(page).fill('pat/cka-demo');
+    await page.clock.runFor(600);
+    // The line that will say it starts this far down the screen: under the bar at first.
+    await demo(page).getByRole('status').evaluate((line, under) => window.scrollBy(0, line.getBoundingClientRect().top - under), under);
+    await button(page).dispatchEvent('click');
+    await expect(name(page)).toHaveValue('');
+    await expect(demo(page).getByRole('status')).toContainText('Done.');
+    expect(await seen(demo(page).getByRole('status')), `${under} points down`).toBe(true);
+  }
+});
+
 for (const before of [0, 12]) {
   test(`it can be sent once at a time, and a minute is not too long, with ${before} meetings before`, async ({ page }) => {
     let done = () => {};

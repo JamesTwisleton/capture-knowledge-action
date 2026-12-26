@@ -3,9 +3,6 @@ package com.cka.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.when;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
@@ -30,7 +27,9 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +46,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What Prometheus gets, read over HTTP from CKA as it is wired. Every test shares the counters, so none assumes 0. */
@@ -78,10 +76,30 @@ class MetricsTest {
         InMemoryEventBus bus() {
             return new InMemoryEventBus();
         }
+
+        @Bean
+        Model model() {
+            return new Model();
+        }
     }
 
-    @MockitoBean
-    private LlmProvider llm;
+    /** Not a mock: CKA checks it on another thread, and a check while a mock is being told what to do spoils that. */
+    static class Model implements LlmProvider {
+        private volatile Supplier<Summary> answer;
+
+        @Override
+        public Summary summarise(CapturedContent content) {
+            return answer.get();
+        }
+
+        @Override
+        public ProviderHealth checkHealth() {
+            return ProviderHealth.up("fine");
+        }
+    }
+
+    @Autowired
+    private Model llm;
 
     @LocalServerPort
     private int port;
@@ -104,14 +122,11 @@ class MetricsTest {
 
     @BeforeEach
     void aWorkingModel() {
-        reset(llm);
-        when(llm.checkHealth()).thenReturn(ProviderHealth.up("fine"));
-        when(llm.summarise(any()))
-                .thenReturn(Summary.builder()
-                        .text(PRIVATE)
-                        .producedBy(new Provenance("test", PRIVATE))
-                        .promptVersion(1)
-                        .build());
+        llm.answer = () -> Summary.builder()
+                .text(PRIVATE)
+                .producedBy(new Provenance("test", PRIVATE))
+                .promptVersion(1)
+                .build();
     }
 
     @Test
@@ -134,19 +149,19 @@ class MetricsTest {
     @DisplayName("How many are being handled at this moment")
     void theOneBeingHandledIsSeen() throws InterruptedException {
         var asked = new CountDownLatch(1);
-        var answer = new CountDownLatch(1);
-        var summary = llm.summarise(null);
-        when(llm.summarise(any())).thenAnswer(_ -> {
+        var answered = new CompletableFuture<Void>();
+        var working = llm.answer;
+        llm.answer = () -> {
             asked.countDown();
-            answer.await();
-            return summary;
-        });
+            answered.join();
+            return working.get();
+        };
 
         var step = Thread.startVirtualThread(() -> bus.publish(meeting()));
         asked.await();
 
         assertThat(value("cka_step_active_seconds_count{step=\"summarise\"}")).isEqualTo(1);
-        answer.countDown();
+        answered.complete(null);
         step.join();
         assertThat(value("cka_step_active_seconds_count{step=\"summarise\"}")).isZero();
     }
@@ -154,7 +169,9 @@ class MetricsTest {
     @Test
     @DisplayName("What failed and waits for a person, and a retry that works")
     void failuresAreCounted() {
-        when(llm.summarise(any())).thenThrow(new IllegalStateException(PRIVATE));
+        llm.answer = () -> {
+            throw new IllegalStateException(PRIVATE);
+        };
         var before = value("cka_step_seconds_count{error=\"IllegalStateException\",step=\"summarise\"}");
         var meeting = meeting();
         fail(meeting);
@@ -198,7 +215,9 @@ class MetricsTest {
     @DisplayName("Nothing a meeting, a person or a failure holds is in any metric")
     void nothingPrivate() {
         bus.publish(meeting());
-        when(llm.summarise(any())).thenThrow(new IllegalStateException(PRIVATE));
+        llm.answer = () -> {
+            throw new IllegalStateException(PRIVATE);
+        };
         fail(meeting());
         var administrator = new Browser(port).signInAsLocal("made-up-for-this-test");
         administrator.get("/api/meetings/" + PRIVATE + "/note");
