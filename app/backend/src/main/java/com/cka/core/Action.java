@@ -18,6 +18,8 @@ import lombok.NonNull;
  * @param threshold  the action threshold that confidence was compared with, kept because a person
  *                   can change it later (PRD 9.2). Boxed so that forgetting it fails
  * @param decidedBy  the decision provider and model that produced it
+ * @param tracker    which tracker the item is in, because the settings can change before a person decides.
+ *                   {@code null} if it was published before CKA recorded that
  */
 @Builder
 public record Action(
@@ -26,4 +28,5 @@ public record Action(
         @NonNull String excerpt,
         double confidence,
         @NonNull Double threshold,
-        @NonNull Provenance decidedBy) {}
+        @NonNull Provenance decidedBy,
+        String tracker) {}

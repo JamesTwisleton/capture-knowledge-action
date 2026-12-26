@@ -27,9 +27,9 @@ import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -38,13 +38,18 @@ import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.ContextConsumer;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("The pipeline is assembled so that nothing captured goes unheard")
 class PipelineConfigurationTest {
 
@@ -58,7 +63,7 @@ class PipelineConfigurationTest {
     private final ContentListener listener = mock(ContentListener.class);
     private final CapturedItems captured = mock(CapturedItems.class);
     private final LlmProvider llm = mock(LlmProvider.class);
-    private final KnowledgeProvider vault = mock(KnowledgeProvider.class);
+    private KnowledgeProvider vault = mock(KnowledgeProvider.class);
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final SqlThresholds thresholds = mock(SqlThresholds.class);
 
@@ -118,6 +123,24 @@ class PipelineConfigurationTest {
     }
 
     @Test
+    @DisplayName("The check for deleted notes asks for the store each time, and does without one (T25)")
+    void theStoreInUse(CapturedOutput log) {
+        aDeletedNote();
+        var other = mock(KnowledgeProvider.class);
+        when(other.storeId()).thenReturn("vault");
+
+        started(true, _ -> {
+            verify(vault, timeout(5_000).atLeastOnce()).deleted("default", Set.of("page"));
+            vault = null;
+            Mockito.clearInvocations(captured);
+            verify(captured, timeout(5_000).atLeast(3)).stored();
+            assertThat(log).doesNotContain("Could not reconcile");
+            vault = other;
+            verify(other, timeout(5_000).atLeastOnce()).deleted("default", Set.of("page"));
+        });
+    }
+
+    @Test
     @DisplayName("Closing the application stops the checking")
     void closingTheApplicationStopsTheChecking() throws InterruptedException {
         aDeletedNote();
@@ -137,26 +160,23 @@ class PipelineConfigurationTest {
         when(vault.deleted("default", Set.of("page"))).thenReturn(Set.of("page"));
     }
 
-    private void started(boolean recapture, Consumer<ConfigurableApplicationContext> check) {
+    private void started(boolean recapture, ContextConsumer<ConfigurableApplicationContext> check) {
         new ApplicationContextRunner()
                 .withInitializer(context ->
                         context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
                 .withUserConfiguration(PipelineConfiguration.class)
                 .withPropertyValues(
-                        "cka.capture.recapture-deleted-notes=" + recapture,
-                        "cka.capture.poll-interval=20ms",
-                        "cka.decision.trigger-phrase=",
-                        "cka.decision.max-automatic-comments=10")
+                        "cka.capture.recapture-deleted-notes=" + recapture, "cka.capture.poll-interval=20ms")
                 .withBean(EventBus.class, InMemoryEventBus::new)
                 .withBean(ContentListener.class, () -> listener)
                 .withBean(CapturedItems.class, () -> captured)
                 .withBean(
                         PipelineProviders.class,
-                        () -> _ -> new ProviderSet(llm, vault, decision, mock(WorkItemProvider.class)))
+                        () -> _ -> new ProviderSet(
+                                llm, vault, decision, mock(WorkItemProvider.class), TestSettings.rules("", 10, false)))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
                 .withBean(SqlThresholds.class, () -> thresholds)
-                .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC)
                 .run(context -> {

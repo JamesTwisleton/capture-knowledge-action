@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>An event may arrive twice or late, and a meeting cut off by a restart is judged again, perhaps with
  * another answer (T27). So the row that is already there wins, except that an applied action
- * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. A person's
+ * replaces a proposal or a failure nobody has decided on: the comment is on the ticket. So does anything
+ * about another tracker's ticket of the same number: nobody can accept or retry the old one now. A person's
  * decision is only ever moved on by {@link #finish}, {@link #retry} and {@link #dismiss}, and of two
  * clicks on one action each of them, like {@link #decide}, lets one succeed.
  */
@@ -63,15 +65,24 @@ public class TriageStore {
 
     /** @param error what went wrong, or {@code null} unless it failed */
     public void addAction(String pipelineId, UUID chainId, Action action, ActionState state, String error) {
+        // About another tracker's ticket of this number, so nobody can accept or retry it now. Not edited: a page
+        // that still shows it would accept the new one, which nobody has read.
+        jdbc.update(
+                "DELETE FROM action WHERE chain_id = ? AND work_item_id = ? AND type = ? AND tracker <> ?"
+                        + " AND decided_by IS NULL AND state IN ('PENDING', 'FAILED')",
+                chainId.toString(),
+                action.workItemId(),
+                action.type().name(),
+                action.tracker());
         jdbc.update(
                 """
                 INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
-                    provider, model, created_at, state, error)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    provider, model, created_at, state, error, tracker)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (chain_id, work_item_id, type) DO UPDATE SET
                     state = excluded.state, error = NULL, excerpt = excluded.excerpt,
                     confidence = excluded.confidence, threshold = excluded.threshold,
-                    provider = excluded.provider, model = excluded.model
+                    provider = excluded.provider, model = excluded.model, tracker = excluded.tracker
                 WHERE excluded.state = 'APPLIED' AND action.state IN ('PENDING', 'FAILED')
                     AND action.decided_by IS NULL""",
                 pipelineId,
@@ -85,17 +96,22 @@ public class TriageStore {
                 action.decidedBy().model(),
                 now(),
                 state.name(),
-                error);
+                error,
+                action.tracker());
     }
 
-    /** @param threshold the mention floor its confidence was compared with */
+    /**
+     * One found again was found in the tracker CKA uses now, so it can be linked there.
+     *
+     * @param threshold the mention floor its confidence was compared with
+     */
     public void addUnmatched(String pipelineId, UUID chainId, Mention mention, double threshold) {
         jdbc.update(
                 """
                 INSERT INTO unmatched_mention (pipeline_id, chain_id, excerpt, confidence, threshold, provider,
                     model, found_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT DO NOTHING""",
+                ON CONFLICT (chain_id, excerpt) DO UPDATE SET found_at = excluded.found_at WHERE state = 'OPEN'""",
                 pipelineId,
                 chainId.toString(),
                 mention.excerpt(),
@@ -155,13 +171,14 @@ public class TriageStore {
      *
      * @return whether it was added. If not, this meeting already has a comment for that ticket, in any state
      */
-    public boolean addLinked(String pipelineId, UnmatchedMention mention, String workItemId, Decider by) {
+    public boolean addLinked(
+            String pipelineId, UnmatchedMention mention, String workItemId, Decider by, String tracker) {
         return jdbc.update(
                         """
                         INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
                             provider, model, created_at, state, decided_by, decided_by_assistant, decided_at,
-                            decided_in_bulk)
-                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, ?, 0)
+                            decided_in_bulk, tracker)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, 'ACCEPTED', ?, ?, ?, 0, ?)
                         ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
                         pipelineId,
                         mention.chainId().toString(),
@@ -174,8 +191,16 @@ public class TriageStore {
                         now(),
                         by.inWords(),
                         by.isAssistant(),
-                        now())
+                        now(),
+                        tracker)
                 > 0;
+    }
+
+    /** Which tracker an action's ticket is in, or empty if it was recorded before CKA kept that. */
+    public Optional<String> tracker(long actionId) {
+        return jdbc.queryForList("SELECT tracker FROM action WHERE id = ?", String.class, actionId).stream()
+                .filter(Objects::nonNull)
+                .findFirst();
     }
 
     /**

@@ -43,9 +43,8 @@ class QuestionProviderWiringTest {
                         "cka.provider.decision=" + selected, "cka.provider.llm=" + llm, "cka.jev.api-key=" + jevKey)
                 .run(it -> {
                     var names = Map.of("llm", List.of("langchain4j"), "decision", List.of("langchain4j", "jev"));
-                    var other = new OtherQuestionProvider(
-                                    PipelineSettings.from(it.getEnvironment(), names), _ -> mock(ChatModel.class))
-                            .find();
+                    var other = new OtherQuestionProvider(_ -> mock(ChatModel.class))
+                            .find(PipelineSettings.from(it.getEnvironment(), names));
 
                     assertThat(other.name()).isEqualTo(name);
                     if (needs == null) {

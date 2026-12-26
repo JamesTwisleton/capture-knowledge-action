@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The provider over real HTTP, against {@link FakeGitHub}. */
@@ -96,6 +97,18 @@ class GitHubWorkItemProviderTest extends WorkItemContract {
     @Override
     void stopTheTracker() {
         github.close();
+    }
+
+    @ParameterizedTest
+    @DisplayName("It says which tracker it is: another repository or server is another one, and another case is not")
+    @CsvSource({
+        "https://api.github.com,         Acme/Shop,  github acme/shop",
+        "https://api.github.com,         acme/other, github acme/other",
+        "https://github.example/api/v3,  acme/shop,  github at github.example acme/shop"
+    })
+    void whichTracker(String apiUrl, String repository, String tracker) {
+        assertThat(new GitHubWorkItemProvider(apiUrl, repository, "synthetic").tracker())
+                .isEqualTo(tracker);
     }
 
     @Test

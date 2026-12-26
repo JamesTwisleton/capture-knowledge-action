@@ -141,6 +141,6 @@ class SummariseAcrossTheBusTest {
 
     private void startTheStage(InMemoryEventBus bus) {
         var llm = new LangChain4jLlmProvider(chat, prompts);
-        new SummariseStage(_ -> new ProviderSet(llm, null, null, null), bus).start();
+        new SummariseStage(_ -> new ProviderSet(llm, null, null, null, null), bus).start();
     }
 }

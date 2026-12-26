@@ -34,9 +34,9 @@ import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.TestSettings;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -75,16 +75,13 @@ class ProvidersPerEventTest {
         new KnowledgeStage(this::current, bus).start();
         new ActionStage(
                         this::current,
-                        new CommentPolicy(false),
                         // The second pipeline comments on nothing it is not sure of.
                         pipeline -> Thresholds.builder()
                                 .mention(pipeline.equals("cautious") ? 1.0 : 0.9)
                                 .mentionFloor(0.5)
                                 .close(0.9)
                                 .build(),
-                        10,
                         Duration.ofMinutes(1),
-                        new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit,
                         new TriageRecorder(mock(TriageStore.class), mock(CapturedItems.class), bus))
@@ -126,7 +123,10 @@ class ProvidersPerEventTest {
     @DisplayName("A meeting being judged when the providers change is finished with the ones it began with")
     void aChangeHalfWay() {
         var before = providers("before");
-        var after = providers("after");
+        var other = providers("after");
+        // Another rule too: a comment now quotes what was said.
+        var after = new ProviderSet(
+                other.llm(), other.knowledge(), other.decision(), other.workItems(), TestSettings.rules(10, true));
         pipelines.put("team-a", before);
         // They change after the first question, with a second question and the comment still to come.
         when(before.decision().scoreMentions(any(), any())).thenAnswer(_ -> {
@@ -137,13 +137,14 @@ class ProvidersPerEventTest {
         capture("team-a", "First");
 
         verify(before.decision()).requestedChange(anyString(), any());
-        verify(before.workItems()).comment(eq("142"), any());
+        verify(before.workItems()).comment(eq("142"), argThat(comment -> comment.excerpt() == null));
         verifyNoMoreInteractions(after.decision(), after.workItems());
         assertThat(lookups).as("one each to summarise, store and judge").hasSize(3);
 
         capture("team-a", "Second");
 
         usedOnlyFor(after, "team-a", "Second");
+        verify(after.workItems()).comment(any(), argThat(comment -> comment.excerpt() != null));
         verify(before.workItems()).comment(any(), any());
     }
 
@@ -166,13 +167,14 @@ class ProvidersPerEventTest {
     void aMissingProviderFailsOneMeeting() {
         var all = providers("all");
 
-        pipelines.put("team-a", new ProviderSet(null, all.knowledge(), all.decision(), all.workItems()));
+        pipelines.put(
+                "team-a", new ProviderSet(null, all.knowledge(), all.decision(), all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No LLM")).hasMessageContaining("CKA_PROVIDER_LLM is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), null, all.decision(), all.workItems()));
+        pipelines.put("team-a", new ProviderSet(all.llm(), null, all.decision(), all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No store")).hasMessageContaining("CKA_PROVIDER_KNOWLEDGE is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), null, all.workItems()));
+        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), null, all.workItems(), all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No judge")).hasMessageContaining("CKA_PROVIDER_DECISION is none");
-        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), all.decision(), null));
+        pipelines.put("team-a", new ProviderSet(all.llm(), all.knowledge(), all.decision(), null, all.settings()));
         assertThatThrownBy(() -> capture("team-a", "No tracker")).hasMessageContaining("CKA_PROVIDER_WORKITEM is none");
         // Gone by the time its meeting is stored.
         when(all.knowledge().store(any(), any(), any())).thenAnswer(_ -> {
@@ -201,10 +203,14 @@ class ProvidersPerEventTest {
     void anUnknownProviderFailsOneMeeting() {
         var all = providers("all");
         for (var set : List.of(
-                new ProviderSet(unknown(LlmProvider.class), all.knowledge(), all.decision(), all.workItems()),
-                new ProviderSet(all.llm(), unknown(KnowledgeProvider.class), all.decision(), all.workItems()),
-                new ProviderSet(all.llm(), all.knowledge(), unknown(DecisionProvider.class), all.workItems()),
-                new ProviderSet(all.llm(), all.knowledge(), all.decision(), unknown(WorkItemProvider.class)))) {
+                new ProviderSet(
+                        unknown(LlmProvider.class), all.knowledge(), all.decision(), all.workItems(), all.settings()),
+                new ProviderSet(
+                        all.llm(), unknown(KnowledgeProvider.class), all.decision(), all.workItems(), all.settings()),
+                new ProviderSet(
+                        all.llm(), all.knowledge(), unknown(DecisionProvider.class), all.workItems(), all.settings()),
+                new ProviderSet(
+                        all.llm(), all.knowledge(), all.decision(), unknown(WorkItemProvider.class), all.settings()))) {
             pipelines.put("team-a", set);
             assertThatThrownBy(() -> capture("team-a", "Misspelt")).hasMessageContaining("no such provider");
         }
@@ -246,6 +252,7 @@ class ProvidersPerEventTest {
         verify(set.workItems())
                 .comment(eq("142"), argThat(comment -> comment.meeting().equals(title)));
         verify(set.workItems()).candidatePool();
+        verify(set.workItems()).tracker();
         verify(set.decision()).scoreMentions(eq(meeting(title).transcript()), any());
         verify(set.decision()).requestedChange(any(), any());
         verifyNoMoreInteractions(set.llm(), set.knowledge(), set.decision(), set.workItems());
@@ -266,7 +273,8 @@ class ProvidersPerEventTest {
                 mock(LlmProvider.class),
                 mock(KnowledgeProvider.class),
                 mock(DecisionProvider.class),
-                mock(WorkItemProvider.class));
+                mock(WorkItemProvider.class),
+                TestSettings.rules(10, false));
         when(set.llm().summarise(any())).thenReturn(summary(name));
         when(set.knowledge().store(any(), any(), any()))
                 .thenReturn(PageReference.builder().id(name).location(name).build());

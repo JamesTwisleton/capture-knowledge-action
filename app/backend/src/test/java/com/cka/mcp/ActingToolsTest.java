@@ -134,7 +134,8 @@ class ActingToolsTest {
         steps.subscribe("action", KnowledgeStored.class, _ -> judged.incrementAndGet());
         List.of("summarise", "knowledge", "audit", "triage")
                 .forEach(step -> steps.subscribe(step, KnowledgeStored.class, _ -> judged.incrementAndGet()));
-        failed.judgeInstead(new Other("jev", null, null), (_, _) -> judgedByTheOther.incrementAndGet());
+        failed.useInstead(new Other("jev", null, null));
+        failed.judgeWith((_, _) -> judgedByTheOther.incrementAndGet());
         assistant = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port)
                         .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + KEY))
                         .build())
