@@ -175,6 +175,7 @@ test('each page has its own name, which a screen reader says when somebody goes 
 
 test('a part of a page that cannot be read says so aloud', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByText('Loading…')).toHaveCount(0);
   const failed = page.getByRole('region', { name: 'Meetings', exact: true }).getByRole('status');
   await expect(failed).toBeEmpty(); // There before it is needed, or a screen reader may say nothing.
   await page.route(`${BACK_END}/api/meetings?*`, (route) => route.fulfill({ status: 500, json: { detail: 'The disk is full' } }));
