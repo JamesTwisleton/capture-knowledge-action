@@ -123,6 +123,26 @@ test('compares by ticket, and adds up only the meetings somebody listed', async 
   );
 });
 
+test('a proposal from a trial says so, also when trial mode is off, and a failed one cannot be tried again', async ({ page }) => {
+  const actions = JSON.parse(readFileSync('../backend/src/test/resources/api/actions.json', 'utf8'));
+  await page.route(`${BACK_END}/api/actions?state=*`, (route) => {
+    const state = new URL(route.request().url()).searchParams.get('state');
+    const [action] = actions.filter((one: { state: string }) => one.state === state);
+    return route.fulfill({ json: [{ ...action, inTrial: true }] });
+  });
+  const mentions = JSON.parse(readFileSync('../backend/src/test/resources/api/unmatched-mentions.json', 'utf8'));
+  await page.route(`${BACK_END}/api/unmatched-mentions`, (route) =>
+    route.fulfill({ json: mentions.map((mention: object) => ({ ...mention, inTrial: true })) }),
+  );
+  await open(page, '/triage');
+
+  await expect(section(page, 'Waiting for an answer')).toContainText('From a trial: an answer is only recorded');
+  await expect(section(page, 'Failed').getByRole('button', { name: /^Dismiss/ })).toBeVisible();
+  await expect(section(page, 'Failed').getByRole('button', { name: /^Try again/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Link to a ticket/ }).first().click();
+  await expect(section(page, 'Unmatched mentions')).toContainText('comments on nothing, because this meeting was in a trial');
+});
+
 test('Triage says that an accepted proposal from the trial is never posted', async ({ page }) => {
   const [action] = JSON.parse(readFileSync('../backend/src/test/resources/api/actions.json', 'utf8'));
   await page.route(`${BACK_END}/api/actions`, (route) =>

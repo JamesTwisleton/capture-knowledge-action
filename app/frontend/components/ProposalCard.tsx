@@ -25,7 +25,11 @@ export function ProposalCard({
     <article className={`card proposal ${action.type.toLowerCase()}`} aria-label={name}>
       <div className="p-head">
         <h3>{name}</h3>
-        <span className={`badge ${closes ? 'warn' : 'blue'}`}>{closes ? 'Closes the ticket' : 'Adds a comment'}</span>
+        {action.inTrial ? (
+          <span className="badge dim">From a trial: an answer is only recorded</span>
+        ) : (
+          <span className={`badge ${closes ? 'warn' : 'blue'}`}>{closes ? 'Closes the ticket' : 'Adds a comment'}</span>
+        )}
       </div>
       <p className="ticket-title two-lines">
         {ticket ? <TicketTitle ticket={ticket} /> : <span className="muted">{tickets.missing(action.workItemId)}</span>}

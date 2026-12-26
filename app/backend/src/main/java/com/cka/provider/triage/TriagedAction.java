@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param whyNotSwitch why no other provider can do a failed one instead, or {@code null} if it has not failed.
  *                     The ticket is in one tracker, so none ever can
  * @param decidedBy    who decided, in words, or {@code null} if nobody has or CKA acted by itself
+ * @param inTrial      whether its meeting was in a trial (T28), so that nothing is ever done to the ticket
  */
 public record TriagedAction(
         long id,
@@ -29,4 +30,5 @@ public record TriagedAction(
         String error,
         String decidedBy,
         Instant decidedAt,
-        String whyNotSwitch) {}
+        String whyNotSwitch,
+        boolean inTrial) {}

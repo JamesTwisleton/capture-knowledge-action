@@ -33,6 +33,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TriageStore {
 
+    private static final String ACTIONS = "SELECT a.*, m.title, " + TrialStore.IN_TRIAL
+            + " AS in_trial FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id ";
+    private static final String MENTIONS = "SELECT u.*, m.title, " + TrialStore.IN_TRIAL
+            + " AS in_trial FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id ";
+
     private final JdbcOperations jdbc;
     private final Clock clock;
 
@@ -175,8 +180,8 @@ public class TriageStore {
                         """
                         INSERT INTO action (pipeline_id, chain_id, work_item_id, type, excerpt, confidence, threshold,
                             provider, model, created_at, state, decided_by, decided_by_assistant, decided_at,
-                            decided_in_bulk)
-                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                            decided_in_bulk, linked)
+                        VALUES (?, ?, ?, 'COMMENT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1)
                         ON CONFLICT (chain_id, work_item_id, type) DO NOTHING""",
                         pipelineId,
                         mention.chainId().toString(),
@@ -356,22 +361,19 @@ public class TriageStore {
      */
     public List<TriagedAction> actions(String pipelineId, ActionState state, int limit) {
         var wanted = state == null ? null : state.name();
-        return jdbc.query("""
-                SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+        return jdbc.query(ACTIONS + """
                 WHERE a.pipeline_id = ? AND (? IS NULL OR a.state = ?) ORDER BY a.id DESC LIMIT ?""", TriageStore::toAction, pipelineId, wanted, wanted, limit);
     }
 
     public Optional<TriagedAction> action(String pipelineId, long actionId) {
-        return jdbc.query("""
-                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+        return jdbc.query(ACTIONS + """
                         WHERE a.pipeline_id = ? AND a.id = ?""", TriageStore::toAction, pipelineId, actionId).stream()
                 .findFirst();
     }
 
     /** This meeting's comment on a ticket, whatever its state. */
     public Optional<TriagedAction> comment(String pipelineId, UUID chainId, String workItemId) {
-        return jdbc.query("""
-                        SELECT a.*, m.title FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+        return jdbc.query(ACTIONS + """
                         WHERE a.pipeline_id = ? AND a.chain_id = ? AND a.work_item_id = ? AND a.type = 'COMMENT'""", TriageStore::toAction, pipelineId, chainId.toString(), workItemId).stream()
                 .findFirst();
     }
@@ -395,19 +397,18 @@ public class TriageStore {
                 row.getString("error"),
                 decidedBy,
                 decidedBy == null ? null : Instant.ofEpochMilli(row.getLong("decided_at")),
-                state == ActionState.FAILED ? "No other provider is set up for this repository" : null);
+                state == ActionState.FAILED ? "No other provider is set up for this repository" : null,
+                row.getBoolean("in_trial"));
     }
 
     /** The open ones first, so that the limit never hides one behind those dealt with; then newest first. */
     public List<UnmatchedMention> unmatched(String pipelineId, int limit) {
-        return jdbc.query("""
-                SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
+        return jdbc.query(MENTIONS + """
                 WHERE u.pipeline_id = ? ORDER BY u.state = 'OPEN' DESC, u.id DESC LIMIT ?""", TriageStore::toMention, pipelineId, limit);
     }
 
     public Optional<UnmatchedMention> mention(String pipelineId, long mentionId) {
-        return jdbc.query("""
-                        SELECT u.*, m.title FROM unmatched_mention u LEFT JOIN meeting m ON m.chain_id = u.chain_id
+        return jdbc.query(MENTIONS + """
                         WHERE u.pipeline_id = ? AND u.id = ?""", TriageStore::toMention, pipelineId, mentionId).stream()
                 .findFirst();
     }
@@ -423,6 +424,7 @@ public class TriageStore {
                 row.getString("state"),
                 row.getString("work_item_id"),
                 row.getString("decided_by"),
+                row.getBoolean("in_trial"),
                 new Provenance(row.getString("provider"), row.getString("model")),
                 row.getDouble("threshold"));
     }

@@ -68,7 +68,7 @@ function Switch({ mode, refresh }: { mode: Trial['mode']; refresh: () => void })
                   body: { on: true },
                 },
           ]}
-          say={(reply) => ({ text: `Trial mode is now ${(reply as unknown as Trial).mode.on ? 'on' : 'off'}.`, buttons: 'now' })}
+          say={() => ({ text: 'Switched.', buttons: 'now' })}
           refresh={refresh}
         />
       ) : (

@@ -233,6 +233,7 @@ class DemoDataTest {
         jdbc.update("INSERT INTO prompt (content_type, version, instructions) VALUES ('General', 2, 'Edited')");
         jdbc.update("UPDATE action_threshold SET mention = 0.7, mention_floor = 0.6, close = 0.8,"
                 + " mention_moved_at = 1, mention_floor_moved_at = 1");
+        jdbc.update("UPDATE trial_mode SET changed_at = 1, changed_by = 'Priya'");
 
         wipe(jdbc, folders.vault().toString());
 

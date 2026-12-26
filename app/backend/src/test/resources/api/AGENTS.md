@@ -68,6 +68,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 - **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is
   Boot's own JSON, without `detail`. After one, read the list again: part of a request may have been done.
   `ResponseEntity.notFound().build()` sends an empty one, as `unstored/retry` does.
+- **`inTrial` on an action or a mention** means that its meeting was in a trial, so that accepting, linking or retrying does
+  nothing to a ticket, also when trial mode is off.
 - **`trial.json` is what the example would be with trial mode on.** `listed` and `wouldHaveDone` are null together, until
   somebody who was in the meeting has listed its tickets, so that they cannot see CKA's answer first.
 - Everything is invented. Never paste in a real meeting, ticket or link.

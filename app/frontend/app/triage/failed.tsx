@@ -33,13 +33,18 @@ export function Failed({
           thing={action}
           of={`${closes ? 'close' : 'comment on'} ${action.workItemId}${action.meetingTitle ? `, from ${action.meetingTitle}` : ''}`}
           choices={[
-            {
-              ask: 'POST /api/actions/{id}/retry',
-              label: 'Try again',
-              means: closes
-                ? 'closes the ticket, unless somebody has ever reopened it. No AI model is asked.'
-                : 'posts the comment, unless it did arrive the first time. No AI model is asked.',
-            },
+            // The back end refuses it for a meeting that was in a trial.
+            ...(action.inTrial
+              ? []
+              : [
+                  {
+                    ask: 'POST /api/actions/{id}/retry',
+                    label: 'Try again',
+                    means: closes
+                      ? 'closes the ticket, unless somebody has ever reopened it. No AI model is asked.'
+                      : 'posts the comment, unless it did arrive the first time. No AI model is asked.',
+                  },
+                ]),
             {
               ask: 'POST /api/actions/{id}/dismiss',
               label: 'Dismiss',

@@ -21,6 +21,14 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class TrialStore {
 
+    /**
+     * Whether meeting {@code m} was ever in a trial. Captured again it has a new chain, so its source ID tells, or its
+     * title, as for a comment somebody turned down. An earlier meeting that only shares the title was not in it.
+     */
+    static final String IN_TRIAL = """
+            EXISTS (SELECT 1 FROM meeting t WHERE t.pipeline_id = m.pipeline_id AND t.trial IS NOT NULL
+                AND (t.source_id = m.source_id OR (t.title = m.title AND t.chain_id < m.chain_id)))""";
+
     private static final TypeReference<List<String>> TICKETS = new TypeReference<>() {};
 
     private final JdbcOperations jdbc;
@@ -76,25 +84,30 @@ public class TrialStore {
         return true;
     }
 
-    /** Puts a meeting in the trial, for good. @param judged whether CKA has finished judging it */
-    public void add(String pipelineId, UUID chainId, boolean judged) {
+    /** Puts a meeting in the trial, for good. */
+    public void add(String pipelineId, UUID chainId) {
         jdbc.update(
-                "UPDATE meeting SET trial = CASE WHEN ? THEN 'JUDGED' ELSE coalesce(trial, 'TRIED') END"
-                        + " WHERE pipeline_id = ? AND chain_id = ?",
-                judged,
+                "UPDATE meeting SET trial = 'TRIED' WHERE pipeline_id = ? AND chain_id = ? AND trial IS NULL",
                 pipelineId,
                 chainId.toString());
     }
 
-    /**
-     * Whether a meeting was ever in a trial. Captured again it has a new chain, so its source ID tells, or its title,
-     * as for a comment somebody turned down. An earlier meeting that only shares the title was not in it.
-     */
+    /** CKA has finished judging it. Changes nothing for a meeting that is not in a trial. */
+    public void judged(String pipelineId, UUID chainId) {
+        jdbc.update(
+                "UPDATE meeting SET trial = 'JUDGED' WHERE pipeline_id = ? AND chain_id = ? AND trial IS NOT NULL",
+                pipelineId,
+                chainId.toString());
+    }
+
+    /** Whether a meeting was ever in a trial. */
     public boolean covers(String pipelineId, UUID chainId) {
-        return jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM meeting this JOIN meeting m ON m.pipeline_id = this.pipeline_id
-                        AND (m.source_id = this.source_id OR (m.title = this.title AND m.chain_id < this.chain_id))
-                    WHERE this.pipeline_id = ? AND this.chain_id = ? AND m.trial IS NOT NULL)""", Boolean.class, pipelineId, chainId.toString());
+        return jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM meeting m WHERE m.pipeline_id = ? AND m.chain_id = ? AND " + IN_TRIAL
+                        + ")",
+                Boolean.class,
+                pipelineId,
+                chainId.toString());
     }
 
     /**
@@ -115,7 +128,7 @@ public class TrialStore {
     /** @param withoutAsking whether CKA would have done it by itself, and not proposed it to a person */
     public record Finding(String workItemId, ActionType type, boolean withoutAsking, double confidence) {}
 
-    /** Newest first. One captured twice is here once, or its second blank list could be filled in after seeing the first. */
+    /** Newest first. One captured twice is here once, unless its source ID changed. */
     public List<Meeting> meetings(String pipelineId) {
         return meetings(pipelineId, "%");
     }
@@ -165,11 +178,7 @@ public class TrialStore {
     /** Without the comment a person asked for by linking a mention, which CKA did not find. */
     private List<Finding> findings(UUID chainId) {
         return jdbc.query(
-                """
-                SELECT a.* FROM action a WHERE a.chain_id = ? AND NOT EXISTS (SELECT 1 FROM unmatched_mention u
-                    WHERE u.chain_id = a.chain_id AND a.type = 'COMMENT' AND u.work_item_id = a.work_item_id
-                        AND u.excerpt = a.excerpt AND u.confidence = a.confidence)
-                ORDER BY a.id""",
+                "SELECT * FROM action WHERE chain_id = ? AND linked = 0 ORDER BY id",
                 (row, n) -> new Finding(
                         row.getString("work_item_id"),
                         ActionType.valueOf(row.getString("type")),

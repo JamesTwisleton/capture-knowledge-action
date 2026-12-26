@@ -35,9 +35,9 @@ export function ListTickets({ meeting, refresh }: { meeting: TrialMeeting; refre
             Which tickets were discussed? Write their numbers, such as 142 151.
             <input type="text" value={text} disabled={none} onChange={(event) => setText(event.target.value)} />
           </label>
-          {!!tickets.length && <p className="small">This will be saved: {tickets.join(', ')}</p>}
+          <p className="small">{tickets.length ? `This will be saved: ${tickets.join(', ')}` : 'Write at least one number, or tick the box below.'}</p>
           <label>
-            <input type="checkbox" checked={none} onChange={(event) => setNone(event.target.checked)} /> No ticket was discussed
+            <input type="checkbox" checked={none} disabled={!!text} onChange={(event) => setNone(event.target.checked)} /> No ticket was discussed
           </label>
         </div>
       )}

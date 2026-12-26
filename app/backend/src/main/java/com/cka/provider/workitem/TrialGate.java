@@ -26,7 +26,7 @@ public class TrialGate implements ClientHttpRequestInterceptor {
     private final TrialStore trial;
 
     /** Changes share it, and switching waits for those on their way. */
-    private final ReadWriteLock onTheirWay = new ReentrantReadWriteLock(true);
+    private final ReadWriteLock onTheirWay = new ReentrantReadWriteLock();
 
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)

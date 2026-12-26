@@ -27,7 +27,7 @@ A server that offers the same tools must keep these rules too:
 - **An assistant may have comments carried out, and nothing else done to a ticket.** Closing one needs a person. The
   server refuses it, because a description does not stop an assistant that a transcript has persuaded.
 - **What people said is marked by its field.** Titles, passages and notes are in fields whose names start with `quoted`.
-- **While trial mode is on, every answer and error says so**, in `trialMode` or beside the error, and no ticket is changed.
+- **While trial mode is on, every tool that runs says so**, in `trialMode` or beside its error, and no ticket is changed.
 - **The key says who is asking**, never an argument.
 - **A tool that acts takes the ID of something CKA has listed**, and at most a ticket number, never words to post.
 - **An answer is an object.** A field with nothing in it is left out, never `null`.

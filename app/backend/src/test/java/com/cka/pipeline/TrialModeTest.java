@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -29,6 +30,7 @@ import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderChecks;
+import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.decision.DecisionProvider;
@@ -339,11 +341,40 @@ class TrialModeTest {
         switchTo(true);
         bus.publish(stored(ChainId.next(), "Drive:2", "Stand-up"));
 
+        assertThat(action(ActionType.COMMENT, "1").inTrial()).isTrue(); // The newer one.
+        assertThat(store.action(PIPELINE, 1).orElseThrow().inTrial()).isFalse();
         assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).isInstanceOf(Refused.class);
         switchTo(false);
         triage.accept(List.of(1L), "Sam");
 
         assertThat(github.comments).containsOnlyKeys("1");
+    }
+
+    @Test
+    @DisplayName("Switched on and off again while a comment is on its way, it still holds that meeting back")
+    void switchedOnAndOffWhilePosting() {
+        // The first comment meets a gate that says on, and whoever asks after that is told off.
+        var flickering = mock(TrialStore.class, delegatesTo(trialStore));
+        doReturn(new TrialStore.Mode(true, true, null, null))
+                .doCallRealMethod()
+                .when(flickering)
+                .mode();
+        var tracker = new GitHubWorkItemProvider(github.url(), "acme/shop", "made-up", new TrialGate(flickering));
+
+        new ActionStage(
+                        _ -> new ProviderSet(null, null, decision, tracker),
+                        new CommentPolicy(true),
+                        thresholds::current,
+                        10,
+                        Duration.ofMinutes(1),
+                        new TriggerPhrase("for the rubber duck"),
+                        bus,
+                        new AuditTrail(audit, bus, Clock.systemUTC()),
+                        new TriageRecorder(store, mock(CapturedItems.class), trialStore, bus))
+                .handleWith(stored(meeting, "Stand-up"), decision);
+
+        assertThat(github.writes()).isEmpty();
+        assertThat(triage.actions(ActionState.PENDING, 9)).hasSize(4).allMatch(TriagedAction::inTrial);
     }
 
     @Test
@@ -470,7 +501,10 @@ class TrialModeTest {
         judgesEveryTicketSure(decision);
 
         retry.press.apply(this);
-        await().untilAsserted(() -> assertThat(triage.actions(null, 100)).hasSize(4));
+        await().untilAsserted(() -> {
+            assertThat(triage.actions(null, 100)).hasSize(4).allMatch(TriagedAction::inTrial);
+            assertThat(trialStore.meetings(PIPELINE)).hasSize(1);
+        });
 
         assertThat(github.writes()).isEmpty();
     }
@@ -751,6 +785,7 @@ class TrialModeTest {
                 .when(decision)
                 .scoreMentions(any(), any());
         hold(meeting, "Stand-up");
+        assertThat(store.unmatched(PIPELINE, 1).getFirst().inTrial()).isTrue();
         triage.link(mention(), "2", "Sam");
         doThrow(new IllegalStateException("down")).when(decision).scoreMentions(any(), any());
         assertThatThrownBy(() -> hold(ChainId.next(), "Refinement")).hasMessageContaining("down");

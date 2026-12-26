@@ -243,9 +243,9 @@ class DemoResetTest {
     void refusesInATrial() {
         needsRepair();
         var note = aNoteFromTheDemo();
-        when(trial.isOn()).thenReturn(true);
+        when(trial.mode()).thenReturn(new TrialStore.Mode(true, true, null, null));
 
-        assertThatThrownBy(this::reset).hasMessageContaining("trial mode is on");
+        assertThatThrownBy(this::reset).hasMessageContaining("Trial mode is on");
 
         assertThat(github.reads).isEmpty();
         assertThat(note).exists();

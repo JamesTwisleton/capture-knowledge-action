@@ -64,9 +64,10 @@ public class DemoReset {
      * @throws IllegalStateException if a check fails, or GitHub does not do what it was asked
      */
     public synchronized void reset(String repository) {
-        if (trial.isOn()) {
+        var mode = trial.mode();
+        if (mode.on()) {
             throw new IllegalStateException(
-                    "Demo reset refused, and nothing was changed: trial mode is on. Switch it off first.");
+                    "Demo reset refused, and nothing was changed. " + mode.why() + ". Switch it off first.");
         }
         // Asked once, because the providers can change while CKA runs: the one checked is the one written to.
         var using = providers.current(PIPELINE_ID);

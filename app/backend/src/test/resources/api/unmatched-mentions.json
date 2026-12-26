@@ -8,6 +8,7 @@
     "foundAt": "2026-12-22T09:42:52Z",
     "state": "OPEN",
     "workItemId": null,
-    "decidedBy": null
+    "decidedBy": null,
+    "inTrial": false
   }
 ]

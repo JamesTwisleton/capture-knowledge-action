@@ -89,12 +89,12 @@ public class ActionStage {
         boolean inTrial;
         try {
             // Before too, or a meeting that fails in a trial could be judged again after it, and be posted about.
-            triage.inTrial(stored, false);
+            triage.inTrial(stored);
             used = choice.apply(providers.current(stored.pipelineId()));
             var judged = judgeInTime(stored, used);
             judged.auditEntries().forEach(Runnable::run);
             verdict = judged.verdict();
-            inTrial = triage.inTrial(stored, true);
+            inTrial = triage.inTrial(stored);
         } catch (RuntimeException e) {
             // The bus sets the event aside, so without this entry the chain would simply stop. Logged
             // first, in case the audit store is what failed.
@@ -114,10 +114,10 @@ public class ActionStage {
             if (triage.turnedDown(stored, action)) {
                 audit.notPostedAgain(stored, action);
                 publish(proposed(stored, action, false), action, unpublished);
-            } else if (inTrial) {
-                publish(proposed(stored, action, true), action, unpublished);
             } else {
-                publish(apply(stored, action, used.workItems()), action, unpublished);
+                var event = inTrial ? proposed(stored, action, true) : apply(stored, action, used.workItems());
+                inTrial |= event instanceof ActionProposed; // Switched on since, so it holds for the rest too.
+                publish(event, action, unpublished);
             }
         }
         if (!unpublished.isEmpty()) {
@@ -126,6 +126,7 @@ public class ActionStage {
             throw new IllegalStateException(
                     unpublished.size() + " of the meeting's results could not be published", unpublished.getFirst());
         }
+        triage.judged(stored);
     }
 
     /** What to do about a meeting: what goes ahead now, highest score first, and what waits for a person. */
@@ -373,8 +374,8 @@ public class ActionStage {
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }
         } catch (TrialGate.HeldBack e) {
-            // Switched on since the meeting was judged.
-            triage.inTrial(stored, true);
+            // Also if it is off again by now, because this comment was held back.
+            triage.joinTrial(stored);
             return proposed(stored, action, true);
         } catch (RuntimeException e) {
             if (Thread.currentThread().isInterrupted()) {

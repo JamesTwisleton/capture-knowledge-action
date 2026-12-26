@@ -71,6 +71,8 @@ export type Action = {
   /** Null when nobody has decided, or when CKA acted by itself. */
   decidedBy: string | null;
   decidedAt: string | null;
+  /** Its meeting was in a trial, so nothing is ever done to the ticket. */
+  inTrial: boolean;
 };
 
 /** A step CKA could not finish for a whole meeting. */
@@ -98,6 +100,8 @@ export type Mention = {
   state: 'OPEN' | 'LINKED' | 'DISMISSED';
   workItemId: string | null;
   decidedBy: string | null;
+  /** As for an action. */
+  inTrial: boolean;
 };
 
 /** Where people's decisions say that a line should sit. */

@@ -55,17 +55,24 @@ public class TriageRecorder {
     /**
      * Whether nothing may be posted about this meeting, because a trial is on or it was in an earlier one. Puts it
      * in the trial that is on.
-     *
-     * @param judged whether CKA has finished judging it
      */
-    public boolean inTrial(KnowledgeStored stored, boolean judged) {
+    public boolean inTrial(KnowledgeStored stored) {
         triage.addMeeting(
                 stored.pipelineId(), stored.chainId(), stored.knowledge().content());
         if (trial.isOn()) {
-            trial.add(stored.pipelineId(), stored.chainId(), judged);
+            joinTrial(stored);
             return true;
         }
         return trial.covers(stored.pipelineId(), stored.chainId());
+    }
+
+    public void joinTrial(KnowledgeStored stored) {
+        trial.add(stored.pipelineId(), stored.chainId());
+    }
+
+    /** Everything CKA found in this meeting has been announced, so a trial can show it. */
+    public void judged(KnowledgeStored stored) {
+        trial.judged(stored.pipelineId(), stored.chainId());
     }
 
     private void record(PipelineEvent event) {

@@ -11,6 +11,7 @@ import java.util.UUID;
  *
  * @param state      OPEN, until a person makes it LINKED or DISMISSED
  * @param workItemId the ticket a person linked it to
+ * @param inTrial    whether its meeting was in a trial (T28), so that linking it posts nothing
  * @param threshold  the mention floor its confidence was compared with
  */
 public record UnmatchedMention(
@@ -23,6 +24,7 @@ public record UnmatchedMention(
         String state,
         String workItemId,
         String decidedBy,
+        boolean inTrial,
         @JsonIgnore Provenance scoredBy,
         @JsonIgnore double threshold) {
 
