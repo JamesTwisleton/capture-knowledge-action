@@ -245,13 +245,13 @@ class ConfigurationControllerTest {
     @DisplayName("An approval that does not mention older recordings leaves them out (T25)")
     void olderIsAskedFor() {
         var asked = mock(ConfigurationProposals.class);
-        for (var body : List.of("{}", "{\"includeOlder\":true}")) {
+        for (var body : List.of("{}", "{\"includeOlder\":200}")) {
             new ConfigurationController(asked)
                     .approve(1, JSON.readValue(body, ConfigurationController.Approval.class), () -> PAT);
         }
         var order = inOrder(asked);
-        order.verify(asked).approve(1, PAT, false);
-        order.verify(asked).approve(1, PAT, true);
+        order.verify(asked).approve(1, PAT, 0);
+        order.verify(asked).approve(1, PAT, 200);
     }
 
     @Test

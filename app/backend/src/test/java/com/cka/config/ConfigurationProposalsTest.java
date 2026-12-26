@@ -126,7 +126,7 @@ class ConfigurationProposalsTest {
     }
 
     private void approved() {
-        proposals.approve(proposed("new"), "Sam", false);
+        proposals.approve(proposed("new"), "Sam", 0);
         waiting.remove().run();
     }
 
@@ -148,7 +148,7 @@ class ConfigurationProposalsTest {
         assertThat(proposals.olderRecordings(id)).isEqualTo(2);
         verify(captured, never()).skip(any());
 
-        proposals.approve(id, "Sam", false);
+        proposals.approve(id, "Sam", 0);
         waiting.remove().run();
         verify(captured).skip(Map.of("drive:Retro", "Retro", "drive:Planning", "Planning"));
         verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were skipped"));
@@ -156,11 +156,24 @@ class ConfigurationProposalsTest {
 
         Mockito.clearInvocations(captured);
         anotherFolder("Retro", "Planning");
-        proposals.approve(proposed("newer"), "Sam", true);
+        proposals.approve(proposed("newer"), "Sam", 2);
         waiting.remove().run();
         verify(captured).include(Set.of("drive:Retro", "drive:Planning"));
         verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were included"));
         verify(captured, never()).skip(any());
+    }
+
+    @Test
+    @DisplayName("If more older recordings are there than the person was shown, CKA does not switch")
+    void moreThanWereShown() {
+        anotherFolder("Retro", "Planning", "Demo");
+        proposals.approve(proposed("new"), "Sam", 2);
+        waiting.remove().run();
+
+        assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
+        assertThat(proposals.find(1).reason())
+                .isEqualTo("The folder holds 3 older recordings now, and 2 were approved");
+        verify(pipeline, never()).use(any(), any(), any());
     }
 
     @Test
@@ -188,7 +201,7 @@ class ConfigurationProposalsTest {
     @DisplayName("A folder that stays the same is not listed, and nothing in it is skipped")
     void theSameFolder() {
         assertThat(proposals.olderRecordings(proposed("new"))).isZero();
-        proposals.approve(1, "Sam", false);
+        proposals.approve(1, "Sam", 0);
         waiting.remove().run();
 
         assertThat(proposals.find(1).state()).isEqualTo(State.SWITCHED);
@@ -243,7 +256,7 @@ class ConfigurationProposalsTest {
                 .isLessThan(Duration.ofSeconds(4));
         assertThat(proposals.find(1).reason())
                 .isEqualTo("decision: No answer in 2 seconds. workitem: No answer in 2 seconds");
-        assertThat(proposals.approve(proposed("other"), "Sam", false).state()).isEqualTo(State.CHECKING);
+        assertThat(proposals.approve(proposed("other"), "Sam", 0).state()).isEqualTo(State.CHECKING);
         never.countDown();
     }
 
@@ -252,13 +265,12 @@ class ConfigurationProposalsTest {
     void oneAtATime() {
         var first = proposed("new");
         var second = proposed("other");
-        proposals.approve(first, "Sam", false);
+        proposals.approve(first, "Sam", 0);
 
-        assertThatThrownBy(() -> proposals.approve(second, "Sam", false))
+        assertThatThrownBy(() -> proposals.approve(second, "Sam", 0))
                 .isInstanceOf(Refused.class)
                 .hasMessageContaining("CKA is checking another proposal");
-        assertThatThrownBy(() -> proposals.approve(first, "Sam", false))
-                .hasMessageContaining("checking this one already");
+        assertThatThrownBy(() -> proposals.approve(first, "Sam", 0)).hasMessageContaining("checking this one already");
         assertThatThrownBy(() -> proposals.discard(first, Decider.human("Sam")))
                 .hasMessageContaining("CKA is checking this one");
         assertThat(waiting).hasSize(1);
@@ -304,14 +316,14 @@ class ConfigurationProposalsTest {
         var first = proposed("new");
         var second = proposed("other");
         when(tracker.checkHealth()).thenReturn(ProviderHealth.down("away"));
-        proposals.approve(first, "Sam", false);
+        proposals.approve(first, "Sam", 0);
         var endOfFirst = waiting.remove();
         // The page sees that the first failed, and somebody approves the second at once.
         jdbc.update("UPDATE configuration_proposal SET state = 'FAILED' WHERE id = ?", first);
-        proposals.approve(second, "Sam", false);
+        proposals.approve(second, "Sam", 0);
         endOfFirst.run();
 
-        assertThatThrownBy(() -> proposals.approve(first, "Sam", false)).hasMessageContaining("checking another");
+        assertThatThrownBy(() -> proposals.approve(first, "Sam", 0)).hasMessageContaining("checking another");
         assertThat(proposals.find(second).state()).isEqualTo(State.CHECKING);
     }
 
@@ -333,7 +345,7 @@ class ConfigurationProposalsTest {
     @Test
     @DisplayName("If the demo is reset during the check, nothing is switched to")
     void aReset() {
-        proposals.approve(proposed("new"), "Sam", false);
+        proposals.approve(proposed("new"), "Sam", 0);
         jdbc.update("DELETE FROM configuration_proposal");
         waiting.remove().run();
 
@@ -343,7 +355,7 @@ class ConfigurationProposalsTest {
     @Test
     @DisplayName("One that was being checked when CKA stopped has failed, and can be approved again")
     void stoppedWhileChecking() {
-        proposals.approve(proposed("new"), "Sam", false);
+        proposals.approve(proposed("new"), "Sam", 0);
         proposed("other");
 
         proposals.failInterrupted();
@@ -352,7 +364,7 @@ class ConfigurationProposalsTest {
                 .extracting(ConfigurationProposals.Proposal::state)
                 .containsExactly(State.PROPOSED, State.FAILED);
         assertThat(proposals.find(1).reason()).isEqualTo("CKA was cut off while it was checking");
-        assertThat(proposals.approve(1, "Sam", false).reason()).isNull();
+        assertThat(proposals.approve(1, "Sam", 0).reason()).isNull();
     }
 
     @Test
@@ -360,7 +372,7 @@ class ConfigurationProposalsTest {
     void unrecordedOrEdited() {
         var id = proposed("new");
 
-        assertThatThrownBy(() -> proposals(null, Duration.ofSeconds(1)).approve(id, "Sam", false))
+        assertThatThrownBy(() -> proposals(null, Duration.ofSeconds(1)).approve(id, "Sam", 0))
                 .hasMessageContaining("CKA keeps no audit trail");
         assertThatThrownBy(() -> jdbc.update("UPDATE configuration_proposal SET changes = '{}'"))
                 .hasStackTraceContaining("never edited");

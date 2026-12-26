@@ -9,6 +9,7 @@ const PAGES: { href: string; label: string; needs?: string }[] = [
   { href: '/', label: 'Status' },
   { href: '/triage', label: 'Triage' },
   { href: '/prompts', label: 'Prompts', needs: 'GET /api/prompts' },
+  { href: '/settings', label: 'Settings', needs: 'GET /api/configuration' },
 ];
 
 export function Nav() {

@@ -251,9 +251,10 @@ public class ConfigurationProposals {
      * failed can be approved again, once whatever was wrong has been put right.
      *
      * @param person       never an assistant: this is the one step it must not take
-     * @param includeOlder whether to capture what is in a new folder already, which costs a summary each
+     * @param includeOlder how many recordings that are in a new folder already may be captured, at a summary each. 0
+     *                     skips them all
      */
-    public synchronized Proposal approve(long id, String person, boolean includeOlder) {
+    public synchronized Proposal approve(long id, String person, int includeOlder) {
         if (audit == null) {
             throw new Refused(Why.NOT_CONFIGURED, "CKA keeps no audit trail, so it cannot record who approved this");
         }
@@ -354,7 +355,7 @@ public class ConfigurationProposals {
         return pipeline.build(with(versions.newest(ID).orElseThrow().settings(), changes));
     }
 
-    private void checkAndSwitch(Proposal proposal, String person, boolean includeOlder) {
+    private void checkAndSwitch(Proposal proposal, String person, int includeOlder) {
         try {
             var next = withChangesOf(proposal);
             var problems = problems(next);
@@ -370,6 +371,13 @@ public class ConfigurationProposals {
                 fail(proposal.id(), "capture: " + e.getMessage());
                 return;
             }
+            if (includeOlder > 0 && older.size() > includeOlder) {
+                fail(
+                        proposal.id(),
+                        "The folder holds " + older.size() + " older recordings now, and " + includeOlder
+                                + " were approved");
+                return;
+            }
             pipeline.use(
                     next,
                     person,
@@ -381,7 +389,7 @@ public class ConfigurationProposals {
                         if (saved == 0) { // The demo was reset meanwhile.
                             throw new IllegalStateException("There is no such proposal any more");
                         }
-                        if (includeOlder) {
+                        if (includeOlder > 0) {
                             captured.include(older.keySet());
                         } else {
                             captured.skip(older);
@@ -394,7 +402,7 @@ public class ConfigurationProposals {
                                 older.isEmpty()
                                         ? ""
                                         : older.size() + " older recordings were "
-                                                + (includeOlder ? "included" : "skipped"));
+                                                + (includeOlder > 0 ? "included" : "skipped"));
                     }));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // CKA is stopping. The next start says so.

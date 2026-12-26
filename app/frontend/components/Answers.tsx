@@ -19,8 +19,11 @@ export type Choice = {
   disabled?: boolean;
 };
 
-/** What a reply means, in words. The buttons stay away, unless it failed again or CKA is still at it. */
-export type Said = { text: string; buttons?: 'now' | 'when the list is read' };
+/**
+ * What a reply means, in words. The buttons stay away, unless it failed again or CKA is still at it.
+ * `ifItFails` is said once CKA was at it and the thing still waits.
+ */
+export type Said = { text: string; buttons?: 'now' | 'when the list is read'; ifItFails?: string };
 
 /** What a person can do about one thing, what each choice costs, and then what became of it. */
 export function Answers<T>({
@@ -55,7 +58,7 @@ export function Answers<T>({
 
   // The list is newer than "trying again". If the thing still waits after that, it failed again.
   useEffect(() => {
-    setSaid((said) => (said?.buttons === 'when the list is read' ? { text: FAILED_AGAIN, buttons: 'now' } : said));
+    setSaid((said) => (said?.buttons === 'when the list is read' ? { text: said.ifItFails ?? FAILED_AGAIN, buttons: 'now' } : said));
   }, [thing]);
   useEffect(() => {
     if (became) setProblem(undefined);

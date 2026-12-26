@@ -119,6 +119,36 @@ export type Ticket = { id: string; title: string; url: string | null };
 
 export type Trust = { type: Action['type']; windowDays: number; accepted: number; rejected: number };
 
+export type Setting = {
+  name: string;
+  /** Null for a secret. */
+  value: string | null;
+  secret: boolean;
+  isSet: boolean;
+  canBeProposed: boolean;
+  /** What it can be, or null if it is not a choice. */
+  choices: string[] | null;
+};
+
+/** The settings in use. */
+export type Configuration = { version: number; since: string; approvedBy: string; settings: Setting[] };
+
+/** Other settings that somebody proposed. */
+export type SettingsProposal = {
+  id: number;
+  /** SWITCHED means that CKA went over to it, and perhaps to another since. */
+  state: 'PROPOSED' | 'CHECKING' | 'SWITCHED' | 'FAILED' | 'DISCARDED';
+  changes: { setting: string; from: string | null; to: string }[];
+  /** The settings in use have changed since, so it can no longer be approved. */
+  outOfDate: boolean;
+  proposedBy: string;
+  proposedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  /** Why it failed. */
+  reason: string | null;
+};
+
 /** Who is signed in. */
 export type Me = {
   name: string;
