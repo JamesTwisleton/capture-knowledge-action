@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Section } from '../../components/Section';
 import { type Meeting, type Prompt, useMay, usePolled } from '../../lib/api';
+import { useDraft } from './draft';
 import { Editor } from './editor';
 
 /** For a meeting whose name has no prompt of its own. */
@@ -42,10 +43,14 @@ function Prompts({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
 function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => void }) {
   const [now, ...older] = versions;
   const { contentType, version, instructions } = now;
-  const [startFrom, setStartFrom] = useState<Prompt>();
   const [saved, setSaved] = useState<number>();
   const status = useRef<HTMLParagraphElement>(null);
   const mayEdit = useMay()('POST /api/prompts');
+  const draft = useDraft(contentType);
+  const [startFrom, setStartFrom] = useState(() => {
+    const kept = draft.read();
+    return mayEdit && kept && kept.text !== instructions ? now : undefined; // It was saved if they are the same.
+  });
 
   const edit = (from: Prompt) => {
     setStartFrom(from);
@@ -106,8 +111,9 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
 }
 
 function NewPrompt({ all, refresh }: { all: Prompt[]; refresh: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
+  const draft = useDraft('');
+  const [open, setOpen] = useState(() => !!draft.read());
+  const [name, setName] = useState(() => draft.read()?.contentType ?? '');
   const [saved, setSaved] = useState<{ type: string; version: number }>();
   const status = useRef<HTMLParagraphElement>(null);
   const may = useMay();

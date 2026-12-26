@@ -7,6 +7,7 @@ import static org.springframework.security.authorization.AuthorityAuthorizationM
 import static org.springframework.security.authorization.AuthorizationManagers.anyOf;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -35,9 +37,10 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AuthorizationManagerWebInvocationPrivilegeEvaluator.HttpServletRequestTransformer;
 import org.springframework.security.web.access.PathPatternRequestTransformer;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -51,11 +54,14 @@ class SecurityConfiguration {
 
     private final boolean localAccount;
     private final boolean identityProvider;
+    private final SignInLimits limits;
 
     SecurityConfiguration(
             @Value("${cka.access.local-password}") String localPassword,
             ObjectProvider<ClientRegistrationRepository> identityProviders,
-            Environment environment) {
+            Environment environment,
+            SignInLimits limits) {
+        this.limits = limits;
         localAccount = !localPassword.isBlank();
         identityProvider = identityProviders.getIfAvailable() != null;
         if (environment.acceptsProfiles(Profiles.of("production")) && (localAccount || !identityProvider)) {
@@ -134,7 +140,26 @@ class SecurityConfiguration {
         // 401 rather than a redirect to the sign-in page, which fetch() would follow. Registered as
         // a default: authenticationEntryPoint() would switch Spring's sign-in page off.
         http.exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
-                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), AnyRequestMatcher.INSTANCE));
+                (request, response, refused) -> {
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    var why = SignInLimits.whyEnded(request.getSession(false));
+                    if (why != null) {
+                        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                        response.getWriter().write("{\"endedBecause\":\"" + why + "\"}");
+                    }
+                },
+                AnyRequestMatcher.INSTANCE));
+        // Before the session is read, so that one whose time is up signs nobody in.
+        http.addFilterBefore(
+                (request, response, chain) -> {
+                    var asked = (HttpServletRequest) request;
+                    var session = asked.getSession(false);
+                    if (session != null) {
+                        limits.check(session, asked.getHeader(SignInLimits.PERSON_ACTIVE) != null);
+                    }
+                    chain.doFilter(request, response);
+                },
+                SecurityContextHolderFilter.class);
         // Signing in always returns to the front end, so there is no request to remember.
         http.requestCache(RequestCacheConfigurer::disable);
         http.cors(Customizer.withDefaults());
@@ -142,10 +167,10 @@ class SecurityConfiguration {
                 logout.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
 
         if (localAccount) {
-            http.formLogin(form -> form.defaultSuccessUrl(frontEnd, true));
+            http.formLogin(form -> form.successHandler(startAt(frontEnd)));
         }
         if (identityProvider) {
-            http.oauth2Login(login -> login.defaultSuccessUrl(frontEnd, true)
+            http.oauth2Login(login -> login.successHandler(startAt(frontEnd))
                     .withObjectPostProcessor(new LogWhySignInFailed())
                     .userInfoEndpoint(userInfo -> userInfo.oidcUserService(new VerifiedEmailUserService(access))
                             // Used when the "openid" scope is missing, where nothing verifies an address.
@@ -157,6 +182,14 @@ class SecurityConfiguration {
                             })));
         }
         return http.build();
+    }
+
+    /** Every way of signing in must end here, or the session has no limits and its first request fails. */
+    private AuthenticationSuccessHandler startAt(String frontEnd) {
+        return (request, response, person) -> {
+            limits.start(request.getSession());
+            response.sendRedirect(frontEnd);
+        };
     }
 
     /**
@@ -215,7 +248,7 @@ class SecurityConfiguration {
         var frontEndOnly = new CorsConfiguration();
         frontEndOnly.setAllowedOrigins(List.of(frontEnd));
         frontEndOnly.setAllowedMethods(List.of("GET", "POST", "PUT"));
-        frontEndOnly.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN"));
+        frontEndOnly.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN", SignInLimits.PERSON_ACTIVE));
         frontEndOnly.setAllowCredentials(true);
         var everywhere = new UrlBasedCorsConfigurationSource();
         everywhere.registerCorsConfiguration("/**", frontEndOnly);

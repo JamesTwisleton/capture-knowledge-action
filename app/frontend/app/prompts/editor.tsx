@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NoAccess, type Prompt, request } from '../../lib/api';
+import { useDraft } from './draft';
 
 /** Saves a new version of one prompt. Nothing is ever replaced, so there is nothing to be undone. */
 export function Editor({
@@ -17,8 +18,18 @@ export function Editor({
   /** Given the version that was saved, or nothing if it was given up. */
   onClose: (saved?: number) => void;
 }) {
-  const [text, setText] = useState(start?.instructions ?? '');
-  const [based] = useState(now?.version);
+  const draft = useDraft(start ? contentType : '');
+  const [kept] = useState(draft.read);
+  const [text, setText] = useState(kept?.text ?? start?.instructions ?? '');
+  const [based] = useState(kept ? kept.based : now?.version);
+  useEffect(() => {
+    if (text !== (start?.instructions ?? '') || (!start && contentType)) draft.keep({ contentType, based, text });
+    else draft.drop();
+  }, [text, contentType]);
+  const close = (saved?: number) => {
+    draft.drop();
+    onClose(saved);
+  };
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -36,7 +47,7 @@ export function Editor({
     setProblem(undefined);
     try {
       const { version } = await request<Prompt>('/api/prompts', { contentType, instructions: text });
-      onClose(version);
+      close(version);
     } catch (e) {
       const unsure = e instanceof NoAccess ? '' : ' If it was saved after all, this will say so soon.';
       setProblem(`Saving failed. ${(e as Error).message.replace(/\.?$/, '.')}${unsure}`);
@@ -44,13 +55,14 @@ export function Editor({
     }
   };
   const giveUp = () => {
-    if (same || text === (start?.instructions ?? '') || confirm('Throw away what you wrote?')) onClose();
+    if (same || text === (start?.instructions ?? '') || confirm('Throw away what you wrote?')) close();
   };
 
   return (
     <div className="field">
       <label htmlFor={id}>What to tell the AI model</label>
       <textarea id={id} ref={field} rows={14} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}means`} />
+      {kept && !same && <p>This is what you were writing. It is not saved yet.</p>}
       <p id={`${id}means`} className="muted small">
         Sent to the AI model with the transcript of each meeting that uses it, so a long one costs a little more every time.
         Saving counts from the next summary. It changes no note that is already written, and keeps every earlier version.

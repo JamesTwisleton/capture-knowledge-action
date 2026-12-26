@@ -22,7 +22,7 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
-| `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
+| `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed. `secondsLeft` is until they are signed out if they do nothing, by the limit in `endsBecause`: `IDLE` or `LONGEST` | T26 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 
 - **The files tell one story**: two meetings, and seven actions in every state but two.
@@ -60,8 +60,10 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
   and the name, here and in the chain.
   A pending *comment* whose `confidence` is at or above its `threshold` was held back: its meeting had
   used up its automatic comments, or somebody had turned that comment down before. A close always waits, however high its score.
-- **Signed out, a read is an empty 401.** Without the role, or for any change when signed out, it is a 403 with
-  Boot's own JSON.
+- **Send `X-Person-Active: true` when somebody has touched the page since the last request.** Without it a sign-in
+  ends after 30 minutes.
+- **Signed out, a read is a 401**, empty, or `{"endedBecause":"IDLE"}` or `"LONGEST"` when a time limit did it. Without
+  the role it is a 403 with Boot's own JSON. A change is that too when signed out, or a 401 after a time limit.
 - **`may` in `me.json` lists each request this person would not be refused**, as `METHOD /path`. Show a button if its
   request is there, and do not work it out from `role`.
 - **An error has the body in `not-found.json` when CKA refuses the request**: any other 4xx, or a 502 or 503 with a reason. A 500 is

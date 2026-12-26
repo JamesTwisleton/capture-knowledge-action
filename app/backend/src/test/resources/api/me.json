@@ -30,5 +30,7 @@
     "POST /api/unmatched-mentions/{id}/link",
     "PUT /api/thresholds"
   ],
-  "csrfToken": "example-token"
+  "csrfToken": "example-token",
+  "secondsLeft": 1800,
+  "endsBecause": "IDLE"
 }

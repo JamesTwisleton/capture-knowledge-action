@@ -9,6 +9,7 @@ work; this package configures it.
 | `AssistantKeyConfiguration` | The key an assistant needs for `/mcp` (T18), and what refuses to start |
 | `MetricsKey` | The key Prometheus sends for `/actuator/prometheus`, and nothing else (T27) |
 | `VerifiedEmailUserService` | Turns an identity provider's answer into a person named by their verified email address |
+| `SignInLimits` | When a sign-in ends: 30 minutes without a person, or 12 hours |
 | `AccessLists` | Which address has which role, from `cka.access.*` |
 | `Role` | Viewer, approver, administrator. Each includes the ones before it |
 
@@ -33,6 +34,8 @@ request. The provider's display name is not used, because people can edit it.
   sign-in page off, the second its error message.
 - **Roles are read at sign-in**, so a change needs a restart. Sessions are deliberately not kept across
   one, although DevTools would keep them.
+- **Do not use `server.servlet.session.timeout`.** Tomcat counts every request, and an open page sends one every 3
+  seconds. `SignInLimits` counts only requests with `X-Person-Active`, which the page adds when somebody touches it.
 - **There are two `SecurityFilterChain`s**, so the key opens only `/mcp` and signing in does not. Another is
   another list, which could open anything: `EveryEndpointTest` names both, and fails on a third.
 - **`mcp-security` reads keys loosely.** Version 0.1.15 accepts a key with `.anything` after it

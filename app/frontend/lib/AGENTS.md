@@ -8,6 +8,8 @@ Pages ask through `api.ts` and never call `fetch` themselves, so what every call
   somebody else has signed in since the page last asked, because it would carry their name. When
   somebody else is here, or nobody, `ForOnePerson` in `app/sign-in.tsx` starts the page again, so that nothing the last
   person was reading stays.
+- **The back end signs out somebody who does nothing for 30 minutes**, and pages ask by themselves, so a call says
+  `X-Person-Active` when somebody has touched the page since the last one. `useEnded()` is why somebody was signed out.
 - `useMe()` is who is signed in, learnt from `/api/me` before the first answer is given to a page. `useMay()` says
   whether the back end would let them make a request, such as `POST /api/actions/{id}/retry`.
 - `request(path, body)` sends a change, as a POST unless told otherwise. What it throws has a message to show: the back end's own `detail`

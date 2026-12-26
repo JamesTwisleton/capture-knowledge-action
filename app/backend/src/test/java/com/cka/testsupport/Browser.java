@@ -95,7 +95,11 @@ public class Browser {
     }
 
     public Browser signIn(String username, String password) {
-        openSignInPage();
+        return openSignInPage().submitSignIn(username, password);
+    }
+
+    /** From the sign-in page that is open already. */
+    public Browser submitSignIn(String username, String password) {
         var form = "username=" + encoded(username) + "&password=" + encoded(password) + "&_csrf=" + encoded(csrfToken);
         follow(send(HttpRequest.newBuilder(backend.resolve("/login"))
                 .header("Content-Type", "application/x-www-form-urlencoded")

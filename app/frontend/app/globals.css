@@ -63,6 +63,13 @@ a { color: var(--blue); }
 }
 /* Its own row, so that a long address does not squeeze the rest. */
 .who { display: flex; gap: 4px 12px; align-items: center; flex-basis: 100%; justify-content: flex-end; color: var(--ink-2); font-size: 13px; }
+/* Their name, or the warning in its place: as tall as the button beside it at most, on a phone too, or the page moves. */
+.who span { line-height: 1.1; }
+.who .btn { white-space: nowrap; }
+.who .ending { flex: 1; color: var(--warning); }
+.who a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+/* Leaves the warning room for its longest word where letters are wide. */
+@media (max-width: 400px) { .who { column-gap: 8px; } .who .btn { padding-inline: 8px; } }
 .connection::before { content: "● "; }
 
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }

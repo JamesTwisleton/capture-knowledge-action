@@ -36,7 +36,7 @@ createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, 'http://mock');
   // As the real one does, it lets only the front end's address read its answers.
   response.setHeader('Access-Control-Allow-Origin', process.env.FRONT_END ?? 'http://localhost:3100');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN');
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-TOKEN, X-Person-Active');
   response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT');
   response.setHeader('Access-Control-Allow-Credentials', 'true');
   if (request.method === 'OPTIONS') return response.writeHead(204).end();
