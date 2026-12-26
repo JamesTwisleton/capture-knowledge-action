@@ -19,6 +19,7 @@ import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.triage.TriageStore;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -87,7 +88,8 @@ public class PipelineConfiguration {
             FailedSteps failedSteps,
             ObjectProvider<OtherQuestionProvider> other,
             ObjectProvider<FailedQueueReader> failedQueue,
-            ObjectProvider<EventBus> eventBus) {
+            ObjectProvider<EventBus> eventBus,
+            ObjectProvider<ObservationRegistry> observations) {
         return ready -> {
             var realBus = eventBus.getIfAvailable();
             if (realBus == null) {
@@ -96,7 +98,9 @@ public class PipelineConfiguration {
                 log.info("No pipeline stages started: no event bus (cka.provider.eventbus)");
                 return;
             }
-            var bus = failedSteps.remembering(realBus);
+            // Around the other, so that a retried step is timed. What a retry only has to hand on is not counted.
+            var bus = new MeasuredEventBus(
+                    failedSteps.remembering(realBus), observations.getIfAvailable(() -> ObservationRegistry.NOOP));
             // Before every stage, so that it is listening when they publish.
             var auditing = auditStore.getIfAvailable();
             var audit = auditing == null ? null : new AuditTrail(auditing, bus, clock);
@@ -191,7 +195,7 @@ public class PipelineConfiguration {
             AuditTrail audit,
             TriageRecorder triage,
             SqlThresholds thresholds,
-            EventBus bus,
+            MeasuredEventBus bus,
             FailedSteps failedSteps,
             ObjectProvider<OtherQuestionProvider> other) {
         other.ifAvailable(questions -> failedSteps.useInstead(questions.find(using.settings())));
@@ -214,7 +218,7 @@ public class PipelineConfiguration {
         }
         var stage = new ActionStage(providers, thresholds::current, JUDGING_LIMIT, bus, audit, triage);
         stage.start();
-        failedSteps.judgeWith(stage::handleWith);
+        failedSteps.judgeWith((stored, decision) -> bus.measure("action", () -> stage.handleWith(stored, decision)));
         listening.add("Action");
         log.info("Action stage listening");
         if (!MeetingRules.from(using.settings()).triggerPhrase().isSet()) {

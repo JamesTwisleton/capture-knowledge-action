@@ -4,6 +4,7 @@ import { Age } from '../components/Age';
 import { MeetingList } from '../components/MeetingList';
 import { Section } from '../components/Section';
 import { type FailedStep, type Status, type UnstoredCapture, usePolled } from '../lib/api';
+import { DemoReset } from './demo-reset';
 import { FailedSteps } from './failed-steps';
 import { Providers } from './providers';
 import { StuckMeetings } from './stuck-meetings';
@@ -44,6 +45,14 @@ export default function StatusPage() {
       <Section title="Connections" polled={status}>
         {({ providers }) => <Providers providers={providers} />}
       </Section>
+
+      {/* Above the meetings: they come back after a reset, and would push what it says off the screen. */}
+      {status.data?.demo && (
+        <section aria-label="Demo">
+          <h2>Demo</h2>
+          <DemoReset />
+        </section>
+      )}
 
       <MeetingList />
     </>

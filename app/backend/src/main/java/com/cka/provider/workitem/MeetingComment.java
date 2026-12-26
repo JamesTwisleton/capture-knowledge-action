@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What CKA says on a work item that a meeting discussed. Each tracker has its own way of writing
@@ -23,4 +24,4 @@ public record MeetingComment(
         @NonNull String meeting,
         @NonNull Instant capturedAt,
         @NonNull String pageLocation,
-        String excerpt) {}
+        @Nullable String excerpt) {}

@@ -435,6 +435,8 @@ MCP compatibility itself is a **specification/methodology**, published in the re
 
 ## T22. Meeting script for the recording that gets parsed
 
+**Status:** the script is **written**, see [`meeting-script.md`](meeting-script.md), with its 40 issues in `app/backend/src/main/resources/demo/issues.json`. Still to do: seed them (T19), then read it on a call.
+
 **Goal:** a script for the Google Meet call that becomes the MVP's *input* — the conversation the pipeline actually reads. Distinct from T21, which scripts the screen recording of the demo. This one scripts the meeting inside it.
 
 **Why it needs writing rather than improvising:** the demo has to exercise four different outcomes of mention detection, one of which is a deliberate mistake. A meeting recorded off the cuff will not reliably produce a low-confidence mention or a misclassification, and re-recording a call with several people in it to get them is expensive. The dialogue is test input, so it gets designed like test input.
