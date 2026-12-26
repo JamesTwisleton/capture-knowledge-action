@@ -126,6 +126,14 @@ class JiraWorkItemProviderTest extends WorkItemContract {
         assertThat(tracker("99999999-2222-3333-4444-555555555555", "CKA")).isNotEqualTo(provider.tracker());
     }
 
+    @Test
+    @DisplayName("Another close status is the same tracker, so a close that failed can be tried again")
+    void theCloseStatusIsNotTheTracker() {
+        var corrected = new JiraWorkItemProvider(jira.url(), FakeJira.CLOUD, "CKA", "Shipped", FakeJira.EMAIL, TOKEN);
+
+        assertThat(corrected.tracker()).isEqualTo(provider.tracker());
+    }
+
     private String tracker(String site, String project) {
         return new JiraWorkItemProvider(jira.url(), site, project, "Done", FakeJira.EMAIL, TOKEN).tracker();
     }

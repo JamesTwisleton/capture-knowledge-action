@@ -203,7 +203,7 @@ public class JiraWorkItemProvider implements WorkItemProvider {
                                             .map(move -> "\"" + move.to().name() + "\"")
                                             .distinct()
                                             .collect(Collectors.joining(", ")))
-                            + ". Close it in Jira and dismiss this: a new setting is only for later tickets");
+                            + ". Correct the setting and try again, or close it in Jira and dismiss this");
         }
         return there.stream()
                 .filter(move -> move.missing().isEmpty())
