@@ -307,12 +307,16 @@ class TrialModeTest {
         assertThat(triage.actions(null, 100))
                 .extracting(TriagedAction::state)
                 .containsExactly(ActionState.PENDING, ActionState.PENDING, ActionState.PENDING, ActionState.PENDING);
-        assertThat(details()).contains("Proposed COMMENT on 1, which it would have done by itself but for the trial");
+        assertThat(details()).contains("Proposed COMMENT on 1, and did not do it by itself. Trial mode is on");
         // A close always waits for a person, so the trial changed nothing about it.
         assertThat(details()).contains("Proposed CLOSE on 3");
     }
 
     private List<String> details() {
+        return details(meeting);
+    }
+
+    private List<String> details(UUID meeting) {
         return audit.chain(meeting).stream().map(entry -> entry.detail()).toList();
     }
 
@@ -356,22 +360,12 @@ class TrialModeTest {
         // The first comment meets a gate that says on, and whoever asks after that is told off.
         var flickering = mock(TrialStore.class, delegatesTo(trialStore));
         doReturn(new TrialStore.Mode(true, true, null, null))
-                .doCallRealMethod()
+                .doReturn(new TrialStore.Mode(false, true, null, null))
                 .when(flickering)
                 .mode();
         var tracker = new GitHubWorkItemProvider(github.url(), "acme/shop", "made-up", new TrialGate(flickering));
 
-        new ActionStage(
-                        _ -> new ProviderSet(null, null, decision, tracker),
-                        new CommentPolicy(true),
-                        thresholds::current,
-                        10,
-                        Duration.ofMinutes(1),
-                        new TriggerPhrase("for the rubber duck"),
-                        bus,
-                        new AuditTrail(audit, bus, Clock.systemUTC()),
-                        new TriageRecorder(store, mock(CapturedItems.class), trialStore, bus))
-                .handleWith(stored(meeting, "Stand-up"), decision);
+        judge(tracker);
 
         assertThat(github.writes()).isEmpty();
         assertThat(triage.actions(ActionState.PENDING, 9)).hasSize(4).allMatch(TriagedAction::inTrial);
@@ -401,6 +395,21 @@ class TrialModeTest {
                         tuple(ActionType.COMMENT, true),
                         tuple(ActionType.COMMENT, true),
                         tuple(ActionType.CLOSE, false));
+    }
+
+    /** Judges a meeting with this tracker in place of the one CKA was started with. */
+    private void judge(GitHubWorkItemProvider tracker) {
+        new ActionStage(
+                        _ -> new ProviderSet(null, null, decision, tracker),
+                        new CommentPolicy(true),
+                        thresholds::current,
+                        10,
+                        Duration.ofMinutes(1),
+                        new TriggerPhrase("for the rubber duck"),
+                        bus,
+                        new AuditTrail(audit, bus, Clock.systemUTC()),
+                        new TriageRecorder(store, mock(CapturedItems.class), trialStore, bus))
+                .handleWith(stored(meeting, "Stand-up"), decision);
     }
 
     /** Each way a person or an assistant can have something done to a ticket. */
@@ -629,7 +638,11 @@ class TrialModeTest {
         store.addAction(PIPELINE, meeting, comment("1"), ActionState.PENDING, null);
         jdbc.update("DELETE FROM trial_mode");
 
-        hold(ChainId.next(), "Refinement");
+        var another = ChainId.next();
+        hold(another, "Refinement");
+        assertThat(details(another))
+                .contains(
+                        "Proposed COMMENT on 2, and did not do it by itself. CKA cannot tell whether trial mode is on");
         assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).isInstanceOf(Refused.class);
         var tracker = (GitHubWorkItemProvider) providers.current(PIPELINE).workItems();
         assertThatThrownBy(() -> tracker.close("1", false))
@@ -649,7 +662,7 @@ class TrialModeTest {
     }
 
     @Test
-    @DisplayName("If the database cannot be read, nothing is sent, and the failure says why")
+    @DisplayName("If it cannot be read, nothing is sent, the failure says why, and the meeting is not in a trial")
     void theSwitchCannotBeRead() {
         var unreadable = mock(TrialStore.class);
         when(unreadable.mode()).thenThrow(new DataAccessResourceFailureException("disk I/O error"));
@@ -658,6 +671,11 @@ class TrialModeTest {
         assertThatThrownBy(() -> tracker.close("1", false))
                 .hasMessage("CKA cannot tell whether trial mode is on, so nothing was sent to the ticket")
                 .hasRootCauseMessage("disk I/O error");
+        judge(tracker);
+        assertThat(triage.actions(ActionState.FAILED, 9)).hasSize(3).allSatisfy(failed -> {
+            assertThat(failed.inTrial()).isFalse();
+            assertThat(failed.error()).startsWith("CKA cannot tell whether trial mode is on");
+        });
         assertThat(github.writes()).isEmpty();
     }
 
@@ -673,13 +691,13 @@ class TrialModeTest {
         assertThat(JSON.readTree(on.body()).at("/mode/changedBy").asString()).isEqualTo("local");
         assertThat(JSON.readTree(browser.get("/api/me").body())
                         .path("trialMode")
-                        .asBoolean())
-                .isTrue();
+                        .asString())
+                .isEqualTo("Trial mode is on");
         browser.change("PUT", "/api/trial", "{\"on\":false}");
         assertThat(JSON.readTree(browser.get("/api/me").body())
                         .path("trialMode")
-                        .asBoolean())
-                .isFalse();
+                        .isNull())
+                .isTrue();
         assertThat(browser.change("PUT", "/api/trial", "{}").statusCode()).isEqualTo(400);
         assertThat(jdbc.queryForList(
                         "SELECT detail || ' by ' || decider_name FROM audit_entry ORDER BY id", String.class))
@@ -787,6 +805,7 @@ class TrialModeTest {
         hold(meeting, "Stand-up");
         assertThat(store.unmatched(PIPELINE, 1).getFirst().inTrial()).isTrue();
         triage.link(mention(), "2", "Sam");
+        assertThat(details()).contains("Did not carry out COMMENT on 2, because the meeting is part of a trial");
         doThrow(new IllegalStateException("down")).when(decision).scoreMentions(any(), any());
         assertThatThrownBy(() -> hold(ChainId.next(), "Refinement")).hasMessageContaining("down");
 

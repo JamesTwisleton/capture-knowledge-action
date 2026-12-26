@@ -317,7 +317,7 @@ test('only somebody who may read the prompts is offered the page', async ({ page
   await page.goto('/');
   const pages = page.getByRole('navigation', { name: 'Pages' });
   await expect(page.locator('[data-signed-in-as]')).toContainText('pat@example.com');
-  await expect(pages.getByRole('link')).toHaveText(['Status', 'Triage']);
+  await expect(pages.getByRole('link')).toHaveText(['Status', 'Triage', 'Trial']);
 
   await page.unrouteAll();
   await page.goto('/');

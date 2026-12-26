@@ -21,7 +21,7 @@ export const me = (role: Role, name = 'pat@example.com', more: string[] = []) =>
   role,
   may: [...may(role), ...more],
   csrfToken: `token of ${name}`,
-  trialMode: false,
+  trialMode: null as string | null,
 });
 
 export const signedInAs = (page: Page, role: Role, name?: string, more?: string[]) =>

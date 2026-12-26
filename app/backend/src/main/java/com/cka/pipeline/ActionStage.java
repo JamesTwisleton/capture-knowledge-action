@@ -38,6 +38,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Action: knowledge stored in; comments posted, and proposals for a person, out. This is the gate
@@ -86,15 +87,15 @@ public class ActionStage {
     private void handle(KnowledgeStored stored, UnaryOperator<ProviderSet> choice) {
         ProviderSet used;
         Verdict verdict;
-        boolean inTrial;
+        String heldBack;
         try {
             // Before too, or a meeting that fails in a trial could be judged again after it, and be posted about.
-            triage.inTrial(stored);
+            triage.whyHeldBack(stored);
             used = choice.apply(providers.current(stored.pipelineId()));
             var judged = judgeInTime(stored, used);
             judged.auditEntries().forEach(Runnable::run);
             verdict = judged.verdict();
-            inTrial = triage.inTrial(stored);
+            heldBack = triage.whyHeldBack(stored);
         } catch (RuntimeException e) {
             // The bus sets the event aside, so without this entry the chain would simply stop. Logged
             // first, in case the audit store is what failed.
@@ -108,15 +109,18 @@ public class ActionStage {
         }
         // First, so that a meeting cut off twice while posting comments still has its proposals.
         var unpublished = new ArrayList<RuntimeException>();
-        verdict.propose().forEach(action -> publish(proposed(stored, action, false), action, unpublished));
+        verdict.propose().forEach(action -> publish(proposed(stored, action, null), action, unpublished));
         for (var action : verdict.apply()) {
             // Asked just before each comment, because a person can say no while the meeting is judged again.
             if (triage.turnedDown(stored, action)) {
                 audit.notPostedAgain(stored, action);
-                publish(proposed(stored, action, false), action, unpublished);
+                publish(proposed(stored, action, null), action, unpublished);
             } else {
-                var event = inTrial ? proposed(stored, action, true) : apply(stored, action, used.workItems());
-                inTrial |= event instanceof ActionProposed; // Switched on since, so it holds for the rest too.
+                var event =
+                        heldBack != null ? proposed(stored, action, heldBack) : apply(stored, action, used.workItems());
+                if (event instanceof ActionProposed proposal) {
+                    heldBack = proposal.heldBack(); // Switched on since, so it holds for the rest too.
+                }
                 publish(event, action, unpublished);
             }
         }
@@ -353,7 +357,7 @@ public class ActionStage {
     }
 
     /** For a person to decide on, unless this meeting already has one: then the row that is there stays. */
-    private static PipelineEvent proposed(KnowledgeStored stored, Action action, boolean heldBack) {
+    private static PipelineEvent proposed(KnowledgeStored stored, Action action, @Nullable String heldBack) {
         return ActionProposed.builder()
                 .pipelineId(stored.pipelineId())
                 .chainId(stored.chainId())
@@ -376,7 +380,7 @@ public class ActionStage {
         } catch (TrialGate.HeldBack e) {
             // Also if it is off again by now, because this comment was held back.
             triage.joinTrial(stored);
-            return proposed(stored, action, true);
+            return proposed(stored, action, e.getMessage());
         } catch (RuntimeException e) {
             if (Thread.currentThread().isInterrupted()) {
                 // CKA is stopping, and the comment may have been posted. The bus gives the meeting out

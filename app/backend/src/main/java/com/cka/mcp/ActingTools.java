@@ -83,7 +83,8 @@ class ActingTools {
             description = "Records which ticket an unmatched mention meant, and comments there, or that it meant none."
                     + " It cannot be undone. The user says which ticket: do not guess it. If it was resolved"
                     + " before, the answer is what was said then, so compare the ticket. list_items_about_ticket says"
-                    + " whether the comment was posted; a meeting gets one on each ticket."
+                    + " whether the comment was posted; a meeting gets one on each ticket, and none if it was in a"
+                    + " trial."
                     + ONLY_WHEN_ASKED,
             generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(idempotentHint = true))

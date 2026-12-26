@@ -230,7 +230,7 @@ class WhatAssistantsReceiveTest {
         bus.publish(stored);
         trail.judgingFailed(stored, SECRET);
         trail.requestNotProposed(stored, "142", SECRET);
-        var proposal = new ActionProposed(pipeline, chain, action(ActionType.CLOSE, speech, "142"), false);
+        var proposal = new ActionProposed(pipeline, chain, action(ActionType.CLOSE, speech, "142"), null);
         trail.failed(proposal, SECRET);
         trail.dismissed(proposal, SECRET, Decider.human(PERSON));
         trail.stepDismissed(

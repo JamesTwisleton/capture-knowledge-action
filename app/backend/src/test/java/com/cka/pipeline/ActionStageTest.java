@@ -50,6 +50,7 @@ import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.NoTrial;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -91,6 +92,7 @@ class ActionStageTest {
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
     private final AuditStore store = mock(AuditStore.class);
     private final TriageStore triage = mock(TriageStore.class);
+    private final TrialStore trial = NoTrial.store();
     private final List<AuditEntry> audited = new ArrayList<>();
 
     private List<WorkItem> pool = List.of(ticket("142"), ticket("156"));
@@ -119,7 +121,7 @@ class ActionStageTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         audit,
-                        new TriageRecorder(triage, mock(CapturedItems.class), mock(TrialStore.class), bus))
+                        new TriageRecorder(triage, mock(CapturedItems.class), trial, bus))
                 .start();
     }
 
@@ -299,6 +301,9 @@ class ActionStageTest {
 
         verify(workItems, never()).comment(eq("156"), any());
         assertThat(actions(ActionProposed.class)).extracting(Action::workItemId).containsExactly("156");
+        assertThat(bus.published())
+                .filteredOn(ActionProposed.class::isInstance)
+                .allMatch(event -> ((ActionProposed) event).heldBack() == null);
     }
 
     @Test
@@ -549,6 +554,7 @@ class ActionStageTest {
                 .hasRootCauseMessage("broker gone");
 
         assertThat(attempts).hasValue(2);
+        verify(trial, never()).judged(any(), any()); // Or a trial would show the lost one as missed.
     }
 
     @ParameterizedTest

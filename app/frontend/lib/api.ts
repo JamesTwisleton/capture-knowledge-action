@@ -147,8 +147,8 @@ export type Me = {
   /** Each request that the back end will not refuse them, such as "POST /api/actions/{id}/retry". */
   may: string[];
   csrfToken: string;
-  /** Whether CKA changes no ticket now. */
-  trialMode: boolean;
+  /** Why CKA changes no ticket now, or null if it does. */
+  trialMode: string | null;
 };
 
 // Undefined until the back end has said, and null when nobody is signed in.

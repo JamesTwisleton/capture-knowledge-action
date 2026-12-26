@@ -48,10 +48,12 @@ public class TrialGate implements ClientHttpRequestInterceptor {
         try {
             mode = trial.mode();
         } catch (RuntimeException e) {
-            throw new HeldBack("CKA cannot tell whether trial mode is on", e);
+            // Not HeldBack: one failed read must not put a meeting in a trial for good.
+            throw new IllegalStateException(
+                    "CKA cannot tell whether trial mode is on, so nothing was sent to the ticket", e);
         }
         if (mode.on()) {
-            throw new HeldBack(mode.why(), null);
+            throw new HeldBack(mode.why());
         }
     }
 
@@ -67,8 +69,8 @@ public class TrialGate implements ClientHttpRequestInterceptor {
 
     /** Nothing was sent. */
     public static class HeldBack extends RuntimeException {
-        HeldBack(String why, Throwable cause) {
-            super(why + ", so nothing was sent to the ticket", cause);
+        HeldBack(String why) {
+            super(why + ", so nothing was sent to the ticket");
         }
     }
 }

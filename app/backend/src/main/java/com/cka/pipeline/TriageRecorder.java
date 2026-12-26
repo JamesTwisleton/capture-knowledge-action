@@ -16,6 +16,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TrialStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Keeps what the pipeline announces where the screens can show it (T15). {@link TriageStore} says why
@@ -53,17 +54,17 @@ public class TriageRecorder {
     }
 
     /**
-     * Whether nothing may be posted about this meeting, because a trial is on or it was in an earlier one. Puts it
-     * in the trial that is on.
+     * Why nothing may be posted about this meeting, or {@code null} if it may. Puts it in the trial that is on.
      */
-    public boolean inTrial(KnowledgeStored stored) {
+    public @Nullable String whyHeldBack(KnowledgeStored stored) {
         triage.addMeeting(
                 stored.pipelineId(), stored.chainId(), stored.knowledge().content());
-        if (trial.isOn()) {
+        var mode = trial.mode();
+        if (mode.on()) {
             joinTrial(stored);
-            return true;
+            return mode.why();
         }
-        return trial.covers(stored.pipelineId(), stored.chainId());
+        return trial.covers(stored.pipelineId(), stored.chainId()) ? "The meeting was in a trial" : null;
     }
 
     public void joinTrial(KnowledgeStored stored) {
@@ -86,7 +87,7 @@ public class TriageRecorder {
                 captured.confirmStored(
                         e.knowledge().content().sourceId(), e.knowledge().page());
             }
-            case ActionProposed e -> triage.addProposal(pipeline, chain, e.action(), e.heldBack());
+            case ActionProposed e -> triage.addProposal(pipeline, chain, e.action(), e.heldBack() != null);
             case ActionApplied e -> triage.addAction(pipeline, chain, e.action(), ActionState.APPLIED, null);
             case ActionFailed e -> triage.addAction(pipeline, chain, e.action(), ActionState.FAILED, e.error());
         }

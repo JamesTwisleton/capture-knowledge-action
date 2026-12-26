@@ -262,7 +262,7 @@ public class AuditTrail {
             case ActionProposed e ->
                 about(e, AuditStep.ACTION_PROPOSED, e.action())
                         .detail(describe("Proposed", e.action())
-                                + (e.heldBack() ? ", which it would have done by itself but for the trial" : ""))
+                                + (e.heldBack() == null ? "" : ", and did not do it by itself. " + e.heldBack()))
                         .build();
             case ActionApplied e ->
                 about(e, AuditStep.ACTION_APPLIED, e.action())

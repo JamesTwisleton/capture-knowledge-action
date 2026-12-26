@@ -5,10 +5,11 @@ import { useMe } from '../lib/api';
 
 /** On every page while CKA changes no ticket, inside `Aim`, because it moves the buttons when it comes or goes. */
 export function TrialBanner() {
-  if (!useMe()?.trialMode) return null;
+  const why = useMe()?.trialMode;
+  if (!why) return null;
   return (
     <p role="note" className="warning-box">
-      <strong>Trial mode is on.</strong> CKA changes no ticket. Accepting a proposal from the trial only records your
+      <strong>{why}.</strong> CKA changes no ticket. Accepting a proposal from the trial only records your
       answer, and earlier ones wait until it is off. <Link href="/trial">About the trial</Link>
     </p>
   );

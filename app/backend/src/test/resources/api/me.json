@@ -34,5 +34,5 @@
     "PUT /api/trial"
   ],
   "csrfToken": "example-token",
-  "trialMode": false
+  "trialMode": null
 }

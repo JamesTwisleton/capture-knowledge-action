@@ -99,7 +99,7 @@ final class DemoHistory {
                     .orElseThrow()
                     .id();
             triage.decide(PIPELINE_ID, id, comment.accepted(), PERSON, false);
-            var proposal = new ActionProposed(PIPELINE_ID, chain, action, false);
+            var proposal = new ActionProposed(PIPELINE_ID, chain, action, null);
             if (comment.accepted()) {
                 triage.finish(PIPELINE_ID, id, null);
                 trail.accepted(proposal, PERSON);

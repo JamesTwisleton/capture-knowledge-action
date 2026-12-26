@@ -30,10 +30,10 @@ import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.NoTrial;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -144,8 +144,7 @@ class ActionDecisionChainTest {
                         new TriggerPhrase("for the rubber duck"),
                         bus,
                         auditTrail,
-                        new TriageRecorder(
-                                mock(TriageStore.class), mock(CapturedItems.class), mock(TrialStore.class), bus))
+                        new TriageRecorder(mock(TriageStore.class), mock(CapturedItems.class), NoTrial.store(), bus))
                 .start();
         when(workItems.candidatePool()).thenReturn(POOL);
     }

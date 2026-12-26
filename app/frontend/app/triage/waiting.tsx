@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect, useState } from 'react';
 import { ProposalCard } from '../../components/ProposalCard';
-import { type Action, NoAccess, request, useMay } from '../../lib/api';
+import { type Action, NoAccess, request, useMay, useMe } from '../../lib/api';
 import { outcome } from './outcome';
 import type { Tickets } from '../../lib/use-tickets';
 
@@ -49,11 +49,14 @@ export function Waiting({
   }, [failed]);
 
   const mayDecide = useMay()('POST /api/actions/accept');
+  const trialMode = useMe()?.trialMode;
+  /** The back end refuses to accept it, and everything else in the same request. */
+  const waitsForTheTrial = (card: Action) => !!trialMode && !card.inTrial;
   const { decide, sending, failure, dismiss, clear } = useDecision(learn, refresh);
 
   const stillWaits = (card: Action) => card.state === 'PENDING' && waiting.some((action) => action.id === card.id);
   const open = cards.filter((card) => stillWaits(card) && !sending.includes(card.id));
-  const comments = open.filter(({ type }) => type === 'COMMENT').map(({ id }) => id);
+  const comments = open.filter((card) => card.type === 'COMMENT' && !waitsForTheTrial(card)).map(({ id }) => id);
   const acceptAll = `Accept ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`;
 
   const old = notRead && `${notRead} This is the last answer it gave.`;
@@ -100,7 +103,12 @@ export function Waiting({
             <div className="p-actions">
               {mayDecide && open.includes(card) && (
                 <>
-                  <button className="btn good" onClick={press('accept')} aria-label={`Accept: ${what}`}>
+                  <button
+                    className="btn good"
+                    onClick={press('accept')}
+                    disabled={waitsForTheTrial(card)}
+                    aria-label={`Accept: ${what}`}
+                  >
                     {card.type === 'CLOSE' ? 'Accept: close' : 'Accept: comment'}
                   </button>
                   <button className="btn danger" onClick={press('reject')} aria-label={`Reject: ${what}`}>

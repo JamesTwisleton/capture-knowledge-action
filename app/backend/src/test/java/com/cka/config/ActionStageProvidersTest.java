@@ -24,6 +24,7 @@ import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.NoTrial;
 import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,7 +96,7 @@ class ActionStageProvidersTest {
                 .withBean(PipelineProviders.class, () -> _ -> providers)
                 .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
                 .withBean(TriageStore.class, () -> mock(TriageStore.class))
-                .withBean(TrialStore.class, () -> mock(TrialStore.class))
+                .withBean(TrialStore.class, () -> NoTrial.store())
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(CommentPolicy.class, () -> new CommentPolicy(false))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))

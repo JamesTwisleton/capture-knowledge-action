@@ -33,7 +33,8 @@ class MeController {
                 .filter(role -> request.isUserInRole(role.name()))
                 .reduce((lower, higher) -> higher)
                 .orElse(null);
-        return new Me(person.getName(), highest, mayAsk(), csrf.getToken(), trial.isOn());
+        var mode = trial.mode();
+        return new Me(person.getName(), highest, mayAsk(), csrf.getToken(), mode.on() ? mode.why() : null);
     }
 
     /** Asked of the list in {@code SecurityConfiguration}, so that no other list of who may do what is needed. */
@@ -53,7 +54,7 @@ class MeController {
      * @param role null for somebody signed in whom no administrator has named
      * @param may each request that will not be refused for want of a role, such as {@code POST /api/actions/{id}/retry}
      * @param csrfToken to send back as {@code X-CSRF-TOKEN} with every change
-     * @param trialMode whether CKA changes no ticket now. Here, because every page asks this
+     * @param trialMode why CKA changes no ticket now, or null if it does. Here, because every page asks this
      */
-    record Me(String name, Role role, List<String> may, String csrfToken, boolean trialMode) {}
+    record Me(String name, Role role, List<String> may, String csrfToken, String trialMode) {}
 }

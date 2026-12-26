@@ -32,9 +32,9 @@ import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.TriagedMeeting;
-import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.NoTrial;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -87,7 +87,7 @@ class TriageRecorderTest {
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         triage = new TriageStore(jdbc, at("2026-12-22T09:42:52Z"));
         later = new TriageStore(jdbc, at("2026-12-22T10:02:00Z"));
-        recorder = new TriageRecorder(triage, captured, mock(TrialStore.class), bus);
+        recorder = new TriageRecorder(triage, captured, NoTrial.store(), bus);
         recorder.start();
     }
 
@@ -113,7 +113,7 @@ class TriageRecorderTest {
                 .when(broken)
                 .addMeeting(any(), any(), any());
         var brokenBus = new InMemoryEventBus();
-        new TriageRecorder(broken, captured, mock(TrialStore.class), brokenBus).start();
+        new TriageRecorder(broken, captured, NoTrial.store(), brokenBus).start();
 
         assertThatThrownBy(() -> brokenBus.publish(captured(REFINEMENT, "Refinement")))
                 .hasMessage("the database is locked");
@@ -406,7 +406,7 @@ class TriageRecorderTest {
         var broken = mock(TriageStore.class);
         doThrow(new IllegalStateException("disk full")).when(broken).addUnmatched(any(), any(), any(), anyDouble());
 
-        assertThatCode(() -> new TriageRecorder(broken, captured, mock(TrialStore.class), bus)
+        assertThatCode(() -> new TriageRecorder(broken, captured, NoTrial.store(), bus)
                         .mentionUnmatched(captured(REFINEMENT, "Refinement"), unmatched(), 0.5))
                 .doesNotThrowAnyException();
     }
