@@ -46,19 +46,18 @@ export function inWords(values: Values): Sentence[] {
   const most = values['cka.decision.max-automatic-comments'];
   const quote = values['cka.comment.include-excerpt'] === 'true' ? ', and quotes what was said' : '';
   const phrase = values['cka.decision.trigger-phrase'];
-  return [
+  const tickets: Sentence[] = [
     ...sentences,
     {
       about: 'Tickets',
       text: `those of the GitHub repository ${repository}.`,
       link: `https://github.com/${(repository ?? '').split('/').map(encodeURIComponent).join('/')}`,
     },
-    {
-      about: 'Matching',
-      text: on('decision')
-        ? `what was said is sent to ${judge}, with the titles of the tickets.`
-        : 'off, so CKA does nothing to a ticket.',
-    },
+  ];
+  if (!on('decision')) return [...tickets, { about: 'Matching', text: 'off, so CKA neither comments on a ticket nor closes one.' }];
+  return [
+    ...tickets,
+    { about: 'Matching', text: `what was said is sent to ${judge}, with the titles of the tickets.` },
     {
       about: 'Comments',
       text: `up to ${most} for each meeting without asking anybody. Each names the meeting and links to its note${quote}, for everybody who can read the ticket.`,

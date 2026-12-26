@@ -12,11 +12,14 @@ import java.util.function.Consumer;
  */
 public interface ContentListener extends Provider {
 
-    /** Starts listening; {@code onContent} is called once for each new item found. */
-    void listen(Consumer<CapturedContent> onContent);
+    /**
+     * Starts listening; {@code onContent} is called once for each new item found. This and {@link #stop} do nothing by
+     * themselves, so that CKA starts, with capture off, when the setting names a listener it does not have.
+     */
+    default void listen(Consumer<CapturedContent> onContent) {}
 
     /** Stops listening (T25). An item being handed on is finished, and no other is begun. */
-    void stop();
+    default void stop() {}
 
     /**
      * The titles, by source ID, of the meetings that are there already and that CKA has not captured. Those it skipped

@@ -119,9 +119,16 @@ class SqlCapturedItemsTest {
         assertThat(mine.retry("old")).isFalse();
         assertThat(mine.unstored()).extracting(UnstoredCapture::sourceId).containsExactly("captured");
 
-        mine.include(Set.of("captured", "old"));
+        var others = new SqlCapturedItems("team-skips-too", jdbc, Clock.systemUTC());
+        others.skip(Map.of("old", "Planning"));
+        mine.skip(Map.of("late", "Demo"));
+        mine.confirmStored("late", page("vault", "late")); // Handed on, retried and skipped before its note was there.
+
+        mine.include(Set.of("captured", "old", "late"));
         assertThat(mine.alreadyCaptured("old")).isFalse();
         assertThat(mine.alreadyCaptured("captured")).isTrue();
+        assertThat(mine.alreadyCaptured("late")).as("it has a note").isTrue();
+        assertThat(others.isSkipped("old")).isTrue();
     }
 
     @Test

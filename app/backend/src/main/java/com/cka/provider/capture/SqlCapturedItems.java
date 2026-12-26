@@ -79,7 +79,7 @@ public class SqlCapturedItems implements CapturedItems {
     @Override
     public void confirmStored(String sourceId, PageReference page) {
         jdbc.update(
-                "UPDATE captured_item SET stored_at = COALESCE(stored_at, ?), page_store = ?, page_id = ?"
+                "UPDATE captured_item SET stored_at = COALESCE(stored_at, ?), page_store = ?, page_id = ?, skipped = 0"
                         + " WHERE pipeline_id = ? AND source_id = ?",
                 clock.millis(),
                 page.store(),

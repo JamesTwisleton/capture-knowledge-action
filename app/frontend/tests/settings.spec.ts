@@ -96,8 +96,23 @@ test('with everything off, the page says that nothing is read, written or closed
   const inUse = section(page, 'In use');
   await expect(inUse).toContainText('no new meetings: capture is off.');
   await expect(inUse).toContainText('none are written');
-  await expect(inUse).toContainText('off, so CKA does nothing to a ticket.');
+  await expect(inUse).toContainText('off, so CKA neither comments on a ticket nor closes one.');
+  await expect(inUse).not.toContainText('without asking anybody');
+});
+
+test('without a trigger phrase it says that nothing is closed, and an AI that matches is named', async ({ page }) => {
+  const other: Record<string, string> = {
+    'cka.decision.trigger-phrase': '',
+    'cka.provider.decision': 'langchain4j',
+    'cka.comment.include-excerpt': 'true',
+  };
+  const settings = ALL_ON.settings.map((setting) => ({ ...setting, value: other[setting.name] ?? setting.value }));
+  await backEnd(page, [], { ...ALL_ON, settings });
+  await open(page, '/settings');
+  const inUse = section(page, 'In use');
   await expect(inUse).toContainText('never, because there is no trigger phrase.');
+  await expect(inUse).toContainText('what was said is sent to Anthropic (claude-test), with the titles');
+  await expect(inUse).toContainText('and quotes what was said, for everybody who can read the ticket');
 });
 
 test('a changed destination stands out, and what stays the same does not', async ({ page }) => {
@@ -165,6 +180,22 @@ test('older recordings are captured only if the person asks for them', async ({ 
   await expect.poll(() => state.sent.at(-1)).toBe('POST /4/approve {"includeOlder":true}');
 });
 
+test('nobody can approve a folder before CKA has said what is in it', async ({ page }) => {
+  await backEnd(page, [change(4, FOLDER, 'folder-of-the-team', 'another-folder')]);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/older-recordings', async (route) => {
+    await asked;
+    await route.fulfill({ json: { count: 200 } });
+  });
+  await open(page, '/settings');
+  const approve = card(page, 4).getByRole('button', { name: 'Approve' });
+  await expect(approve).toBeDisabled();
+  answer();
+  await expect(card(page, 4).getByRole('checkbox')).toBeVisible();
+  await expect(approve).toBeEnabled();
+});
+
 test('a folder CKA cannot look in says so before anybody approves it', async ({ page }) => {
   const state = await backEnd(page, [change(4, FOLDER, 'folder-of-the-team', 'another-folder')]);
   state.older = 'The folder cannot be read';
@@ -193,9 +224,12 @@ test('a change can be proposed, and a pasted folder address is understood', asyn
 test('a setting that nobody may propose is not offered, and a secret is not shown', async ({ page }) => {
   await backEnd(page, [SWITCHED]);
   await open(page, '/settings');
-  await expect(section(page, 'Propose a change').getByRole('option')).not.toContainText(['cka.provider.knowledge', 'token']);
+  const may = ALL_ON.settings.filter(({ canBeProposed }) => canBeProposed).length;
+  expect(may).toBeLessThan(ALL_ON.settings.length);
+  await expect(section(page, 'Propose a change').getByRole('option')).toHaveCount(may + 1); // And "Choose one".
   await expect(page.locator('main')).not.toContainText('github.token');
-  await expect(section(page, 'Earlier proposals')).toContainText('Most automatic comments for one meeting: 5. Approved by pat@example.com.');
+  await expect(section(page, 'Earlier proposals')).toContainText('Most automatic comments for one meeting: 5.');
+  await expect(section(page, 'Earlier proposals')).toContainText('Approved by pat@example.com. CKA went over to it.');
 });
 
 test('only an administrator is shown the page', async ({ page }) => {

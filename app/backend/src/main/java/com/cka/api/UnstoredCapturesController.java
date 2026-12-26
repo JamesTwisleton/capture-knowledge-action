@@ -51,9 +51,7 @@ class UnstoredCapturesController {
      */
     @PostMapping("/retry")
     ResponseEntity<Void> retry(@RequestBody Retry request) {
-        if (failed.unfinishedMeetings().contains(request.sourceId())
-                || captured.unstored().stream()
-                        .noneMatch(meeting -> meeting.sourceId().equals(request.sourceId()))) {
+        if (failed.unfinishedMeetings().contains(request.sourceId())) {
             return ResponseEntity.notFound().build();
         }
         if (!canFind(request.sourceId())) {

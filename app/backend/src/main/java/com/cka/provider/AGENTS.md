@@ -28,7 +28,7 @@ Tests mock these interfaces directly; the fixtures a mock cannot replace live in
 - **Only `ProviderChecks` calls it**, on a timer. A free check runs every minute. One whose
   `checkIsPaid()` is true runs an hour after it passed, or five minutes after it failed or CKA started.
 - **Method shapes are a plain, deterministic API**, taking and returning `core` types. Not shaped
-  around MCP tool schemas (T18 wraps this API later), and not around any one vendor's SDK.
+  around MCP tool schemas (`com.cka.mcp` wraps this API), and not around any one vendor's SDK.
 - **Providers never touch the bus.** They are called by a [`pipeline`](../pipeline/AGENTS.md)
   stage and return a value; the stage publishes. `EventBus` is the one exception, being the bus.
 

@@ -847,17 +847,22 @@ class FolderWatcherTest {
         folder.put("Just finished - Recording.mp4", "");
         folder.put("Unreadable - Transcript", "Priya: secret.");
         folder.put("Handed on - Transcript", "Priya: done.");
+        folder.put("Handed on - Notes by Gemini", "Notes");
         folder.put("Skipped - Transcript", "Priya: done.");
         folder.put("Skipped - Notes by Gemini", "Notes");
         folder.unreadable = "Unreadable - Transcript";
         remembered.sourceIds.addAll(
                 Set.of("google-drive:retro-folder/Handed on", "Skipped", "google-drive:retro-folder/Skipped"));
         remembered.skipped.add("google-drive:retro-folder/Skipped");
+        remembered.sourceIds.add("google-drive:retro-folder/Skipped, now empty");
+        remembered.skipped.add("google-drive:retro-folder/Skipped, now empty");
+        folder.put("Skipped, now empty - Transcript", "");
 
         assertThat(watcher(Duration.ofMinutes(15)).notCaptured())
                 .containsOnly(
                         Map.entry("google-drive:retro-folder/Whole", "Whole"),
-                        Map.entry("google-drive:retro-folder/Skipped", "Skipped"));
+                        Map.entry("google-drive:retro-folder/Skipped", "Skipped"),
+                        Map.entry("google-drive:retro-folder/Skipped, now empty", "Skipped, now empty"));
     }
 
     @Test
@@ -872,8 +877,10 @@ class FolderWatcherTest {
             folder.createdAt.put(name, before);
         }
         folder.createdAt.put("Late - Transcript", Instant.now());
+        folder.put("Last night - Transcript", "");
+        folder.createdAt.put("Last night - Transcript", Instant.now().minus(Duration.ofHours(23)));
 
-        assertThat(watcher.notCaptured()).containsValue("Old").doesNotContainValue("Late");
+        assertThat(watcher.notCaptured()).containsOnlyKeys("google-drive:retro-folder/Old");
     }
 
     @Test

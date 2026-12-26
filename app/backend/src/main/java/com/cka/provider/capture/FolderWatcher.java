@@ -98,11 +98,12 @@ public class FolderWatcher implements ContentListener {
         var yesterday = Instant.now().minus(Duration.ofDays(1));
         var found = new HashMap<String, String>();
         for (var meeting : source.meetings()) {
-            if (alreadyCaptured(meeting) && !captured.isSkipped(meeting.sourceId())) {
+            var skipped = captured.isSkipped(meeting.sourceId());
+            if (alreadyCaptured(meeting) && !skipped) {
                 continue;
             }
             var since = meeting.newestPart();
-            if (since != null && since.isBefore(yesterday) || isComplete(meeting)) {
+            if (skipped || since != null && since.isBefore(yesterday) || isComplete(meeting)) {
                 found.put(meeting.sourceId(), meeting.title());
             }
         }
@@ -117,7 +118,7 @@ public class FolderWatcher implements ContentListener {
         }
     }
 
-    /** Whether it could be captured again, from here. */
+    /** Whether any file of this meeting is in the folder now. */
     public boolean has(String sourceId) {
         return source.meetings().stream()
                 .anyMatch(meeting -> sourceId.equals(meeting.sourceId()) || sourceId.equals(meeting.sourceIdBefore()));

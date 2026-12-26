@@ -23,7 +23,8 @@ CHROME=$!
 disown   # or bash reports the kill below as though something had gone wrong
 trap 'pkill -9 -f "$PROFILE" 2>/dev/null || true; rm -rf "$PROFILE" 2>/dev/null || true' EXIT
 chrome_ready() { [ -s "$PROFILE/DevToolsActivePort" ]; }
-wait_for 30 chrome_ready || {
+# Chrome's first start on a CI runner has taken 18 seconds, and once it was not done in 30.
+wait_for 90 chrome_ready || {
   fail "Chrome never opened its DevTools port"
   if kill -0 "$CHROME" 2>/dev/null; then echo "  it is still running, and said:"; else echo "  it has stopped, and said:"; fi
   tail -20 "$PROFILE/output" | sed 's/^/    /'

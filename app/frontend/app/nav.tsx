@@ -5,9 +5,10 @@ import { usePathname } from 'next/navigation';
 import { useMay } from '../lib/api';
 
 // Each new page adds its line here, with the request it cannot do without if not everybody may make it.
-const PAGES = [
+const PAGES: { href: string; label: string; needs?: string }[] = [
   { href: '/', label: 'Status' },
   { href: '/triage', label: 'Triage' },
+  { href: '/prompts', label: 'Prompts', needs: 'GET /api/prompts' },
   { href: '/settings', label: 'Settings', needs: 'GET /api/configuration' },
 ];
 

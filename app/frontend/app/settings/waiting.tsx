@@ -104,8 +104,8 @@ function Card({ proposal, values, refresh }: { proposal: SettingsProposal; value
           <label className="older">
             <input type="checkbox" checked={includeOlder} onChange={(event) => setIncludeOlder(event.target.checked)} />
             <span>
-              Capture the {older.count} older recordings in this folder too. Otherwise CKA skips them. It pays for a summary of
-              each, and may comment on tickets about work that finished long ago.
+              Capture the {older.count} older recordings in this folder too. That pays for a summary of each, and CKA may comment on
+              tickets about work that finished long ago. If you leave this out, CKA skips them.
             </span>
           </label>
         )}

@@ -156,6 +156,17 @@ public class FailedEvents {
         return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.state IN ('FAILED', 'RETRYING')", pipelineId);
     }
 
+    /** How many each subscriber has in {@link #open}, over every pipeline. One with none is left out. */
+    public Map<String, Long> countOpen() {
+        return jdbc
+                .query(
+                        "SELECT subscriber, count(*) FROM failed_event WHERE state IN ('FAILED', 'RETRYING')"
+                                + " GROUP BY subscriber",
+                        (row, _) -> Map.entry(row.getString(1), row.getLong(2)))
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     public Optional<FailedEvent> find(String pipelineId, long id) {
         return select("(f.pipeline_id = ? OR f.pipeline_id IS NULL) AND f.id = ?", pipelineId, id).stream()
                 .findFirst();

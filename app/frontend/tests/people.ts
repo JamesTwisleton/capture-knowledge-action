@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
 
@@ -33,3 +33,10 @@ export async function open(page: Page, path: string) {
   await page.waitForTimeout(100); // What was in the last answer is drawn now.
   await page.clock.runFor(600);
 }
+
+/** Whether somebody can see it: on the screen, and with nothing over it, such as the bar at the top. */
+export const seen = (thing: Locator) =>
+  thing.evaluate((element) => {
+    const { left, top, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(left + 5, top + height / 2));
+  });
