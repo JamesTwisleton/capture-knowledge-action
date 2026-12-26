@@ -70,6 +70,7 @@ async function backEnd(page: Page, proposals: SettingsProposal[], configuration 
     state.sent.push(`POST ${path} ${request.postData()}`);
     if (state.refused) return route.fulfill({ status: 400, json: { detail: state.refused } });
     const id = Number(path.split('/')[1]);
+    if (!id) state.proposals = [...state.proposals, { ...PHRASE, id: 9 }];
     state.proposals = state.proposals.map((proposal) => (proposal.id === id ? { ...proposal, ...state.reply } : proposal));
     return route.fulfill({ json: state.proposals.find((proposal) => proposal.id === id) ?? { ...PHRASE, id: 9 } });
   });
@@ -81,8 +82,8 @@ test('the page says in words what is read, who gets it and what happens to ticke
   await open(page, '/settings');
   const inUse = section(page, 'In use');
   await expect(inUse).toContainText('Reads every new meeting in the Google Drive folder folder-of-the-team.');
-  await expect(inUse).toContainText('Summaries each transcript is sent to Anthropic (claude-test).');
-  await expect(inUse).toContainText('Matching what was said is sent to Jev');
+  await expect(inUse).toContainText('each meeting’s title, transcript and Gemini notes are sent to Anthropic (claude-test).');
+  await expect(inUse).toContainText('sent to Jev, a service of TypeSafe, with the title and the start of the description of every open ticket.');
   await expect(inUse).toContainText('Tickets those of the GitHub repository acme/shop.');
   await expect(inUse).toContainText('up to 5 for each meeting without asking anybody');
   await expect(inUse).toContainText('proposed when somebody says “hey CKA” and the ticket’s number. A person always decides.');
@@ -96,13 +97,14 @@ test('with everything off, the page says that nothing is read, written or closed
   const inUse = section(page, 'In use');
   await expect(inUse).toContainText('no new meetings: capture is off.');
   await expect(inUse).toContainText('none are written');
-  await expect(inUse).toContainText('off, so CKA neither comments on a ticket nor closes one.');
+  await expect(inUse).toContainText('off, so CKA proposes nothing new.');
+  await expect(inUse).toContainText('only those that wait already, if a person accepts them.');
   await expect(inUse).not.toContainText('without asking anybody');
 });
 
 test('without a trigger phrase it says that nothing is closed, and an AI that matches is named', async ({ page }) => {
   const other: Record<string, string> = {
-    'cka.decision.trigger-phrase': '',
+    'cka.decision.trigger-phrase': '!!!', // CKA listens for words, so nobody can say this.
     'cka.provider.decision': 'langchain4j',
     'cka.comment.include-excerpt': 'true',
   };
@@ -111,7 +113,7 @@ test('without a trigger phrase it says that nothing is closed, and an AI that ma
   await open(page, '/settings');
   const inUse = section(page, 'In use');
   await expect(inUse).toContainText('never, because there is no trigger phrase.');
-  await expect(inUse).toContainText('what was said is sent to Anthropic (claude-test), with the titles');
+  await expect(inUse).toContainText('what was said is sent to Anthropic (claude-test), with the title');
   await expect(inUse).toContainText('and quotes what was said, for everybody who can read the ticket');
 });
 
@@ -127,15 +129,60 @@ test('a changed destination stands out, and what stays the same does not', async
   await expect(section(page, 'In use')).not.toContainText('Would change');
 });
 
+for (const [what, name, from, to, marked] of [
+  ['the folder', FOLDER, 'folder-of-the-team', 'another-folder', ['Reads']],
+  ['capture', 'cka.provider.capture', 'google-drive', 'none', ['Reads']],
+  ['the AI', 'cka.llm.model', 'claude-test', 'claude-other', ['Summaries']],
+  ['what matches', 'cka.provider.decision', 'jev', 'langchain4j', ['Matching']],
+  ['quoting', 'cka.comment.include-excerpt', 'false', 'true', ['Comments']],
+  ['how many comments', 'cka.decision.max-automatic-comments', '5', '500', ['Comments']],
+  ['the trigger phrase', 'cka.decision.trigger-phrase', 'hey CKA', '', ['Closing']],
+] as const) {
+  test(`a change of ${what} is marked where it matters`, async ({ page }) => {
+    await backEnd(page, [change(4, name, from, to)]);
+    await open(page, '/settings');
+    await expect(card(page, 4)).toContainText(`from ${from} to ${to || 'nothing'}`);
+    await expect(card(page, 4).locator('dl > div', { hasText: 'Would change' }).locator('dt')).toHaveText(
+      marked.map((about) => new RegExp(`^${about}`)),
+    );
+  });
+}
+
+test('quoting is marked while matching is off too, because comments may still wait', async ({ page }) => {
+  await backEnd(page, [change(4, 'cka.comment.include-excerpt', 'false', 'true')], EXAMPLE);
+  await open(page, '/settings');
+  await expect(card(page, 4).locator('dl > div', { hasText: 'Would change' })).toContainText('and quotes what was said');
+});
+
+test('a destination that is not in use yet has a link as well', async ({ page }) => {
+  await backEnd(page, [change(4, FOLDER, '', 'another-folder')], EXAMPLE);
+  await open(page, '/settings');
+  await expect(card(page, 4).getByRole('link', { name: 'Look at it' }).first()).toHaveAttribute(
+    'href',
+    'https://drive.google.com/drive/folders/another-folder',
+  );
+});
+
+test('nobody approves while the settings in use cannot be read', async ({ page }) => {
+  await backEnd(page, [PHRASE]);
+  await open(page, '/settings');
+  const approve = card(page, 3).getByRole('button', { name: 'Approve' });
+  await expect(approve).toBeEnabled();
+  await page.route(`${BACK_END}/api/configuration`, (route) => route.fulfill({ status: 500, json: { detail: 'Broken' } }));
+  await page.clock.runFor(3_100);
+  await expect(section(page, 'Waiting for approval')).toContainText('Broken. This is the last answer it gave.');
+  await expect(approve).toBeDisabled();
+});
+
 test('approving says that CKA is checking, and then that it went over', async ({ page }) => {
   const state = await backEnd(page, [PHRASE]);
   await open(page, '/settings');
   await expect(card(page, 3)).toContainText('If one does not work, nothing changes.');
   state.reply = { state: 'CHECKING', decidedBy: 'sam@example.com' };
   await card(page, 3).getByRole('button', { name: 'Approve: Proposal 3' }).click();
-  await expect(card(page, 3).getByRole('status')).toHaveText('CKA is checking the connections. That can take 30 seconds.');
+  await expect(card(page, 3).getByRole('status')).toHaveText('CKA is checking the connections. That can take a minute.');
   await expect(card(page, 3).getByRole('button')).toHaveCount(0);
-  expect(state.sent).toEqual(['POST /3/approve {"includeOlder":false}']);
+  expect(state.sent).toEqual(['POST /3/approve {"includeOlder":0}']);
 
   state.proposals = [{ ...state.proposals[0], state: 'SWITCHED' }];
   await page.clock.runFor(3_100);
@@ -177,7 +224,7 @@ test('older recordings are captured only if the person asks for them', async ({ 
   expect(state.sent).toEqual(['GET /4/older-recordings']);
   await older.check();
   await card(page, 4).getByRole('button', { name: 'Approve' }).click();
-  await expect.poll(() => state.sent.at(-1)).toBe('POST /4/approve {"includeOlder":true}');
+  await expect.poll(() => state.sent.at(-1)).toBe('POST /4/approve {"includeOlder":200}');
 });
 
 test('nobody can approve a folder before CKA has said what is in it', async ({ page }) => {
@@ -196,11 +243,32 @@ test('nobody can approve a folder before CKA has said what is in it', async ({ p
   await expect(approve).toBeEnabled();
 });
 
+test('a tick is for the number that was shown, so another number has to be ticked again', async ({ page }) => {
+  const state = await backEnd(page, [change(4, FOLDER, 'folder-of-the-team', 'another-folder')]);
+  state.older = 2;
+  await open(page, '/settings');
+  await card(page, 4).getByRole('checkbox', { name: /2 older/ }).check();
+  state.reply = { state: 'CHECKING' };
+  await card(page, 4).getByRole('button', { name: 'Approve' }).click();
+  await expect(card(page, 4).getByRole('status')).toContainText('CKA is checking');
+  state.older = 200;
+  state.proposals = [{ ...state.proposals[0], state: 'FAILED', reason: 'The folder holds 200 older recordings now' }];
+  await page.clock.runFor(3_100);
+  await expect(card(page, 4).getByRole('checkbox', { name: /200 older/ })).not.toBeChecked();
+  await card(page, 4).getByRole('button', { name: 'Approve' }).click();
+  await expect.poll(() => state.sent.at(-1)).toBe('POST /4/approve {"includeOlder":0}');
+});
+
 test('a folder CKA cannot look in says so before anybody approves it', async ({ page }) => {
   const state = await backEnd(page, [change(4, FOLDER, 'folder-of-the-team', 'another-folder')]);
   state.older = 'The folder cannot be read';
   await open(page, '/settings');
   await expect(card(page, 4)).toContainText('CKA could not count the recordings in the folder. The folder cannot be read');
+  await expect(card(page, 4).getByRole('button', { name: 'Approve' })).toBeDisabled();
+  state.older = 3;
+  await card(page, 4).getByRole('button', { name: 'Count again' }).click();
+  await expect(card(page, 4).getByRole('checkbox', { name: /3 older/ })).toBeVisible();
+  await expect(card(page, 4).getByRole('button', { name: 'Approve' })).toBeEnabled();
 });
 
 test('a change can be proposed, and a pasted folder address is understood', async ({ page }) => {
@@ -212,6 +280,7 @@ test('a change can be proposed, and a pasted folder address is understood', asyn
   await form.getByLabel('To what?').fill('https://drive.google.com/drive/u/0/folders/abc-DEF_123?usp=sharing');
   await form.getByRole('button', { name: 'Propose' }).click();
   await expect(form.getByRole('status')).toHaveText('Proposed. Proposal 9 is under “Waiting for approval”.');
+  await expect(card(page, 9)).toBeVisible(); // At once: the clock stands still.
   expect(state.sent).toEqual([`POST  {"changes":{"${FOLDER}":"abc-DEF_123"}}`]);
 
   await form.getByLabel('What should change?').selectOption('What matches meetings to tickets');

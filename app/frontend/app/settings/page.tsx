@@ -22,8 +22,8 @@ export default function SettingsPage() {
       <p className="lede">What CKA reads, who gets it, and what it may do to a ticket. Nothing here changes until somebody approves it.</p>
 
       {/* Not before the settings are read, which the cards compare with. */}
-      <Section title="Waiting for approval" polled={{ ...proposals, data: inUse && proposals.data }}>
-        {(list) => <Waiting proposals={list} values={valuesOf(inUse!)} refresh={refresh} />}
+      <Section title="Waiting for approval" polled={{ ...proposals, data: inUse && proposals.data, problem: proposals.problem ?? configuration.problem }}>
+        {(list) => <Waiting proposals={list} values={valuesOf(inUse!)} stale={!!configuration.problem} refresh={refresh} />}
       </Section>
 
       <Section title="In use" polled={configuration}>

@@ -4,9 +4,9 @@ import { Answers, type Choice } from '../../components/Answers';
 import { request, type SettingsProposal } from '../../lib/api';
 import { useKept } from '../../lib/use-kept';
 import { InWords } from './in-words';
-import { label, type Values } from './words';
+import { label, linkTo, type Values } from './words';
 
-const CHECKING = 'CKA is checking the connections. That can take 30 seconds.';
+const CHECKING = 'CKA is checking the connections. That can take a minute.';
 /** The settings that decide which folder is watched. */
 const CAPTURE = /^cka\.(provider\.capture|capture\.)/;
 
@@ -23,7 +23,18 @@ export const outcome = ({ state, decidedBy, reason }: SettingsProposal) =>
 export const isOpen = ({ state, outOfDate }: SettingsProposal) =>
   state === 'PROPOSED' || state === 'CHECKING' || (state === 'FAILED' && !outOfDate);
 
-export function Waiting({ proposals, values, refresh }: { proposals: SettingsProposal[]; values: Values; refresh: () => void }) {
+/** @param stale whether the values may be out of date, so that a card may not say what would change */
+export function Waiting({
+  proposals,
+  values,
+  stale,
+  refresh,
+}: {
+  proposals: SettingsProposal[];
+  values: Values;
+  stale: boolean;
+  refresh: () => void;
+}) {
   const kept = useKept(useMemo(() => proposals.filter(isOpen), [proposals]), ({ id }) => id);
   if (!kept.length) return <p className="muted">None.</p>;
   return kept.map(({ thing }) => (
@@ -31,14 +42,26 @@ export function Waiting({ proposals, values, refresh }: { proposals: SettingsPro
       key={thing.id}
       proposal={proposals.find(({ id }) => id === thing.id) ?? thing}
       values={values}
+      stale={stale}
       refresh={refresh}
     />
   ));
 }
 
-function Card({ proposal, values, refresh }: { proposal: SettingsProposal; values: Values; refresh: () => void }) {
+function Card({
+  proposal,
+  values,
+  stale,
+  refresh,
+}: {
+  proposal: SettingsProposal;
+  values: Values;
+  stale: boolean;
+  refresh: () => void;
+}) {
   const { id, state, changes, outOfDate, proposedBy, proposedAt } = proposal;
-  const [includeOlder, setIncludeOlder] = useState(false);
+  // The number that was ticked, so that another number is not ticked with it.
+  const [ticked, setTicked] = useState<number>();
   const canApprove = isOpen(proposal) && !outOfDate;
   const older = useOlder(proposal, canApprove);
   const name = `Proposal ${id}`;
@@ -57,9 +80,10 @@ function Card({ proposal, values, refresh }: { proposal: SettingsProposal; value
       label: 'Approve',
       look: 'primary',
       means:
-        'CKA checks the connections, and uses these settings from then on if they all work. The check asks each AI service one very short question. If one does not work, nothing changes.',
-      body: { includeOlder },
-      disabled: older.counting,
+        'CKA checks the connections, and uses these settings from then on if they all work. The check asks each AI service one or two very short questions. If one does not work, nothing changes.',
+      // At most this many: if more have arrived since, CKA refuses.
+      body: { includeOlder: older.count !== undefined && ticked === older.count ? older.count : 0 },
+      disabled: stale || (older.asks && older.count === undefined),
     });
   }
 
@@ -72,7 +96,12 @@ function Card({ proposal, values, refresh }: { proposal: SettingsProposal; value
       <ul className="changes-list">
         {changes.map(({ setting, from, to }) => (
           <li key={setting}>
-            <strong>{label(setting)}:</strong> from {from || 'nothing'} to <mark>{to || 'nothing'}</mark>
+            <strong>{label(setting)}:</strong> from {from || 'nothing'} to <mark>{to || 'nothing'}</mark>{' '}
+            {linkTo(setting, to) && (
+              <a href={linkTo(setting, to)} target="_blank" rel="noreferrer">
+                Look at it
+              </a>
+            )}
           </li>
         ))}
       </ul>
@@ -99,10 +128,19 @@ function Card({ proposal, values, refresh }: { proposal: SettingsProposal; value
         became={(state === 'CHECKING' || !isOpen(proposal)) && outcome(proposal)}
         refresh={refresh}
       >
-        {older.problem && <p className="problem">CKA could not count the recordings in the folder. {older.problem}</p>}
+        {older.problem ? (
+          <p className="problem">
+            CKA could not count the recordings in the folder. {older.problem}{' '}
+            <button className="btn" onClick={older.again}>
+              Count again
+            </button>
+          </p>
+        ) : (
+          older.asks && older.count === undefined && <p className="muted">CKA is counting the recordings in the folder.</p>
+        )}
         {!!older.count && (
           <label className="older">
-            <input type="checkbox" checked={includeOlder} onChange={(event) => setIncludeOlder(event.target.checked)} />
+            <input type="checkbox" checked={ticked === older.count} onChange={(event) => setTicked(event.target.checked ? older.count : undefined)} />
             <span>
               Capture the {older.count} older recordings in this folder too. That pays for a summary of each, and CKA may comment on
               tickets about work that finished long ago. If you leave this out, CKA skips them.
@@ -114,19 +152,21 @@ function Card({ proposal, values, refresh }: { proposal: SettingsProposal; value
   );
 }
 
-/** Asked once for each card, because CKA has to look in the folder. */
-function useOlder({ id, changes }: SettingsProposal, canApprove: boolean) {
-  const asks = canApprove && changes.some(({ setting }) => CAPTURE.test(setting));
-  const [older, setOlder] = useState<{ counting: boolean; count?: number; problem?: string }>({ counting: asks });
+/** Asked once, and again after CKA has checked in vain, because CKA has to look in the folder. */
+function useOlder({ id, state, changes }: SettingsProposal, canApprove: boolean) {
+  const asks = canApprove && state !== 'CHECKING' && changes.some(({ setting }) => CAPTURE.test(setting));
+  const [answer, setAnswer] = useState<{ count?: number; problem?: string }>({});
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!asks) return setOlder({ counting: false });
+    setAnswer({});
+    if (!asks) return;
     let here = true;
     request<{ count: number }>(`/api/configuration/proposals/${id}/older-recordings`, undefined, 60_000)
-      .then(({ count }) => here && setOlder({ counting: false, count }))
-      .catch((e: Error) => here && setOlder({ counting: false, problem: e.message }));
+      .then(({ count }) => here && setAnswer({ count }))
+      .catch((e: Error) => here && setAnswer({ problem: e.message }));
     return () => {
       here = false;
     };
-  }, [id, asks]);
-  return older;
+  }, [id, asks, tries]);
+  return { asks, ...answer, again: () => setTries((tries) => tries + 1) };
 }
