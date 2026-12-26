@@ -75,6 +75,7 @@ decided. "None" is a decision, not a gap.
 | `GET /api/configuration` | None. It is a setting |
 | `GET /api/configuration/proposals` | None. It is a setting |
 | `GET /api/configuration/proposals/{id}` | None. It is a setting |
+| `GET /api/configuration/proposals/{id}/older-recordings` | None. It is for the person who approves |
 | `POST /api/configuration/proposals` | None. It is a setting |
 | `POST /api/configuration/proposals/{id}/approve` | None. A person approves settings |
 | `POST /api/configuration/proposals/{id}/discard` | None. A person answers a proposal |
