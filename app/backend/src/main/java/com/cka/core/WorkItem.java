@@ -2,6 +2,7 @@ package com.cka.core;
 
 import lombok.Builder;
 import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The core's generic work item. No provider's own concept reaches past the provider layer:
@@ -24,9 +25,9 @@ import lombok.NonNull;
 public record WorkItem(
         @NonNull String id,
         @NonNull String title,
-        String description,
+        @Nullable String description,
         @NonNull WorkItemType type,
         @NonNull String providerTypeName,
-        String parentId,
+        @Nullable String parentId,
         boolean closed,
-        String url) {}
+        @Nullable String url) {}

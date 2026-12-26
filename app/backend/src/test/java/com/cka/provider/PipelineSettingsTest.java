@@ -149,8 +149,9 @@ class PipelineSettingsTest {
                 .load("shipped", new ClassPathResource("application.yaml")).stream()
                         .flatMap(source -> Stream.of(((EnumerablePropertySource<?>) source).getPropertyNames()))
                         .filter(name -> name.startsWith("cka."))
-                        .filter(name -> !name.matches("cka\\.(allowed-hosts|demo\\..*|access\\..*|api\\..*|mcp\\..*"
-                                + "|calibration\\..*|provider\\.(eventbus|audit|prompt))"))
+                        .filter(name -> !name.matches(
+                                "cka\\.(allowed-hosts|metrics\\..*|backup\\..*|demo\\..*|access\\..*|api\\..*|mcp\\..*"
+                                        + "|calibration\\..*|provider\\.(eventbus|audit|prompt))"))
                         .toList();
         shipped.forEach(name -> installation.setProperty(name, "x"));
 

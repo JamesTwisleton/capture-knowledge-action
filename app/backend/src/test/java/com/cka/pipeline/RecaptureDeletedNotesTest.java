@@ -24,9 +24,13 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @DisplayName("Deleting a note from the knowledge store asks for the meeting again")
+@ExtendWith(OutputCaptureExtension.class)
 class RecaptureDeletedNotesTest {
 
     /** The IDs of the pages each store still has. */
@@ -137,7 +141,7 @@ class RecaptureDeletedNotesTest {
 
     @Test
     @DisplayName("With no notes product, and with a note from before T24, nothing is forgotten")
-    void whatCannotBeAskedAboutIsKept() {
+    void whatCannotBeAskedAboutIsKept(CapturedOutput log) {
         captured.remember("old", "Stand-up");
         captured.confirmStored(
                 "old", PageReference.builder().id("Stand-up.md").location("x").build());
@@ -148,6 +152,7 @@ class RecaptureDeletedNotesTest {
         reconcileTwice();
 
         isRemembered("old", "new");
+        assertThat(log).as("this is a setting, not a fault").doesNotContain("Could not check");
     }
 
     @Test

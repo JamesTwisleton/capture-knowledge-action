@@ -4,6 +4,7 @@ import static com.cka.provider.workitem.GitHubIssue.CLOSED;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
+import io.micrometer.core.instrument.Metrics;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -145,6 +146,7 @@ public class GitHubWorkItemProvider implements WorkItemProvider {
                         .body(new Body(text))
                         .retrieve()
                         .toBodilessEntity());
+        Metrics.counter("cka.comments.posted").increment();
     }
 
     @Override

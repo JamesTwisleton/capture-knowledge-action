@@ -120,8 +120,8 @@ management:
         # health, because the Compose healthcheck and T04 read it; flyway, because it is how the
         # T10 acceptance check asks the running backend which migrations it applied. Boot ships
         # that endpoint, so the alternative was a sqlite3 binary in the image purely to let a
-        # test read one table. Both are read-only. Who may call each is SecurityConfiguration's.
-        include: health,flyway
+        # test read one table. prometheus is the metrics (T27). All are read-only. Who may call each is SecurityConfiguration's.
+        include: health,flyway,prometheus
   endpoint:
     health:
       # Boot 4 otherwise adds a list of probe groups to the answer, and this one is public.
@@ -135,6 +135,10 @@ management:
     # Docker to restart a backend that is answering requests. AuditStore.checkHealth() reports it.
     db:
       enabled: false
+  metrics:
+    enable:
+      # Their label is the folder CKA runs in, which on a laptop has a person's name in it (T27).
+      disk: false
 
 # Its only error, at every start, is that Tomcat has no default host. That is deliberate:
 # see AllowedHostsConfiguration.
@@ -185,6 +189,15 @@ cka:
   # refuses to start when this is set.
   mcp:
     assistant-key: ""
+
+  # The key Prometheus sends to read /actuator/prometheus (T27). Blank means only a signed-in
+  # administrator can.
+  metrics:
+    key: ""
+
+  # backup.sh touches this after each good backup, and its time is a metric (T27).
+  backup:
+    marker: ${DB_PATH:../data/db/cka.db}.backed-up
 
   # The origin the front end is served from: the only one a browser may call this API from, and
   # where a person is sent after signing in. Compose derives it from FRONTEND_PORT.
