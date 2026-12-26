@@ -17,6 +17,8 @@ export type Provider = {
 };
 
 export type Status = {
+  /** Whether everything here is the demo's, and may be deleted. */
+  demo: boolean;
   /** Null when no folder is watched. */
   polling: { polls: number; captured: number; lastPolledAt: string | null } | null;
   providers: Provider[];

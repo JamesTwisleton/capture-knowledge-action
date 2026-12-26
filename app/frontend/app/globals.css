@@ -273,6 +273,7 @@ h3 { font-size: 15.5px; }
   font-size: 16px;
   resize: vertical;
 }
+.field p + p, .field div + label { margin-top: 10px; }
 .field .buttons { display: flex; gap: 10px; margin-top: 10px; }
 .card details { margin-top: 12px; }
 .card summary { cursor: pointer; padding: 10px 0; }
