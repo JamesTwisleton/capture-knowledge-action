@@ -36,7 +36,13 @@ public class TrialStore {
             boolean on,
             boolean known,
             @Nullable Instant changedAt,
-            @Nullable String changedBy) {}
+            @Nullable String changedBy) {
+
+        /** Why nothing is posted, for the start of a sentence. */
+        public String why() {
+            return known ? "Trial mode is on" : "CKA cannot tell whether trial mode is on";
+        }
+    }
 
     public Mode mode() {
         return jdbc
@@ -81,20 +87,13 @@ public class TrialStore {
     }
 
     /**
-     * Whether a meeting was ever in a trial. Captured again it has a new chain, so its source ID or its title tells,
-     * as for a comment somebody turned down.
+     * Whether a meeting was ever in a trial. Captured again it has a new chain, so its source ID tells, or its title,
+     * as for a comment somebody turned down. An earlier meeting that only shares the title was not in it.
      */
-    public boolean covers(String pipelineId, String sourceId, String title) {
-        return jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM meeting
-                    WHERE pipeline_id = ? AND trial IS NOT NULL AND (source_id = ? OR title = ?))""", Boolean.class, pipelineId, sourceId, title);
-    }
-
-    /** As {@link #covers(String, String, String)}, for a meeting that is stored. */
     public boolean covers(String pipelineId, UUID chainId) {
         return jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM meeting this JOIN meeting m ON m.pipeline_id = this.pipeline_id
-                        AND (m.source_id = this.source_id OR m.title = this.title)
+                        AND (m.source_id = this.source_id OR (m.title = this.title AND m.chain_id < this.chain_id))
                     WHERE this.pipeline_id = ? AND this.chain_id = ? AND m.trial IS NOT NULL)""", Boolean.class, pipelineId, chainId.toString());
     }
 
@@ -116,12 +115,23 @@ public class TrialStore {
     /** @param withoutAsking whether CKA would have done it by itself, and not proposed it to a person */
     public record Finding(String workItemId, ActionType type, boolean withoutAsking, double confidence) {}
 
-    /** Newest first. */
+    /** Newest first. One captured twice is here once, or its second blank list could be filled in after seeing the first. */
     public List<Meeting> meetings(String pipelineId) {
+        return meetings(pipelineId, "%");
+    }
+
+    public Optional<Meeting> meeting(String pipelineId, UUID chainId) {
+        return meetings(pipelineId, chainId.toString()).stream().findFirst();
+    }
+
+    private List<Meeting> meetings(String pipelineId, String chainId) {
         var judged = jdbc.query("""
                 SELECT m.chain_id, m.title, t.tickets, t.listed_by, t.listed_at
                 FROM meeting m LEFT JOIN trial_answer t ON t.chain_id = m.chain_id
-                WHERE m.pipeline_id = ? AND m.trial = 'JUDGED' ORDER BY m.chain_id DESC""", this::meeting, pipelineId);
+                WHERE m.pipeline_id = ? AND m.chain_id LIKE ? AND m.trial = 'JUDGED'
+                    AND NOT EXISTS (SELECT 1 FROM meeting first WHERE first.pipeline_id = m.pipeline_id
+                        AND first.source_id = m.source_id AND first.trial = 'JUDGED' AND first.chain_id < m.chain_id)
+                ORDER BY m.chain_id DESC""", this::meeting, pipelineId, chainId);
         // After that query has ended, because SQLite is given one connection.
         return judged.stream()
                 .map(meeting -> meeting.listed() == null
@@ -163,15 +173,11 @@ public class TrialStore {
                 (row, n) -> new Finding(
                         row.getString("work_item_id"),
                         ActionType.valueOf(row.getString("type")),
-                        row.getBoolean("held_back"),
+                        // Or it was already doing so by itself when the mode was switched on.
+                        row.getBoolean("held_back")
+                                || (row.getString("decided_by") == null && !"PENDING".equals(row.getString("state"))),
                         row.getDouble("confidence")),
                 chainId.toString());
-    }
-
-    public Optional<Meeting> meeting(String pipelineId, UUID chainId) {
-        return meetings(pipelineId).stream()
-                .filter(meeting -> meeting.chainId().equals(chainId))
-                .findFirst();
     }
 
     /** @return whether this was the first list for the meeting. A later one is not kept: its writer may have looked */

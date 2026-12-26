@@ -18,6 +18,7 @@ import com.cka.provider.decision.DecisionFailedException;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.workitem.CommentPolicy;
+import com.cka.provider.workitem.TrialGate;
 import com.cka.provider.workitem.WorkItemProvider;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -371,6 +372,10 @@ public class ActionStage {
                 // Unreachable while CLOSE is not automatic.
                 case CLOSE -> throw new IllegalStateException("closing without a person is not supported");
             }
+        } catch (TrialGate.HeldBack e) {
+            // Switched on since the meeting was judged.
+            triage.inTrial(stored, true);
+            return proposed(stored, action, true);
         } catch (RuntimeException e) {
             if (Thread.currentThread().isInterrupted()) {
                 // CKA is stopping, and the comment may have been posted. The bus gives the meeting out

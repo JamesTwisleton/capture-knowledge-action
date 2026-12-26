@@ -24,7 +24,7 @@ async function backEnd(page: Page, on: boolean, role: Role = 'ADMINISTRATOR') {
   await page.route(TRIAL, (route) => {
     if (route.request().method() === 'PUT') {
       state.sent.push(route.request().postDataJSON());
-      state.trial.mode = { on: route.request().postDataJSON().on, changedAt: NOW.toISOString(), changedBy: 'Pat' };
+      state.trial.mode = { on: route.request().postDataJSON().on, known: true, changedAt: NOW.toISOString(), changedBy: 'Pat' };
     }
     return route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({ json: state.trial });
   });
@@ -64,6 +64,14 @@ test('an administrator switches it, having read what that does', async ({ page }
   await expect(page.getByRole('note')).toBeVisible();
   await expect(section(page, 'Trial mode')).toContainText('Nothing is ever posted about a meeting that was in the trial.');
   expect(state.sent).toEqual([{ on: true }]);
+  await expect(section(page, 'Trial mode')).not.toContainText('no longer says');
+});
+
+test('says so when CKA cannot tell whether it is on', async ({ page }) => {
+  const state = await backEnd(page, true);
+  state.trial.mode = { on: true, known: false, changedAt: null, changedBy: null };
+  await open(page, '/trial');
+  await expect(section(page, 'Trial mode')).toContainText('no longer says whether it was, so CKA changes no ticket');
 });
 
 test('an approver lists tickets but switches nothing, and a viewer does neither', async ({ page }) => {
@@ -85,7 +93,8 @@ test('what CKA would have done appears only once the list is saved', async ({ pa
   await expect(standUp).not.toContainText('CKA would');
   await expect(standUp.getByRole('button')).toBeDisabled();
 
-  await standUp.getByRole('textbox').fill('#7, 9');
+  await standUp.getByRole('textbox').fill('#7 and 9.');
+  await expect(standUp).toContainText('This will be saved: #7, 9');
   await standUp.getByRole('button').click();
 
   await expect(standUp.getByRole('list', { name: 'Found by both' })).toContainText('Ticket 7CKA would comment by itself (95% sure)');

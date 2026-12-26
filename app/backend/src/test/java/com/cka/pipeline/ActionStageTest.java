@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -658,7 +657,8 @@ class ActionStageTest {
         assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
         verify(decision, after(200).times(1)).requestedChange(any(), any());
         assertThat(steps()).containsExactly(AuditStep.KNOWLEDGE_STORED, AuditStep.JUDGING_FAILED);
-        verifyNoInteractions(triage);
+        verify(triage).addMeeting(any(), any(), any());
+        verifyNoMoreInteractions(triage);
     }
 
     @Test

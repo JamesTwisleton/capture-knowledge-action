@@ -250,6 +250,19 @@ class DemoDataTest {
     }
 
     @Test
+    @DisplayName("A wipe never ends a trial (T28)")
+    void keepsATrialOn() {
+        var jdbc = open(folders.database());
+        wipe(jdbc, folders.vault().toString());
+        jdbc.update("UPDATE trial_mode SET is_on = 1");
+
+        wipe(jdbc, folders.vault().toString());
+
+        assertThat(jdbc.queryForObject("SELECT is_on FROM trial_mode", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Links inside the demo's vault are not followed, and Obsidian's settings stay")
     void followsNoLink() throws IOException {
         var jdbc = open(folders.database());

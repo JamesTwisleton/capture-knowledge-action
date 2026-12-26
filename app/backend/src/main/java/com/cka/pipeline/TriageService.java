@@ -84,7 +84,8 @@ public class TriageService {
             requireNoTrialUnlessItsOwn(action.chainId());
         });
         for (var action : actions) {
-            if (decide(action, true, by, actions.size() > 1) && !inTrial(action.chainId())) {
+            if (decide(action, true, by, actions.size() > 1)
+                    && find(action.id()).state() == ActionState.ACCEPTED) {
                 carryOut(action, tracker);
             }
         }
@@ -265,10 +266,11 @@ public class TriageService {
 
     /** Refused and not only recorded, so that what waited before a trial can still be done after it. */
     private void requireNoTrialUnlessItsOwn(UUID chainId) {
-        if (trial.isOn() && !inTrial(chainId)) {
+        var mode = trial.mode();
+        if (mode.on() && !inTrial(chainId)) {
             throw new Refused(
                     Refused.Why.CONFLICT,
-                    "Trial mode is on, so CKA changes no ticket. This is from before the trial, and can be done"
+                    mode.why() + ", so CKA changes no ticket. This is from before the trial, and can be done"
                             + " when an administrator has switched trial mode off");
         }
     }

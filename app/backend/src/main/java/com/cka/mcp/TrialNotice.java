@@ -23,8 +23,6 @@ class TrialNotice implements BeanPostProcessor {
 
     static final String FIELD = "trialMode";
 
-    static final String NOTICE = "Trial mode is on: CKA records what it would do, and changes no ticket.";
-
     private static final TypeReference<LinkedHashMap<String, Object>> OBJECT = new TypeReference<>() {};
 
     /** Asked for only when a tool is called, or the database would be opened before CKA's own settings are ready. */
@@ -48,7 +46,10 @@ class TrialNotice implements BeanPostProcessor {
     private SyncToolSpecification speaking(SyncToolSpecification tool) {
         return new SyncToolSpecification(withTheField(tool.tool()), (context, request) -> {
             var answer = tool.callHandler().apply(context, request);
-            return trial.getObject().isOn() ? withTheNotice(answer) : answer;
+            var mode = trial.getObject().mode();
+            return mode.on()
+                    ? withTheNotice(answer, mode.why() + ": CKA records what it would do, and changes no ticket.")
+                    : answer;
         });
     }
 
@@ -68,12 +69,12 @@ class TrialNotice implements BeanPostProcessor {
                 tool.meta());
     }
 
-    private CallToolResult withTheNotice(CallToolResult answer) {
+    private CallToolResult withTheNotice(CallToolResult answer, String notice) {
         var words = new ArrayList<>(answer.content());
-        words.add(new io.modelcontextprotocol.spec.McpSchema.TextContent(NOTICE));
+        words.add(new io.modelcontextprotocol.spec.McpSchema.TextContent(notice));
         var fields = answer.structuredContent() == null ? null : json.convertValue(answer.structuredContent(), OBJECT);
         if (fields != null) {
-            fields.put(FIELD, NOTICE);
+            fields.put(FIELD, notice);
         }
         return new CallToolResult(words, answer.isError(), fields, answer.meta());
     }

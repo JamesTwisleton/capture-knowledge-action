@@ -2,6 +2,7 @@ package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -23,6 +24,7 @@ import com.cka.core.Provenance;
 import com.cka.core.RequestedChange;
 import com.cka.core.Summary;
 import com.cka.core.WorkItem;
+import com.cka.core.event.ActionApplied;
 import com.cka.core.event.KnowledgeStored;
 import com.cka.pipeline.TriageService.Refused;
 import com.cka.provider.PipelineProviders;
@@ -78,6 +80,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -126,6 +129,9 @@ class TrialModeTest {
 
     @Autowired
     private Trial trial;
+
+    @Autowired
+    private TransactionOperations transaction;
 
     @Autowired
     private TriageService triage;
@@ -325,6 +331,47 @@ class TrialModeTest {
         assertThat(github.comments).containsOnlyKeys("1", "2", "3");
     }
 
+    @Test
+    @DisplayName("A proposal from before the trial stays an ordinary one, though a meeting in the trial has its title")
+    void aSharedTitle() {
+        store.addNote(PIPELINE, meeting, stored(meeting, "Drive:1", "Stand-up").knowledge());
+        store.addAction(PIPELINE, meeting, comment("1"), ActionState.PENDING, null);
+        switchTo(true);
+        bus.publish(stored(ChainId.next(), "Drive:2", "Stand-up"));
+
+        assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).isInstanceOf(Refused.class);
+        switchTo(false);
+        triage.accept(List.of(1L), "Sam");
+
+        assertThat(github.comments).containsOnlyKeys("1");
+    }
+
+    @Test
+    @DisplayName("Switched on between two comments, it holds back the second, and the meeting joins the trial")
+    void switchedOnWhilePosting() {
+        bus.subscribe("test", ActionApplied.class, _ -> switchTo(true));
+
+        hold(meeting, "Stand-up");
+        switchTo(false);
+
+        assertThat(github.writes()).hasSize(1);
+        assertThat(triage.actions(ActionState.FAILED, 9)).isEmpty();
+        triage.accept(
+                triage.actions(ActionState.PENDING, 9).stream()
+                        .filter(action -> action.type() == ActionType.COMMENT)
+                        .map(TriagedAction::id)
+                        .toList(),
+                "Sam");
+        assertThat(github.writes()).hasSize(1);
+        assertThat(trial.list(meeting, List.of(), "Sam").wouldHaveDone())
+                .extracting(TrialStore.Finding::type, TrialStore.Finding::withoutAsking)
+                .containsExactlyInAnyOrder(
+                        tuple(ActionType.COMMENT, true),
+                        tuple(ActionType.COMMENT, true),
+                        tuple(ActionType.COMMENT, true),
+                        tuple(ActionType.CLOSE, false));
+    }
+
     /** Each way a person or an assistant can have something done to a ticket. */
     private enum Route {
         ACCEPT_COMMENTS(test -> test.triage.accept(
@@ -399,7 +446,7 @@ class TrialModeTest {
 
         assertThat(triage.accept(List.of(proposal(ActionType.CLOSE, "3")), "Sam"))
                 .extracting(TriagedAction::state, TriagedAction::decidedBy)
-                .containsExactly(org.assertj.core.api.Assertions.tuple(ActionState.ACCEPTED_IN_TRIAL, "Sam"));
+                .containsExactly(tuple(ActionState.ACCEPTED_IN_TRIAL, "Sam"));
         triage.reject(List.of(proposal(ActionType.COMMENT, "1")), "Sam");
         triage.failInterrupted(); // as the next start does
 
@@ -612,6 +659,12 @@ class TrialModeTest {
 
         assertThatThrownBy(() -> unaudited.switchTo(true, "Sam")).hasMessageContaining("CKA_PROVIDER_AUDIT");
         assertThat(trialStore.isOn()).isFalse();
+
+        var full = mock(AuditStore.class);
+        doThrow(new IllegalStateException("disk full")).when(full).record(any());
+        var unsaved = new Trial(PIPELINE, trialStore, gate, new AuditTrail(full, bus, Clock.systemUTC()), transaction);
+        assertThatThrownBy(() -> unsaved.switchTo(true, "Sam")).hasMessage("disk full");
+        assertThat(trialStore.isOn()).isFalse();
     }
 
     @Test
@@ -657,8 +710,13 @@ class TrialModeTest {
         var before = JSON.readTree(browser.get("/api/trial").body()).at("/meetings/0");
         var path = "/api/trial/meetings/" + meeting + "/tickets";
 
+        for (var mistake : List.of("and", "", "#")) {
+            assertThat(browser.post(path, "{\"tickets\":[\"142\",\"" + mistake + "\"]}")
+                            .statusCode())
+                    .isEqualTo(400);
+        }
         var after = JSON.readTree(
-                browser.post(path, "{\"tickets\":[\" #2\",\"9\",\"9\",\"\"]}").body());
+                browser.post(path, "{\"tickets\":[\" #2\",\"9\",\"9\"]}").body());
 
         assertThat(before.path("title").asString()).isEqualTo("Stand-up");
         assertThat(before.path("wouldHaveDone").isNull()).isTrue();
@@ -696,6 +754,11 @@ class TrialModeTest {
         triage.link(mention(), "2", "Sam");
         doThrow(new IllegalStateException("down")).when(decision).scoreMentions(any(), any());
         assertThatThrownBy(() -> hold(ChainId.next(), "Refinement")).hasMessageContaining("down");
+
+        assertThatThrownBy(() -> hold(meeting, "Stand-up")).hasMessageContaining("down");
+        // Captured again, it would have a second blank list.
+        judgesEveryTicketSure(decision);
+        hold(ChainId.next(), "Stand-up");
 
         trial.list(meeting, List.of(), "Sam");
 

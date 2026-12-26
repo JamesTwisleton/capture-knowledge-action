@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TrialGate implements ClientHttpRequestInterceptor {
 
-    private static final String UNKNOWN = "CKA cannot tell whether trial mode is on";
-
     private final TrialStore trial;
 
     /** Changes share it, and switching waits for those on their way. */
@@ -50,14 +48,14 @@ public class TrialGate implements ClientHttpRequestInterceptor {
         try {
             mode = trial.mode();
         } catch (RuntimeException e) {
-            throw new HeldBack(UNKNOWN, e);
+            throw new HeldBack("CKA cannot tell whether trial mode is on", e);
         }
         if (mode.on()) {
-            throw new HeldBack(mode.known() ? "Trial mode is on" : UNKNOWN, null);
+            throw new HeldBack(mode.why(), null);
         }
     }
 
-    /** Runs this while no change is on its way, so that once CKA says the mode is on, nothing more arrives. */
+    /** Runs this once CKA is waiting for no change, so that none is sent after the mode is said to be on. */
     public void whileNothingIsSent(Runnable switching) {
         onTheirWay.writeLock().lock();
         try {

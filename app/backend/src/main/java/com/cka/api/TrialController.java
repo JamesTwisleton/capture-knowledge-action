@@ -5,7 +5,6 @@ import com.cka.pipeline.Trial;
 import com.cka.provider.triage.TrialStore;
 import java.security.Principal;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -53,14 +52,15 @@ class TrialController {
     /** @param tickets empty if no ticket was discussed */
     record Tickets(List<String> tickets) {
 
-        /** People write #142, and CKA stores 142. */
+        /** People write #142, and CKA stores 142. Refuses a word, because the list can never be corrected. */
         List<String> checked() {
-            if (tickets == null || tickets.stream().anyMatch(Objects::isNull)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tickets must be a list, which can be empty");
+            if (tickets == null
+                    || !tickets.stream().allMatch(ticket -> ticket != null && ticket.matches("\\s*#?[\\w-]*\\d\\s*"))) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "tickets must be a list of ticket numbers, which can be empty");
             }
             return tickets.stream()
                     .map(ticket -> ticket.strip().replaceFirst("^#", ""))
-                    .filter(ticket -> !ticket.isEmpty())
                     .distinct()
                     .toList();
         }

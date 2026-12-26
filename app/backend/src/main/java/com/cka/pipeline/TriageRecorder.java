@@ -59,14 +59,13 @@ public class TriageRecorder {
      * @param judged whether CKA has finished judging it
      */
     public boolean inTrial(KnowledgeStored stored, boolean judged) {
+        triage.addMeeting(
+                stored.pipelineId(), stored.chainId(), stored.knowledge().content());
         if (trial.isOn()) {
-            triage.addMeeting(
-                    stored.pipelineId(), stored.chainId(), stored.knowledge().content());
             trial.add(stored.pipelineId(), stored.chainId(), judged);
             return true;
         }
-        var meeting = stored.knowledge().content();
-        return trial.covers(stored.pipelineId(), meeting.sourceId(), meeting.title());
+        return trial.covers(stored.pipelineId(), stored.chainId());
     }
 
     private void record(PipelineEvent event) {

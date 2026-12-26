@@ -19,10 +19,10 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.decision.SqlThresholds;
 import com.cka.provider.decision.SqlThresholds.Line;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.Verdicts;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.NoTrial;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -327,7 +327,7 @@ class CalibrationServiceTest {
                         _ -> true,
                         new CommentPolicy(true),
                         transaction,
-                        mock(TrialStore.class))
+                        NoTrial.store())
                 .accept(List.of(jdbc.queryForObject("SELECT max(id) FROM action", Long.class)), "Sam");
 
         for (var look = 0; look < 3; look++) {

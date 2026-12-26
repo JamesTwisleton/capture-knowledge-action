@@ -9,7 +9,8 @@ export function ListTickets({ meeting, refresh }: { meeting: TrialMeeting; refre
   const [text, setText] = useState('');
   const [none, setNone] = useState(false);
   const mayList = useMay()(LIST);
-  const tickets = none ? [] : text.split(/[\s,;]+/).filter(Boolean);
+  // Without the words between them, because the list can never be corrected.
+  const tickets = none ? [] : text.split(/[\s,;.]+/).filter((word) => /^#?[\w-]*\d$/.test(word));
   return (
     <Answers
       id={meeting.chainId}
@@ -31,9 +32,10 @@ export function ListTickets({ meeting, refresh }: { meeting: TrialMeeting; refre
       {mayList && (
         <div className="choose">
           <label>
-            Which tickets were discussed? Write their numbers, such as 142 and 151, with a space between.
+            Which tickets were discussed? Write their numbers, such as 142 151.
             <input type="text" value={text} disabled={none} onChange={(event) => setText(event.target.value)} />
           </label>
+          {!!tickets.length && <p className="small">This will be saved: {tickets.join(', ')}</p>}
           <label>
             <input type="checkbox" checked={none} onChange={(event) => setNone(event.target.checked)} /> No ticket was discussed
           </label>

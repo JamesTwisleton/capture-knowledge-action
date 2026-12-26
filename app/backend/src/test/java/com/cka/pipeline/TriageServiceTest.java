@@ -36,11 +36,11 @@ import com.cka.provider.audit.AuditStore;
 import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
-import com.cka.provider.triage.TrialStore;
 import com.cka.provider.triage.UnmatchedMention;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.NoTrial;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -1171,7 +1171,7 @@ class TriageServiceTest {
                 sameTracker,
                 new CommentPolicy(true),
                 transaction,
-                mock(TrialStore.class));
+                NoTrial.store());
     }
 
     private void propose(ActionType type, String ticket) {
