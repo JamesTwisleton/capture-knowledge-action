@@ -22,6 +22,8 @@ endpoints and their rules are in the [T15 brief](../../../../../../docs/delivery
 | `suggestions.json` | `GET /api/suggestions` | T23 |
 | `thresholds.json`, `thresholds-request.json` | `GET /api/thresholds`, `PUT /api/thresholds` | T23 |
 | `prompts.json`, `prompt-request.json` | `GET /api/prompts`, `POST /api/prompts` | T15 D, which adds them |
+| `configuration.json` | `GET /api/configuration`, shortened to some of its settings | T25 |
+| `configuration-proposals.json`, `configuration-proposal-request.json` | `GET /api/configuration/proposals`, `POST …`. One item is the reply to everything else about a proposal; `…/approve` and `…/discard` take `{}` | T25 |
 | `me.json` | `GET /api/me`, for an administrator. `role` is null for somebody nobody listed | T26 |
 | `not-found.json` | Every refused request but a 401 or 403, as `application/problem+json` | T15 B |
 

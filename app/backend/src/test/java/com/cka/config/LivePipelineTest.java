@@ -304,7 +304,7 @@ class LivePipelineTest {
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(before.workItems().tracker()).isEqualTo("github acme/shop");
 
-            pipeline.use(next, "sam@example.com");
+            pipeline.use(next, "sam@example.com", Runnable::run);
             assertThat(pipeline.current("default")).isSameAs(next);
             assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
             assertThat(seen).containsExactly(before, next);
@@ -331,7 +331,8 @@ class LivePipelineTest {
                 }
             });
             broken.set(true);
-            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("No broker");
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
+                    .hasMessage("No broker");
             assertThat(pipeline.current("default")).isSameAs(before);
             verify(versions, never()).add(any(), any(), any(), eq("sam@example.com"));
 
@@ -339,7 +340,8 @@ class LivePipelineTest {
             seen.clear();
             // An Error too: it must not leave settings in use that nothing records.
             doThrow(new NoClassDefFoundError("Disk full")).when(versions).add(any(), any(), any(), any());
-            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com")).hasMessage("Disk full");
+            assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
+                    .hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
         });

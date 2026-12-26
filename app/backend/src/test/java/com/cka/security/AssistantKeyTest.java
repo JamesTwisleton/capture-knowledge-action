@@ -131,6 +131,17 @@ class AssistantKeyTest {
                 .isEqualTo(401);
     }
 
+    @Test
+    @DisplayName("The key cannot approve settings (T25)")
+    void keyApprovesNothing() {
+        // With a forged-request token, so that what refuses it is the missing sign-in.
+        var approval = new Browser(port)
+                .openSignInPage()
+                .change("POST", "/api/configuration/proposals/1/approve", "{}", "Authorization", "Bearer " + KEY);
+
+        assertThat(approval.statusCode()).isEqualTo(401);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"https://evil.example", "null", "http://localhost:PORT"})
     @DisplayName("Another website is refused even with the key, and so is one posing as CKA's own address")

@@ -500,7 +500,7 @@ public class TriageService {
         private final String forAssistants;
 
         /** @param message without an error's words, a name, or a task for a person: an assistant is sent it too */
-        Refused(Why why, String message) {
+        public Refused(Why why, String message) {
             this(why, message, message);
         }
 

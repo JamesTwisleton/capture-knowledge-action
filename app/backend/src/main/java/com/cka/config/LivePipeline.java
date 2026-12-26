@@ -14,6 +14,8 @@ import com.cka.provider.workitem.WorkItemProvider;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.env.Environment;
@@ -36,6 +38,9 @@ class LivePipeline implements PipelineProviders {
     private final ObjectProvider<ProviderFactory<DecisionProvider>> decision;
     private final ObjectProvider<ProviderFactory<WorkItemProvider>> workItems;
 
+    /** What can be chosen for each capability, besides none. */
+    private final Map<String, List<String>> names;
+
     private final PipelineSettings file;
     private volatile ProviderSet inUse;
     private volatile Runnable afterChange = () -> {};
@@ -52,14 +57,13 @@ class LivePipeline implements PipelineProviders {
         this.knowledge = knowledge;
         this.decision = decision;
         this.workItems = workItems;
-        file = PipelineSettings.from(
-                installation,
-                Map.of(
-                        "capture", List.of("google-drive"), // It has no factory yet.
-                        "llm", names(llm),
-                        "knowledge", names(knowledge),
-                        "decision", names(decision),
-                        "workitem", names(workItems)));
+        names = Map.of(
+                "capture", List.of("google-drive"), // It has no factory yet.
+                "llm", names(llm),
+                "knowledge", names(knowledge),
+                "decision", names(decision),
+                "workitem", names(workItems));
+        file = PipelineSettings.from(installation, names);
         inUse = build(versions.toStartWith(ID, file.values()));
         // Not before: with settings that build no provider, CKA does not start.
         versions.add(ID, inUse.settings().values(), file.values(), ConfigurationVersions.FROM_SETTINGS);
@@ -95,17 +99,26 @@ class LivePipeline implements PipelineProviders {
                 settings);
     }
 
+    /** The values this setting can have, or {@code null} if it does not choose a provider. */
+    List<String> choices(String setting) {
+        var known = names.get(setting.replace("cka.provider.", ""));
+        return known == null
+                ? null
+                : Stream.concat(Stream.of("none"), known.stream()).toList();
+    }
+
     /**
      * Uses these from now on, and records them as a new version. If anything fails, what was in use still is.
      *
      * @param madeBy who approved them
+     * @param saving runs what it is given, which saves the version, together with whatever else has to be saved
      */
-    synchronized void use(ProviderSet next, String madeBy) {
+    synchronized void use(ProviderSet next, String madeBy, Consumer<Runnable> saving) {
         var before = inUse;
         inUse = next;
         try {
             afterChange.run();
-            versions.add(ID, next.settings().values(), file.values(), madeBy);
+            saving.accept(() -> versions.add(ID, next.settings().values(), file.values(), madeBy));
         } catch (RuntimeException | Error e) {
             inUse = before;
             try {
@@ -122,8 +135,8 @@ class LivePipeline implements PipelineProviders {
     }
 
     /**
-     * {@code null} for none. A provider that is known but cannot be built stops CKA from starting, or a change from being made, because
-     * a missing credential is the likely reason and the person who left it out is there to read it.
+     * {@code null} for none. A provider that is known but cannot be built stops CKA from starting, or a change from
+     * being made, because a missing credential is the likely reason and the person who left it out is there to read it.
      */
     private static <P extends Provider> P chosen(
             Class<P> type, String capability, ObjectProvider<ProviderFactory<P>> factories, PipelineSettings settings) {

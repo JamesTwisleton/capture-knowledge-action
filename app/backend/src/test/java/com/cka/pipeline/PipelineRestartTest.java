@@ -458,16 +458,22 @@ class PipelineRestartTest {
             };
         }
 
-        private PipelineProviders cutOff(PipelineProviders real) {
-            return pipeline -> {
-                var set = real.current(pipeline);
-                return new ProviderSet(
-                        set.llm(),
-                        after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
-                        set.decision(),
-                        after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED),
-                        set.settings());
-            };
+        /** Also by its own class, because what approves settings needs more of it than the interface has. */
+        private Object cutOff(PipelineProviders real) {
+            var proxy = new ProxyFactory(real);
+            proxy.setProxyTargetClass(true);
+            proxy.addAdvice((MethodInterceptor) call -> {
+                var result = call.proceed();
+                return result instanceof ProviderSet set
+                        ? new ProviderSet(
+                                set.llm(),
+                                after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
+                                set.decision(),
+                                after(WorkItemProvider.class, set.workItems(), "comment", Moment.COMMENT_POSTED),
+                                set.settings())
+                        : result;
+            });
+            return proxy.getProxy();
         }
 
         /** The real bus by its own class, because Spring calls its listener methods too. */

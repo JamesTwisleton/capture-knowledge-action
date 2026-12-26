@@ -246,7 +246,10 @@ class WhatAssistantsReceiveTest {
                         .chainId(chain)
                         .step(step)
                         .recordedAt(Instant.now())
-                        .detail(step == AuditStep.THRESHOLD_CHANGED ? SECRET : speech)
+                        .detail(
+                                (step == AuditStep.THRESHOLD_CHANGED || step == AuditStep.SETTINGS_CHANGED)
+                                        ? SECRET
+                                        : speech)
                         .decider(Decider.human(PERSON))
                         .build());
             }
@@ -418,6 +421,7 @@ class WhatAssistantsReceiveTest {
                 .containsEntry("CONTENT_CAPTURED", "")
                 .containsEntry("KNOWLEDGE_STORED", "")
                 .containsEntry("THRESHOLD_CHANGED", "")
+                .containsEntry("SETTINGS_CHANGED", "")
                 .containsEntry("JUDGING_FAILED", "Could not judge the meeting")
                 .containsEntry("REQUEST_NOT_PROPOSED", "A request about 142 was not proposed")
                 .containsEntry("ACTION_FAILED", "Failed CLOSE on 142")

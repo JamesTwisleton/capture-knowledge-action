@@ -108,6 +108,9 @@ class SecurityConfiguration {
                 .requestMatchers(
                         GET,
                         "/actuator/flyway",
+                        "/api/configuration",
+                        "/api/configuration/proposals",
+                        "/api/configuration/proposals/{id}",
                         "/api/prompts",
                         "/api/suggestions",
                         "/api/thresholds",
@@ -116,6 +119,9 @@ class SecurityConfiguration {
                 .requestMatchers(
                         POST,
                         "/api/actions/{id}/dismiss",
+                        "/api/configuration/proposals",
+                        "/api/configuration/proposals/{id}/approve",
+                        "/api/configuration/proposals/{id}/discard",
                         "/api/demo/reset",
                         "/api/failed-steps/{id}/dismiss",
                         "/api/failed-steps/{id}/switch",

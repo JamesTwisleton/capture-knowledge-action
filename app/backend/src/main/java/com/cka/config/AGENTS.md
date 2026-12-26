@@ -9,6 +9,7 @@ detail of one implementation, while this package is the composition of the whole
 |---|---|
 | `LivePipeline` | The one pipeline's settings and the providers built from them, and the one way to change them (T25) |
 | `ConfigurationVersions` | Every version of a pipeline's settings, in the database (T25) |
+| `ConfigurationProposals` | Proposing other settings, and a person approving them: checked, then used (T25) |
 | `PipelineConfiguration` | Builds the audit trail, the pipeline stages and the reconciler and starts them |
 | `TriageConfiguration` | Builds the triage and calibration services, and fails what the last stop interrupted before the web server starts |
 | `CapturedItemsConfiguration` | The one pipeline's capture record (T30) |
@@ -23,6 +24,9 @@ detail of one implementation, while this package is the composition of the whole
 - **A new pipeline setting goes in `PipelineSettings`**, under `PLAIN` or `SECRET`, or no version records it. A
   provider that reads one that is missing fails. Never read one with `@Value`: it would not change while CKA runs.
   Capture's still are, until it can change too.
+- **`ConfigurationProposals.ALLOWED` is what may be proposed, and a new setting is not in it by itself.** Never add an
+  address or a secret: CKA would send a key it holds to a server that somebody else chose.
+- **`approve` takes a person's name and not a `Decider`**, so that no assistant tool can call it by mistake.
 - **Stages are constructed here, not annotated there.** `com.cka.pipeline` classes carry no
   Spring annotations at all, which is what lets `PipelineWiringTest` assemble the entire chain
   from mocks with no container. Adding `@Component` to a stage would take that away for nothing.

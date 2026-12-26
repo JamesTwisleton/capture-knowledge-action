@@ -184,7 +184,7 @@ class ConfigurationVersionsTest {
             var pipeline = app.getBean(LivePipeline.class);
             var values = new HashMap<>(pipeline.current("default").settings().values());
             values.put("cka.workitem.github.repository", "acme/approved");
-            pipeline.use(pipeline.build(values), "sam@example.com");
+            pipeline.use(pipeline.build(values), "sam@example.com", Runnable::run);
         });
         // The second start shows that the first did not take what is in use for what the file says.
         for (var restart = 0; restart < 2; restart++) {
@@ -214,7 +214,7 @@ class ConfigurationVersionsTest {
                 }
             });
             changing.set(true);
-            pipeline.use(pipeline.build(values), "sam@example.com");
+            pipeline.use(pipeline.build(values), "sam@example.com", Runnable::run);
             assertThat(versions(app)).hasSize(2);
         });
         assertThat(github.comments).isEmpty();

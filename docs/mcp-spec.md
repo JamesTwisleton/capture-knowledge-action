@@ -72,6 +72,12 @@ decided. "None" is a decision, not a gap.
 | `GET /api/thresholds` | None. `get_review_item` gives the line a comment was compared with |
 | `PUT /api/thresholds` | None. A person moves the lines |
 | `GET /api/trust` | None. It is for the person who approves |
+| `GET /api/configuration` | None. It is a setting |
+| `GET /api/configuration/proposals` | None. It is a setting |
+| `GET /api/configuration/proposals/{id}` | None. It is a setting |
+| `POST /api/configuration/proposals` | None. It is a setting |
+| `POST /api/configuration/proposals/{id}/approve` | None. A person approves settings |
+| `POST /api/configuration/proposals/{id}/discard` | None. A person answers a proposal |
 | `GET /api/prompts` | None. It is a setting |
 | `POST /api/prompts` | None. A person changes settings |
 | `GET /api/work-items` | None. An assistant uses the tracker's own tools for tickets |
@@ -273,7 +279,7 @@ Answers:
             "type" : "string"
           },
           "step" : {
-            "enum" : [ "CONTENT_CAPTURED", "CONTENT_SUMMARISED", "KNOWLEDGE_STORED", "MENTION_UNMATCHED", "MENTION_LINKED", "MENTION_DISMISSED", "MENTIONS_IGNORED", "JUDGING_FAILED", "STEP_RETRIED", "STEP_DISMISSED", "REQUEST_NOT_PROPOSED", "COMMENTS_HELD_BACK", "ACTION_PROPOSED", "ACTION_ACCEPTED", "ACTION_REJECTED", "ACTION_RETRIED", "ACTION_DISMISSED", "ACTION_APPLIED", "ACTION_FAILED", "THRESHOLD_CHANGED" ],
+            "enum" : [ "CONTENT_CAPTURED", "CONTENT_SUMMARISED", "KNOWLEDGE_STORED", "MENTION_UNMATCHED", "MENTION_LINKED", "MENTION_DISMISSED", "MENTIONS_IGNORED", "JUDGING_FAILED", "STEP_RETRIED", "STEP_DISMISSED", "REQUEST_NOT_PROPOSED", "COMMENTS_HELD_BACK", "ACTION_PROPOSED", "ACTION_ACCEPTED", "ACTION_REJECTED", "ACTION_RETRIED", "ACTION_DISMISSED", "ACTION_APPLIED", "ACTION_FAILED", "THRESHOLD_CHANGED", "SETTINGS_CHANGED" ],
             "type" : "string"
           },
           "threshold" : {

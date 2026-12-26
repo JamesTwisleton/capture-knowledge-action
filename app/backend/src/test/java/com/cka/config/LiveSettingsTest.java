@@ -149,7 +149,7 @@ class LiveSettingsTest {
     private void change(Map<String, String> changes) {
         var values = new HashMap<>(pipeline.current("default").settings().values());
         values.putAll(changes);
-        pipeline.use(pipeline.build(values), "Pat");
+        pipeline.use(pipeline.build(values), "Pat", Runnable::run);
     }
 
     private String shown(String capability) {
