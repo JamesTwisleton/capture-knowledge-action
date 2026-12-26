@@ -355,10 +355,12 @@ class JiraWorkItemProviderTest extends WorkItemContract {
         assertThat(provider.checkHealth().up()).isFalse();
         assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
         assertThatThrownBy(() -> provider.close("CKA-1", false)).hasMessageStartingWith("Could not close CKA-1 in CKA");
-        jira.failWith(
-                200,
-                "{\"issues\":[{\"key\":\"CKA-1\",\"fields\":{\"status\":{\"name\":\"To Do\",\"statusCategory\":{\"key\":\"new\"}}}}]}");
-        assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
+        for (var fields : List.of(
+                "{\"status\":{\"name\":\"To Do\",\"statusCategory\":{\"key\":\"new\"}}}",
+                "{\"issuetype\":{\"name\":\"Task\"}}")) {
+            jira.failWith(200, "{\"issues\":[{\"key\":\"CKA-1\",\"fields\":" + fields + "}]}");
+            assertThatThrownBy(provider::candidatePool).hasMessageStartingWith("Could not list the issues in CKA");
+        }
     }
 
     @Test
