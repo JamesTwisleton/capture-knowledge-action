@@ -241,6 +241,22 @@ class GitHubWorkItemProviderTest {
 
     @Test
     @DisplayName(
+            "Says once why a closed issue was closed, even if the first answer was lost, beside the meeting's comment")
+    void saysOnceWhyAnIssueWasClosed() {
+        github.addIssue(1, "Discussed, then closed");
+        provider.comment("1", commentAbout("Sprint Refinement"));
+        github.issues.set(0, Map.of("number", 1, "title", "Discussed, then closed", "state", "closed"));
+        var why = GitHubCommentTest.closed("Sprint Refinement").build();
+        github.loseAnswers = true;
+
+        assertThatThrownBy(() -> provider.sayWhyClosed("1", why)).hasMessageContaining("It may have been done");
+        provider.sayWhyClosed("1", why);
+
+        assertThat(github.comments.get("1")).hasSize(2);
+    }
+
+    @Test
+    @DisplayName(
             "A change whose answer is lost or garbled may have been made, and the failure says so. A refusal does not")
     void anUncertainChangeSaysSo() {
         github.addIssue(1, "One");
@@ -255,6 +271,8 @@ class GitHubWorkItemProviderTest {
     private void assertUncertain(boolean uncertain) {
         // Another meeting each time, or the marker would stop the second comment.
         var meeting = "Meeting " + github.requests.size();
+        // The last close may have arrived, and a closed issue is not closed again.
+        github.issues.set(0, Map.of("number", 1, "title", "One", "state", "open"));
         for (var failure : List.of(
                 catchThrowable(() -> provider.comment("1", commentAbout(meeting))),
                 catchThrowable(() -> provider.close("1", false)))) {

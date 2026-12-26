@@ -7,6 +7,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -100,6 +101,7 @@ public class FakeGitHub implements AutoCloseable {
             } else if (path.endsWith("/events")) {
                 respondWithPage(exchange, number.equals("1") ? events : List.of(Map.of("event", "labeled")));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
+                issues.replaceAll(issue -> number.equals(String.valueOf(issue.get("number"))) ? closed(issue) : issue);
                 if (!loseAnswers) {
                     respond(exchange, 200, "{}");
                 }
@@ -107,6 +109,13 @@ public class FakeGitHub implements AutoCloseable {
                 respondToComments(exchange, number, body);
             }
         }
+    }
+
+    /** The only change CKA asks for. */
+    private static Map<String, Object> closed(Map<String, Object> issue) {
+        var closed = new HashMap<>(issue);
+        closed.put("state", "closed");
+        return closed;
     }
 
     private Map<String, Object> issue(String number) {

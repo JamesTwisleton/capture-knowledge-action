@@ -9,8 +9,9 @@ converts the provider's native items to and from the core `WorkItem`.
 | `GitHubIssueMapper`, `GitHubIssue` | GitHub's JSON to and from `WorkItem` |
 | `GitHubException` | Any failure, with GitHub's status, or `null` if there was no answer |
 | `MeetingComment` | The facts a comment states, with no formatting, for any tracker |
-| `CommentPolicy` | Builds one, and is the only place that decides whether it holds the excerpt |
-| `GitHubComment` | Writes one as Markdown, ending in the hidden marker |
+| `CloseReason` | The same for the comment that says why CKA closed an item, if that is turned on |
+| `CommentPolicy` | Builds both, and is the only place that decides what they may hold |
+| `GitHubComment` | Writes either as Markdown, ending in its hidden marker |
 
 `CKA_PROVIDER_WORKITEM=github` selects it. `ActionStage` (T08) and `TriageService` (T15)
 call this package.
@@ -39,6 +40,8 @@ call this package.
 - **`close` leaves a closed item alone and says so**, so that the audit chain does not credit CKA with it. On
   a retry it also refuses a reopened one: the first try may have closed it, and somebody disagreed. That rule
   compares no times, because this computer's clock and GitHub's can be minutes apart.
+- **`sayWhyClosed` is separate from `close`**, so that a failed comment cannot undo or repeat a close. Its marker
+  holds the chain and not the meeting: if a ticket is reopened and closed again, that is another close.
 - **Other people's words go inside code.** Meeting names and excerpts can hold `@mentions`, links
   and `-->`. `GitHubComment` shows them as code and replaces backticks, the only way out of it.
 - **`createIssue`, `updateIssue` and `deleteComment` are for [`com.cka.demo`](../../demo/AGENTS.md) only**,

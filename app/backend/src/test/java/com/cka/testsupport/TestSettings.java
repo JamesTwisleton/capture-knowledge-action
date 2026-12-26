@@ -15,11 +15,22 @@ public final class TestSettings {
     }
 
     public static PipelineSettings rules(String triggerPhrase, int maxAutomaticComments, boolean includeExcerpt) {
+        return PipelineSettings.from(environment(triggerPhrase, maxAutomaticComments, includeExcerpt), Map.of());
+    }
+
+    /** With a comment on each ticket CKA closes. */
+    public static PipelineSettings explainingCloses(boolean includeExcerpt, boolean includeApprover) {
         return PipelineSettings.from(
-                new MockEnvironment()
-                        .withProperty("cka.decision.trigger-phrase", triggerPhrase)
-                        .withProperty("cka.decision.max-automatic-comments", "" + maxAutomaticComments)
-                        .withProperty("cka.comment.include-excerpt", "" + includeExcerpt),
+                environment("for the rubber duck", 10, includeExcerpt)
+                        .withProperty("cka.comment.on-close", "true")
+                        .withProperty("cka.comment.include-approver", "" + includeApprover),
                 Map.of());
+    }
+
+    private static MockEnvironment environment(String triggerPhrase, int maxAutomaticComments, boolean includeExcerpt) {
+        return new MockEnvironment()
+                .withProperty("cka.decision.trigger-phrase", triggerPhrase)
+                .withProperty("cka.decision.max-automatic-comments", "" + maxAutomaticComments)
+                .withProperty("cka.comment.include-excerpt", "" + includeExcerpt);
     }
 }

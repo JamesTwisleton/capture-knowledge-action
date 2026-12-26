@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,6 +40,7 @@ import com.cka.provider.triage.ActionState;
 import com.cka.provider.triage.TriageStore;
 import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.triage.UnmatchedMention;
+import com.cka.provider.workitem.CloseReason;
 import com.cka.provider.workitem.CommentPolicy;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
@@ -49,6 +51,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -68,6 +71,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionOperations;
@@ -121,7 +125,7 @@ class TriageServiceTest {
                 .extracting(TriagedAction::state, TriagedAction::decidedBy, TriagedAction::error)
                 .containsExactly(tuple(ActionState.APPLIED, "Sam", null));
 
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "about 149"));
+        verify(tracker).comment("149", new CommentPolicy(true, false, false).comment(chain, notes(), "about 149"));
         assertThat(entries.chain(chain))
                 .extracting(AuditEntry::step, entry -> entry.decider().name(), AuditEntry::detail)
                 .containsExactly(
@@ -293,7 +297,7 @@ class TriageServiceTest {
         verify(tracker)
                 .comment(
                         "149",
-                        new CommentPolicy(true)
+                        new CommentPolicy(true, false, false)
                                 .comment(
                                         other,
                                         notes().content().sourceId(),
@@ -540,6 +544,157 @@ class TriageServiceTest {
     }
 
     @Test
+    @DisplayName("Turned on, the ticket is closed first and then says why, and names who approved it only if asked to")
+    void aCloseIsExplained() {
+        propose(ActionType.CLOSE, "142");
+        propose(ActionType.CLOSE, "143");
+
+        service(TestSettings.explainingCloses(false, false)).accept(List.of(1L), "sam@example.com");
+        service(TestSettings.explainingCloses(true, true)).accept(List.of(2L), "sam@example.com");
+
+        var why = CloseReason.builder()
+                .chainId(chain)
+                .meeting("Sprint 14 refinement")
+                .capturedAt(Instant.ofEpochMilli(ChainId.capturedAtEpochMilli(chain)))
+                .confidence(0.7);
+        var inOrder = inOrder(tracker);
+        inOrder.verify(tracker).close("142", false);
+        inOrder.verify(tracker).sayWhyClosed("142", why.build());
+        inOrder.verify(tracker).close("143", false);
+        inOrder.verify(tracker)
+                .sayWhyClosed(
+                        "143",
+                        why.approvedBy("sam@example.com").excerpt("about 143").build());
+    }
+
+    @Test
+    @DisplayName("A ticket somebody else had already closed is not explained: it was closed for their reason")
+    void somebodyElsesCloseIsNotExplained() {
+        propose(ActionType.CLOSE, "142");
+        when(tracker.close(any(), anyBoolean())).thenReturn(false);
+
+        service(TestSettings.explainingCloses(false, false)).accept(List.of(1L), "Sam");
+
+        verify(tracker, never()).sayWhyClosed(any(), any());
+    }
+
+    @Test
+    @DisplayName("When only the comment fails, the failure says the ticket is closed, and a retry finishes the comment")
+    void aFailedExplanationIsRetried() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, true));
+        doThrow(new IllegalStateException(TIMED_OUT)).doNothing().when(tracker).sayWhyClosed(any(), any());
+
+        assertThat(explaining.accept(List.of(1L), "Sam"))
+                .extracting(TriagedAction::state, TriagedAction::error)
+                .containsExactly(tuple(
+                        ActionState.FAILED,
+                        "Ticket 142 is closed. The comment saying why was not confirmed: " + TIMED_OUT));
+
+        // What a tracker says of a ticket that is closed already.
+        when(tracker.close("142", true)).thenReturn(false);
+        assertThat(explaining.retry(1L, "Priya").state()).isEqualTo(ActionState.APPLIED);
+
+        assertThat(entries.chain(chain).getLast().detail())
+                .isEqualTo(
+                        "Applied CLOSE on 142: it was already closed, perhaps by an earlier try, and the ticket says why");
+        // Both times it names the person who approved the close, not the one who retried.
+        verify(tracker, times(2)).sayWhyClosed(eq("142"), argThat(why -> "Sam".equals(why.approvedBy())));
+    }
+
+    @Test
+    @DisplayName("A failure on the way to the comment does not make the retry after it forget the comment")
+    void anUnexplainedCloseIsRemembered() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("No")).doNothing().when(tracker).sayWhyClosed(any(), any());
+        explaining.accept(List.of(1L), "Sam");
+        doThrow(new IllegalStateException("Bad gateway"))
+                .doReturn(false)
+                .when(tracker)
+                .close("142", true);
+
+        assertThat(explaining.retry(1L, "Sam").error())
+                .isEqualTo("Bad gateway. An earlier try found or left it closed."
+                        + " The comment saying why was not confirmed");
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        verify(tracker, times(2)).sayWhyClosed(any(), any());
+    }
+
+    @Test
+    @DisplayName("A comment refused twice gives the same failure twice, and not one that grows")
+    void aCommentRefusedTwice() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("No")).when(tracker).sayWhyClosed(any(), any());
+        var expected = "Ticket 142 is closed. The comment saying why was not confirmed: No";
+
+        assertThat(explaining.accept(List.of(1L), "Sam").getFirst().error()).isEqualTo(expected);
+        assertThat(explaining.retry(1L, "Sam").error()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("Settings that cannot be read stop a close before the ticket is touched")
+    void unreadableSettingsCloseNothing() {
+        propose(ActionType.CLOSE, "142");
+
+        assertThat(service(PipelineSettings.from(new MockEnvironment(), Map.of()))
+                        .accept(List.of(1L), "Sam"))
+                .extracting(TriagedAction::state)
+                .containsExactly(ActionState.FAILED);
+
+        verify(tracker, never()).close(any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Turned off before the retry, nothing is posted, and the audit trail does not claim that anything was")
+    void turnedOffBeforeTheRetry() {
+        propose(ActionType.CLOSE, "142");
+        doThrow(new IllegalStateException("No")).when(tracker).sayWhyClosed(any(), any());
+        service(TestSettings.explainingCloses(false, false)).accept(List.of(1L), "Sam");
+        when(tracker.close("142", true)).thenReturn(false);
+
+        triage.retry(1L, "Sam");
+
+        verify(tracker, times(1)).sayWhyClosed(any(), any());
+        assertThat(entries.chain(chain).getLast().detail())
+                .isEqualTo("Applied CLOSE on 142: it was already closed, perhaps by an earlier try");
+    }
+
+    @Test
+    @DisplayName("A close that never reached the tracker is not explained by a retry that finds somebody else's")
+    void aRetryDoesNotClaimSomebodyElsesClose() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new IllegalStateException("Refused"))
+                .doReturn(false)
+                .when(tracker)
+                .close(any(), anyBoolean());
+        explaining.accept(List.of(1L), "Sam");
+
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        verify(tracker, never()).sayWhyClosed(any(), any());
+    }
+
+    @Test
+    @DisplayName("CKA stopping between closing and saying why leaves a failure, and its retry says why")
+    void aStopBeforeTheExplanation() {
+        propose(ActionType.CLOSE, "142");
+        var explaining = service(TestSettings.explainingCloses(false, false));
+        doThrow(new Error("killed")).doNothing().when(tracker).sayWhyClosed(any(), any());
+        assertThatThrownBy(() -> explaining.accept(List.of(1L), "Sam")).hasMessage("killed");
+
+        explaining.failInterrupted();
+        verify(tracker, times(1)).sayWhyClosed(any(), any());
+        when(tracker.close("142", true)).thenReturn(false);
+
+        assertThat(explaining.retry(1L, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        verify(tracker, times(2)).sayWhyClosed(any(), any());
+    }
+
+    @Test
     @DisplayName("A close is accepted by itself, never along with others")
     void aCloseIsNeverAcceptedInBulk() {
         propose(ActionType.COMMENT, "149");
@@ -636,7 +791,10 @@ class TriageServiceTest {
                 .extracting(UnmatchedMention::state, UnmatchedMention::workItemId, UnmatchedMention::decidedBy)
                 .containsExactly("LINKED", "149", "Sam");
 
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "the old payments ticket"));
+        verify(tracker)
+                .comment(
+                        "149",
+                        new CommentPolicy(true, false, false).comment(chain, notes(), "the old payments ticket"));
         assertThat(triage.actions(null, 10))
                 .extracting(TriagedAction::type, TriagedAction::state, TriagedAction::decidedBy)
                 .containsExactly(tuple(ActionType.COMMENT, ActionState.APPLIED, "Sam"));
@@ -1006,7 +1164,7 @@ class TriageServiceTest {
         assertThat(triage.retry(1L, "Sam"))
                 .extracting(TriagedAction::state, TriagedAction::decidedBy)
                 .containsExactly(ActionState.APPLIED, null);
-        verify(tracker).comment("149", new CommentPolicy(true).comment(chain, notes(), "about 149"));
+        verify(tracker).comment("149", new CommentPolicy(true, false, false).comment(chain, notes(), "about 149"));
     }
 
     @Test
@@ -1246,12 +1404,20 @@ class TriageServiceTest {
         return serviceAsking(audit, () -> workItems);
     }
 
+    private TriageService service(PipelineSettings settings) {
+        return service(entries, () -> tracker, settings);
+    }
+
     private TriageService serviceAsking(AuditStore audit, Supplier<WorkItemProvider> workItems) {
+        return service(audit, workItems, TestSettings.rules(10, true));
+    }
+
+    private TriageService service(AuditStore audit, Supplier<WorkItemProvider> workItems, PipelineSettings settings) {
         return new TriageService(
                 "default",
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
-                _ -> new ProviderSet(null, null, null, workItems.get(), TestSettings.rules(10, true)),
+                _ -> new ProviderSet(null, null, null, workItems.get(), settings),
                 sameTracker,
                 transaction);
     }

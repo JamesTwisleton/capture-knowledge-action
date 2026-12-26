@@ -39,4 +39,7 @@ public interface WorkItemProvider extends Provider {
      * @return whether this call closed it
      */
     boolean close(String workItemId, boolean retry);
+
+    /** Comments on a closed item to say why, and does nothing if it already has the comment about this close. */
+    void sayWhyClosed(String workItemId, CloseReason reason);
 }

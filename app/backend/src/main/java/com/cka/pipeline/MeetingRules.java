@@ -17,6 +17,11 @@ public record MeetingRules(TriggerPhrase triggerPhrase, int maxAutomaticComments
         return new MeetingRules(
                 new TriggerPhrase(settings.getRequiredProperty("cka.decision.trigger-phrase")),
                 settings.getRequiredProperty("cka.decision.max-automatic-comments", Integer.class),
-                new CommentPolicy(settings.getRequiredProperty("cka.comment.include-excerpt", Boolean.class)));
+                new CommentPolicy(
+                        settings.getRequiredProperty("cka.comment.include-excerpt", Boolean.class),
+                        // Off if a version has neither. CKA adds them when it starts, so only one from before they
+                        // existed.
+                        settings.getProperty("cka.comment.on-close", Boolean.class, false),
+                        settings.getProperty("cka.comment.include-approver", Boolean.class, false)));
     }
 }

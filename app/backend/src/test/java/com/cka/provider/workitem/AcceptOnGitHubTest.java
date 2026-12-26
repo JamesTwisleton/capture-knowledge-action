@@ -54,7 +54,8 @@ import org.springframework.test.context.DynamicPropertySource;
             "cka.provider.eventbus=none",
             "cka.provider.workitem=github",
             "cka.workitem.github.repository=acme/shop",
-            "cka.workitem.github.token=synthetic"
+            "cka.workitem.github.token=synthetic",
+            "cka.comment.on-close=true"
         })
 @DisplayName("What a person accepts or links reaches GitHub once, whatever goes wrong (T15, T23)")
 class AcceptOnGitHubTest {
@@ -208,12 +209,15 @@ class AcceptOnGitHubTest {
         var arrived = propose(ActionType.CLOSE);
         var reopened = propose(ActionType.CLOSE);
         triage.accept(List.of(arrived), "Sam");
+        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
         triage.accept(List.of(reopened), "Sam");
         github.loseAnswers = false;
         github.requests.clear();
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "closed"));
         assertThat(triage.retry(arrived, "Sam").state()).isEqualTo(ActionState.APPLIED);
+        assertThat(github.requests).noneMatch(request -> request.startsWith("PATCH"));
+        github.requests.clear();
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
         github.events.add(Map.of("event", "reopened"));
@@ -222,6 +226,25 @@ class AcceptOnGitHubTest {
         assertThat(refused.error()).contains("somebody has reopened it");
 
         assertThat(github.requests).allMatch(request -> request.startsWith("GET"));
+    }
+
+    @Test
+    @DisplayName("A ticket is closed once and says why once, though GitHub's answer to each was lost")
+    void aCloseSaysWhyOnce() {
+        github.addIssue(1, "Flaky test");
+        var id = propose(ActionType.CLOSE);
+        github.loseAnswers = true;
+        triage.accept(List.of(id), "Sam");
+        var unconfirmed = triage.retry(id, "Sam");
+        github.loseAnswers = false;
+
+        assertThat(unconfirmed.error()).startsWith("Ticket 1 is closed. The comment saying why was not confirmed");
+        assertThat(triage.retry(id, "Sam").state()).isEqualTo(ActionState.APPLIED);
+
+        assertThat(github.requests)
+                .filteredOn(request -> request.startsWith("PATCH"))
+                .hasSize(1);
+        assertThat(github.comments.get("1")).singleElement().asString().contains("A person approved closing this item");
     }
 
     @Test

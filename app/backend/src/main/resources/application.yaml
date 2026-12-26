@@ -267,6 +267,9 @@ cka:
   # what was said, to everyone who can read the ticket.
   comment:
     include-excerpt: ${CKA_COMMENT_INCLUDE_EXCERPT:false}
+    # Whether a ticket CKA closes gets a comment saying why, and whether that names who approved it.
+    on-close: ${CKA_COMMENT_ON_CLOSE:false}
+    include-approver: ${CKA_COMMENT_INCLUDE_APPROVER:false}
 
   decision:
     # Said in the same sentence as a ticket's id, this marks a spoken request as deliberate (PRD 7.4).
