@@ -111,6 +111,7 @@ class SecurityConfiguration {
                         "/api/prompts",
                         "/api/suggestions",
                         "/api/thresholds",
+                        "/api/thresholds/preview",
                         "/api/work-items")
                 .hasRole(Role.ADMINISTRATOR.name())
                 .requestMatchers(

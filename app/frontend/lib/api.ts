@@ -112,6 +112,19 @@ export type Suggestion = {
   caution: string;
 };
 
+/** How sure CKA must be: to comment by itself, to show anything, and to propose a close. */
+export type Thresholds = { mention: number; mentionFloor: number; close: number };
+
+/** What scored between where a line is and where somebody thinks of moving it, by what became of it. */
+export type MovePreview = {
+  from: number;
+  to: number;
+  windowDays: number;
+  /** `automatic` were posted without asking, or failed to be. The first two are the answers of people and their assistants. */
+  comments: { accepted: number; rejected: number; waiting: number; automatic: number };
+  mentions: { linked: number; dismissed: number; open: number };
+};
+
 /** One version of what the model is told for one type of meeting. */
 export type Prompt = { contentType: string; version: number; instructions: string };
 

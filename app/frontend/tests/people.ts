@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export type Role = 'VIEWER' | 'APPROVER' | 'ADMINISTRATOR' | null;
 
 const EVERYTHING: string[] = JSON.parse(readFileSync('../backend/src/test/resources/api/me.json', 'utf8')).may;
-const SETTINGS = ['prompts', 'suggestions', 'thresholds', 'work-items'];
+const SETTINGS = ['prompts', 'suggestions', 'thresholds', 'thresholds/preview', 'work-items'];
 const APPROVING = ['actions/accept', 'actions/reject', 'actions/{id}/retry', 'captures/unstored/retry', 'failed-steps/{id}/retry'];
 
 /** What each may ask for today. The back end decides, so a test of the page may give somebody more, or less. */

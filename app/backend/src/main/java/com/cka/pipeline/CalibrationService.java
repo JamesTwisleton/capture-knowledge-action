@@ -41,6 +41,23 @@ public class CalibrationService {
         return transaction.execute(_ -> suggest());
     }
 
+    /** What {@link #move} would have changed in the last weeks. It moves nothing. */
+    public MovePreview preview(Line line, double to) {
+        requirePossible(to);
+        var since = clock.instant().minus(calibration.window());
+        return transaction.execute(_ -> {
+            var from = at(line, lines());
+            var low = Math.min(from, to);
+            var high = Math.max(from, to);
+            return new MovePreview(
+                    from,
+                    to,
+                    calibration.window().toDays(),
+                    verdicts.commentsBetween(pipelineId, since, low, high),
+                    verdicts.mentionsBetween(pipelineId, since, low, high));
+        });
+    }
+
     /**
      * Moves one line for a person. Meetings judged from now on use it. One being judged finishes with the
      * lines it started with, and nothing already proposed or posted changes.
@@ -52,10 +69,7 @@ public class CalibrationService {
         if (audit == null) {
             throw new Refused(Refused.Why.NOT_CONFIGURED, "No line can be moved while CKA_PROVIDER_AUDIT is none");
         }
-        // Written this way round so that NaN is refused too.
-        if (!(to >= 0 && to <= 1)) {
-            throw new Refused(Refused.Why.INVALID, "A line must be from 0 to 1");
-        }
+        requirePossible(to);
         if (from == to) {
             throw new Refused(Refused.Why.INVALID, "That would leave the line where it is: " + to);
         }
@@ -71,9 +85,23 @@ public class CalibrationService {
         return lines();
     }
 
+    private static void requirePossible(double to) {
+        // Written this way round so that NaN is refused too.
+        if (!(to >= 0 && to <= 1)) {
+            throw new Refused(Refused.Why.INVALID, "A line must be from 0 to 1");
+        }
+    }
+
+    private static double at(Line line, Thresholds lines) {
+        return switch (line) {
+            case MENTION -> lines.mention();
+            case MENTION_FLOOR -> lines.mentionFloor();
+        };
+    }
+
     private Refused refusal(Line line, double from) {
         var lines = lines();
-        var now = line == Line.MENTION ? lines.mention() : lines.mentionFloor();
+        var now = at(line, lines);
         return new Refused(
                 Refused.Why.CONFLICT,
                 now != from

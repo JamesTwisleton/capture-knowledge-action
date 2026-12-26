@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -124,6 +125,40 @@ class CalibrationControllerTest {
         assertThat(JSON.readTree(browser.get("/api/thresholds").body())).isEqualTo(JSON.readTree(response.body()));
         assertThat(jdbc.queryForObject("SELECT decider_name FROM audit_entry", String.class))
                 .isEqualTo(PAT);
+    }
+
+    @Test
+    @DisplayName("What a move would have changed is the agreed JSON, and looking moves nothing")
+    void previews() throws Exception {
+        var now = System.currentTimeMillis();
+        jdbc.update("UPDATE action SET created_at = ?", now);
+        jdbc.update("UPDATE unmatched_mention SET found_at = ?, confidence = 0.6", now);
+        jdbc.update("UPDATE unmatched_mention SET confidence = 0.8, state = 'OPEN' WHERE id IN"
+                + " (SELECT id FROM unmatched_mention LIMIT 3)");
+        jdbc.update("INSERT INTO action SELECT NULL, pipeline_id, chain_id || 'a', work_item_id, type, excerpt,"
+                + " confidence, threshold, provider, model, created_at, 'REJECTED', error, decided_by, decided_at,"
+                + " decided_in_bulk, decided_by_assistant FROM action LIMIT 2");
+        jdbc.update("INSERT INTO action SELECT NULL, pipeline_id, chain_id || 'b', work_item_id, type, excerpt,"
+                + " confidence, threshold, provider, model, created_at, 'PENDING', error, NULL, NULL, NULL, 0"
+                + " FROM action LIMIT 1");
+
+        var response = browser.get("/api/thresholds/preview?mention=0.7");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body())).isEqualTo(example("thresholds-preview.json"));
+        assertThat(JSON.readTree(browser.get("/api/thresholds/preview?mentionFloor=0.65")
+                                .body())
+                        .at("/mentions/linked")
+                        .asInt())
+                .isEqualTo(8);
+        assertNothingMoved();
+    }
+
+    @ParameterizedTest
+    @DisplayName("A move that is not one line, or is out of range, has no preview")
+    @ValueSource(strings = {"", "mention=0.7&mentionFloor=0.6", "close=0.7", "mention=1.5", "mentionFloor=NaN"})
+    void refusesToPreview(String query) throws Exception {
+        assertThat(browser.get("/api/thresholds/preview?" + query).statusCode()).isEqualTo(400);
     }
 
     @Test

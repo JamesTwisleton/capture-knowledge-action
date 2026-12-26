@@ -13,6 +13,7 @@
     "GET /api/status",
     "GET /api/suggestions",
     "GET /api/thresholds",
+    "GET /api/thresholds/preview",
     "GET /api/trust",
     "GET /api/unmatched-mentions",
     "GET /api/work-items",

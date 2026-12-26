@@ -119,6 +119,7 @@ class IdentityProviderSignInTest {
             entry("GET /api/prompts", Role.ADMINISTRATOR),
             entry("GET /api/suggestions", Role.ADMINISTRATOR),
             entry("GET /api/thresholds", Role.ADMINISTRATOR),
+            entry("GET /api/thresholds/preview", Role.ADMINISTRATOR),
             entry("GET /api/work-items", Role.ADMINISTRATOR),
             entry("POST /api/actions/{id}/dismiss", Role.ADMINISTRATOR),
             entry("POST /api/demo/reset", Role.ADMINISTRATOR),

@@ -69,14 +69,14 @@ function move({ kind, from, to }: Suggestion): Choice & { done: string } {
     ? {
         ask,
         label: `Change threshold to ${then}`,
-        means: `from the next meeting, CKA posts a comment by itself when it is at least ${then} sure, up to its limit for each meeting. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
+        means: `from the next meeting, CKA posts a comment by itself when it is at least ${then} sure, up to its limit for each meeting. Nothing is sent now, and what waits still waits. You can move it back under “How sure CKA must be”.`,
         body: { mention: to, from },
         done: `CKA comments by itself from ${then} now.`,
       }
     : {
         ask,
         label: `Change floor to ${then}`,
-        means: `from the next meeting, nobody is shown what CKA is less than ${then} sure of. Nothing is sent now, and what waits still waits. No page moves it back yet.`,
+        means: `from the next meeting, nobody is shown what CKA is less than ${then} sure of. Nothing is sent now, and what waits still waits. You can move it back under “How sure CKA must be”.`,
         body: { mentionFloor: to, from },
         done: `CKA ignores everything below ${then} now.`,
       };

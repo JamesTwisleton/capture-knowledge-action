@@ -28,6 +28,7 @@ const ANSWERS = {
   'GET /api/trust': 'trust.json',
   'GET /api/suggestions': 'suggestions.json',
   'GET /api/thresholds': 'thresholds.json',
+  'GET /api/thresholds/preview': 'thresholds-preview.json',
   'GET /api/prompts': 'prompts.json',
   'PUT /api/thresholds': 'thresholds.json',
 };

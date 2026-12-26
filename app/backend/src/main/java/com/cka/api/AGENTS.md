@@ -14,7 +14,7 @@ stored needed a way back that a person chooses.
 | `ActionsController` | `GET /api/actions`, `POST /api/actions/accept`, `POST /api/actions/reject`, `POST /api/actions/{id}/retry`, `POST /api/actions/{id}/dismiss` |
 | `FailedStepsController` | `GET /api/failed-steps`, `POST /api/failed-steps/{id}/retry`, `…/switch`, `…/dismiss` |
 | `UnmatchedMentionsController` | `POST /api/unmatched-mentions/{id}/link`, `POST /api/unmatched-mentions/{id}/dismiss` |
-| `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `PUT /api/thresholds` |
+| `CalibrationController` | `GET /api/suggestions`, `GET /api/thresholds`, `GET /api/thresholds/preview`, `PUT /api/thresholds` |
 | `WorkItemsController` | `GET /api/work-items` |
 | `DemoController` | `POST /api/demo/reset` (T19). 404 unless CKA is in demo mode |
 

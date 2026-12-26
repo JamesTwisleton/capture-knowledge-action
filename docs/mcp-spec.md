@@ -70,6 +70,7 @@ decided. "None" is a decision, not a gap.
 | `GET /api/status` | `get_status` |
 | `GET /api/suggestions` | None. A person moves the lines, so a person reads the advice |
 | `GET /api/thresholds` | None. `get_review_item` gives the line a comment was compared with |
+| `GET /api/thresholds/preview` | None. Only a person moves the lines, so only a person looks at what that would change |
 | `PUT /api/thresholds` | None. A person moves the lines |
 | `GET /api/trust` | None. It is for the person who approves |
 | `GET /api/prompts` | None. It is a setting |

@@ -58,8 +58,8 @@ Changing thresholds ([PR 70](https://github.com/JamesTwisleton/capture-knowledge
   would list every passage scored.*
 - One linked mention stops CKA suggesting a higher floor. *Suggested: keep, until there are real decisions.*
 - A higher floor also hides spoken requests to close a ticket; the warning says so. *Suggested: enough.*
-- Should a page let an administrator set both lines by hand? Triage only offers what CKA suggests, so nobody can move a
-  line back there ([T16 part E2](walkthroughs/T16-E2.md)). *Suggested: yes, as its own small ticket.*
+- Is 50% the lowest an administrator may set the line for commenting without asking? Suggested: yes. Only the page stops
+  there today ([lines by hand](walkthroughs/beyond-lines-by-hand.md), beyond scope).
 
 Retrying failures ([PR 71](https://github.com/JamesTwisleton/capture-knowledge-action/pull/71)):
 
