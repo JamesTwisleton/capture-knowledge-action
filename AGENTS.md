@@ -34,6 +34,12 @@ The board is a **GitHub Project**, not a repo-level project and not Trello:
   holds a placeholder the proxy swaps for real credentials, so the status output is wrong and the
   repo-scoped commands above work regardless. Don't spend time "fixing" it.
 
+## How a ticket gets built
+
+[`docs/delivery/playbook.md`](docs/delivery/playbook.md) is the loop. A ticket starts from a brief
+whose choices a person has answered, and its PR adds a walkthrough. Do not start building while a
+brief's **Decided** section is pending, and never merge: that is the person's gate.
+
 ## Formatting — run this once per clone
 
 ```sh
@@ -107,9 +113,9 @@ runnable — backend, frontend, compose file, scripts, entry points; work from t
 deployed by a workflow. The root holds only `README.md`, `AGENTS.md` and `LICENSE`, and should
 stay that way. Link to `README.md` rather than restating it.
 
-**Secrets live in `app/.env`, which is gitignored.** `app/.env.example` is the committed template.
-From T20, `./setup.sh` writes real credentials into `app/.env` — never track it, never paste its contents
-into a commit, a comment or an issue.
+**Secrets live in `app/data/secrets/`, one file each, named after the Spring property it sets.** Git ignores
+`app/data/`, and `app/.env`, which holds the other settings and, on an older installation, keys too.
+Never track either or paste their contents into a commit, a comment or an issue.
 
 ## Before you raise a PR, review it adversarially — three times
 

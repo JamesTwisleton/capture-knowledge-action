@@ -5,6 +5,8 @@ All documentation lives here: the product requirements and the engineering notes
 - [`prd/`](prd/) — the PRD from Section 7 onward, plus the [ticket breakdown](prd/mvp-tickets.md),
   the [demo script](prd/demo-script.md) and the [changelog](prd/changelog.md). Sections 1–6 are
   the repository [`README.md`](../README.md).
+- [`delivery/`](delivery/) — how it gets built: the agent [playbook](delivery/playbook.md), the
+  [roadmap](delivery/roadmap.md), and a brief and a walkthrough per ticket.
 - [`docker-environment.md`](docker-environment.md) — the local Compose environment: running it,
   debugging it, and why it is shaped that way.
 

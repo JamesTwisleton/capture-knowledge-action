@@ -1,8 +1,12 @@
 name: capture-knowledge-action
 
-# Ports and credentials come from .env (copy .env.example). Compose reads that file
-# twice over: once to interpolate ${...} below, and once per service via env_file, so
-# the same values also land inside the containers where the app can read them.
+# Ports and settings come from .env (copy .env.example). Compose reads that file
+# twice: to interpolate ${...} below, and via env_file to hand every value to the backend.
+# Secrets are files instead, because "docker inspect" shows a container's variables.
+#
+# Every port is published on 127.0.0.1. Without that prefix Docker listens on all network
+# interfaces, and there is no sign-in: anyone on the same network could use the API or run
+# code through the debuggers. t01_environment.test.sh fails on a port that leaves it out.
 
 services:
   backend:
@@ -11,8 +15,8 @@ services:
       dockerfile: Dockerfile
     container_name: cka-backend
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
-      - "${JVM_DEBUG_PORT:-5005}:5005"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${JVM_DEBUG_PORT:-5005}:5005"
     env_file:
       - .env
     environment:
@@ -47,6 +51,9 @@ services:
       # database in any SQL client.
       - ./data/vault:/data/vault
       - ./data/db:/data/db
+      # The backend reads every file in these two as the Spring setting it is named after.
+      - ./data/secrets:/run/secrets/cka:ro
+      - broker-password:/run/secrets/broker:ro
     networks:
       - cka-network
     depends_on:
@@ -66,10 +73,9 @@ services:
       dockerfile: Dockerfile
     container_name: cka-frontend
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
-      - "${NODE_DEBUG_PORT:-9229}:9229"
-    env_file:
-      - .env
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${NODE_DEBUG_PORT:-9229}:9229"
+    # No env_file: it would hand the front end every credential in .env, and it needs none.
     environment:
       # The browser resolves this, not the container, so it must be a host address:
       # Docker service names mean nothing outside the network (T04).
@@ -96,12 +102,11 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: cka-event-bus
     ports:
-      - "${EVENT_BUS_PORT:-5672}:5672"
-      - "${EVENT_BUS_MGMT_PORT:-15672}:15672"
-    environment:
-      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-guest}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASS:-guest}
+      - "127.0.0.1:${EVENT_BUS_PORT:-5672}:5672"
+    entrypoint: ["bash", "/start-broker.sh"]
     volumes:
+      - ./scripts/start-broker.sh:/start-broker.sh:ro
+      - broker-password:/run/broker
       - event-bus-data:/var/lib/rabbitmq
     networks:
       - cka-network
@@ -121,4 +126,5 @@ networks:
 volumes:
   frontend-node-modules:
   frontend-next:
+  broker-password:
   event-bus-data:
