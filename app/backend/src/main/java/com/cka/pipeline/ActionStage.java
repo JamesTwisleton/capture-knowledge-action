@@ -96,16 +96,16 @@ public class ActionStage {
         }
         // First, so that a meeting cut off twice while posting comments still has its proposals.
         var unpublished = new ArrayList<RuntimeException>();
-        verdict.propose()
-                .forEach(action -> publish(
-                        ActionProposed.builder()
-                                .pipelineId(stored.pipelineId())
-                                .chainId(stored.chainId())
-                                .action(action)
-                                .build(),
-                        action,
-                        unpublished));
-        verdict.apply().forEach(action -> publish(apply(stored, action, used), action, unpublished));
+        verdict.propose().forEach(action -> publish(proposed(stored, action), action, unpublished));
+        for (var action : verdict.apply()) {
+            // Asked just before each comment, because a person can say no while the meeting is judged again.
+            if (triage.turnedDown(stored, action)) {
+                audit.notPostedAgain(stored, action);
+                publish(proposed(stored, action), action, unpublished);
+            } else {
+                publish(apply(stored, action, used), action, unpublished);
+            }
+        }
         if (!unpublished.isEmpty()) {
             // Set aside, not counted as handled: a proposal may be lost. Judging the meeting again never
             // comments twice on one ticket, because the first comment is found there.
@@ -343,6 +343,15 @@ public class ActionStage {
             entries.add(() -> audit.requestNotProposed(stored, item.id(), reason(e)));
             return Optional.empty();
         }
+    }
+
+    /** For a person to decide on, unless this meeting already has one: then the row that is there stays. */
+    private static PipelineEvent proposed(KnowledgeStored stored, Action action) {
+        return ActionProposed.builder()
+                .pipelineId(stored.pipelineId())
+                .chainId(stored.chainId())
+                .action(action)
+                .build();
     }
 
     /** Does it, and says how that went. */

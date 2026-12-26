@@ -27,7 +27,7 @@ public enum AuditStep {
     STEP_DISMISSED,
     /** Somebody used the trigger phrase about a ticket, and nothing was proposed. */
     REQUEST_NOT_PROPOSED,
-    /** One per meeting: how many comments passed the threshold and wait for a person anyway. */
+    /** Comments that passed the threshold and were not posted: over the limit, or turned down before. */
     COMMENTS_HELD_BACK,
     ACTION_PROPOSED,
     ACTION_ACCEPTED,

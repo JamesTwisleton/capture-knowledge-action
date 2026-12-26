@@ -102,6 +102,14 @@ public class AuditTrail {
                 .build());
     }
 
+    /** The meeting was judged again, and somebody had turned down a comment that would now be posted. */
+    public void notPostedAgain(PipelineEvent about, Action action) {
+        audit.record(entry(about, AuditStep.COMMENTS_HELD_BACK)
+                .detail("Did not comment on " + action.workItemId()
+                        + ", because somebody had already turned that down for this meeting")
+                .build());
+    }
+
     /** Somebody accepting a proposal in triage, which is the final approval (PRD 9.1). */
     public void accepted(ActionProposed proposal, Decider by) {
         audit.record(decision(proposal, AuditStep.ACTION_ACCEPTED, "Accepted", by));

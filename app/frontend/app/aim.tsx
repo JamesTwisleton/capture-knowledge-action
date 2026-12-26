@@ -4,6 +4,8 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
 
 /** Longer than it takes to press what you have already aimed at. */
 const JUST_NOW_MS = 500;
+/** How late a press may be handed over. */
+const LATEST_MS = 10_000;
 /** All but one that lies over the page, which looks after what is under it itself. */
 const BUTTONS = 'button:not(.over-the-page *)';
 
@@ -21,7 +23,12 @@ export function Aim({ children }: { children: ReactNode }) {
     const scrolled = () => (scroll = window.scrollY);
     const changes = new MutationObserver(() => {
       const next = buttonsOf(page.current!);
-      if (!same(now, next)) before.current = [...recent(before.current), { until: performance.now() + JUST_NOW_MS, scroll, buttons: now }];
+      if (!same(now, next)) {
+        const layout: Layout = { until: Infinity, scroll, buttons: now };
+        // Counted from when the move can be seen, which on a slow phone is well after it was made.
+        requestAnimationFrame(() => setTimeout(() => (layout.until = performance.now() + JUST_NOW_MS)));
+        before.current = [...recent(before.current, performance.now() - LATEST_MS), layout];
+      }
       now = next;
     });
     changes.observe(page.current!, { childList: true, subtree: true, characterData: true });
@@ -35,7 +42,8 @@ export function Aim({ children }: { children: ReactNode }) {
   const check = (event: MouseEvent) => {
     const pressed = (event.target as Element).closest(BUTTONS);
     if (!pressed || !event.detail) return; // The keyboard sends no detail, and presses what it is on.
-    const another = recent(before.current).some(({ scroll, buttons }) => {
+    // When it was pressed, and not now: a busy phone hands a press over late.
+    const another = recent(before.current, event.timeStamp).some(({ scroll, buttons }) => {
       // Many browsers scroll when something appears above, and then the same button is still under the finger.
       const was = buttons.get(pressed);
       if (was && holds(was, event.clientX, event.clientY + scroll)) return false;
@@ -56,7 +64,7 @@ type Layout = { until: number; scroll: number; buttons: Map<Element, Place> };
 
 const holds = ({ left, right, top, bottom }: Place, x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom;
 
-const recent = (layouts: Layout[]) => layouts.filter(({ until }) => until > performance.now());
+const recent = (layouts: Layout[], at: number) => layouts.filter(({ until }) => until > at);
 
 /** Where each button is on the page. */
 function buttonsOf(page: Element) {
