@@ -14,7 +14,9 @@ export function DemoReset() {
   const [problem, setProblem] = useState<string>();
 
   const reset = async () => {
-    status.current?.focus(); // The form goes, and would take the keyboard's place with it. This scrolls to what is said instead.
+    // The form goes, and would take the keyboard's place with it. In the middle, because the bar at the top hides what is under it.
+    status.current?.focus({ preventScroll: true });
+    status.current?.scrollIntoView({ block: 'center' });
     setStep('resetting');
     setProblem(undefined);
     try {
