@@ -29,6 +29,7 @@ import com.cka.provider.workitem.GitHubException;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
 import com.cka.provider.workitem.TrialGate;
 import com.cka.provider.workitem.WorkItemProvider;
+import com.cka.testsupport.NoTrial;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -577,7 +578,7 @@ class DemoResetTest {
         return reset;
     }
 
-    private final TrialStore trial = mock(TrialStore.class);
+    private final TrialStore trial = NoTrial.store();
 
     private DemoReset withItsPauses(PipelineProviders providers, Path vault) {
         var beans = new StaticListableBeanFactory(Map.of("watcher", watcher, "bus", bus));

@@ -150,6 +150,9 @@ final class DemoData {
         jdbc.update("""
                 UPDATE action_threshold SET mention = 0.9, mention_floor = 0.5, close = 0.9,
                     mention_moved_at = NULL, mention_floor_moved_at = NULL""");
+        // Not whether it is on: a wipe never ends a trial, and the reset is refused during one.
+        jdbc.update("DELETE FROM trial_mode WHERE id <> 1");
+        jdbc.update("UPDATE trial_mode SET changed_at = NULL, changed_by = NULL");
         jdbc.execute("PRAGMA application_id = " + DATABASE_MARK);
         try {
             Files.createDirectories(vault);

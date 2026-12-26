@@ -4,11 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Mockito.mock;
 
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
-import com.cka.provider.triage.TrialStore;
+import com.cka.testsupport.NoTrial;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.PrintWriter;
@@ -38,8 +37,7 @@ class GitHubWorkItemProviderTest {
 
     private static final String TOKEN = "github_pat_synthetic";
 
-    private final TrialStore trial = mock(TrialStore.class);
-    private final TrialGate gate = new TrialGate(trial);
+    private final TrialGate gate = NoTrial.gate();
     private FakeGitHub github;
     private GitHubWorkItemProvider provider;
 

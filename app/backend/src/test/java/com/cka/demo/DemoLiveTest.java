@@ -1,11 +1,9 @@
 package com.cka.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
-import com.cka.provider.triage.TrialStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
-import com.cka.provider.workitem.TrialGate;
+import com.cka.testsupport.NoTrial;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -33,9 +31,7 @@ class DemoLiveTest {
         var repository = System.getenv("CKA_LIVE_DEMO_REPOSITORY");
         // Only the GitHub half, so there is no database or vault to check.
         DemoRepository.afterEveryCheck(
-                        new GitHubWorkItemProvider(API, repository, token, new TrialGate(mock(TrialStore.class))),
-                        1000,
-                        repository)
+                        new GitHubWorkItemProvider(API, repository, token, NoTrial.gate()), 1000, repository)
                 .reset();
 
         // Read without the code under test, so it is not marking its own work.
