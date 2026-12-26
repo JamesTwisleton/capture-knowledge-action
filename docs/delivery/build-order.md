@@ -28,17 +28,17 @@ without tests.
 | T17-2 | Failed scoring, switch provider | T17-1, T08 parts 3 and 4. In review: [PR 76](https://github.com/JamesTwisleton/capture-knowledge-action/pull/76) | 400 |
 | T16 | Screens, each merging after the endpoint it calls | T15, T23. In review: A [PR 73](https://github.com/JamesTwisleton/capture-knowledge-action/pull/73), B [PR 77](https://github.com/JamesTwisleton/capture-knowledge-action/pull/77), C [PR 78](https://github.com/JamesTwisleton/capture-knowledge-action/pull/78). Part E also gets the Retry and Dismiss buttons for failed actions | see brief |
 | T18-1 | MCP endpoint, its key, two tools | PR 41, T26 PR 2: both configure Spring Security. In review: [PR 64](https://github.com/JamesTwisleton/capture-knowledge-action/pull/64) | 300 |
-| T18-2 | The published spec, covering every tool | T18-4 | 400 |
+| T18-2 | The published spec, covering every tool | T18-4. In review: [PR 96](https://github.com/JamesTwisleton/capture-knowledge-action/pull/96) | 400 |
 | T18-3 | Read tools | T15, T18-1. In review: [PR 79](https://github.com/JamesTwisleton/capture-knowledge-action/pull/79) | 300 |
-| T18-4 | Acting tools, assistant test | T17, T23, T18-3 | 350 |
+| T18-4 | Acting tools, assistant test | T17, T23, T18-3. In review: [PR 83](https://github.com/JamesTwisleton/capture-knowledge-action/pull/83) | 350 |
 | T20-2 | Google consent in a container | PR 41, T26 PR 1. In review: [PR 59](https://github.com/JamesTwisleton/capture-knowledge-action/pull/59) | 150 |
 | T20-3 | `setup.sh`, `start.sh`, acceptance check | T20-2, T13, T18-1, T26 PR 2, and the setting names from T08 parts 2 and 3. In review: [PR 80](https://github.com/JamesTwisleton/capture-knowledge-action/pull/80) | 400 |
-| T20-4 | Setup guide | T20-3 | 250 |
-| T24 | A second provider per stage | T25-1, T30 part 1 | see brief |
+| T20-4 | Setup guide | T20-3. In review: [PR 87](https://github.com/JamesTwisleton/capture-knowledge-action/pull/87) | 250 |
+| T24 | A second provider per stage | T25-1, T30 part 1. In review: contracts [PR 94](https://github.com/JamesTwisleton/capture-knowledge-action/pull/94), ticket keys [PR 104](https://github.com/JamesTwisleton/capture-knowledge-action/pull/104), local folder [PR 105](https://github.com/JamesTwisleton/capture-knowledge-action/pull/105), Jira [PR 106](https://github.com/JamesTwisleton/capture-knowledge-action/pull/106), Confluence [PR 109](https://github.com/JamesTwisleton/capture-knowledge-action/pull/109) | see brief |
 | T25-1 | Providers looked up per event, so they can change | T08, T13, T30 part 1. Comes before T24, so new providers are written once. In review: [PR 74](https://github.com/JamesTwisleton/capture-knowledge-action/pull/74) and [PR 75](https://github.com/JamesTwisleton/capture-knowledge-action/pull/75) | 600 |
-| T25-2 | Versioned configuration in the database | T25-1 | 500 |
-| T25-3 | Propose, approve, check and switch | T25-2, T26 | 550 |
-| T25-4 | Setup and approval page | T25-3, T16, T20 | 600 |
+| T25-2 | Versioned configuration in the database | T25-1. In review: [PR 82](https://github.com/JamesTwisleton/capture-knowledge-action/pull/82) | 500 |
+| T25-3 | Propose, approve, check and switch | T25-2, T26. In review: [PR 90](https://github.com/JamesTwisleton/capture-knowledge-action/pull/90), [PR 107](https://github.com/JamesTwisleton/capture-knowledge-action/pull/107), [PR 108](https://github.com/JamesTwisleton/capture-knowledge-action/pull/108) | 550 |
+| T25-4 | Setup and approval page | T25-3, T16, T20. In review: [PR 114](https://github.com/JamesTwisleton/capture-knowledge-action/pull/114) | 600 |
 | T25-5 | MCP setup tools | T25-3, T18; T24 for Confluence | 300 |
 | T27 PR 1 | Durable queues, not yet used by the pipeline | PR 41. In review: [PR 52](https://github.com/JamesTwisleton/capture-knowledge-action/pull/52) | 250 |
 | T27 PR 2 | The pipeline uses them, so events survive a restart | T27 PR 1, T08 part 1. In review: [PR 61](https://github.com/JamesTwisleton/capture-knowledge-action/pull/61) | 30 |
@@ -49,8 +49,11 @@ without tests.
 **Merging**
 
 One line, from the bottom: 41, 45, 65, 72, 42, 43, 47, 53, 52, 60, 61, 62, 66, 67, 63, 69, 70, 71, 74, 76, 46, 64, 75,
-55, 59, 80, 50, 81, 73, 77, 78, 79. The ones from 80 up are being joined in that order now. The open PRs not listed here
-follow, once each has been joined to the top.
+55, 59, 80, 50, 81, 73, 77, 78, 79, 84, 85, 83, 82, 91, 96, 94, 93, 87, 56, 68, 44, 57, 92, 102, 103, 90, 97, 104, 106.
+
+Checked on 26 December: each contains the one before it (43 stands beside 42), and the top merges into `main` without a
+conflict. Next come 107, 108, 105, 109, 100, 101 and 114, once each has been joined to the top. The PRs marked
+`[Beyond scope]` come last: 89, 86, 88, 99, 95, 98, 110, 113, 111, 112. No ticket depends on them, so any can be closed instead.
 
 - James merges, and nobody else. Before each merge, the coordinating session points that PR at `main` and marks it
   ready. Otherwise GitHub would merge it into the branch below.
