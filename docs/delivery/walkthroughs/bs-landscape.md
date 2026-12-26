@@ -22,9 +22,9 @@ can be changed without anyone noticing.
 
 1. *Has anybody asked for this record?* The page says it knows of nobody, and the fifth hard question depends on it.
    Suggested: name them if you can. If not, keep the answer as it is.
-2. *Should README section 2 change?* It says no suite vendor supports a stack that mixes suppliers. note1, Tactiq, Loom,
-   Zapier and n8n all connect several. The warning above it also
-   calls a local model a first-class option, and there is none yet. Suggested:
-   yes. [PR 92](https://github.com/JamesTwisleton/capture-knowledge-action/pull/92) does this; merge it before you present.
+2. *Is README section 2 right now?* It used to say that no vendor supports a mix of suppliers, and the warning above it
+   called a local model a first-class option. [PR 92](https://github.com/JamesTwisleton/capture-knowledge-action/pull/92)
+   corrects both, and this branch includes it. Suggested: yes. Merge PR 92 before you present, because `main` still has
+   the old text.
 3. *What should come next to widen the gap?* Suggested: measure and publish accuracy, then put the reason and the approver on
    the ticket when CKA closes it.
