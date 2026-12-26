@@ -1,0 +1,40 @@
+package com.cka.provider.decision.questions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import dev.langchain4j.model.chat.ChatModel;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+/** Reads the shipped {@code application.yaml}, so the default is tested and not assumed. */
+@DisplayName("CKA_PROVIDER_DECISION chooses who answers the questions")
+class QuestionProviderWiringTest {
+
+    private final ApplicationContextRunner context = new ApplicationContextRunner()
+            .withInitializer(new ConfigDataApplicationContextInitializer())
+            .withUserConfiguration(LlmQuestionProvider.class);
+
+    @Test
+    @DisplayName("Nobody, as shipped")
+    void offByDefault() {
+        context.run(it -> assertThat(it).hasNotFailed().doesNotHaveBean(QuestionProvider.class));
+    }
+
+    @Test
+    @DisplayName("The model that summarises, with langchain4j")
+    void langchain4j() {
+        context.withPropertyValues("cka.provider.decision=langchain4j")
+                .withBean(ChatModel.class, () -> mock(ChatModel.class))
+                .run(it -> assertThat(it).hasSingleBean(LlmQuestionProvider.class));
+    }
+
+    @Test
+    @DisplayName("Without that model, startup fails and names the variable to set")
+    void langchain4jNeedsAModel() {
+        context.withPropertyValues("cka.provider.decision=langchain4j")
+                .run(it -> assertThat(it).getFailure().hasStackTraceContaining("set CKA_PROVIDER_LLM=langchain4j too"));
+    }
+}
