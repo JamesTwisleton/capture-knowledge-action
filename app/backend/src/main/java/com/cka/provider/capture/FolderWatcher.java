@@ -118,7 +118,7 @@ public class FolderWatcher implements ContentListener {
         }
     }
 
-    /** Whether it could be captured again, from here. */
+    /** Whether any file of this meeting is in the folder now. */
     public boolean has(String sourceId) {
         return source.meetings().stream()
                 .anyMatch(meeting -> sourceId.equals(meeting.sourceId()) || sourceId.equals(meeting.sourceIdBefore()));

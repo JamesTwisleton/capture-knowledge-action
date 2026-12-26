@@ -19,6 +19,7 @@ import com.cka.provider.ProviderHealth;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.capture.CapturedItems;
 import com.cka.provider.capture.ContentListener;
+import com.cka.provider.capture.SqlCapturedItems;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -71,6 +72,7 @@ class ConfigurationProposalsTest {
     private final DecisionProvider decision = mock(DecisionProvider.class);
     private final ArrayDeque<Runnable> waiting = new ArrayDeque<>();
 
+    private ProviderSet inUse;
     private JdbcTemplate jdbc;
     private ConfigurationVersions versions;
     private ConfigurationProposals proposals;
@@ -88,10 +90,13 @@ class ConfigurationProposalsTest {
             when(provider.checkHealth()).thenReturn(ProviderHealth.up("fine"));
         }
         var set = new ProviderSet(folder, llm, null, decision, tracker, TestSettings.rules(10, false));
-        when(pipeline.current("default")).thenReturn(set);
+        inUse = set;
+        when(pipeline.current("default")).thenAnswer(_ -> inUse);
         when(pipeline.build(any())).thenReturn(set);
         when(pipeline.choices(any())).thenReturn(null);
         doAnswer(call -> {
+                    // As the real one does: the new providers are in use before the change is saved.
+                    inUse = call.getArgument(0);
                     call.<Consumer<Runnable>>getArgument(2)
                             .accept(() -> versions.add("default", Map.of(MODEL, "new"), Map.of(), call.getArgument(1)));
                     return null;
@@ -150,11 +155,33 @@ class ConfigurationProposalsTest {
         verify(captured, never()).include(any());
 
         Mockito.clearInvocations(captured);
+        anotherFolder("Retro", "Planning");
         proposals.approve(proposed("newer"), "Sam", true);
         waiting.remove().run();
         verify(captured).include(Set.of("drive:Retro", "drive:Planning"));
         verify(audit).settingsChanged(any(), any(), any(), eq("Sam"), eq("2 older recordings were included"));
         verify(captured, never()).skip(any());
+    }
+
+    @Test
+    @DisplayName("If the change cannot be saved, no recording is left marked as skipped")
+    void notSkippedByAFailedChange() {
+        var real = new SqlCapturedItems("default", jdbc, Clock.systemUTC());
+        doAnswer(call -> {
+                    real.skip(call.getArgument(0));
+                    return null;
+                })
+                .when(captured)
+                .skip(any());
+        doThrow(new IllegalStateException("The disk is full"))
+                .when(audit)
+                .settingsChanged(any(), any(), any(), any(), any());
+        anotherFolder("Retro");
+        approved();
+
+        assertThat(proposals.find(1).state()).isEqualTo(State.FAILED);
+        verify(captured).skip(any());
+        assertThat(real.isSkipped("drive:Retro")).isFalse();
     }
 
     @Test
