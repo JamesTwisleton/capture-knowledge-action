@@ -347,3 +347,60 @@ test('a prompt is shown as text, wraps, and an iPhone does not zoom in on the fi
   await expect(field(page)).toHaveCSS('font-size', '16px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+/** What a time limit does: every answer is a 401 until somebody signs in again. */
+async function signOutAndIn(page: Page, back = 'sam@example.com') {
+  await page.route(`${BACK_END}/api/me`, (route) => route.fulfill({ status: 401, json: { endedBecause: 'IDLE' } }));
+  await later(page);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('nobody used this page');
+  await expect(field(page)).toHaveCount(0);
+  await signedInAs(page, 'ADMINISTRATOR', back);
+  await page.reload();
+}
+
+test('what somebody was writing when they were signed out is there when they sign in again', async ({ page }) => {
+  const { state, save } = await backEnd(page);
+  await edit(page);
+  await field(page).fill('Half a thought');
+  save({ contentType: 'Stand-up', version: 3, instructions: 'From a colleague' });
+  await signOutAndIn(page);
+
+  await expect(field(page)).toHaveValue('Half a thought');
+  await expect(card(page)).toContainText('This is what you were writing. It is not saved yet.');
+  await expect(card(page)).toContainText('Version 3 was saved while you were editing');
+  await button(page, 'Save').click();
+  await expect.poll(() => state.sent).toEqual([{ contentType: 'Stand-up', instructions: 'Half a thought' }]);
+  await later(page);
+
+  // Kept until then, and no longer.
+  await page.reload();
+  await expect(button(page, 'Edit: Stand-up')).toBeVisible();
+  await expect(field(page)).toHaveCount(0);
+});
+
+test('a prompt for another meeting comes back too, with its name, and goes when it is given up', async ({ page }) => {
+  await backEnd(page);
+  await open(page, '/prompts');
+  await button(page, 'Add a prompt').click();
+  await another(page).getByLabel('The meeting’s name').fill('Retro');
+  await field(page).fill('What went well?');
+  await signOutAndIn(page);
+  await expect(another(page).getByLabel('The meeting’s name')).toHaveValue('Retro');
+  await expect(field(page)).toHaveValue('What went well?');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.clock.runFor(600);
+  await button(page, 'Cancel').click();
+  await page.reload();
+  await expect(button(page, 'Add a prompt')).toBeVisible();
+  await expect(field(page)).toHaveCount(0);
+});
+
+test('nobody else is shown what somebody was writing', async ({ page }) => {
+  await backEnd(page);
+  await edit(page);
+  await field(page).fill('Half a thought');
+  await signOutAndIn(page, 'pat@example.com');
+  await expect(button(page, 'Edit: Stand-up')).toBeVisible();
+  await expect(field(page)).toHaveCount(0);
+});

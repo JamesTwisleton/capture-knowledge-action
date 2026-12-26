@@ -19,8 +19,8 @@ limit never ended anybody's sign-in while a page was showing.
 | You sign in again | You come back to the page you were on |
 
 **What you could lose.** Nothing you had sent. A button pressed too late does nothing and the page says so, as before.
-A ticket you had chosen for a mention, but not linked, has to be chosen again. No page has a box to type in yet; the
-first one that does must keep what was typed.
+A ticket you had chosen for a mention, but not linked, has to be chosen again. A prompt you were
+writing is kept in that browser tab for you alone, and is there when you sign in again.
 
 **What could go wrong.**
 
