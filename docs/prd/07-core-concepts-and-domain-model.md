@@ -79,6 +79,8 @@ flowchart LR
 | Notification | Alert humans | Email, Slack | Supporting |
 | Cloud | Hosting via Terraform (an infrastructure-as-code tool) | Google Cloud (GCP) — the target host for the public demo — Amazon Web Services (AWS), Microsoft Azure | Supporting |
 
+**Built so far:** the ones marked as the MVP reference implementation, both decision providers, Claude, and SQLite. Nothing else in the table is, Ollama included, apart from the in-memory event bus used in tests.
+
 **Every provider exposes a connection/health check.** It is a required operation on each interface, not an optional extra, and it is what the front end's provider status view and the wizard's connection tester are built on.
 
 "Supporting" providers are first-class in the interface sense — fully swappable — but infrastructural in role rather than part of the visible user journey. Provider *types* are themselves registrable, not a fixed enumeration: a developer can add a new implementation of an existing type (a new work item provider) or an entirely new type (an "agent" or "code generation" provider) without modifying the core.
