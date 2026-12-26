@@ -47,7 +47,10 @@ function OnePrompt({ versions, refresh }: { versions: Prompt[]; refresh: () => v
   const status = useRef<HTMLParagraphElement>(null);
   const mayEdit = useMay()('POST /api/prompts');
   const draft = useDraft(contentType);
-  const [startFrom, setStartFrom] = useState(() => (mayEdit && draft.read() ? now : undefined));
+  const [startFrom, setStartFrom] = useState(() => {
+    const kept = draft.read();
+    return mayEdit && kept && kept.text !== instructions ? now : undefined; // It was saved if they are the same.
+  });
 
   const edit = (from: Prompt) => {
     setStartFrom(from);

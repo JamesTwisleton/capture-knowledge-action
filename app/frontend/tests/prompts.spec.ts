@@ -378,6 +378,17 @@ test('what somebody was writing when they were signed out is there when they sig
   await expect(field(page)).toHaveCount(0);
 });
 
+test('a prompt that was saved, though the answer was lost, does not come back as unsaved', async ({ page }) => {
+  const { save } = await backEnd(page);
+  await edit(page);
+  await field(page).fill('Half a thought');
+  save({ contentType: 'Stand-up', version: 3, instructions: 'Half a thought' });
+  await signOutAndIn(page);
+
+  await expect(button(page, 'Edit: Stand-up')).toBeVisible();
+  await expect(field(page)).toHaveCount(0);
+});
+
 test('a prompt for another meeting comes back too, with its name, and goes when it is given up', async ({ page }) => {
   await backEnd(page);
   await open(page, '/prompts');
