@@ -13,6 +13,7 @@ export default function PromptsPage() {
   const prompts = usePolled<Prompt[]>('/api/prompts');
   return (
     <>
+      <title>Prompts · CKA</title>
       <h1>Prompts</h1>
       <p className="lede">
         What the AI model is told when it summarises a meeting. A change counts from the next summary, and the notes you

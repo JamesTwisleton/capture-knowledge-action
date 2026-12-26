@@ -40,7 +40,7 @@ export function SignIn() {
   if (me === null) {
     return (
       <p className="who" data-signed-in-as="">
-        <a href={`${API_URL}/login`}>Sign in</a>
+        <a className="tap" href={`${API_URL}/login`}>Sign in</a>
       </p>
     );
   }

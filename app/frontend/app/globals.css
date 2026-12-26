@@ -32,6 +32,8 @@ body {
 }
 
 a { color: var(--blue); }
+/* The shell lies over the top of the page, and must not hide what the keyboard has just gone to. */
+html { scroll-padding-top: 130px; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ---------- Shell ---------- */
@@ -48,6 +50,8 @@ a { color: var(--blue); }
   border-bottom: 1px solid var(--hairline);
   background: var(--page);
 }
+/* Zoomed in, or on its side, a phone has no room to spare for it. */
+@media (max-height: 500px) { .appbar { position: static; } }
 .wordmark { font-weight: 700; font-size: 16px; white-space: nowrap; }
 .wordmark .dot { color: var(--ink-muted); padding: 0 3px; }
 .wordmark .words { color: var(--ink-muted); font-weight: 500; font-size: 13px; }
@@ -77,7 +81,7 @@ a { color: var(--blue); }
   text-decoration: none;
 }
 .tabs a:hover { color: var(--ink); background: var(--surface); }
-.tabs a[aria-current] { color: var(--ink); background: var(--surface); border-color: var(--border); }
+.tabs a[aria-current] { color: var(--ink); background: var(--surface); border-color: var(--blue); }
 
 main { max-width: 980px; margin: 0 auto; padding: 32px 24px 80px; }
 
@@ -92,6 +96,8 @@ main { max-width: 980px; margin: 0 auto; padding: 32px 24px 80px; }
 h1 { font-size: 26px; line-height: 1.25; margin-bottom: 6px; }
 h2 { font-size: 19px; margin: 34px 0 10px; }
 h3 { font-size: 15.5px; }
+/* For a screen reader. */
+.only-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lede { color: var(--ink-2); max-width: 64ch; }
 .muted { color: var(--ink-muted); }
 .small { font-size: 13px; }
@@ -120,7 +126,8 @@ h3 { font-size: 15.5px; }
 .btn.primary { background: #2468c0; }
 .btn.good { background: #0a7d0a; }
 .btn.danger { background: transparent; border-color: var(--critical); color: var(--critical-ink); }
-.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+/* Off with aria-disabled while it sends, because a button that is truly off loses the keyboard's place. */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 /* A finger needs a bigger target than a mouse. */
 @media (pointer: coarse) { .btn, .tabs a { min-height: 44px; } }
 
@@ -178,6 +185,8 @@ h3 { font-size: 15.5px; }
 .proposal .p-actions { min-height: 48px; }
 .proposal .ticket-title { min-height: 2lh; }
 .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* As tall as the room kept for it, to be easier to hit, and no wider than its words. */
+@media (pointer: coarse) { .ticket-title a, .history a { display: block; width: fit-content; min-width: 44px; min-height: 44px; } }
 .two-lines a:focus-visible { outline-offset: -2px; }
 .proposal .p-meta { color: var(--ink-muted); font-size: 12.5px; margin-bottom: 10px; }
 .proposal blockquote {
@@ -206,7 +215,7 @@ h3 { font-size: 15.5px; }
   color: var(--ink);
   background: var(--surface-2) no-repeat right 10px center / 12px
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='2'/%3E%3C/svg%3E");
-  border: 1px solid var(--border);
+  border: 1px solid var(--ink-muted); /* Or it cannot be seen that there is something to fill in. */
   border-radius: 8px;
   font: inherit;
   font-size: 16px;
@@ -267,7 +276,7 @@ h3 { font-size: 15.5px; }
   padding: 10px 12px;
   color: var(--ink);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--ink-muted);
   border-radius: 8px;
   font: inherit;
   font-size: 16px;
@@ -276,12 +285,12 @@ h3 { font-size: 15.5px; }
 .field p + p, .field div + label { margin-top: 10px; }
 .field .buttons { display: flex; gap: 10px; margin-top: 10px; }
 .card details { margin-top: 12px; }
-.card summary { cursor: pointer; padding: 10px 0; }
+.card summary { cursor: pointer; padding: 11px 0; }
 
 /* ---------- Meetings ---------- */
 
 .meetings { list-style: none; }
-@media (pointer: coarse) { .tap { display: inline-flex; align-items: center; min-height: 44px; } }
+@media (pointer: coarse) { .tap { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; } }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; }
 .badges:not(:empty) { margin-top: 8px; }
 

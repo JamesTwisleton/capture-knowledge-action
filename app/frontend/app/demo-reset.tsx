@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { NoAccess, request, useMay } from '../lib/api';
+import { NoAnswer, request, useMay } from '../lib/api';
 
 /** GitHub asks for a second between changes, and the first reset makes 40 issues. */
 const NO_ANSWER_MS = 10 * 60_000;
@@ -24,7 +24,7 @@ export function DemoReset() {
       setStep('done');
       setRepository(''); // Typed again for the next one.
     } catch (e) {
-      const unsure = !(e instanceof NoAccess) && (e as Error).message.startsWith('Cannot connect');
+      const unsure = e instanceof NoAnswer;
       setProblem((e as Error).message + (unsure ? ' If the reset had started, it is still going. Wait two minutes before you reset again.' : ''));
       setStep('idle');
     }

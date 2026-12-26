@@ -9,6 +9,8 @@ Chrome and in WebKit, Safari's engine, at iPad and iPhone sizes.
 - **Open a page with `open`** from `people.ts` if the test presses something. The clock is stopped, and a press just after the
   page has moved is ignored.
 - **Sign in as somebody with less access** with `signedInAs` from `people.ts`.
+- **`accessibility.spec.ts` opens every page in every state** and runs axe on it. A page with a new `[part]` in its address needs
+  an example in `PARTS`, and a new way for a page to be needs a line in `STATES`.
 - Find things as a person would, by role and name, not by class.
 
 They prove nothing about the real back end. [`tests-real/`](../tests-real/AGENTS.md) does, for signing in, accepting and being

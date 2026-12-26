@@ -32,6 +32,7 @@ export function Editor({
   const same = text === now?.instructions;
   const taken = !start && now;
   const save = async () => {
+    if (sending) return;
     setSending(true);
     setProblem(undefined);
     try {
@@ -69,7 +70,7 @@ export function Editor({
         </p>
       )}
       <div className="buttons">
-        <button className="btn primary" onClick={save} disabled={sending || same || !text.trim() || !contentType || !!taken}>
+        <button className="btn primary" onClick={save} aria-disabled={sending} disabled={same || !text.trim() || !contentType || !!taken}>
           {sending ? 'Saving…' : 'Save'}
         </button>
         <button className="btn" onClick={giveUp} disabled={sending}>

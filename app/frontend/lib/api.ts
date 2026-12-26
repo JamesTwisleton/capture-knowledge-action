@@ -8,6 +8,8 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080
 
 const REFRESH_MS = 3_000;
 const NO_ANSWER_MS = 10_000;
+/** Then nothing else on the page can either, and the shell says it aloud for all of them. */
+export const CANNOT_CONNECT = 'Cannot connect to the back end.';
 
 export type Provider = {
   capability: string;
@@ -178,6 +180,9 @@ export function useMay() {
 /** Refused because of who is asking, so nothing was done. */
 export class NoAccess extends Error {}
 
+/** Nobody knows whether a change was made. */
+export class NoAnswer extends Error {}
+
 /** Somebody else is signed in now, or nobody, so the change was not sent. */
 export class NotSent extends NoAccess {}
 
@@ -186,9 +191,10 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
   const csrf = body !== undefined && (await tokenForAChange());
   let response: Response;
   let text: string;
+  const signal = AbortSignal.timeout(noAnswerMs);
   try {
     response = await fetch(API_URL + path, {
-      signal: AbortSignal.timeout(noAnswerMs),
+      signal,
       // The session is a cookie for the back end's address, which fetch leaves out unless told.
       credentials: 'include',
       ...(csrf && {
@@ -199,9 +205,11 @@ export async function request<T>(path: string, body?: unknown, noAnswerMs = NO_A
     });
     text = await response.text();
   } catch {
-    // A stopped back end, one that hangs, and one whose CORS headers block the read all look the
-    // same from here, so this claims no more than it knows.
-    throw new Error('Cannot connect to the back end.');
+    // This one question may hang while the others are answered. Safari does not name the error for it.
+    if (signal.aborted) throw new NoAnswer('The back end did not answer in time.');
+    // A stopped back end and one whose CORS headers block the read look the same from here, so this
+    // claims no more than it knows.
+    throw new NoAnswer(CANNOT_CONNECT);
   }
   const answer = parse(text);
   if (response.status === 401) {

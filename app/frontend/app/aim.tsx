@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef } from 'react';
 
 /** Longer than it takes to press what you have already aimed at. */
 const JUST_NOW_MS = 500;
@@ -52,8 +52,13 @@ export function Aim({ children }: { children: ReactNode }) {
     if (another) event.stopPropagation();
   };
 
+  // A button that keeps its place would be pressed again and again while Enter is held.
+  const once = (event: KeyboardEvent) => {
+    if (event.repeat && event.key === 'Enter' && (event.target as Element).closest('button')) event.preventDefault();
+  };
+
   return (
-    <div ref={page} onClickCapture={check}>
+    <div ref={page} onClickCapture={check} onKeyDownCapture={once}>
       {children}
     </div>
   );
