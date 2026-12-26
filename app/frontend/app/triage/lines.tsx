@@ -35,7 +35,7 @@ function Line({ name, title, lines, refresh }: { name: Name; title: string; line
   const [chosen, setTo] = useState<number>();
   const offered = places(name, lines);
   const to = offered.find((place) => place === chosen); // The other line may have moved past it.
-  const { preview, problem } = usePreview(name, now, to);
+  const { preview, problem } = usePreview(name, now, to, () => setTo(undefined));
   // Moved, by this person or another: what was chosen was chosen against the old place.
   useEffect(() => setTo(undefined), [now]);
 
@@ -52,7 +52,7 @@ function Line({ name, title, lines, refresh }: { name: Name; title: string; line
             ask: 'PUT /api/thresholds',
             label: to === undefined ? 'Change' : `Change to ${percent.format(to)}`,
             means: 'counts from the next meeting. What waits still waits, and nothing is sent now. Your name is recorded with it.',
-            body: { [name]: to, from: preview?.from },
+            body: { [name]: to, from: now },
             disabled: !preview,
           },
         ]}
@@ -93,7 +93,7 @@ function places(name: Name, { mention, mentionFloor }: Thresholds) {
 }
 
 /** What the last weeks would have been like. Undefined until the answer is about this very move. */
-function usePreview(name: Name, now: number, to?: number) {
+function usePreview(name: Name, now: number, to: number | undefined, forget: () => void) {
   const [answer, setAnswer] = useState<{ preview?: MovePreview; problem?: string }>();
   useEffect(() => {
     if (to === undefined) return;
@@ -101,12 +101,16 @@ function usePreview(name: Name, now: number, to?: number) {
     setAnswer(undefined);
     request<MovePreview>(`/api/thresholds/preview?${name}=${to}`)
       .then((preview) => wanted && setAnswer({ preview }))
-      .catch((e: Error) => wanted && setAnswer({ problem: `${e.message} Choose again to ask again.` }));
+      .catch((e: Error) => {
+        if (!wanted) return;
+        setAnswer({ problem: `${e.message} Choose again to ask again.` });
+        forget(); // A menu says nothing when the same place is chosen twice.
+      });
     return () => {
       wanted = false;
     };
   }, [name, now, to]);
-  return to === undefined || !answer ? {} : answer;
+  return { preview: to === undefined ? undefined : answer?.preview, problem: answer?.problem };
 }
 
 function wouldHave(name: Name, { from, to, windowDays, comments, mentions }: MovePreview) {
@@ -120,7 +124,7 @@ function wouldHave(name: Name, { from, to, windowDays, comments, mentions }: Mov
     const known = nothing ? '' : ` From when the line was lower, it knows of these ${days}. ${both}`;
     return `CKA cannot say how many more it would show you, because it kept only what reached the line at the time. It may be many: every open ticket that scores ${low} or more gets a proposal, after every meeting.${known}`;
   }
-  if (nothing) return `Nothing scored from ${low} up to ${high} ${days}, so CKA cannot say what this would change.`;
+  if (nothing) return `${name === 'mention' ? 'No comment' : 'Nothing'} scored from ${low} up to ${high} ${days}, so CKA cannot say what this would change.`;
   if (name === 'mentionFloor') {
     return `Nobody would have seen these ${days}, nor a spoken request to close one of their tickets. ${both}`;
   }

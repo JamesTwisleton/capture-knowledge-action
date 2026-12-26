@@ -26,7 +26,7 @@ you more or less. Your name, the old place and the new one go in the audit trail
 | CKA posts bad comments that nobody checks | You see how many were rejected in that range before you can press; tested. The page does not offer less than 50% |
 | You hide tickets that matter | You see how many comments and mentions nobody would have seen; tested |
 | You are flooded | **CKA cannot say how many more it would show you**, because it proposed only what reached the line at the time. The page says so, and shows what it has from when the line was lower |
-| You decide from an old page | The move carries where you saw the line. If it is elsewhere now, nothing moves; tested. The counts are as old as your choice: choose again to count again |
+| You decide from an old page | The move carries where you saw the line. If it is elsewhere now, nothing moves; tested. The counts are as old as your choice: reload the page to count again |
 
 **Proof.** Each claim marked tested has a test that was seen failing with the code broken; the table is in the PR.
 **Not run:** a real iPad or iPhone, or a real history. The numbers in the tests are invented.

@@ -42,7 +42,8 @@ async function backEnd(page: Page, lines: Partial<Thresholds> = {}) {
     if (request.method() === 'PUT') {
       state.sent.push(request.postDataJSON());
       if (state.refused) return route.fulfill({ status: 409, json: { detail: state.refused } });
-      const { from: _, ...moved } = request.postDataJSON();
+      const { from, ...moved } = request.postDataJSON();
+      if (state.lines[Object.keys(moved)[0] as keyof Thresholds] !== from) return route.fulfill({ status: 409, json: { detail: 'It is elsewhere now.' } });
       state.lines = { ...state.lines, ...moved };
     }
     return route.fulfill({ json: state.lines });
@@ -137,12 +138,24 @@ test('raising the floor says what nobody would have seen, and lowering it what C
   await expect(line(page, FLOOR)).toContainText('Nothing scored from 50% up to 60% in the last 30 days, so CKA cannot say what this would change.');
   state.counts = { ...NONE, mentions: COUNTS.mentions };
   await choice(page).selectOption('80%');
-  await expect(line(page)).toContainText('Nothing scored from 80% up to 90% in the last 30 days');
+  await expect(line(page)).toContainText('No comment scored from 80% up to 90% in the last 30 days');
   await choice(page, FLOOR).selectOption('30%');
   await page.clock.runFor(600);
   await button(page, FLOOR).click();
   await expect(line(page, FLOOR).getByRole('status')).toHaveText('It was set to 30%.');
   expect(state.sent).toEqual([{ mentionFloor: 0.3, from: 0.5 }]);
+});
+
+test('nothing moves if the line is no longer where the page says', async ({ page }) => {
+  const state = await backEnd(page);
+  await open(page, '/triage');
+  state.lines = { ...state.lines, mention: 0.7 };
+  await choice(page).selectOption('80%'); // Meant to lower it from 90%, and would raise it.
+  await expect(button(page)).toBeEnabled();
+  await page.clock.runFor(600);
+  await button(page).click();
+  await expect(line(page).getByRole('alert')).toContainText('“Change to 80%” failed. It is elsewhere now.');
+  expect(state.lines.mention).toBe(0.7);
 });
 
 test('when somebody else moves the line, what was chosen is forgotten', async ({ page }) => {
@@ -200,6 +213,10 @@ test('a refusal says why, for a look and for a move', async ({ page }) => {
   await choice(page).selectOption('75%');
   await expect(line(page)).toContainText('The line is at 0.8 now, not 0.9. Choose again to ask again.');
   await expect(button(page)).toBeDisabled();
+  state.refused = '';
+  await choice(page).selectOption('75%'); // The same place as before.
+  await expect(line(page)).toContainText('Comments that scored from 75% up to 90%');
+  await expect(line(page)).not.toContainText('Choose again');
 });
 
 test('only somebody who may move a line is shown them', async ({ page }) => {
