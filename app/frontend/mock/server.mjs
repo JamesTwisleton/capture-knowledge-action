@@ -27,6 +27,7 @@ const ANSWERS = {
   'GET /api/trust': 'trust.json',
   'GET /api/suggestions': 'suggestions.json',
   'GET /api/thresholds': 'thresholds.json',
+  'GET /api/prompts': 'prompts.json',
   'PUT /api/thresholds': 'thresholds.json',
 };
 
@@ -45,6 +46,10 @@ createServer(async (request, response) => {
     const name = /JSESSIONID=(\w+)/.exec(request.headers.cookie)?.[1] ?? 'sam';
     const me = JSON.parse(await readFile(new URL('me.json', EXAMPLES)));
     return response.end(JSON.stringify({ ...me, name: `${name}@example.com` }));
+  }
+  if (request.method === 'POST' && pathname === '/api/prompts') {
+    const [, saved] = JSON.parse(await readFile(new URL('prompts.json', EXAMPLES)));
+    return response.writeHead(201).end(JSON.stringify(saved));
   }
   // One thing somebody retried, switched, dismissed or linked. The reply is that thing, unchanged.
   const one = request.method === 'POST' && /^(.*)\/(\d+)\/\w+$/.exec(pathname);

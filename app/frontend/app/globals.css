@@ -254,6 +254,29 @@ h3 { font-size: 15.5px; }
 .suggestion .stitle { font-weight: 650; font-size: 14px; }
 .suggestion p { color: var(--ink-2); font-size: 13.5px; margin: 6px 0 10px; }
 
+/* ---------- Prompts ---------- */
+
+.prompt { color: var(--ink-2); margin: 10px 0; }
+.field { margin-top: 10px; }
+.field label { display: block; font-size: 13.5px; font-weight: 600; }
+/* 16px, or an iPhone zooms in on it. */
+.field input, .field textarea {
+  display: block;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.field .buttons { display: flex; gap: 10px; margin-top: 10px; }
+.card details { margin-top: 12px; }
+.card summary { cursor: pointer; padding: 10px 0; }
+
 /* ---------- Meetings ---------- */
 
 .meetings { list-style: none; }
