@@ -4,6 +4,7 @@ import com.cka.core.Provenance;
 import com.cka.provider.llm.ModelCalls;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.MissingNode;
 
 /**
- * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. All of
- * the questions go in one request: TypeSafe says each is judged on its own.
+ * Yes/no questions put to Jev, over TypeSafe's HTTP API because they publish no Java SDK. The
+ * questions go in as few requests as Jev's limit allows: TypeSafe says each is judged on its own.
  *
  * <p>The statuses that are retried, and how many times, follow their {@code typesafe-sdk-python}.
  * The waits do not: a {@code Retry-After} that is unreadable or too long ends the call. A wrong
@@ -34,6 +35,14 @@ class JevQuestionProvider implements QuestionProvider {
 
     /** Told to wait for longer than this, it is better to fail than to hold up the pipeline. */
     private static final Duration LONGEST_WAIT = Duration.ofSeconds(30);
+
+    /**
+     * Jev refuses a request of more than 64,000 tokens. English takes about 4 bytes a token, and this is
+     * right for 2, because ticket numbers and other languages take fewer.
+     */
+    static final int MOST_BYTES = 120_000;
+
+    private static final JsonMapper JSON = new JsonMapper();
 
     private final RestClient http;
     private final String model;
@@ -65,18 +74,58 @@ class JevQuestionProvider implements QuestionProvider {
         this.firstWait = firstWait;
     }
 
+    /** Jev takes 32,000 tokens for one and the text together. This is right for 2 bytes a token and 10,000 of text. */
+    @Override
+    public int longestQuestion() {
+        return 50_000;
+    }
+
     @Override
     public Answers answer(String state, Map<String, String> questions) {
         if (questions.isEmpty()) {
             throw new IllegalArgumentException("at least one question is needed");
         }
+        Answers answers = null;
+        var text = JSON.writeValueAsBytes(state).length;
+        var ids = new ArrayList<String>();
+        var bytes = text;
+        for (var question : questions.entrySet()) {
+            // 50 for what goes around it.
+            var size = JSON.writeValueAsBytes(question.getValue()).length + 50;
+            if (!ids.isEmpty() && bytes + size > MOST_BYTES) {
+                answers = both(answers, ask(state, ids, questions));
+                ids.clear();
+                bytes = text;
+            }
+            ids.add(question.getKey());
+            bytes += size;
+        }
+        return both(answers, ask(state, ids, questions));
+    }
+
+    private static Answers both(Answers first, Answers second) {
+        if (first == null) {
+            return second;
+        }
+        var probabilities = new HashMap<>(first.probabilities());
+        probabilities.putAll(second.probabilities());
+        return new Answers(
+                probabilities,
+                second.answeredBy(),
+                LlmQuestionProvider.plus(first.inputTokens(), second.inputTokens()),
+                LlmQuestionProvider.plus(first.outputTokens(), second.outputTokens()),
+                first.latency().plus(second.latency()),
+                first.retries() + second.retries());
+    }
+
+    /** One request, and its retries. */
+    private Answers ask(String state, List<String> ids, Map<String, String> questions) {
         var startedAt = System.nanoTime();
-        var ids = List.copyOf(questions.keySet());
         var keyed = new LinkedHashMap<String, Map<String, String>>();
         ids.forEach(
                 id -> keyed.put("q" + (keyed.size() + 1), Map.of("type", "noul", "instructions", questions.get(id))));
         // Bytes and not a String, because at DEBUG Spring logs a String, and this one holds the meeting.
-        var request = new JsonMapper().writeValueAsBytes(Map.of("model", model, "state", state, "questions", keyed));
+        var request = JSON.writeValueAsBytes(Map.of("model", model, "state", state, "questions", keyed));
 
         for (var retries = 0; ; retries++) {
             var sentAt = System.nanoTime();
@@ -125,7 +174,7 @@ class JevQuestionProvider implements QuestionProvider {
     }
 
     private static Map<String, Double> probabilities(JsonNode answers, List<String> ids, Set<String> keys) {
-        var numbers = new JsonMapper().createObjectNode();
+        var numbers = JSON.createObjectNode();
         answers.forEachEntry((key, answer) -> numbers.set(key, answer.path("noul")));
         var problems = StrictAnswers.problemsWith(answers.isObject() ? numbers : answers, keys);
         if (!problems.isEmpty()) {

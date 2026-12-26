@@ -11,12 +11,14 @@ import com.cka.provider.ProviderHealth;
 import com.cka.provider.decision.questions.Answers;
 import com.cka.provider.decision.questions.QuestionProvider;
 import com.cka.provider.decision.questions.UnansweredQuestionsException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,6 +69,45 @@ class QuestionDecisionProviderTest {
         assertThat(scores.byWorkItemId()).isEqualTo(Map.of("142", 0.97, "156", 0.92));
         assertThat(scores.notListed()).isEqualTo(0.3);
         assertThat(scores.scoredBy()).isEqualTo(MODEL);
+    }
+
+    @Test
+    @DisplayName(
+            "Tickets that are too many for one question make several lists, open ones first, and the one that has it wins")
+    void severalLists() {
+        model.longestQuestion = 5_000;
+        var tickets = IntStream.rangeClosed(1, 200)
+                .mapToObj(number -> WorkItem.builder()
+                        .id("" + number)
+                        .title("Größe " + number)
+                        .type(WorkItemType.TASK)
+                        .providerTypeName("Issue")
+                        .closed(number % 2 == 0)
+                        .build())
+                .toList();
+        model.answers = question -> question.contains("\"number\":\"150\"") ? 0.02 : 0.98;
+
+        var scores = decision.scoreMentions("Priya: ticket 150.", tickets);
+
+        var lists = model.questions.getFirst().values().stream()
+                .filter(question -> question.contains("not in the list"))
+                .toList();
+        assertThat(lists)
+                .hasSizeGreaterThan(1)
+                .allSatisfy(list ->
+                        assertThat(list.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(5_000));
+        assertThat(lists.stream()
+                        .flatMap(list -> dataIn(list).valueStream())
+                        .map(ticket -> ticket.path("number").asInt()))
+                .hasSize(200)
+                .startsWith(1, 3, 5)
+                .endsWith(196, 198, 200);
+        assertThat(scores.notListed()).isEqualTo(0.02);
+
+        model.answers = _ -> 0.98;
+        assertThat(decision.scoreMentions("Priya: ticket 999.", tickets).notListed())
+                .as("a ticket in none of the lists")
+                .isEqualTo(0.98);
     }
 
     @Test
@@ -199,6 +240,12 @@ class QuestionDecisionProviderTest {
         private final List<String> states = new ArrayList<>();
         private final List<Map<String, String>> questions = new ArrayList<>();
         private ToDoubleFunction<String> answers = _ -> 0;
+        private int longestQuestion = Integer.MAX_VALUE;
+
+        @Override
+        public int longestQuestion() {
+            return longestQuestion;
+        }
 
         @Override
         public Answers answer(String state, Map<String, String> asked) {

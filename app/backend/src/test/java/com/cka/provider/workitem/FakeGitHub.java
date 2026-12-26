@@ -16,11 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * GitHub's issues API over real HTTP, holding issues and comments in memory. It serves two items
- * a page however many are asked for, so any test with three proves paging.
+ * a page unless told otherwise, however many are asked for, so any test with three proves paging.
  */
 public class FakeGitHub implements AutoCloseable {
 
-    private static final int PAGE_SIZE = 2;
     private static final String ISSUES = "/repos/acme/shop/issues";
 
     /** Put among the comments, it is served as one with no body. */
@@ -41,6 +40,7 @@ public class FakeGitHub implements AutoCloseable {
     /** Makes each change it is asked for, and hangs up without answering. */
     volatile boolean loseAnswers;
 
+    private final int pageSize;
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
     private Integer failWith;
@@ -48,6 +48,11 @@ public class FakeGitHub implements AutoCloseable {
     private String failBody;
 
     public FakeGitHub() throws IOException {
+        this(2);
+    }
+
+    public FakeGitHub(int pageSize) throws IOException {
+        this.pageSize = pageSize;
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", this::handle);
@@ -76,6 +81,10 @@ public class FakeGitHub implements AutoCloseable {
 
     public void addIssue(int number, String title) {
         issues.add(Map.of("number", number, "title", title));
+    }
+
+    public void addIssue(int number, String title, String description, boolean closed) {
+        issues.add(Map.of("number", number, "title", title, "body", description, "state", closed ? "closed" : "open"));
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -139,10 +148,10 @@ public class FakeGitHub implements AutoCloseable {
     private void respondWithPage(HttpExchange exchange, List<Map<String, Object>> all) throws IOException {
         var query = exchange.getRequestURI().getQuery();
         var page = query.contains("&page=") ? Integer.parseInt(query.replaceAll(".*&page=", "")) : 1;
-        var from = Math.min((page - 1) * PAGE_SIZE, all.size());
-        var to = Math.min(from + PAGE_SIZE, all.size());
+        var from = Math.min((page - 1) * pageSize, all.size());
+        var to = Math.min(from + pageSize, all.size());
         if (to < all.size()) {
-            var base = url() + exchange.getRequestURI().getPath() + "?per_page=" + PAGE_SIZE + "&page=";
+            var base = url() + exchange.getRequestURI().getPath() + "?per_page=" + pageSize + "&page=";
             // GitHub's own shape: several links in one header, "next" not first.
             exchange.getResponseHeaders()
                     .add("Link", "<" + base + 1 + ">; rel=\"first\", <" + base + (page + 1) + ">; rel=\"next\"");

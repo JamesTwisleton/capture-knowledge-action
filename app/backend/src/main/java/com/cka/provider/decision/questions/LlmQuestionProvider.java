@@ -181,7 +181,7 @@ class LlmQuestionProvider implements QuestionProvider {
     }
 
     /** Unlike {@code TokenUsage.sum}, a count nobody reported stays unknown instead of becoming 0. */
-    private static Integer plus(Integer a, Integer b) {
+    static Integer plus(Integer a, Integer b) {
         return a == null || b == null ? null : a + b;
     }
 

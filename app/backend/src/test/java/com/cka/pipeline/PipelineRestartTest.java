@@ -35,6 +35,7 @@ import com.cka.provider.triage.TriagedAction;
 import com.cka.provider.workitem.FakeGitHub;
 import com.cka.provider.workitem.WorkItemProvider;
 import com.cka.testsupport.InMemoryEventBus;
+import com.cka.testsupport.NoTestConfiguration;
 import com.cka.testsupport.TestProviders;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -62,11 +63,8 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.core.type.classreading.MetadataReader;
-import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -503,24 +501,6 @@ class PipelineRestartTest {
                             throw e.getCause();
                         }
                     }));
-        }
-    }
-
-    /** The application scans its own package, which on the test classpath holds other tests' beans. */
-    private static class NoTestConfiguration extends TypeExcludeFilter {
-        @Override
-        public boolean match(MetadataReader reader, MetadataReaderFactory factory) {
-            return reader.getClassMetadata().getClassName().contains("Test");
-        }
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof NoTestConfiguration;
-        }
-
-        @Override
-        public int hashCode() {
-            return 1;
         }
     }
 }

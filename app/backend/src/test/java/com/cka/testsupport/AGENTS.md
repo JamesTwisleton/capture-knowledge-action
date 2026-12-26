@@ -1,6 +1,6 @@
 # `com.cka.testsupport` — shared test fixtures
 
-Eight classes, and only eight. Everything else a test needs from a provider is a Mockito mock
+Nine classes, and only nine. Everything else a test needs from a provider is a Mockito mock
 declared in the test itself.
 
 | Class | Why it is a class and not a mock |
@@ -13,6 +13,7 @@ declared in the test itself.
 | `Browser` | Every HTTP test needs a session cookie and the forged-request token, and signing in is several redirects. |
 | `SignedInAsPat` | The laptop account is always `local`, so a controller that wrote `local` instead of asking who is signed in would pass. Import this and expect `PAT`. |
 | `FakeIdentityProvider` | Spring calls a provider over HTTP and checks its signatures. A mock inside Spring Security would skip both. |
+| `NoTestConfiguration` | A test that starts the application itself, more than once, would otherwise pick up every other test's beans. |
 
 ## Conventions specific to this package
 

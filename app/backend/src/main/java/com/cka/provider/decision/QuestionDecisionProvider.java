@@ -6,6 +6,9 @@ import com.cka.core.RequestedChange;
 import com.cka.core.WorkItem;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.decision.questions.QuestionProvider;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,18 +55,19 @@ public class QuestionDecisionProvider implements DecisionProvider {
         var asked = new LinkedHashMap<String, String>();
         open.forEach(item -> asked.put(item.id(), DISCUSSED.formatted(described(item))));
         // Closed tickets too, or a mention of one would pass for a ticket that does not exist.
-        asked.put(
-                "not listed",
-                NOT_LISTED.formatted(JSON.writeValueAsString(candidatePool.stream()
-                        .map(QuestionDecisionProvider::named)
-                        .toList())));
+        lists(candidatePool).forEach(list -> asked.put("not in list " + asked.size(), NOT_LISTED.formatted(list)));
 
         var answers = questions.answer(passage, asked);
         var probabilities = answers.probabilities();
         return MentionScores.builder()
                 .byWorkItemId(
                         open.stream().collect(Collectors.toMap(WorkItem::id, item -> probabilities.get(item.id()))))
-                .notListed(probabilities.get("not listed"))
+                // A ticket in one list is missing from the others, so the lowest score is of the list that has it.
+                .notListed(probabilities.entrySet().stream()
+                        .filter(answer -> answer.getKey().startsWith("not in list "))
+                        .mapToDouble(Map.Entry::getValue)
+                        .min()
+                        .orElseThrow())
                 .scoredBy(answers.answeredBy())
                 .build();
     }
@@ -94,6 +98,46 @@ public class QuestionDecisionProvider implements DecisionProvider {
     @Override
     public boolean checkIsPaid() {
         return questions.checkIsPaid();
+    }
+
+    /**
+     * Every ticket's number and title, as one list, or as several if the provider cannot take it whole. Open
+     * tickets come first then, so that they share a list, up to about 600 of them. Somebody who speaks of two
+     * tickets from different lists in one passage is taken to mean one that does not exist, and a person has to
+     * dismiss that. And the lowest of several scores is lower than one alone, so a mention of a ticket that does
+     * not exist is missed a little more often.
+     */
+    private List<String> lists(List<WorkItem> tickets) {
+        var most = questions.longestQuestion() - 1000; // Room for the question's own words.
+        var whole = list(tickets);
+        if (bytes(whole) <= most) {
+            return List.of(whole);
+        }
+        var lists = new ArrayList<String>();
+        var some = new ArrayList<WorkItem>();
+        var size = 0;
+        for (var ticket :
+                tickets.stream().sorted(Comparator.comparing(WorkItem::closed)).toList()) {
+            var more = bytes(list(List.of(ticket)));
+            if (size + more > most) {
+                lists.add(list(some));
+                some.clear();
+                size = 0;
+            }
+            some.add(ticket);
+            size += more;
+        }
+        lists.add(list(some));
+        return lists;
+    }
+
+    private static String list(List<WorkItem> tickets) {
+        return JSON.writeValueAsString(
+                tickets.stream().map(QuestionDecisionProvider::named).toList());
+    }
+
+    private static int bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static Map<String, String> named(WorkItem item) {

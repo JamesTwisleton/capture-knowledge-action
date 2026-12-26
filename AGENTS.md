@@ -158,7 +158,7 @@ not proof. Three layers, cheapest first:
 
 1. **The host suite** — `./mvnw test` from `app/backend`. Fast, and the only place the
    Testcontainers tests can run, because a container cannot reach the host's Docker socket.
-2. **The same suite on Linux** — `docker compose exec backend mvn test -Dtest='!RabbitEventBusTest,!DurableSubscriptionTest,!PipelineRestartTest,!SetupGuideTest'`.
+2. **The same suite on Linux** — `docker compose exec backend mvn test -Dtest='!RabbitEventBusTest,!DurableSubscriptionTest,!PipelineRestartTest,!SetupGuideTest,!LoadTest'`.
    Catches what the platform decides rather than what the code says: a case-sensitive filesystem
    (APFS is case-*insensitive* by default, so two notes differing only in case are one file on a
    Mac and two on Linux), the default charset and locale, and absolute paths like `/data` that

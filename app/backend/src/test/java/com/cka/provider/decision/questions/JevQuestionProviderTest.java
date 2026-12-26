@@ -133,6 +133,27 @@ class JevQuestionProviderTest {
     }
 
     @Test
+    @DisplayName("More than Jev takes in one request goes in several, and the answers come back as one")
+    void severalRequests() {
+        server.willReturn(200, GOOD);
+        server.willReturn(200, """
+                {"model": "jev-1.16.0-answered", "usage": {"input_tokens": 100, "output_tokens": 1},
+                 "answers": {"q1": {"type": "noul", "noul": 0.5}}}""");
+        var aLongOne = "It is about login. ".repeat(3000);
+        var questions = LlmQuestionProviderTest.inOrder("a", aLongOne, "b", aLongOne);
+        questions.put("c", aLongOne);
+
+        var answers = provider.answer("Login is broken.", questions);
+
+        assertThat(answers.probabilities()).isEqualTo(Map.of("a", 0.97, "b", 0.0, "c", 0.5));
+        assertThat(answers.inputTokens()).isEqualTo(377);
+        assertThat(server.requests).hasSize(2).allSatisfy(request -> {
+            assertThat(request.body().toString().length()).isLessThan(JevQuestionProvider.MOST_BYTES + 1000);
+            assertThat(request.body().get("state").asString()).isEqualTo("Login is broken.");
+        });
+    }
+
+    @Test
     @DisplayName("Every request is counted, with the kind of failure and the tokens (T27)")
     void requestsAreCounted() {
         var counted = new SimpleMeterRegistry();

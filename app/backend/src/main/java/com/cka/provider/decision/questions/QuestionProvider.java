@@ -27,6 +27,11 @@ public interface QuestionProvider extends Provider {
      */
     Answers answer(String state, Map<String, String> questions);
 
+    /** The most UTF-8 bytes one question may have. The caller has to split a longer one, because only it knows how. */
+    default int longestQuestion() {
+        return Integer.MAX_VALUE;
+    }
+
     /**
      * Asks a real question, since a revoked key looks healthy until something uses it. So each
      * check is a paid call, and can take as long as one.
