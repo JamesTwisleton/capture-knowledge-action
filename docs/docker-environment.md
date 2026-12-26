@@ -55,7 +55,7 @@ Every request is refused unless its endpoint is listed for the caller's role. A 
 
 `SPRING_PROFILES_ACTIVE=production` refuses to start with the local account or without an identity
 provider, and sends its cookie over HTTPS only. This Compose file fixes both addresses to
-`localhost`, so the organisation column works only from this machine until T27 adds a deployment.
+`localhost`, so an organisation uses [the production one](production-environment.md).
 Changing any of these needs a restart, which signs everyone out: `docker compose up -d` for `.env`, or
 `docker compose restart backend` for a secret.
 

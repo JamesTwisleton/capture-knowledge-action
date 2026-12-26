@@ -122,3 +122,16 @@ jobs:
       - run: mkdir -p ~/.m2/repository && ./app/scripts/verify-acceptance.sh
         env:
           COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
+
+  production:
+    name: Production images (T27)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
+      - run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
+      - run: ./app/scripts/verify-production.sh

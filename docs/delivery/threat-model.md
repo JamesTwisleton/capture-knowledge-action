@@ -88,7 +88,7 @@ As of 22 December 2026, commit `635f8c9`; T26's ports, sign-in, `Host` check and
 
 **9. A dependency or build tool is compromised.**
 - *Stops some of it:* npm versions are locked, and `.env` is not in images. CI actions are pinned to exact commits. `.github/workflows/scan.yml` fails on a critical vulnerability with a fix, or a high one in the packages the front end runs on. Neither notices a malicious release that nobody has reported yet.
-- *Gap:* **T27**. RabbitMQ's image is not scanned.
+- *Gap:* **T27**. RabbitMQ's and Caddy's images are not scanned.
 
 ## Failures a reviewer will ask about
 
