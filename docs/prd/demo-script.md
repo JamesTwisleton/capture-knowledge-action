@@ -53,7 +53,7 @@ The **knowledge provider** subscribes to that event and takes care of actually s
 
 Notice that each of those handoffs goes through the event bus. The LLM provider doesn't call the knowledge provider; it announces that it's finished and the knowledge provider picks the work up. That's what lets you swap either one without touching the other.
 
-Here's the note it wrote. Let me open it — you can see the summary, the transcript, the link back to the original recording, and the links across to the tickets that were discussed.
+Here's the note it wrote. Let me open it — you can see the summary, the transcript, and the link back to the original recording.
 
 ### Decision service
 
@@ -65,17 +65,17 @@ For example, someone in the meeting says, "I completed ticket one-two-three toda
 
 When a mention or a potential action is picked up, it goes through a series of **action checks**.
 
-If a ticket mention is determined to have happened with a high degree of certainty, CKA automatically comments on that ticket: "this ticket was mentioned during this meeting," with a link back to the knowledge and any other relevant details. That happens without asking permission, since the confidence is high enough and a comment changes nothing.
+If a ticket mention is determined to have happened with a high degree of certainty, CKA automatically comments on that ticket: "this ticket was mentioned during this meeting," with the meeting's name, the date CKA captured it, and where to find the note. What people actually said isn't put on the ticket, unless you turn on a setting that adds the excerpt. That happens without asking permission, since the confidence is high enough and a comment changes nothing.
 
-If Jev thinks a ticket was probably mentioned but isn't confident enough, that doesn't get dropped — it goes to the triage list as a proposed comment for a human to confirm.
+If Jev thinks a ticket was probably mentioned but isn't confident enough, somewhere between fifty and ninety percent, that doesn't get dropped — it goes to the triage list as a proposed comment for a human to confirm. Below fifty percent it isn't treated as a mention at all. The audit trail records how many were ignored, and the highest score among them.
 
-And if the trigger phrase plus an action is detected, that always goes to the triage list for a human to check, regardless of confidence — until you've explicitly granted that action type auto-approve, which I'll come back to.
+And if the trigger phrase plus an action is detected, that always goes to the triage list for a human to check, however confident CKA is, as long as both the ticket and the request itself score at least fifty percent. Later you'll be able to grant an action type auto-approve, and I'll come back to that.
 
-So: comments happen automatically above the confidence threshold, comments below it get proposed, and anything that changes a ticket goes through a human first. And if something sounds like a ticket reference but doesn't match any real ticket in your pool, it's logged as an unmatched mention rather than guessed at or quietly dropped.
+So: comments happen automatically at ninety percent and above, comments between fifty and ninety get proposed, and anything that changes a ticket goes through a human first. And if something sounds like a ticket reference but doesn't match any real ticket in your pool, it's logged as an unmatched mention rather than guessed at or quietly dropped.
 
 ### Triage and audit
 
-The triage list is where an admin sees everything CKA is proposing: ticket mentions it wasn't fully confident about, and actions like moving a ticket to done or reassigning it. Every comment that was made automatically, because it was above the confidence threshold, is also recorded, in the audit log, which gives you a full audit trail of everything the system has done or proposed.
+The triage list is where an admin sees everything CKA is proposing: ticket mentions it wasn't fully confident about, and closing a ticket. Every comment that was made automatically, because it was above the confidence threshold, is also recorded, in the audit log, which gives you a full audit trail of everything the system has done or proposed.
 
 Let me work through these. This one's correct, so I'll accept it. This one — CKA has matched a ticket number that was said in the meeting, but it's picked the wrong ticket; the number spoken wasn't the one that was meant. So I'll reject it. Both the accept and the reject are recorded.
 
@@ -83,7 +83,7 @@ When an admin accepts an item in the triage list, CKA emits an event to the work
 
 And here's the audit trail: you can follow any one of these back from the action all the way to the original recording it came from.
 
-Over time, this builds a trust picture. If you've accepted, say, one hundred percent of ticket reassignment actions over the last two weeks, CKA will offer to switch that action to auto-approve. Conversely, if you've only accepted fifty percent of ticket-close actions in the same period, it'll flag that and ask whether you want to disable that action, or try a different LLM provider if accuracy seems to be the issue.
+Over time, this builds a trust picture. CKA already shows how many of its ticket-close actions you've accepted. Later, if that's nearly all of them, it'll be able to offer to close tickets by itself. And if it's only half, it'll ask whether you want to turn that action off, or try a different LLM provider.
 
 And it does the same thing to its own confidence threshold. Every one of these mention proposals is one CKA wasn't sure enough about to comment automatically — and it remembers what you decided and at what confidence. So when you've accepted every proposal above seventy percent for a fortnight, it says so, and offers to move the line: "lower the mention threshold from ninety to seventy?" It never moves it by itself — that would be the system marking its own homework — and it tells you how many decisions it's arguing from, so you can tell the difference between a pattern and a coincidence.
 
@@ -91,9 +91,9 @@ Same for the ones it couldn't match at all. An unmatched mention has nothing to 
 
 ### Error handling
 
-If an action fails when a provider tries to carry it out, say GitHub is down or your token's expired, that shows up as a new event in the audit trail: "this failed." You're given the choice to retry, switch to another provider, or dismiss it. Nothing fails silently: you can always see exactly what happened and decide how to handle it.
+If an action fails when a provider tries to carry it out, say GitHub is down or your token's expired, that shows up as a new event in the audit trail: "this failed." You can try it again or dismiss it. And if a whole meeting couldn't be judged, you can also switch to another provider. Nothing fails silently: you can always see exactly what happened and decide how to handle it.
 
-Let me show you. I'll set the GitHub token to something invalid, and accept a proposal. There it is — a failed state, with the provider and the error, and my three options.
+Let me show you. I'll set the GitHub token to something invalid, and accept a proposal. There it is — a failed state, with the provider and the error, and my two options: try again, or dismiss.
 
 ### One more on composability: MCP
 
@@ -104,6 +104,10 @@ CKA publishes an **MCP compatibility spec** — MCP being the open standard AI a
 So the composability doesn't stop at swapping providers. You're not locked into CKA's own interface either. For today I'm showing you the front end, but the spec and CKA's own implementation of it ship with the product.
 
 ### Reset
+
+> **Before this beat:** put the working token back and restart the backend, because a reset talks to GitHub first. Take the
+> recording out of the watched folder, or the reset refuses. **There is no reset button yet:** until there is, use the
+> steps in the [T19 walkthrough](../delivery/walkthroughs/T19-2.md).
 
 One last thing, because this is a demo I need to be able to run again. This reset button puts the demo's GitHub tickets back as they were: it reopens what was closed, removes CKA's comments, and keeps every ticket number the same. Then it clears the demo's own notes and history and loads the starting set again, in which every meeting and decision is marked as demo data. It only works on the demo repository. And we're back to a clean slate.
 
@@ -145,6 +149,7 @@ Recorded so the edits are reviewable rather than silently absorbed.
 - *"wake word"* → **trigger phrase**, the term used throughout the PRD, introduced once as "which you can think of as a wake word" so the plain-language version still lands.
 - *"ticket pool"* → **candidate pool**, likewise the PRD's term.
 - *"approved"* → **accepted**, matching the Triage Inbox's own wording (accept / reject).
+- **The 50% floor and what a comment says** (22 December 2026), from the [T08](../delivery/briefs/T08.md) and [T13](../delivery/briefs/T13.md) briefs. The script said every low score goes to triage, that a requested action goes there "regardless of confidence", and that a comment carries "any other relevant details".
 
 **Additions**, to cover T21 beats the narration didn't reach:
 
