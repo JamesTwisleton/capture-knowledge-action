@@ -131,6 +131,6 @@ class StoreAcrossTheBusTest {
 
     private void startTheStage(InMemoryEventBus bus) {
         var vaultProvider = new MarkdownVaultKnowledgeProvider(vault.toString(), CLOCK);
-        new KnowledgeStage(_ -> new ProviderSet(null, vaultProvider, null, null), bus).start();
+        new KnowledgeStage(_ -> new ProviderSet(null, vaultProvider, null, null, null), bus).start();
     }
 }

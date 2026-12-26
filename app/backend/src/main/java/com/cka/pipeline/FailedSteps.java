@@ -61,9 +61,13 @@ public class FailedSteps {
     private volatile Other other = new Other(null, null, "No decision provider is set up");
     private volatile BiConsumer<KnowledgeStored, DecisionProvider> judge;
 
-    /** What "switch provider" uses. */
-    public void judgeInstead(Other other, BiConsumer<KnowledgeStored, DecisionProvider> judge) {
+    /** What does the judging when a person switches provider. */
+    public void judgeWith(BiConsumer<KnowledgeStored, DecisionProvider> judge) {
         this.judge = judge;
+    }
+
+    /** The provider that "switch provider" offers now. */
+    public void useInstead(Other other) {
         this.other = other;
     }
 
@@ -128,13 +132,14 @@ public class FailedSteps {
      */
     public FailedStep switchProvider(long id, String person) {
         var step = find(id);
-        var shown = shown(step);
+        var using = other; // Once: it can change, and the audit trail has to name the one that judges.
+        var shown = shown(step, using);
         if (shown.switchTo() == null) {
             throw new Refused(Refused.Why.CONFLICT, shown.whyNotSwitch());
         }
         return again(
                 step,
-                event -> judge.accept((KnowledgeStored) event, other.provider()),
+                event -> judge.accept((KnowledgeStored) event, using.provider()),
                 Decider.human(person),
                 shown.switchTo());
     }
@@ -215,12 +220,17 @@ public class FailedSteps {
     }
 
     private FailedStep shown(FailedEvent step) {
-        var other = this.other;
+        return shown(step, other);
+    }
+
+    private FailedStep shown(FailedEvent step, Other other) {
         var whyNot = !step.subscriber().equals(JUDGING)
                 ? "CKA has no other provider for this step"
                 : !step.decisionFailed()
                         ? "Another decision provider would not help: that is not what failed"
-                        : other.whyNot();
+                        : judge == null
+                                ? "CKA is not looking for tickets: a provider for that is missing"
+                                : other.whyNot();
         return new FailedStep(
                 step.id(),
                 step.chainId(),

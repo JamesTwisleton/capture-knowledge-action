@@ -5,10 +5,10 @@ import com.cka.pipeline.AuditTrail;
 import com.cka.pipeline.CaptureStage;
 import com.cka.pipeline.FailedSteps;
 import com.cka.pipeline.KnowledgeStage;
+import com.cka.pipeline.MeetingRules;
 import com.cka.pipeline.RecaptureDeletedNotes;
 import com.cka.pipeline.SummariseStage;
 import com.cka.pipeline.TriageRecorder;
-import com.cka.pipeline.TriggerPhrase;
 import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
@@ -19,11 +19,12 @@ import com.cka.provider.decision.questions.OtherQuestionProvider;
 import com.cka.provider.eventbus.EventBus;
 import com.cka.provider.eventbus.FailedQueueReader;
 import com.cka.provider.triage.TriageStore;
-import com.cka.provider.workitem.CommentPolicy;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,14 +60,6 @@ public class PipelineConfiguration {
     @Value("${cka.capture.poll-interval}")
     private Duration reconcileInterval;
 
-    /** What makes a spoken instruction deliberate (PRD 7.4). */
-    @Value("${cka.decision.trigger-phrase}")
-    private String triggerPhrase;
-
-    /** Past this many, one meeting's comments wait for a person. */
-    @Value("${cka.decision.max-automatic-comments}")
-    private int maxAutomaticComments;
-
     /**
      * Stages are built and started here, on {@link ApplicationReadyEvent}, rather than declared as beans.
      *
@@ -90,7 +83,6 @@ public class PipelineConfiguration {
             PipelineProviders providers,
             ObjectProvider<AuditStore> auditStore,
             SqlThresholds thresholds,
-            CommentPolicy comments,
             TriageStore triageStore,
             Clock clock,
             FailedSteps failedSteps,
@@ -124,17 +116,30 @@ public class PipelineConfiguration {
             // published before the next stage has ever listened goes to nobody. Each stage is still
             // independent of the others: a vault with no capture configured stores whatever
             // reaches the bus, which is how half a pipeline can be run on its own.
-            var atStart = providers.current(PIPELINE_ID);
-            startActions(
-                    providers, atStart, audit, triage, comments, thresholds, bus, failedSteps, other.getIfAvailable());
-            start(
-                    "Knowledge",
-                    atStart.knowledge(),
-                    "cka.provider.knowledge",
-                    () -> new KnowledgeStage(providers, bus).start());
-            start("Summarise", atStart.llm(), "cka.provider.llm", () -> new SummariseStage(providers, bus).start());
+            var listening = new HashSet<String>();
+            Runnable startStages = () -> {
+                var using = providers.current(PIPELINE_ID);
+                startActions(listening, providers, using, audit, triage, thresholds, bus, failedSteps, other);
+                start(
+                        listening,
+                        "Knowledge",
+                        using.knowledge(),
+                        "cka.provider.knowledge",
+                        () -> new KnowledgeStage(providers, bus).start());
+                start(
+                        listening,
+                        "Summarise",
+                        using.llm(),
+                        "cka.provider.llm",
+                        () -> new SummariseStage(providers, bus).start());
+            };
+            // One that had no provider when CKA started may have one later. None ever stops listening: the bus
+            // cannot do that, so a meeting that reaches a step switched off since is set aside as failed. So is
+            // one that reaches a step which began listening for a change that then failed.
+            providers.onEachChange(startStages);
             var listener = contentListener.getIfAvailable();
             start(
+                    listening,
                     "Capture",
                     listener,
                     "cka.provider.capture",
@@ -169,31 +174,39 @@ public class PipelineConfiguration {
      * it if not. Stages are independent: a vault with no LLM configured still stores whatever
      * reaches the bus, which is what lets half the pipeline be run and demonstrated on its own.
      */
-    private void start(String stage, Object provider, String property, Runnable start) {
+    private void start(Set<String> listening, String stage, Object provider, String property, Runnable start) {
+        if (listening.contains(stage)) {
+            return;
+        }
         if (provider == null) {
             log.info("{} stage not started: no provider ({})", stage, property);
             return;
         }
         start.run();
+        listening.add(stage);
         log.info("{} stage listening", stage);
     }
 
     /** The Action stage needs three providers, so it names every one that is missing. */
     private void startActions(
+            Set<String> listening,
             PipelineProviders providers,
-            ProviderSet atStart,
+            ProviderSet using,
             AuditTrail audit,
             TriageRecorder triage,
-            CommentPolicy comments,
             SqlThresholds thresholds,
             MeasuredEventBus bus,
             FailedSteps failedSteps,
-            OtherQuestionProvider other) {
+            ObjectProvider<OtherQuestionProvider> other) {
+        other.ifAvailable(questions -> failedSteps.useInstead(questions.find(using.settings())));
+        if (listening.contains("Action")) {
+            return;
+        }
         var missing = new ArrayList<String>();
-        if (atStart.decision() == null) {
+        if (using.decision() == null) {
             missing.add("cka.provider.decision");
         }
-        if (atStart.workItems() == null) {
+        if (using.workItems() == null) {
             missing.add("cka.provider.workitem");
         }
         if (audit == null) {
@@ -203,25 +216,12 @@ public class PipelineConfiguration {
             log.info("Action stage not started: no provider ({})", String.join(", ", missing));
             return;
         }
-        var phrase = new TriggerPhrase(triggerPhrase);
-        var stage = new ActionStage(
-                providers,
-                comments,
-                thresholds::current,
-                maxAutomaticComments,
-                JUDGING_LIMIT,
-                phrase,
-                bus,
-                audit,
-                triage);
+        var stage = new ActionStage(providers, thresholds::current, JUDGING_LIMIT, bus, audit, triage);
         stage.start();
-        if (other != null) {
-            failedSteps.judgeInstead(
-                    other.find(),
-                    (stored, decision) -> bus.measure("action", () -> stage.handleWith(stored, decision)));
-        }
+        failedSteps.judgeWith((stored, decision) -> bus.measure("action", () -> stage.handleWith(stored, decision)));
+        listening.add("Action");
         log.info("Action stage listening");
-        if (!phrase.isSet()) {
+        if (!MeetingRules.from(using.settings()).triggerPhrase().isSet()) {
             log.info("No change will ever be proposed, only comments: no trigger phrase (CKA_TRIGGER_PHRASE)");
         }
     }

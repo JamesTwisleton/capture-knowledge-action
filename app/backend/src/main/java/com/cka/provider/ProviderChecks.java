@@ -19,6 +19,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -50,6 +51,9 @@ public class ProviderChecks {
     /** @param checkedAt {@code null} if it never was */
     public record Status(String capability, State state, String detail, Instant checkedAt) {}
 
+    /** Asked before each use, because the providers can change while CKA runs (T25). */
+    private Supplier<Map<String, Provider>> now = Map::of;
+
     private final Map<String, Provider> providers = new LinkedHashMap<>();
     private final Clock clock;
     private final Instant startedAt;
@@ -75,11 +79,7 @@ public class ProviderChecks {
                 // Not virtual: a hung disk would block the few real threads those share, this timer's too.
                 task -> Thread.ofPlatform().daemon().start(task));
         add("capture", capture.getIfAvailable());
-        var chosen = pipelines.current(PipelineConfiguration.PIPELINE_ID);
-        add("knowledge", chosen.knowledge());
-        add("llm", chosen.llm());
-        add("decision", chosen.decision());
-        add("workitem", chosen.workItems());
+        follow(pipelines);
         add("eventbus", eventBus.getIfAvailable());
         add("audit", audit.getIfAvailable());
     }
@@ -93,19 +93,46 @@ public class ProviderChecks {
         this.limit = limit;
     }
 
+    /** Checks whichever providers the pipeline has now. */
+    final void follow(PipelineProviders pipelines) {
+        now = () -> {
+            var chosen = pipelines.current(PipelineConfiguration.PIPELINE_ID);
+            var four = new LinkedHashMap<String, Provider>();
+            four.put("knowledge", chosen.knowledge());
+            four.put("llm", chosen.llm());
+            four.put("decision", chosen.decision());
+            four.put("workitem", chosen.workItems());
+            return four;
+        };
+        now.get().forEach(this::add);
+    }
+
+    /** Also replaces: what the old one answered, or still will, says nothing about this one. */
     final void add(String capability, Provider provider) {
+        running.remove(capability);
         latest.put(
                 capability,
                 provider == null
                         ? new Status(capability, State.OFF, "Not configured", null)
                         : new Status(capability, State.DOWN, "Not checked yet", null));
-        if (provider != null) {
+        if (provider == null) {
+            providers.remove(capability);
+        } else {
             providers.put(capability, provider);
         }
     }
 
+    private void replaceChanged() {
+        now.get().forEach((capability, provider) -> {
+            if (provider != providers.get(capability)) {
+                add(capability, provider);
+            }
+        });
+    }
+
     /** What each provider last answered. */
     public synchronized List<Status> latest() {
+        replaceChanged();
         return List.copyOf(latest.values());
     }
 
@@ -129,11 +156,12 @@ public class ProviderChecks {
     }
 
     synchronized void checkDue() {
+        replaceChanged();
         providers.forEach((capability, provider) -> {
             // One that is still running is left to finish, so a hanging provider gets one call, not many.
             if (isDue(provider, latest.get(capability)) && running.add(capability)) {
-                worker.execute(() -> finish(capability, check(provider)));
-                timer.schedule(() -> giveUp(capability), limit.toMillis(), TimeUnit.MILLISECONDS);
+                worker.execute(() -> finish(capability, provider, check(provider)));
+                timer.schedule(() -> giveUp(capability, provider), limit.toMillis(), TimeUnit.MILLISECONDS);
             }
         });
     }
@@ -156,13 +184,16 @@ public class ProviderChecks {
     }
 
     /** A late answer still counts: the provider is slow, and its next check may be an hour away. */
-    private synchronized void finish(String capability, ProviderHealth health) {
+    private synchronized void finish(String capability, Provider asked, ProviderHealth health) {
+        if (asked != providers.get(capability)) {
+            return;
+        }
         running.remove(capability);
         remember(capability, health);
     }
 
-    private synchronized void giveUp(String capability) {
-        if (running.contains(capability)) {
+    private synchronized void giveUp(String capability, Provider asked) {
+        if (asked == providers.get(capability) && running.contains(capability)) {
             remember(capability, ProviderHealth.down("No answer in " + limit.toSeconds() + " seconds"));
         }
     }
