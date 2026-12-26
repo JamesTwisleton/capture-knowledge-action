@@ -124,9 +124,9 @@ class PipelineIdTest {
         var ours = noteOf("default", captured);
         noteOf("team-b", others);
         var ourCheck = new RecaptureDeletedNotes(
-                "default", captured, _ -> new ProviderSet(null, vault, null, null), Duration.ofMinutes(1));
+                "default", captured, _ -> new ProviderSet(null, vault, null, null, null), Duration.ofMinutes(1));
         var theirCheck = new RecaptureDeletedNotes(
-                "team-b", others, _ -> new ProviderSet(null, vault, null, null), Duration.ofMinutes(1));
+                "team-b", others, _ -> new ProviderSet(null, vault, null, null, null), Duration.ofMinutes(1));
 
         Files.delete(Path.of(URI.create(ours.location())));
         // A note has to be missing twice before it counts as deleted.

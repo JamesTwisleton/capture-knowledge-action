@@ -5,9 +5,16 @@ import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
 
-/** The providers one pipeline uses to handle an event. Each is {@code null} when its setting is {@code none}. */
+/**
+ * What one pipeline uses to handle an event: one version of its settings, and the providers built from
+ * them. A provider is {@code null} when its setting is {@code none}.
+ */
 public record ProviderSet(
-        LlmProvider llm, KnowledgeProvider knowledge, DecisionProvider decision, WorkItemProvider workItems) {
+        LlmProvider llm,
+        KnowledgeProvider knowledge,
+        DecisionProvider decision,
+        WorkItemProvider workItems,
+        PipelineSettings settings) {
 
     /** @param setting what a person would change, so that the reason an event failed says what to do */
     public static <P extends Provider> P required(P provider, String setting) {
