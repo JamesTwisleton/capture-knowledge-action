@@ -49,8 +49,8 @@ ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
 }
 ```
 
-- **The LLM, knowledge, decision and work item providers are not beans.** Ask `PipelineProviders`. The
-  others, capture included, are beans with `@ConditionalOnProperty`.
+- **The capture, LLM, knowledge, decision and work item providers are not beans.** Ask `PipelineProviders`. The
+  others are beans with `@ConditionalOnProperty`.
 - **Building one fails if a setting is missing, and says which.** That stops CKA from starting. The message
   must never hold a credential's value.
 - **A name CKA does not have gives an `UnknownProvider`.** CKA starts, and each meeting fails at that step
@@ -68,7 +68,7 @@ ProviderFactory<KnowledgeProvider> markdownVault(Clock clock) {
 
 ## Looking providers up
 
-No stage but Capture holds a provider (T25). It asks `PipelineProviders` for the event's pipeline when it starts
+No stage but Capture holds a provider (T25). Each asks `PipelineProviders` for the event's pipeline when it starts
 an event, and uses that `ProviderSet` until the event is finished. `TriageService` does the same for each
 request. So providers can change while CKA runs, and two pipelines can differ.
 
@@ -76,9 +76,9 @@ request. So providers can change while CKA runs, and two pipelines can differ.
 - **An event is one step, not the whole meeting.** A meeting summarised before a change is stored after it
   by the new provider. An event given out again after a restart looks again too.
 - **Use `ProviderSet.required`**, so that a missing provider fails that event with the setting to change.
-- **Only capture still goes by the settings file**, even after a restart. Anything else that outlives an event
-  asks again, or is told by `PipelineProviders.onEachChange`. `RecaptureDeletedNotes` asks each time, and only about
-  notes in the store it is given.
+- **Capture is the one that runs by itself**, so it is told of a change by `PipelineProviders.onEachChange`: the old
+  listener is stopped and the new one started, once the change is saved. Anything else that outlives an event asks
+  again. `RecaptureDeletedNotes` asks each time, and only about notes in the store it is given.
 
 ## Gotchas
 

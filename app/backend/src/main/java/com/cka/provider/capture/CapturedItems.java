@@ -3,6 +3,8 @@ package com.cka.provider.capture;
 import com.cka.core.CapturedContent;
 import com.cka.core.PageReference;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * What has already been handed on, so a recording is captured once and not once per poll.
@@ -17,7 +19,7 @@ import java.util.List;
  */
 public interface CapturedItems {
 
-    /** Whether this meeting has been handed on before. */
+    /** Whether this meeting has been handed on before, or is not to be. */
     boolean alreadyCaptured(String sourceId);
 
     /**
@@ -29,6 +31,19 @@ public interface CapturedItems {
      * meeting as new; only the one told {@code true} may hand it on.
      */
     boolean remember(String sourceId, String title);
+
+    /**
+     * Records meetings as already dealt with, so that none is captured (T25): they were in the folder before CKA
+     * began to watch it. One that was captured stays as it is. A skipped meeting is in none of the lists below.
+     *
+     * @param titles by source ID
+     */
+    void skip(Map<String, String> titles);
+
+    boolean isSkipped(String sourceId);
+
+    /** Undoes {@link #skip}, so that the next poll captures them. One that was captured stays as it is. */
+    void include(Set<String> sourceIds);
 
     /** Records where this meeting's note was written. The latest counts. Does nothing for a meeting not remembered. */
     void confirmStored(String sourceId, PageReference page);

@@ -4,6 +4,8 @@ import com.cka.core.PageReference;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcOperations;
 
@@ -49,9 +51,35 @@ public class SqlCapturedItems implements CapturedItems {
     }
 
     @Override
+    public void skip(Map<String, String> titles) {
+        titles.forEach((sourceId, title) -> jdbc.update(
+                "INSERT INTO captured_item (pipeline_id, source_id, title, captured_at, skipped) VALUES (?, ?, ?, ?, 1)"
+                        + " ON CONFLICT (pipeline_id, source_id) DO NOTHING",
+                pipelineId,
+                sourceId,
+                title,
+                clock.millis()));
+    }
+
+    @Override
+    public boolean isSkipped(String sourceId) {
+        return !jdbc.queryForList(
+                        "SELECT 1 FROM captured_item WHERE pipeline_id = ? AND source_id = ? AND skipped",
+                        pipelineId,
+                        sourceId)
+                .isEmpty();
+    }
+
+    @Override
+    public void include(Set<String> sourceIds) {
+        sourceIds.forEach(sourceId -> jdbc.update(
+                "DELETE FROM captured_item WHERE pipeline_id = ? AND source_id = ? AND skipped", pipelineId, sourceId));
+    }
+
+    @Override
     public void confirmStored(String sourceId, PageReference page) {
         jdbc.update(
-                "UPDATE captured_item SET stored_at = COALESCE(stored_at, ?), page_store = ?, page_id = ?"
+                "UPDATE captured_item SET stored_at = COALESCE(stored_at, ?), page_store = ?, page_id = ?, skipped = 0"
                         + " WHERE pipeline_id = ? AND source_id = ?",
                 clock.millis(),
                 page.store(),
@@ -76,7 +104,8 @@ public class SqlCapturedItems implements CapturedItems {
     @Override
     public List<UnstoredCapture> unstored() {
         return jdbc.query(
-                "SELECT source_id, title, captured_at FROM captured_item WHERE pipeline_id = ? AND stored_at IS NULL",
+                "SELECT source_id, title, captured_at FROM captured_item WHERE pipeline_id = ? AND stored_at IS NULL"
+                        + " AND NOT skipped",
                 (row, n) -> new UnstoredCapture(
                         row.getString("source_id"),
                         row.getString("title"),
@@ -87,7 +116,8 @@ public class SqlCapturedItems implements CapturedItems {
     @Override
     public boolean retry(String sourceId) {
         return jdbc.update(
-                        "DELETE FROM captured_item WHERE pipeline_id = ? AND source_id = ? AND stored_at IS NULL",
+                        "DELETE FROM captured_item WHERE pipeline_id = ? AND source_id = ? AND stored_at IS NULL"
+                                + " AND NOT skipped",
                         pipelineId,
                         sourceId)
                 > 0;

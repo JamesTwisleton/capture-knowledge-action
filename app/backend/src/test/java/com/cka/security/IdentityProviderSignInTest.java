@@ -119,6 +119,7 @@ class IdentityProviderSignInTest {
             entry("GET /api/configuration", Role.ADMINISTRATOR),
             entry("GET /api/configuration/proposals", Role.ADMINISTRATOR),
             entry("GET /api/configuration/proposals/{id}", Role.ADMINISTRATOR),
+            entry("GET /api/configuration/proposals/{id}/older-recordings", Role.ADMINISTRATOR),
             entry("GET /api/prompts", Role.ADMINISTRATOR),
             entry("GET /api/suggestions", Role.ADMINISTRATOR),
             entry("GET /api/thresholds", Role.ADMINISTRATOR),
@@ -309,7 +310,8 @@ class IdentityProviderSignInTest {
         assertThat(withAGuess.statusCode()).isEqualTo(403);
         assertThat(signOut.statusCode()).isEqualTo(403);
         assertThat(captured.alreadyCaptured("Forged 2026-12-22")).isTrue();
-        assertThat(approver.post(path, retry("Forged 2026-12-22")).statusCode()).isEqualTo(204);
+        // With the token it gets as far as being refused for another reason: no folder is watched here.
+        assertThat(approver.post(path, retry("Forged 2026-12-22")).statusCode()).isEqualTo(409);
     }
 
     @Test

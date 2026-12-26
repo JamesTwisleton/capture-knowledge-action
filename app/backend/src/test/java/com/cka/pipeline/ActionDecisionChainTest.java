@@ -109,7 +109,7 @@ class ActionDecisionChainTest {
     private final WorkItemProvider workItems = mock(WorkItemProvider.class);
 
     private final ProviderSet providers =
-            new ProviderSet(llm, knowledge, decision, workItems, TestSettings.rules(10, false));
+            new ProviderSet(null, llm, knowledge, decision, workItems, TestSettings.rules(10, false));
 
     private AuditTrail auditTrail;
 

@@ -2,6 +2,8 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cka.provider.PipelineProviders;
+import com.cka.provider.ProviderChecks;
 import java.io.IOException;
 import java.nio.file.Files;
 import org.junit.jupiter.api.DisplayName;
@@ -38,16 +40,18 @@ class CaptureWiringTest {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + database);
     }
 
-    /** Replaced so the context needs no Google credentials and makes no call. */
+    /** Its timer would ask Google. */
     @MockitoBean
-    private com.google.api.services.drive.Drive drive;
+    private ProviderChecks checks;
 
     @Autowired
-    private ContentListener listener;
+    private PipelineProviders providers;
 
     @Test
-    @DisplayName("The folder watcher is the content listener")
-    void theFolderWatcherIsTheContentListener() {
-        assertThat(listener).isInstanceOf(FolderWatcher.class);
+    @DisplayName("The folder watcher is what captures, and it has not looked anywhere yet")
+    void theFolderWatcherCaptures() {
+        assertThat(providers.current("default").watcher())
+                .hasValueSatisfying(
+                        watcher -> assertThat(watcher.status().polls()).isZero());
     }
 }

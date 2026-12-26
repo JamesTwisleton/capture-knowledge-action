@@ -208,11 +208,14 @@ class ConfigurationVersionsTest {
             var values = new HashMap<>(pipeline.current("default").settings().values());
             values.put("cka.workitem.github.repository", "acme/other");
             var changing = new AtomicBoolean();
-            pipeline.onEachChange(() -> {
-                if (changing.get()) { // The new tracker is in use, and its version is not saved yet.
-                    assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam")).hasMessageContaining("used before");
-                }
-            });
+            pipeline.onEachChange(
+                    () -> {
+                        if (changing.get()) { // The new tracker is in use, and its version is not saved yet.
+                            assertThatThrownBy(() -> triage.accept(List.of(1L), "Sam"))
+                                    .hasMessageContaining("used before");
+                        }
+                    },
+                    () -> {});
             changing.set(true);
             pipeline.use(pipeline.build(values), "sam@example.com", Runnable::run);
             assertThat(versions(app)).hasSize(2);

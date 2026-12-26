@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,7 +79,6 @@ public class PipelineConfiguration {
      */
     @Bean
     ApplicationListener<ApplicationReadyEvent> pipelineStarter(
-            ObjectProvider<ContentListener> contentListener,
             CapturedItems capturedItems,
             PipelineProviders providers,
             ObjectProvider<AuditStore> auditStore,
@@ -133,40 +133,67 @@ public class PipelineConfiguration {
                         "cka.provider.llm",
                         () -> new SummariseStage(providers, bus).start());
             };
+            var capture = new Capture(providers, bus);
             // One that had no provider when CKA started may have one later. None ever stops listening: the bus
             // cannot do that, so a meeting that reaches a step switched off since is set aside as failed. So is
             // one that reaches a step which began listening for a change that then failed.
-            providers.onEachChange(startStages);
-            var listener = contentListener.getIfAvailable();
-            start(
-                    listening,
-                    "Capture",
-                    listener,
-                    "cka.provider.capture",
-                    () -> new CaptureStage(PIPELINE_ID, listener, bus).start());
+            providers.onEachChange(startStages, capture::follow);
+            var reconciler = new RecaptureDeletedNotes(PIPELINE_ID, capturedItems, providers, reconcileInterval);
+            if (recaptureDeletedNotes) {
+                reconciler.start();
+            }
+            // Tied to this context's close, because neither is a bean and so has a lifecycle of its own. Without
+            // it, DevTools closing a context on a class change leaves the old threads polling a connection pool
+            // that has shut down, and two more on the next change.
+            //
+            // An anonymous class rather than a lambda: Spring reads the event type from the class's generic
+            // signature, which a lambda erases, and would then call it for every event the context publishes.
+            ready.getApplicationContext().addApplicationListener(new ApplicationListener<ContextClosedEvent>() {
+                @Override
+                public void onApplicationEvent(ContextClosedEvent closed) {
+                    capture.stop();
+                    reconciler.stop();
+                }
+            });
 
             failedQueue.ifAvailable(FailedQueueReader::start);
-
-            // Nothing would capture a forgotten meeting again without a listener.
-            if (listener != null && recaptureDeletedNotes) {
-                var reconciler = new RecaptureDeletedNotes(PIPELINE_ID, capturedItems, providers, reconcileInterval);
-                reconciler.start();
-                // Tied to this context's close, because the reconciler is not a bean and so has
-                // no lifecycle of its own. Without it, DevTools closing a context on a class
-                // change leaves the old thread polling a connection pool that has shut down —
-                // one warning an interval, forever, and another thread on the next change.
-                //
-                // An anonymous class rather than a lambda: Spring reads the event type from the
-                // class's generic signature, which a lambda erases, and would then call it for
-                // every event the context publishes.
-                ready.getApplicationContext().addApplicationListener(new ApplicationListener<ContextClosedEvent>() {
-                    @Override
-                    public void onApplicationEvent(ContextClosedEvent closed) {
-                        reconciler.stop();
-                    }
-                });
-            }
         };
+    }
+
+    /** What finds meetings. It can change while CKA runs. */
+    @RequiredArgsConstructor
+    private static class Capture {
+
+        private final PipelineProviders providers;
+        private final EventBus bus;
+
+        private ContentListener listening;
+        private boolean stopped;
+
+        /** Goes over to the listener in use now. The old one hands nothing more on. */
+        synchronized void follow() {
+            var next = providers.current(PIPELINE_ID).capture();
+            if (stopped || next != null && next == listening) {
+                return;
+            }
+            if (listening != null) {
+                listening.stop();
+            }
+            listening = next;
+            if (next == null) {
+                log.info("Capture is off (cka.provider.capture)");
+                return;
+            }
+            new CaptureStage(PIPELINE_ID, next, bus).start();
+            log.info("Capture stage listening");
+        }
+
+        synchronized void stop() {
+            stopped = true;
+            if (listening != null) {
+                listening.stop();
+            }
+        }
     }
 
     /**

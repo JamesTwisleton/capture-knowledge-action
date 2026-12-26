@@ -1,6 +1,7 @@
 package com.cka.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.cka.core.ActionType;
 import com.cka.core.AuditEntry;
@@ -14,6 +15,7 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.audit.AuditStore;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.capture.SqlCapturedItems;
 import com.cka.provider.capture.UnstoredCapture;
 import com.cka.provider.knowledge.KnowledgeProvider;
@@ -124,9 +126,15 @@ class PipelineIdTest {
         var ours = noteOf("default", captured);
         noteOf("team-b", others);
         var ourCheck = new RecaptureDeletedNotes(
-                "default", captured, _ -> new ProviderSet(null, vault, null, null, null), Duration.ofMinutes(1));
+                "default",
+                captured,
+                _ -> new ProviderSet(mock(ContentListener.class), null, vault, null, null, null),
+                Duration.ofMinutes(1));
         var theirCheck = new RecaptureDeletedNotes(
-                "team-b", others, _ -> new ProviderSet(null, vault, null, null, null), Duration.ofMinutes(1));
+                "team-b",
+                others,
+                _ -> new ProviderSet(mock(ContentListener.class), null, vault, null, null, null),
+                Duration.ofMinutes(1));
 
         Files.delete(Path.of(URI.create(ours.location())));
         // A note has to be missing twice before it counts as deleted.

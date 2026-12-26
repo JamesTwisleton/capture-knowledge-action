@@ -23,7 +23,7 @@ detail of one implementation, while this package is the composition of the whole
   do not mention it while there is one pipeline.
 - **A new pipeline setting goes in `PipelineSettings`**, under `PLAIN` or `SECRET`, or no version records it. A
   provider that reads one that is missing fails. Never read one with `@Value`: it would not change while CKA runs.
-  Capture's still are, until it can change too.
+  How often deleted notes are looked for, and whether, still are: those two cannot be proposed.
 - **`ConfigurationProposals.ALLOWED` is what may be proposed, and a new setting is not in it by itself.** Never add an
   address or a secret: CKA would send a key it holds to a server that somebody else chose.
 - **`approve` takes a person's name and not a `Decider`**, so that no assistant tool can call it by mistake.

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.cka.core.PageReference;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.capture.SqlCapturedItems;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.testsupport.EmptyDatabase;
@@ -42,6 +43,7 @@ class RecaptureDeletedNotesTest {
     private final KnowledgeProvider anotherVault = storeCalled("another vault", inAnotherVault);
     private KnowledgeProvider inUse = vault;
 
+    private ContentListener capture = mock(ContentListener.class);
     private CapturedItems captured;
     private RecaptureDeletedNotes reconciler;
 
@@ -53,7 +55,7 @@ class RecaptureDeletedNotesTest {
 
     private RecaptureDeletedNotes every(Duration interval) {
         return new RecaptureDeletedNotes(
-                "team-b", captured, _ -> new ProviderSet(null, inUse, null, null, null), interval);
+                "team-b", captured, _ -> new ProviderSet(capture, null, inUse, null, null, null), interval);
     }
 
     private KnowledgeProvider storeCalled(String name, Set<String> pages) {
@@ -137,6 +139,18 @@ class RecaptureDeletedNotesTest {
         reconcileTwice();
         assertThat(captured.alreadyCaptured("one")).isFalse();
         isRemembered("two", "three");
+    }
+
+    @Test
+    @DisplayName("While capture is off nothing is forgotten, because nothing would capture it again (T25)")
+    void withoutCapture() {
+        stored("first", "second");
+        inTheVault.remove("first");
+        capture = null;
+
+        reconcileTwice();
+
+        isRemembered("first", "second");
     }
 
     @Test

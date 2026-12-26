@@ -2,6 +2,7 @@ package com.cka.provider.capture;
 
 import com.cka.core.CapturedContent;
 import com.cka.provider.Provider;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +30,11 @@ public interface MeetingSource extends Provider {
         }
 
         String title();
+
+        /** When the newest part of it was put there, or {@code null} if the place does not say. */
+        default Instant newestPart() {
+            return null;
+        }
 
         /**
          * Empty while it is not complete: it is asked again at the next look. Throws if something could not

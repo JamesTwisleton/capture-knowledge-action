@@ -2,16 +2,20 @@ package com.cka.provider.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.PageReference;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -39,6 +43,7 @@ class FolderWatcherTest {
     /** A folder whose contents a test can change between polls. */
     private static final class FakeFolder implements RecordingFolder {
         private final Map<String, String> files = new LinkedHashMap<>();
+        private final Map<String, Instant> createdAt = new HashMap<>();
         private final List<FolderFile> alsoListed = new ArrayList<>();
         private boolean reachable = true;
         private String unreadable;
@@ -56,7 +61,13 @@ class FolderWatcherTest {
                 throw new IllegalStateException("folder unreachable");
             }
             var listing = files.keySet().stream()
-                    .map(name -> new FolderFile(name, "retro-folder", name, "https://drive.test/" + name, "text/plain"))
+                    .map(name -> new FolderFile(
+                            name,
+                            "retro-folder",
+                            name,
+                            "https://drive.test/" + name,
+                            "text/plain",
+                            createdAt.get(name)))
                     .toList();
             firstList.countDown();
             return Stream.concat(listing.stream(), alsoListed.stream()).toList();
@@ -81,6 +92,7 @@ class FolderWatcherTest {
     /** The simplest thing that honours the contract: remembered meetings, in a set. */
     private static class RememberedInMemory implements CapturedItems {
         private final java.util.Set<String> sourceIds = new java.util.HashSet<>();
+        private final java.util.Set<String> skipped = new java.util.HashSet<>();
         private boolean unreachable;
         private boolean readOnly;
 
@@ -90,6 +102,21 @@ class FolderWatcherTest {
                 throw new IllegalStateException("database is locked");
             }
             return sourceIds.contains(sourceId);
+        }
+
+        @Override
+        public void skip(Map<String, String> titles) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean isSkipped(String sourceId) {
+            return skipped.contains(sourceId);
+        }
+
+        @Override
+        public void include(Set<String> sourceIds) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
@@ -539,7 +566,7 @@ class FolderWatcherTest {
     void ofTwoTranscriptsWithOneNameTheFirstIsRead() {
         // The folder lists shortcuts last, and this one points at a deleted document.
         folder.put("Retro - Transcript", "Priya: #142 is merged.");
-        folder.alsoListed.add(new FolderFile("deleted", "retro-folder", "Retro - Transcript", "", "text/plain"));
+        folder.alsoListed.add(new FolderFile("deleted", "retro-folder", "Retro - Transcript", "", "text/plain", null));
 
         watcher.pollOnce(captured::add);
 
@@ -568,7 +595,7 @@ class FolderWatcherTest {
     void filesFiledApartAreOneMeeting() {
         folder.put("Retro started 2026/11/08 16:00 GMT - Transcript", "Priya: #142 is merged.");
         folder.alsoListed.add(new FolderFile(
-                "recording", "elsewhere", "Retro started 2026/11/08 16:00 GMT - Recording.mp4", "the video", ""));
+                "recording", "elsewhere", "Retro started 2026/11/08 16:00 GMT - Recording.mp4", "the video", "", null));
 
         watcher.pollOnce(captured::add);
 
@@ -783,6 +810,87 @@ class FolderWatcherTest {
         assertThat(folder.listCalls)
                 .as("no further polls after stop, so a shutdown leaves no thread behind")
                 .isEqualTo(pollsWhenStopped);
+    }
+
+    @Test
+    @DisplayName("Stopped in the middle of a poll, it finishes one meeting and begins no other (T25)")
+    void stoppedHalfway() throws InterruptedException {
+        aMeetingCalled("Retro started 2026/11/08 14:32 GMT");
+        aMeetingCalled("Planning started 2026/11/08 15:32 GMT");
+        var handingOn = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        watcher.listen(content -> {
+            handingOn.countDown();
+            try {
+                finish.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException("interrupted", e);
+            }
+            captured.add(content);
+        });
+        assertThat(handingOn.await(5, TimeUnit.SECONDS)).isTrue();
+        var stopping = Thread.ofPlatform().start(watcher::stop);
+        await().until(() -> stopping.getState() == Thread.State.TIMED_WAITING);
+        finish.countDown();
+        stopping.join();
+
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Of what is there already, a meeting that is still being written counts as a new one (T25)")
+    void notCaptured() {
+        folder.put("Whole - Transcript", "Priya: done.");
+        folder.put("Whole - Notes by Gemini", "Notes");
+        folder.put("Being written - Transcript", "");
+        folder.put("No tab yet - Notes by Gemini", "Notes");
+        folder.put("Just finished - Recording.mp4", "");
+        folder.put("Unreadable - Transcript", "Priya: secret.");
+        folder.put("Handed on - Transcript", "Priya: done.");
+        folder.put("Handed on - Notes by Gemini", "Notes");
+        folder.put("Skipped - Transcript", "Priya: done.");
+        folder.put("Skipped - Notes by Gemini", "Notes");
+        folder.unreadable = "Unreadable - Transcript";
+        remembered.sourceIds.addAll(
+                Set.of("google-drive:retro-folder/Handed on", "Skipped", "google-drive:retro-folder/Skipped"));
+        remembered.skipped.add("google-drive:retro-folder/Skipped");
+        remembered.sourceIds.add("google-drive:retro-folder/Skipped, now empty");
+        remembered.skipped.add("google-drive:retro-folder/Skipped, now empty");
+        folder.put("Skipped, now empty - Transcript", "");
+
+        assertThat(watcher(Duration.ofMinutes(15)).notCaptured())
+                .containsOnly(
+                        Map.entry("google-drive:retro-folder/Whole", "Whole"),
+                        Map.entry("google-drive:retro-folder/Skipped", "Skipped"),
+                        Map.entry("google-drive:retro-folder/Skipped, now empty", "Skipped, now empty"));
+    }
+
+    @Test
+    @DisplayName("One from before yesterday is not read to find that out, because a year of them takes minutes (T25)")
+    void anOldOneIsNotRead() {
+        folder.put("Old - Recording.mp4", "");
+        folder.put("Old - Transcript", "");
+        folder.put("Late - Recording.mp4", "");
+        folder.put("Late - Transcript", "");
+        var before = Instant.now().minus(Duration.ofHours(25));
+        for (var name : List.of("Old - Recording.mp4", "Old - Transcript", "Late - Recording.mp4")) {
+            folder.createdAt.put(name, before);
+        }
+        folder.createdAt.put("Late - Transcript", Instant.now());
+        folder.put("Last night - Transcript", "");
+        folder.createdAt.put("Last night - Transcript", Instant.now().minus(Duration.ofHours(23)));
+
+        assertThat(watcher.notCaptured()).containsOnlyKeys("google-drive:retro-folder/Old");
+    }
+
+    @Test
+    @DisplayName("It has what is in its folder, also under the name from before T24")
+    void whatItHas() {
+        folder.put("Retro - Recording.mp4", "");
+
+        assertThat(watcher.has("google-drive:retro-folder/Retro")).isTrue();
+        assertThat(watcher.has("Retro")).isTrue();
+        assertThat(watcher.has("Planning")).isFalse();
     }
 
     @Test

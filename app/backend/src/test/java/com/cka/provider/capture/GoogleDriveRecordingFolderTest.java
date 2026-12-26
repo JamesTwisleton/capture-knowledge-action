@@ -16,6 +16,7 @@ import com.google.auth.http.HttpCredentialsAdapter;
 import com.google.auth.oauth2.UserCredentials;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,11 +123,13 @@ class GoogleDriveRecordingFolderTest {
     void everyPageIsReadAndNothingInTheBin() {
         answer("pageToken=second", "{'files': [{'id': '2', 'name': 'Retro - Transcript'}]}");
         answer("'google-meet' in parents", """
-                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript', 'parents': ['f']}]}""");
+                {'nextPageToken': 'second', 'files': [{'id': '1', 'name': 'Stand-up - Transcript', 'parents': ['f'],
+                 'createdTime': '2026-11-08T14:32:00.000Z'}]}""");
 
         assertThat(folder.list())
-                .extracting(FolderFile::id, FolderFile::folderId)
-                .containsExactly(tuple("1", "f"), tuple("2", ""));
+                .extracting(FolderFile::id, FolderFile::folderId, FolderFile::createdAt)
+                .containsExactly(tuple("1", "f", Instant.parse("2026-11-08T14:32:00Z")), tuple("2", "", null));
+        assertThat(asked).first().asString().contains("createdTime");
         assertThat(asked).hasSize(2).allMatch(url -> url.contains("trashed = false"));
     }
 
@@ -165,7 +168,7 @@ class GoogleDriveRecordingFolderTest {
         answer("'google-meet' in parents", """
                 {'files': [{'id': 'shortcut', 'name': 'Retro - Transcript',
                             'mimeType': 'application/vnd.google-apps.shortcut',
-                            'shortcutDetails': {'targetId': 'doc', 'targetMimeType': '%s'}}]}""".formatted(MEET_DOC));
+                            'shortcutDetails': {'targetId': 'doc', 'targetMimeType': '%s'}}]}""".formatted(MEET_DOC, null));
         answers.put("/files/doc/export", new MockLowLevelHttpResponse().setContent("Priya: done."));
 
         assertThat(folder.read(folder.list().getFirst())).isEqualTo("Priya: done.");
@@ -179,7 +182,7 @@ class GoogleDriveRecordingFolderTest {
         answer("'retro' in parents", """
                 {'files': [{'id': 's', 'name': 'Retro - Transcript',
                             'shortcutDetails': {'targetId': 'dead', 'targetMimeType': '%s'}},
-                           {'id': 'real', 'name': 'Retro - Transcript'}]}""".formatted(MEET_DOC));
+                           {'id': 'real', 'name': 'Retro - Transcript'}]}""".formatted(MEET_DOC, null));
 
         assertThat(folder.list()).extracting(FolderFile::id).containsExactly("real", "dead");
     }
@@ -190,9 +193,10 @@ class GoogleDriveRecordingFolderTest {
         answers.put("/files/doc/export", new MockLowLevelHttpResponse().setContent("exported"));
         answers.put("/files/text", new MockLowLevelHttpResponse().setContent("downloaded"));
 
-        assertThat(folder.read(new FolderFile("doc", "", "a", "", MEET_DOC))).isEqualTo("exported");
+        assertThat(folder.read(new FolderFile("doc", "", "a", "", MEET_DOC, null)))
+                .isEqualTo("exported");
         assertThat(asked.getLast()).contains("mimeType=text/plain");
-        assertThat(folder.read(new FolderFile("text", "", "b", "", "text/plain")))
+        assertThat(folder.read(new FolderFile("text", "", "b", "", "text/plain", null)))
                 .isEqualTo("downloaded");
     }
 
@@ -202,7 +206,7 @@ class GoogleDriveRecordingFolderTest {
         answers.put(
                 "/files/doc", new MockLowLevelHttpResponse().setStatusCode(500).setContent("backend error"));
 
-        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "", "Retro - Transcript", "", MEET_DOC)))
+        assertThatThrownBy(() -> folder.read(new FolderFile("doc", "", "Retro - Transcript", "", MEET_DOC, null)))
                 .hasMessageContaining("Retro - Transcript");
     }
 }

@@ -1251,7 +1251,7 @@ class TriageServiceTest {
                 "default",
                 store,
                 audit == null ? null : new AuditTrail(audit, new InMemoryEventBus(), Clock.systemUTC()),
-                _ -> new ProviderSet(null, null, null, workItems.get(), TestSettings.rules(10, true)),
+                _ -> new ProviderSet(null, null, null, null, workItems.get(), TestSettings.rules(10, true)),
                 sameTracker,
                 transaction);
     }

@@ -39,7 +39,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -74,7 +73,6 @@ class AssistantTools {
     private final TriageService triage;
     private final TriageStore store;
     private final ProviderChecks checks;
-    private final ObjectProvider<FolderWatcher> watcher;
 
     @McpTool(
             name = "list_items_to_review",
@@ -257,7 +255,9 @@ class AssistantTools {
     public Status getStatus() {
         return answer(() -> new Status(
                 checks.latest().stream().map(Connection::of).toList(),
-                Optional.ofNullable(watcher.getIfAvailable())
+                providers
+                        .current(PipelineConfiguration.PIPELINE_ID)
+                        .watcher()
                         .map(FolderWatcher::status)
                         .map(PollingStatus::lastPolledAt)
                         .orElse(null)));

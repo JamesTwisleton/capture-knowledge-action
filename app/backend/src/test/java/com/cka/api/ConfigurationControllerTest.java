@@ -3,6 +3,8 @@ package com.cka.api;
 import static com.cka.testsupport.SignedInAsPat.PAT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 
 import com.cka.config.ConfigurationProposals;
 import com.cka.core.Decider;
@@ -192,9 +194,13 @@ class ConfigurationControllerTest {
             cka.workitem.github.token           | another-token        | a setting that cannot be proposed
             cka.workitem.github.api-url         | https://evil.example | a setting that cannot be proposed
             cka.jev.url                         | https://evil.example | a setting that cannot be proposed
+            cka.workitem.jira.api-url           | https://evil.example | a setting that cannot be proposed
+            cka.workitem.jira.cloud-id          | another-site         | a setting that cannot be proposed
             cka.vault.path                      | /tmp/elsewhere       | a setting that cannot be proposed
             cka.provider.knowledge              | none                 | a setting that cannot be proposed
-            cka.provider.capture                | google-drive         | a setting that cannot be proposed
+            cka.provider.capture                | google-drive         | cka.capture.google-drive.client-id
+            cka.capture.google-drive.client-id  | another              | a setting that cannot be proposed
+            cka.capture.google-drive.folder-id  | https://evil.example | the last part of the folder's address
             spring.datasource.password          | rabbit               | a setting that cannot be proposed
             cka.provider.workitem               | sk-ant-pasted-here   | one of: none, github
             cka.workitem.github.repository      | https://evil.example | owner/name
@@ -226,6 +232,26 @@ class ConfigurationControllerTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM configuration_proposal", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("A proposal that leaves capture alone has no older recordings to offer (T25)")
+    void olderRecordings() {
+        propose("cka.decision.max-automatic-comments", "5");
+        assertThat(browser.get(PROPOSALS + "/1/older-recordings").body()).isEqualTo("{\"count\":0}");
+    }
+
+    @Test
+    @DisplayName("An approval that does not mention older recordings leaves them out (T25)")
+    void olderIsAskedFor() {
+        var asked = mock(ConfigurationProposals.class);
+        for (var body : List.of("{}", "{\"includeOlder\":true}")) {
+            new ConfigurationController(asked)
+                    .approve(1, JSON.readValue(body, ConfigurationController.Approval.class), () -> PAT);
+        }
+        var order = inOrder(asked);
+        order.verify(asked).approve(1, PAT, false);
+        order.verify(asked).approve(1, PAT, true);
     }
 
     @Test

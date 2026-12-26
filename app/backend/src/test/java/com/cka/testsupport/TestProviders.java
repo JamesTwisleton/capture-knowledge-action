@@ -2,6 +2,7 @@ package com.cka.testsupport;
 
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.workitem.WorkItemProvider;
@@ -15,6 +16,11 @@ import org.springframework.context.annotation.Bean;
  */
 @TestConfiguration
 public class TestProviders {
+
+    @Bean
+    ProviderFactory<ContentListener> testCapture(ObjectProvider<ContentListener> own) {
+        return named(own);
+    }
 
     @Bean
     ProviderFactory<LlmProvider> testLlm(ObjectProvider<LlmProvider> own) {

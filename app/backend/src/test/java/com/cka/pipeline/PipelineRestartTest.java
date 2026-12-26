@@ -355,7 +355,7 @@ class PipelineRestartTest {
                         "--spring.rabbitmq.username=" + BROKER.getAdminUsername(),
                         "--spring.rabbitmq.password=" + BROKER.getAdminPassword(),
                         "--cka.vault.path=" + data.resolve("vault"),
-                        "--cka.provider.capture=none",
+                        "--cka.provider.capture=test",
                         "--cka.provider.llm=test",
                         "--cka.provider.decision=test",
                         "--cka.provider.workitem=github",
@@ -397,6 +397,14 @@ class PipelineRestartTest {
         @Override
         public void listen(Consumer<CapturedContent> onContent) {
             capture = onContent;
+        }
+
+        @Override
+        public void stop() {}
+
+        @Override
+        public Map<String, String> notCaptured() {
+            return Map.of();
         }
 
         @Override
@@ -466,6 +474,7 @@ class PipelineRestartTest {
                 var result = call.proceed();
                 return result instanceof ProviderSet set
                         ? new ProviderSet(
+                                set.capture(),
                                 set.llm(),
                                 after(KnowledgeProvider.class, set.knowledge(), "store", Moment.NOTE_WRITTEN),
                                 set.decision(),

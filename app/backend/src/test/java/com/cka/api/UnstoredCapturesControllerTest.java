@@ -1,14 +1,18 @@
 package com.cka.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import com.cka.core.CapturedContent;
 import com.cka.core.ChainId;
 import com.cka.core.PageReference;
 import com.cka.core.event.ContentCaptured;
 import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.eventbus.FailedEvents;
 import com.cka.testsupport.Browser;
+import com.cka.testsupport.TestProviders;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.http.HttpResponse;
@@ -24,8 +28,10 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -36,9 +42,11 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "cka.provider.eventbus=none",
+            "cka.provider.capture=test",
             "cka.access.local-password=made-up-for-this-test",
             "cka.api.allowed-origin=" + Browser.FRONT_END
         })
+@Import(TestProviders.class)
 @DisplayName("Meetings captured and never stored can be listed and retried over HTTP")
 class UnstoredCapturesControllerTest {
 
@@ -52,6 +60,9 @@ class UnstoredCapturesControllerTest {
 
     @Autowired
     private FailedEvents failed;
+
+    @MockitoBean
+    private FolderWatcher watcher;
 
     private Browser browser;
 
@@ -71,6 +82,7 @@ class UnstoredCapturesControllerTest {
     @BeforeEach
     void signIn() {
         browser = new Browser(port).signInAsLocal("made-up-for-this-test");
+        when(watcher.has(any())).thenReturn(true);
     }
 
     private HttpResponse<String> retry(String sourceId) {
@@ -115,6 +127,22 @@ class UnstoredCapturesControllerTest {
         assertThat(retry("Stored 2026-11-08").statusCode()).isEqualTo(404);
         assertThat(retry("Never captured 2026-11-08").statusCode()).isEqualTo(404);
         assertThat(captured.alreadyCaptured("Stored 2026-11-08")).isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "One whose recording is not in the folder CKA watches now is kept, because nothing would find it (T25)")
+    void oneFromAnotherFolder() {
+        captured.remember("drive:left", "Left behind");
+        when(watcher.has("drive:left")).thenReturn(false);
+        assertThat(retry("drive:left").statusCode()).isEqualTo(409);
+        when(watcher.has("drive:left")).thenThrow(new IllegalStateException("Drive is down"));
+
+        var response = retry("drive:left");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.body()).contains("cannot find this meeting's recording");
+        assertThat(captured.alreadyCaptured("drive:left")).isTrue();
     }
 
     /** The {@code triage} step is what records that a note was written, so a failed one may have a note. */

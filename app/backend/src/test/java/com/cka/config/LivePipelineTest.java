@@ -16,6 +16,8 @@ import com.cka.provider.PipelineProviders;
 import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.capture.CapturedItems;
+import com.cka.provider.capture.FolderWatcher;
 import com.cka.provider.decision.QuestionDecisionProvider;
 import com.cka.provider.knowledge.MarkdownVaultKnowledgeProvider;
 import com.cka.provider.llm.LangChain4jLlmProvider;
@@ -64,6 +66,10 @@ class LivePipelineTest {
         "TYPESAFE_API_KEY=" + SECRET,
         "GITHUB_ISSUES_REPOSITORY=acme/shop",
         "GITHUB_ISSUES_TOKEN=" + SECRET,
+        "GOOGLE_DRIVE_FOLDER_ID=a-folder",
+        "GOOGLE_CLIENT_ID=a-client",
+        "GOOGLE_CLIENT_SECRET=" + SECRET,
+        "GOOGLE_REFRESH_TOKEN=" + SECRET,
         "JIRA_CLOUD_ID=11111111-2222-3333-4444-555555555555",
         "JIRA_PROJECT=CKA",
         "JIRA_EMAIL=cka@example.com",
@@ -78,7 +84,7 @@ class LivePipelineTest {
                     @ComponentScan.Filter(
                             type = FilterType.REGEX,
                             pattern =
-                                    "com\\.cka\\.provider\\.(llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
+                                    "com\\.cka\\.provider\\.(capture|llm|knowledge|decision\\.questions|workitem)\\..*Configuration"))
     static class EveryProvider {}
 
     private final ConfigurationVersions versions = mock(ConfigurationVersions.class);
@@ -98,6 +104,7 @@ class LivePipelineTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(LivePipeline.class, ClockConfiguration.class, EveryProvider.class)
             .withBean(PromptStore.class, () -> mock(PromptStore.class))
+            .withBean(CapturedItems.class, () -> mock(CapturedItems.class))
             .withBean(ConfigurationVersions.class, () -> versions);
 
     @Test
@@ -106,7 +113,8 @@ class LivePipelineTest {
         context.run(app -> {
             var shipped = providers(app);
             assertThat(shipped.knowledge()).isInstanceOf(MarkdownVaultKnowledgeProvider.class);
-            assertThat(shipped).isEqualTo(new ProviderSet(null, shipped.knowledge(), null, null, shipped.settings()));
+            assertThat(shipped)
+                    .isEqualTo(new ProviderSet(null, null, shipped.knowledge(), null, null, shipped.settings()));
         });
     }
 
@@ -121,7 +129,7 @@ class LivePipelineTest {
                         "cka.provider.workitem=" + none)
                 .run(app -> assertThat(providers(app))
                         .isEqualTo(new ProviderSet(
-                                null, null, null, null, providers(app).settings())));
+                                null, null, null, null, null, providers(app).settings())));
     }
 
     @Test
@@ -166,6 +174,7 @@ class LivePipelineTest {
     @ParameterizedTest
     @DisplayName("A name CKA does not have stops nothing, and using it says what can be chosen")
     @CsvSource({
+        "capture,   'none, or one of: google-drive'",
         "llm,       'none, or one of: langchain4j'",
         "knowledge, 'none, or one of: markdown-vault'",
         "decision,  'none, or one of: jev, langchain4j'",
@@ -298,13 +307,21 @@ class LivePipelineTest {
             var pipeline = app.getBean(LivePipeline.class);
             var before = pipeline.current("default");
             var seen = new ArrayList<ProviderSet>();
-            pipeline.onEachChange(() -> seen.add(pipeline.current("default")));
+            var saved = new ArrayList<ProviderSet>();
+            pipeline.onEachChange(
+                    () -> seen.add(pipeline.current("default")), () -> saved.add(pipeline.current("default")));
 
             var next = pipeline.build(with(pipeline, Map.of("cka.workitem.github.repository", "acme/other")));
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(before.workItems().tracker()).isEqualTo("github acme/shop");
 
-            pipeline.use(next, "sam@example.com", Runnable::run);
+            pipeline.use(next, "sam@example.com", saving -> {
+                assertThat(saved)
+                        .as("capture goes on as before until the version is saved")
+                        .containsExactly(before);
+                saving.run();
+            });
+            assertThat(saved).containsExactly(before, next);
             assertThat(pipeline.current("default")).isSameAs(next);
             assertThat(next.workItems().tracker()).isEqualTo("github acme/other");
             assertThat(seen).containsExactly(before, next);
@@ -323,13 +340,16 @@ class LivePipelineTest {
             var next =
                     pipeline.build(with(pipeline, Map.of("cka.provider.llm", "none", "cka.provider.decision", "none")));
             var seen = new ArrayList<ProviderSet>();
+            var saved = new ArrayList<ProviderSet>();
             var broken = new AtomicBoolean();
-            pipeline.onEachChange(() -> {
-                seen.add(pipeline.current("default"));
-                if (broken.get()) {
-                    throw new IllegalStateException("No broker");
-                }
-            });
+            pipeline.onEachChange(
+                    () -> {
+                        seen.add(pipeline.current("default"));
+                        if (broken.get()) {
+                            throw new IllegalStateException("No broker");
+                        }
+                    },
+                    () -> saved.add(pipeline.current("default")));
             broken.set(true);
             assertThatThrownBy(() -> pipeline.use(next, "sam@example.com", Runnable::run))
                     .hasMessage("No broker");
@@ -344,7 +364,31 @@ class LivePipelineTest {
                     .hasMessage("Disk full");
             assertThat(pipeline.current("default")).isSameAs(before);
             assertThat(seen).as("and what follows a change is told").containsExactly(next, before);
+            assertThat(saved).as("capture never went over").containsExactly(before);
         });
+    }
+
+    @Test
+    @DisplayName("Capture goes on undisturbed unless its own settings change")
+    void captureIsKept() {
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.capture=google-drive")
+                .run(app -> {
+                    var pipeline = app.getBean(LivePipeline.class);
+                    var watcher = pipeline.current("default").capture();
+                    assertThat(watcher).isInstanceOf(FolderWatcher.class);
+
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.llm.model", "another")))
+                                    .capture())
+                            .isSameAs(watcher);
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.capture.google-drive.folder-id", "other")))
+                                    .capture())
+                            .isInstanceOf(FolderWatcher.class)
+                            .isNotSameAs(watcher);
+                    assertThat(pipeline.build(with(pipeline, Map.of("cka.provider.capture", "none")))
+                                    .capture())
+                            .isNull();
+                });
     }
 
     @ParameterizedTest
@@ -368,6 +412,7 @@ class LivePipelineTest {
 
     private static Provider unknown(ProviderSet set, String capability) {
         return switch (capability) {
+            case "capture" -> set.capture();
             case "llm" -> set.llm();
             case "knowledge" -> set.knowledge();
             case "decision" -> set.decision();
@@ -378,6 +423,12 @@ class LivePipelineTest {
     /** Everything a stage or a page asks of one. */
     private static List<Runnable> uses(ProviderSet set, String capability) {
         return switch (capability) {
+            case "capture" -> {
+                // Both are called when CKA starts, which a wrong name must not prevent.
+                set.capture().listen(_ -> {});
+                set.capture().stop();
+                yield List.of(() -> set.capture().notCaptured());
+            }
             case "llm" -> List.of(() -> set.llm().summarise(null));
             case "knowledge" ->
                 List.of(

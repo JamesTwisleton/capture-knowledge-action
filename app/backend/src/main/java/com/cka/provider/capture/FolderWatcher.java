@@ -3,10 +3,11 @@ package com.cka.provider.capture;
 import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.eventbus.EventBus;
-import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -14,10 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.NestedExceptionUtils;
-import org.springframework.stereotype.Component;
 
 /**
  * The folder watcher (T09): looks at a {@link MeetingSource} on an interval and hands on each new
@@ -27,8 +25,6 @@ import org.springframework.stereotype.Component;
  * reachable webhook and the MVP runs on somebody's laptop (PRD 7.2).
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 public class FolderWatcher implements ContentListener {
 
     private final MeetingSource source;
@@ -36,14 +32,7 @@ public class FolderWatcher implements ContentListener {
     /** How long after one poll finishes before the next begins. */
     private final Duration interval;
 
-    /**
-     * The interval arrives as a {@link Duration} rather than a number of seconds because Boot
-     * converts "30s" for free, which keeps the unit in the value instead of in the property's
-     * name, and lets a test ask for 20ms without the production path carrying a unit it never
-     * uses.
-     */
-    public FolderWatcher(
-            MeetingSource source, CapturedItems captured, @Value("${cka.capture.poll-interval}") Duration interval) {
+    public FolderWatcher(MeetingSource source, CapturedItems captured, Duration interval) {
         this.source = source;
         this.captured = captured;
         this.interval = interval;
@@ -81,18 +70,14 @@ public class FolderWatcher implements ContentListener {
         log.info("Watching the recordings folder every {}s", interval.toSeconds());
     }
 
-    /**
-     * Stops looking. Called by Spring on shutdown, and by a test that does not want a thread
-     * outliving it.
-     */
-    @PreDestroy
+    @Override
     public void stop() {
-        polling.shutdownNow();
+        // Not interrupted: a meeting being handed on would then be on the unstored list, for a person to retry.
+        polling.shutdown();
         try {
-            // Briefly, for a poll already in flight, so the next context's watcher does not
-            // start while this one is still handing a meeting on. A Drive read is not
-            // interruptible, so this can expire first; the capture record lets only one of them
-            // hand on any one meeting.
+            // Briefly, for a poll already in flight, so the next watcher does not start while this
+            // one is still handing a meeting on. A Drive read can take longer; the capture record
+            // lets only one of them hand on any one meeting.
             polling.awaitTermination(5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -102,6 +87,41 @@ public class FolderWatcher implements ContentListener {
     @Override
     public ProviderHealth checkHealth() {
         return source.checkHealth();
+    }
+
+    /**
+     * Without a meeting that is still being written: that makes it a new one. Only a recent one is read to find out,
+     * because reading a year of them takes minutes.
+     */
+    @Override
+    public Map<String, String> notCaptured() {
+        var yesterday = Instant.now().minus(Duration.ofDays(1));
+        var found = new HashMap<String, String>();
+        for (var meeting : source.meetings()) {
+            var skipped = captured.isSkipped(meeting.sourceId());
+            if (alreadyCaptured(meeting) && !skipped) {
+                continue;
+            }
+            var since = meeting.newestPart();
+            if (skipped || since != null && since.isBefore(yesterday) || isComplete(meeting)) {
+                found.put(meeting.sourceId(), meeting.title());
+            }
+        }
+        return found;
+    }
+
+    private boolean isComplete(MeetingSource.Found meeting) {
+        try {
+            return meeting.read().isPresent();
+        } catch (RuntimeException e) {
+            return false; // Each poll tries it again.
+        }
+    }
+
+    /** Whether any file of this meeting is in the folder now. */
+    public boolean has(String sourceId) {
+        return source.meetings().stream()
+                .anyMatch(meeting -> sourceId.equals(meeting.sourceId()) || sourceId.equals(meeting.sourceIdBefore()));
     }
 
     /** The meetings with a file in the folder now, whether or not they have been handed on. */
@@ -149,6 +169,9 @@ public class FolderWatcher implements ContentListener {
                     continue;
                 }
                 var content = meeting.read();
+                if (polling.isShutdown()) {
+                    return; // CKA may be watching another folder by now, or be closing.
+                }
                 // One that is not complete is not remembered, so the next poll tries again.
                 if (content.isPresent() && handOn(content.get(), onContent)) {
                     meeting.handedOn();

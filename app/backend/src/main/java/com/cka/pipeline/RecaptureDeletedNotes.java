@@ -96,7 +96,11 @@ public class RecaptureDeletedNotes {
      */
     void reconcileOnce() {
         try {
-            var knowledge = providers.current(pipelineId).knowledge();
+            var using = providers.current(pipelineId);
+            if (using.capture() == null) {
+                return; // Nothing would capture a forgotten meeting again.
+            }
+            var knowledge = using.knowledge();
             var everywhere = captured.stored();
             // Not asked before the first note, because until then the vault may not exist.
             var here = knowledge == null || everywhere.isEmpty() ? null : knowledge.storeId();

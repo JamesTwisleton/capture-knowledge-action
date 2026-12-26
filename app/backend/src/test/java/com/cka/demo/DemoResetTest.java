@@ -258,7 +258,7 @@ class DemoResetTest {
         needsRepair();
         var note = aNoteFromTheDemo();
         var knowledge = name.equals("none") ? null : UnknownProvider.of(KnowledgeProvider.class, "no such provider");
-        var using = new ProviderSet(null, knowledge, decision, provider(), null);
+        var using = new ProviderSet(watcher, null, knowledge, decision, provider(), null);
 
         assertThatThrownBy(() -> demoReset(_ -> using, folders.vault()).reset(REPOSITORY))
                 .hasMessageContaining("CKA_PROVIDER_KNOWLEDGE is not markdown-vault");
@@ -562,14 +562,13 @@ class DemoResetTest {
     }
 
     private DemoReset withItsPauses(PipelineProviders providers, Path vault) {
-        var beans = new StaticListableBeanFactory(Map.of("watcher", watcher, "bus", bus));
+        var beans = new StaticListableBeanFactory(Map.of("bus", bus));
         var reset = new DemoReset(
                 providers,
                 jdbc,
                 new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())),
                 audit,
                 failed,
-                beans.getBeanProvider(FolderWatcher.class),
                 beans.getBeanProvider(RabbitEventBus.class),
                 Clock.systemUTC());
         reset.vault = vault.toString();
@@ -578,6 +577,7 @@ class DemoResetTest {
 
     private ProviderSet using(WorkItemProvider workItems) {
         return new ProviderSet(
+                watcher,
                 null,
                 new MarkdownVaultKnowledgeProvider(folders.vault().toString(), Clock.systemUTC()),
                 decision,

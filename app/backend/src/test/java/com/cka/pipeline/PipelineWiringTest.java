@@ -234,7 +234,7 @@ class PipelineWiringTest {
     }
 
     private ProviderSet providers() {
-        return new ProviderSet(llm, knowledge, decision, workItems, TestSettings.rules(10, false));
+        return new ProviderSet(null, llm, knowledge, decision, workItems, TestSettings.rules(10, false));
     }
 
     private ActionStage actionStage() {

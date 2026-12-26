@@ -8,6 +8,7 @@ import com.cka.pipeline.TriageService.Refused;
 import com.cka.pipeline.TriageService.Refused.Why;
 import com.cka.provider.ProviderHealth;
 import com.cka.provider.ProviderSet;
+import com.cka.provider.capture.CapturedItems;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -49,10 +50,14 @@ public class ConfigurationProposals {
     private static final String SECONDS = "a number of seconds from 10 to 9999";
 
     /**
-     * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; where
-     * notes are kept, which has one choice until T24 adds Confluence; and capture, which cannot change yet.
+     * What can be proposed. Not here, on purpose: a secret; an address, which could be sent a key CKA holds; and where
+     * notes are kept, which has one choice until T24 adds Confluence.
      */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
+            entry("cka.provider.capture", new Allowed(".*", null)),
+            entry(
+                    "cka.capture.google-drive.folder-id",
+                    new Allowed("[\\w-]{10,100}", "the last part of the folder's address in Google Drive")),
             entry("cka.provider.llm", new Allowed(".*", null)),
             entry("cka.provider.decision", new Allowed(".*", null)),
             entry("cka.provider.workitem", new Allowed(".*", null)),
@@ -75,6 +80,7 @@ public class ConfigurationProposals {
 
     private final LivePipeline pipeline;
     private final ConfigurationVersions versions;
+    private final CapturedItems captured;
     private final JdbcOperations jdbc;
     private final JsonMapper json;
     /** {@code null} if CKA keeps no audit trail, and then nothing can be approved. */
@@ -244,9 +250,10 @@ public class ConfigurationProposals {
      * Starts checking the connections, and switches if they all answer. {@link #find} says how it went. One that
      * failed can be approved again, once whatever was wrong has been put right.
      *
-     * @param person never an assistant: this is the one step it must not take
+     * @param person       never an assistant: this is the one step it must not take
+     * @param includeOlder whether to capture what is in a new folder already, which costs a summary each
      */
-    public synchronized Proposal approve(long id, String person) {
+    public synchronized Proposal approve(long id, String person, boolean includeOlder) {
         if (audit == null) {
             throw new Refused(Why.NOT_CONFIGURED, "CKA keeps no audit trail, so it cannot record who approved this");
         }
@@ -278,7 +285,7 @@ public class ConfigurationProposals {
         checking++;
         worker.execute(() -> {
             try {
-                checkAndSwitch(proposal, person);
+                checkAndSwitch(proposal, person, includeOlder);
             } finally {
                 finished();
             }
@@ -310,14 +317,57 @@ public class ConfigurationProposals {
         return proposal;
     }
 
-    private void checkAndSwitch(Proposal proposal, String person) {
+    /**
+     * How many recordings a new folder holds already, which CKA only captures if whoever approves this asks for it.
+     * Asks the folder, so only a person may call it.
+     *
+     * @return 0 if the proposal changes nothing about capture
+     */
+    public int olderRecordings(long id) {
         try {
-            var changes = new TreeMap<String, String>();
-            proposal.changes().forEach(change -> changes.put(change.setting(), change.to()));
-            var next = pipeline.build(with(versions.newest(ID).orElseThrow().settings(), changes));
+            return older(withChangesOf(find(id))).size();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Refused(Why.CONFLICT, "CKA is stopping");
+        }
+    }
+
+    /** The titles by source ID. */
+    private Map<String, String> older(ProviderSet next) throws InterruptedException {
+        if (next.capture() == null || next.capture() == pipeline.current(ID).capture()) {
+            return Map.of();
+        }
+        var listing = new FutureTask<>(next.capture()::notCaptured);
+        Thread.ofPlatform().daemon().name("older-recordings").start(listing);
+        try {
+            return listing.get(limit.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw new Refused(Why.CONFLICT, "The folder did not answer in " + limit.toSeconds() + " seconds");
+        } catch (ExecutionException e) {
+            throw new Refused(Why.CONFLICT, "The folder cannot be read");
+        }
+    }
+
+    private ProviderSet withChangesOf(Proposal proposal) {
+        var changes = new TreeMap<String, String>();
+        proposal.changes().forEach(change -> changes.put(change.setting(), change.to()));
+        return pipeline.build(with(versions.newest(ID).orElseThrow().settings(), changes));
+    }
+
+    private void checkAndSwitch(Proposal proposal, String person, boolean includeOlder) {
+        try {
+            var next = withChangesOf(proposal);
             var problems = problems(next);
             if (!problems.isEmpty()) {
                 fail(proposal.id(), String.join(". ", problems));
+                return;
+            }
+            // Listed before the switch: whatever arrives from here on is new.
+            Map<String, String> older;
+            try {
+                older = older(next);
+            } catch (Refused e) {
+                fail(proposal.id(), "capture: " + e.getMessage());
                 return;
             }
             pipeline.use(
@@ -331,7 +381,20 @@ public class ConfigurationProposals {
                         if (saved == 0) { // The demo was reset meanwhile.
                             throw new IllegalStateException("There is no such proposal any more");
                         }
-                        audit.settingsChanged(ID, changes.keySet(), proposal.proposedBy(), person);
+                        if (includeOlder) {
+                            captured.include(older.keySet());
+                        } else {
+                            captured.skip(older);
+                        }
+                        audit.settingsChanged(
+                                ID,
+                                proposal.changes().stream().map(Change::setting).toList(),
+                                proposal.proposedBy(),
+                                person,
+                                older.isEmpty()
+                                        ? ""
+                                        : older.size() + " older recordings were "
+                                                + (includeOlder ? "included" : "skipped"));
                     }));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // CKA is stopping. The next start says so.
@@ -348,7 +411,11 @@ public class ConfigurationProposals {
     }
 
     private void fail(long id, String reason) {
-        jdbc.update("UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ?", reason, id);
+        // Not one that was switched to: what follows the switch can go wrong too.
+        jdbc.update(
+                "UPDATE configuration_proposal SET state = 'FAILED', reason = ? WHERE id = ? AND state = 'CHECKING'",
+                reason,
+                id);
     }
 
     /** What is wrong with each connection that does not work. All are asked at once. */

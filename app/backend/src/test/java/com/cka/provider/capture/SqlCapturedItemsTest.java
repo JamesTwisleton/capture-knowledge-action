@@ -8,6 +8,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,6 +103,32 @@ class SqlCapturedItemsTest {
         assertThat(captured.stored())
                 .extracting(CapturedItems.StoredCapture::sourceId)
                 .doesNotContain("drive:2");
+    }
+
+    @Test
+    @DisplayName("A skipped meeting is not captured, is on no list, and can be included after all (T25)")
+    void skipped() {
+        var mine = new SqlCapturedItems("team-skips", jdbc, Clock.systemUTC());
+        mine.remember("captured", "Retro");
+        mine.skip(Map.of("captured", "Retro", "old", "Planning"));
+
+        assertThat(mine.isSkipped("old")).isTrue();
+        assertThat(mine.isSkipped("captured")).isFalse();
+        assertThat(mine.alreadyCaptured("old")).isTrue();
+        assertThat(mine.remember("old", "Planning")).isFalse();
+        assertThat(mine.retry("old")).isFalse();
+        assertThat(mine.unstored()).extracting(UnstoredCapture::sourceId).containsExactly("captured");
+
+        var others = new SqlCapturedItems("team-skips-too", jdbc, Clock.systemUTC());
+        others.skip(Map.of("old", "Planning"));
+        mine.skip(Map.of("late", "Demo"));
+        mine.confirmStored("late", page("vault", "late")); // Handed on, retried and skipped before its note was there.
+
+        mine.include(Set.of("captured", "old", "late"));
+        assertThat(mine.alreadyCaptured("old")).isFalse();
+        assertThat(mine.alreadyCaptured("captured")).isTrue();
+        assertThat(mine.alreadyCaptured("late")).as("it has a note").isTrue();
+        assertThat(others.isSkipped("old")).isTrue();
     }
 
     @Test

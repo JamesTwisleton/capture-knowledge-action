@@ -38,9 +38,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ConfigurableApplicationContext;
 
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("A stage starts only with its providers, and the log names one that is missing (T08)")
@@ -56,6 +58,7 @@ class ActionStageProvidersTest {
                 new ProviderSet(
                         null,
                         null,
+                        null,
                         missing.equals("cka.provider.decision") ? null : mock(DecisionProvider.class),
                         missing.equals("cka.provider.workitem") ? null : mock(WorkItemProvider.class),
                         TestSettings.rules(10, false)));
@@ -63,7 +66,7 @@ class ActionStageProvidersTest {
             runner = runner.withBean(AuditStore.class, () -> mock(AuditStore.class));
         }
 
-        runner.run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
+        runner.run(context -> ready(context));
 
         verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
         // The triage list is kept whatever is missing. The audit trail listens to every event too.
@@ -77,10 +80,10 @@ class ActionStageProvidersTest {
     @CsvSource({"cka.provider.knowledge, Knowledge, Summarise", "cka.provider.llm, Summarise, Knowledge"})
     void eachOtherStageNeedsItsOwnProvider(String missing, String off, String on, CapturedOutput output) {
         var only = missing.equals("cka.provider.llm")
-                ? new ProviderSet(null, mock(KnowledgeProvider.class), null, null, TestSettings.rules(10, false))
-                : new ProviderSet(mock(LlmProvider.class), null, null, null, TestSettings.rules(10, false));
+                ? new ProviderSet(null, null, mock(KnowledgeProvider.class), null, null, TestSettings.rules(10, false))
+                : new ProviderSet(null, mock(LlmProvider.class), null, null, null, TestSettings.rules(10, false));
 
-        pipelineOn(mock(EventBus.class), only).run(context -> context.publishEvent(mock(ApplicationReadyEvent.class)));
+        pipelineOn(mock(EventBus.class), only).run(context -> ready(context));
 
         assertThat(output)
                 .contains(on + " stage listening")
@@ -94,7 +97,7 @@ class ActionStageProvidersTest {
         var bus = mock(EventBus.class);
         var failed = mock(FailedSteps.class);
         when(failed.remembering(bus)).thenReturn(bus);
-        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, TestSettings.rules(10, false)));
+        var using = new AtomicReference<>(new ProviderSet(null, null, null, null, null, TestSettings.rules(10, false)));
         var change = new AtomicReference<Runnable>();
         var providers = new PipelineProviders() {
             @Override
@@ -103,7 +106,7 @@ class ActionStageProvidersTest {
             }
 
             @Override
-            public void onEachChange(Runnable listener) {
+            public void onEachChange(Runnable listener, Runnable after) {
                 listener.run();
                 change.set(listener);
             }
@@ -116,10 +119,11 @@ class ActionStageProvidersTest {
                 .withBean(OtherQuestionProvider.class, () -> mock(OtherQuestionProvider.class))
                 .withBean(AuditStore.class, () -> mock(AuditStore.class))
                 .run(context -> {
-                    context.publishEvent(mock(ApplicationReadyEvent.class));
+                    ready(context);
                     verify(bus, never()).subscribe(any(), eq(KnowledgeStored.class), any());
 
                     using.set(new ProviderSet(
+                            null,
                             mock(LlmProvider.class),
                             mock(KnowledgeProvider.class),
                             mock(DecisionProvider.class),
@@ -148,5 +152,12 @@ class ActionStageProvidersTest {
                 .withBean(SqlThresholds.class, () -> mock(SqlThresholds.class))
                 .withBean(FailedSteps.class, () -> new FailedSteps("default", null, null, null, null, null))
                 .withBean(Clock.class, Clock::systemUTC);
+    }
+
+    private static void ready(AssertableApplicationContext context) {
+        var event = mock(ApplicationReadyEvent.class);
+        when(event.getApplicationContext())
+                .thenReturn(context.getSourceApplicationContext(ConfigurableApplicationContext.class));
+        context.publishEvent(event);
     }
 }

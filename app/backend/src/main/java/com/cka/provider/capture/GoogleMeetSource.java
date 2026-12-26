@@ -4,26 +4,24 @@ import com.cka.core.CapturedContent;
 import com.cka.provider.ProviderHealth;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.NestedExceptionUtils;
-import org.springframework.stereotype.Component;
 
 /**
  * Google Meet's recordings (T09). What it knows about Meet is one thing: Meet names a meeting's files
  * alike, with a suffix saying which is which. Grouping by that shared prefix is the whole of the mechanism.
  */
 @Slf4j
-@Component
-@ConditionalOnProperty(prefix = "cka.provider", name = "capture", havingValue = "google-drive")
 class GoogleMeetSource implements MeetingSource {
 
     /**
@@ -77,7 +75,7 @@ class GoogleMeetSource implements MeetingSource {
      */
     private final Map<String, Instant> waitingSince = new HashMap<>();
 
-    GoogleMeetSource(RecordingFolder folder, @Value("${cka.capture.notes-wait}") Duration notesWait) {
+    GoogleMeetSource(RecordingFolder folder, Duration notesWait) {
         this.folder = folder;
         this.notesWait = notesWait;
     }
@@ -114,6 +112,16 @@ class GoogleMeetSource implements MeetingSource {
             @Override
             public String title() {
                 return meeting.title();
+            }
+
+            @Override
+            public Instant newestPart() {
+                return Stream.of(meeting.transcript(), meeting.notes(), meeting.recording())
+                        .filter(Objects::nonNull)
+                        .map(FolderFile::createdAt)
+                        .filter(Objects::nonNull)
+                        .max(Comparator.naturalOrder())
+                        .orElse(null);
             }
 
             @Override

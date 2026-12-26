@@ -7,6 +7,7 @@ import com.cka.provider.Provider;
 import com.cka.provider.ProviderFactory;
 import com.cka.provider.ProviderSet;
 import com.cka.provider.UnknownProvider;
+import com.cka.provider.capture.ContentListener;
 import com.cka.provider.decision.DecisionProvider;
 import com.cka.provider.knowledge.KnowledgeProvider;
 import com.cka.provider.llm.LlmProvider;
@@ -14,6 +15,7 @@ import com.cka.provider.workitem.WorkItemProvider;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Component;
 /**
  * The one pipeline's providers and the settings they were built from, which can change while CKA runs
  * (T25). An event takes the set once, so it finishes with the set it began with. An old set needs no
- * closing: none of these four providers holds more than a connection that ends by itself.
+ * closing: only capture runs by itself, and that is stopped.
  */
 @Slf4j
 @Component
@@ -33,6 +35,7 @@ class LivePipeline implements PipelineProviders {
     private static final String ID = PipelineConfiguration.PIPELINE_ID;
 
     private final ConfigurationVersions versions;
+    private final ObjectProvider<ProviderFactory<ContentListener>> capture;
     private final ObjectProvider<ProviderFactory<LlmProvider>> llm;
     private final ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge;
     private final ObjectProvider<ProviderFactory<DecisionProvider>> decision;
@@ -43,22 +46,25 @@ class LivePipeline implements PipelineProviders {
 
     private final PipelineSettings file;
     private volatile ProviderSet inUse;
-    private volatile Runnable afterChange = () -> {};
+    private Runnable beforeSaving = () -> {};
+    private Runnable afterSaving = () -> {};
 
     LivePipeline(
             Environment installation,
             ConfigurationVersions versions,
+            ObjectProvider<ProviderFactory<ContentListener>> capture,
             ObjectProvider<ProviderFactory<LlmProvider>> llm,
             ObjectProvider<ProviderFactory<KnowledgeProvider>> knowledge,
             ObjectProvider<ProviderFactory<DecisionProvider>> decision,
             ObjectProvider<ProviderFactory<WorkItemProvider>> workItems) {
         this.versions = versions;
+        this.capture = capture;
         this.llm = llm;
         this.knowledge = knowledge;
         this.decision = decision;
         this.workItems = workItems;
         names = Map.of(
-                "capture", List.of("google-drive"), // It has no factory yet.
+                "capture", names(capture),
                 "llm", names(llm),
                 "knowledge", names(knowledge),
                 "decision", names(decision),
@@ -78,9 +84,11 @@ class LivePipeline implements PipelineProviders {
     }
 
     @Override
-    public synchronized void onEachChange(Runnable listener) {
-        listener.run();
-        afterChange = listener;
+    public synchronized void onEachChange(Runnable before, Runnable after) {
+        before.run();
+        beforeSaving = before;
+        after.run();
+        afterSaving = after;
     }
 
     /**
@@ -92,11 +100,28 @@ class LivePipeline implements PipelineProviders {
         var settings = file.with(values);
         MeetingRules.from(settings); // Fails now, and not for each meeting.
         return new ProviderSet(
+                capture(settings),
                 chosen(LlmProvider.class, "llm", llm, settings),
                 chosen(KnowledgeProvider.class, "knowledge", knowledge, settings),
                 chosen(DecisionProvider.class, "decision", decision, settings),
                 chosen(WorkItemProvider.class, "workitem", workItems, settings),
                 settings);
+    }
+
+    /**
+     * The one in use unless its own settings change, because another would start waiting for each meeting's notes
+     * from the beginning.
+     */
+    private ContentListener capture(PipelineSettings settings) {
+        return inUse != null && ofCapture(settings).equals(ofCapture(inUse.settings()))
+                ? inUse.capture()
+                : chosen(ContentListener.class, "capture", capture, settings);
+    }
+
+    private static Map<String, String> ofCapture(PipelineSettings settings) {
+        var own = new TreeMap<>(settings.values());
+        own.keySet().removeIf(name -> !name.startsWith("cka.capture.") && !name.equals("cka.provider.capture"));
+        return own;
     }
 
     /** The values this setting can have, or {@code null} if it does not choose a provider. */
@@ -117,17 +142,18 @@ class LivePipeline implements PipelineProviders {
         var before = inUse;
         inUse = next;
         try {
-            afterChange.run();
+            beforeSaving.run();
             saving.accept(() -> versions.add(ID, next.settings().values(), file.values(), madeBy));
         } catch (RuntimeException | Error e) {
             inUse = before;
             try {
-                afterChange.run();
+                beforeSaving.run();
             } catch (RuntimeException again) {
                 e.addSuppressed(again);
             }
             throw e;
         }
+        afterSaving.run();
     }
 
     private static <P extends Provider> List<String> names(ObjectProvider<ProviderFactory<P>> factories) {

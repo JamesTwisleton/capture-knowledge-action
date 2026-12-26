@@ -1,5 +1,7 @@
 package com.cka.provider.capture;
 
+import java.time.Instant;
+
 /**
  * One file in the watched folder.
  *
@@ -15,5 +17,6 @@ package com.cka.provider.capture;
  *             because reading one may depend on it — a Google Doc has no bytes to download and
  *             must be exported — and asking the folder again per read is a round trip for
  *             something the listing already knew
+ * @param createdAt when it was put there, or {@code null} if the folder does not say
  */
-public record FolderFile(String id, String folderId, String name, String uri, String mimeType) {}
+public record FolderFile(String id, String folderId, String name, String uri, String mimeType, Instant createdAt) {}

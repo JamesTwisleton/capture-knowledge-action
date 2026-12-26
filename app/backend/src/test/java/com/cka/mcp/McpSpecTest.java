@@ -164,10 +164,16 @@ class McpSpecTest {
     @Test
     @DisplayName("Listening is still the one thing whose shape is written in this test")
     void listeningHasNotChanged() {
+        // stop() and notCaptured() are CKA's own bookkeeping, so no server is asked for them.
         assertThat(ContentListener.class.getDeclaredMethods())
                 .extracting(Method::toGenericString)
-                .containsExactly("public abstract void " + ContentListener.class.getName() + ".listen("
-                        + Consumer.class.getName() + "<" + CapturedContent.class.getName() + ">)");
+                .filteredOn(method -> !method.contains(".lambda$"))
+                .containsExactlyInAnyOrder(
+                        "public default void " + ContentListener.class.getName() + ".listen(" + Consumer.class.getName()
+                                + "<" + CapturedContent.class.getName() + ">)",
+                        "public default void " + ContentListener.class.getName() + ".stop()",
+                        "public abstract java.util.Map<java.lang.String, java.lang.String> "
+                                + ContentListener.class.getName() + ".notCaptured()");
     }
 
     @Test
