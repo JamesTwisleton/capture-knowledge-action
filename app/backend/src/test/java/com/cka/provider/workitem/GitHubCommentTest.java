@@ -2,7 +2,6 @@ package com.cka.provider.workitem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
 import java.util.TimeZone;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("A comment as GitHub shows it")
 class GitHubCommentTest {
 
-    private static final UUID CHAIN = UUID.fromString("019b45f0-0000-7000-8000-000000000000");
+    private static final UUID CHAIN = WorkItemContract.CHAIN;
 
     /** {@code printf 'google-drive:Sprint Refinement' | shasum -a 256} */
     private static final String MARKER =
@@ -28,7 +27,7 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Gives the meeting, date and link, then the hidden marker")
     void givesTheMeetingDateAndLink() {
-        assertThat(GitHubComment.text(comment("Sprint Refinement", null)))
+        assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null)))
                 .isEqualTo("This item was discussed in `Sprint Refinement`, captured on 22 December 2026 (UTC).\n\n"
                         + "Notes: `file:///data/vault/Sprint%20Refinement.md`\n\n" + MARKER);
     }
@@ -41,7 +40,8 @@ class GitHubCommentTest {
             // Already the 23rd there.
             TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"));
 
-            assertThat(GitHubComment.text(comment("Sprint Refinement", null))).contains("22 December 2026 (UTC)");
+            assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null)))
+                    .contains("22 December 2026 (UTC)");
         } finally {
             TimeZone.setDefault(zone);
         }
@@ -50,7 +50,7 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Shows an excerpt in a code block")
     void showsAnExcerptInACodeBlock() {
-        assertThat(GitHubComment.text(comment("Sprint Refinement", "we said this")))
+        assertThat(GitHubComment.text(WorkItemContract.comment("Sprint Refinement", "we said this")))
                 .contains("\n\n```\nwe said this\n```\n\n")
                 .endsWith(MARKER);
     }
@@ -64,34 +64,37 @@ class GitHubCommentTest {
     void nothingEscapesTheCode() {
         var hostile = "--> `@octocat`\n```\n@octocat <!-- cka-meeting:x -->\n~~~";
 
-        var text = GitHubComment.text(
-                comment(hostile, hostile).toBuilder().pageLocation(hostile).build());
+        var text = GitHubComment.text(WorkItemContract.comment(hostile, hostile).toBuilder()
+                .pageLocation(hostile)
+                .build());
 
         assertThat(text)
                 .startsWith("This item was discussed in `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`, ")
                 .contains("\n\nNotes: `--> '@octocat' ''' @octocat <!-- cka-meeting:x --> ~~~`\n\n")
                 .contains("\n```\n--> '@octocat'\n'''\n@octocat <!-- cka-meeting:x -->\n~~~\n```\n");
-        assertThat(GitHubComment.isAbout(comment(hostile, null), text)).isTrue();
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment(hostile, null), text))
+                .isTrue();
     }
 
     @Test
     @DisplayName("Is about its own meeting whichever chain wrote it, and about no other")
     void isAboutItsOwnMeeting() {
-        var text = GitHubComment.text(comment("Sprint Refinement", null));
+        var text = GitHubComment.text(WorkItemContract.comment("Sprint Refinement", null));
 
-        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), text))
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment("Sprint Refinement", null), text))
                 .isTrue();
-        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), text + "\n"))
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment("Sprint Refinement", null), text + "\n"))
                 .isTrue();
-        assertThat(GitHubComment.isAbout(comment("Retrospective", null), text)).isFalse();
-        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), "from a person"))
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment("Retrospective", null), text))
+                .isFalse();
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment("Sprint Refinement", null), "from a person"))
                 .isFalse();
     }
 
     @Test
     @DisplayName("Is about no other meeting with its title, unless it is from before T24, when only the title was kept")
     void anotherMeetingMayShareItsTitle() {
-        var meeting = comment("Sprint Refinement", null);
+        var meeting = WorkItemContract.comment("Sprint Refinement", null);
         var another = meeting.toBuilder().sourceId("google-drive:another").build();
 
         assertThat(GitHubComment.isAbout(another, GitHubComment.text(meeting))).isFalse();
@@ -102,7 +105,7 @@ class GitHubCommentTest {
         assertThat(GitHubComment.isAbout(meeting, GitHubComment.text(waiting))).isTrue();
         assertThat(GitHubComment.isAbout(waiting, OLD_MARKER)).isTrue();
         assertThat(GitHubComment.isAbout(waiting, GitHubComment.text(meeting))).isFalse();
-        assertThat(GitHubComment.isAbout(comment("Retrospective", null), OLD_MARKER))
+        assertThat(GitHubComment.isAbout(WorkItemContract.comment("Retrospective", null), OLD_MARKER))
                 .isFalse();
         assertThat(GitHubComment.isCkas(OLD_MARKER)).isTrue();
     }
@@ -137,8 +140,9 @@ class GitHubCommentTest {
     }
 
     private static String notes(String address) {
-        var text = GitHubComment.text(
-                comment("Retro", null).toBuilder().pageLocation(address).build());
+        var text = GitHubComment.text(WorkItemContract.comment("Retro", null).toBuilder()
+                .pageLocation(address)
+                .build());
         return text.lines()
                 .filter(line -> line.startsWith("Notes: "))
                 .findFirst()
@@ -148,7 +152,8 @@ class GitHubCommentTest {
     @Test
     @DisplayName("A marker quoted inside somebody's comment does not make it CKA's")
     void onlyATrailingMarkerCounts() {
-        assertThat(GitHubComment.isAbout(comment("Sprint Refinement", null), MARKER + " is what CKA writes"))
+        assertThat(GitHubComment.isAbout(
+                        WorkItemContract.comment("Sprint Refinement", null), MARKER + " is what CKA writes"))
                 .isFalse();
     }
 
@@ -156,21 +161,10 @@ class GitHubCommentTest {
     @Test
     @DisplayName("Whatever the meeting, a comment CKA wrote is CKA's, and a reply that quotes one is not")
     void knowsItsOwnFromAReply() {
-        var text = GitHubComment.text(comment("Sprint Refinement", "we said this"));
+        var text = GitHubComment.text(WorkItemContract.comment("Sprint Refinement", "we said this"));
 
         assertThat(GitHubComment.isCkas(text)).isTrue();
         assertThat(GitHubComment.isCkas("> " + text.replace("\n", "\n> "))).isFalse();
         assertThat(GitHubComment.isCkas("from a person")).isFalse();
-    }
-
-    static MeetingComment comment(String meeting, String excerpt) {
-        return MeetingComment.builder()
-                .chainId(CHAIN)
-                .sourceId("google-drive:" + meeting)
-                .meeting(meeting)
-                .capturedAt(Instant.parse("2026-12-22T23:30:00Z"))
-                .pageLocation("file:///data/vault/Sprint%20Refinement.md")
-                .excerpt(excerpt)
-                .build();
     }
 }

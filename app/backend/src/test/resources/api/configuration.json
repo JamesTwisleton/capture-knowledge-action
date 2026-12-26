@@ -73,7 +73,7 @@
       "secret": false,
       "isSet": true,
       "canBeProposed": true,
-      "choices": ["none", "github"]
+      "choices": ["none", "github", "jira"]
     },
     {
       "name": "cka.workitem.github.repository",

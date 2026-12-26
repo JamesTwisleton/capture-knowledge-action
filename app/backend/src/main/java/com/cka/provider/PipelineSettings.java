@@ -36,6 +36,10 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.llm.timeout-seconds",
             "cka.workitem.github.api-url",
             "cka.workitem.github.repository",
+            "cka.workitem.jira.api-url",
+            "cka.workitem.jira.cloud-id",
+            "cka.workitem.jira.project",
+            "cka.workitem.jira.close-status",
             "cka.comment.include-excerpt",
             "cka.decision.trigger-phrase",
             "cka.decision.max-automatic-comments",
@@ -43,15 +47,20 @@ public final class PipelineSettings extends AbstractPropertyResolver {
             "cka.jev.model",
             "cka.jev.timeout-seconds");
 
+    /** A person's address, which a version has no need to keep. It is no key: a Google Drive folder's path holds one. */
+    private static final String EMAIL = "cka.workitem.jira.email";
+
     private static final List<String> SECRET = List.of(
             "cka.capture.google-drive.client-secret",
             "cka.capture.google-drive.refresh-token",
             "cka.llm.api-key",
             "cka.workitem.github.token",
+            EMAIL,
+            "cka.workitem.jira.token",
             "cka.jev.api-key");
 
-    /** How the keys of the services CKA uses begin: Anthropic's, GitHub's and Google's. */
-    private static final String START = "(sk-ant-|gh[pousr]_|github_pat_|GOCSPX-|1//)";
+    /** How the keys of the services CKA uses begin: Anthropic's, GitHub's, Google's and Atlassian's. */
+    private static final String START = "(sk-ant-|gh[pousr]_|github_pat_|GOCSPX-|1//|ATATT)";
 
     /** Long enough inside other text, because a repository can be called gho_st. */
     private static final Pattern A_KEY = Pattern.compile("^" + START + "|(?<![A-Za-z0-9])" + START + "[\\w-]{16,}");
@@ -109,6 +118,7 @@ public final class PipelineSettings extends AbstractPropertyResolver {
     private static boolean looksLikeAKey(String value, PropertyResolver installation) {
         return A_KEY.matcher(value).find()
                 || SECRET.stream()
+                        .filter(secret -> !secret.equals(EMAIL))
                         .map(secret -> secret(secret, installation).strip())
                         // A shorter one is no real key: perhaps a dummy value, used for several settings.
                         .anyMatch(secret -> secret.length() >= 16 && value.contains(secret));

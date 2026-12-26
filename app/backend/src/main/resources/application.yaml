@@ -256,12 +256,20 @@ cka:
     # A 40-minute transcript is not a quick call; the SDK default is far shorter than this.
     timeout-seconds: ${LLM_TIMEOUT_SECONDS:180}
 
-  # The one GitHub repository whose issues CKA reads, comments on and closes (T13).
+  # The one GitHub repository (T13), or Jira project (T24), whose issues CKA reads, comments on and closes.
   workitem:
     github:
       api-url: https://api.github.com
       repository: ${GITHUB_ISSUES_REPOSITORY:}
       token: ${GITHUB_ISSUES_TOKEN:}
+    jira:
+      api-url: https://api.atlassian.com
+      cloud-id: ${JIRA_CLOUD_ID:}
+      project: ${JIRA_PROJECT:}
+      # Jira has no close. This is the status that closing moves a ticket to.
+      close-status: ${JIRA_CLOSE_STATUS:Done}
+      email: ${JIRA_EMAIL:}
+      token: ${JIRA_TOKEN:}
 
   # What an automatic comment says. Off, it gives the meeting, date and link. On, it also quotes
   # what was said, to everyone who can read the ticket.

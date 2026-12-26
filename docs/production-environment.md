@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-One machine, four containers. [`docker-environment.md`](docker-environment.md) is the development
+One machine, four containers. For one that Google runs, follow [Google Cloud](google-cloud.md) instead. [`docker-environment.md`](docker-environment.md) is the development
 version: do not put that one on a network, because its debuggers are open.
 
 ```

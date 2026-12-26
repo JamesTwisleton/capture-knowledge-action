@@ -576,7 +576,7 @@ Takes:
 {
   "properties" : {
     "ticket" : {
-      "description" : "The ticket's number, such as 142",
+      "description" : "The ticket's ID as the ticket system writes it, such as 142 or CKA-142",
       "type" : "string"
     }
   },
@@ -906,7 +906,7 @@ Takes:
       "type" : "integer"
     },
     "ticket" : {
-      "description" : "The ticket's number, such as 142, or the word none",
+      "description" : "The ticket's ID as the ticket system writes it, such as 142 or CKA-142, or the word none",
       "type" : "string"
     }
   },

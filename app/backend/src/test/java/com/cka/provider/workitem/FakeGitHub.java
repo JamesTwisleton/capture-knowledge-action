@@ -7,11 +7,13 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -78,6 +80,21 @@ public class FakeGitHub implements AutoCloseable {
         issues.add(Map.of("number", number, "title", title));
     }
 
+    /** Reopening is remembered for issue 1 only, on the second page and not the last thing that happened. */
+    void setClosed(int number, boolean closed) {
+        issues.replaceAll(issue -> {
+            if (!issue.get("number").equals(number)) {
+                return issue;
+            }
+            var changed = new HashMap<>(issue);
+            changed.put("state", closed ? "closed" : "open");
+            return changed;
+        });
+        if (number == 1 && !closed) {
+            Stream.of("labeled", "closed", "reopened", "labeled").forEach(event -> events.add(Map.of("event", event)));
+        }
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             var path = exchange.getRequestURI().getPath();
@@ -100,6 +117,7 @@ public class FakeGitHub implements AutoCloseable {
             } else if (path.endsWith("/events")) {
                 respondWithPage(exchange, number.equals("1") ? events : List.of(Map.of("event", "labeled")));
             } else if (exchange.getRequestMethod().equals("PATCH")) {
+                setClosed(Integer.parseInt(number), body.contains("\"closed\""));
                 if (!loseAnswers) {
                     respond(exchange, 200, "{}");
                 }
