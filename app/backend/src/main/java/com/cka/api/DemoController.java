@@ -2,7 +2,7 @@ package com.cka.api;
 
 import com.cka.demo.DemoReset;
 import com.cka.provider.decision.DecisionFailedException;
-import com.cka.provider.workitem.GitHubException;
+import com.cka.provider.workitem.TrackerException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -30,7 +30,7 @@ class DemoController {
             reset.reset(request.repository());
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
-        } catch (GitHubException | DecisionFailedException e) {
+        } catch (TrackerException | DecisionFailedException e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
                     "Reset stopped, and no notes or history were deleted: " + e.getMessage() + ". Try again",

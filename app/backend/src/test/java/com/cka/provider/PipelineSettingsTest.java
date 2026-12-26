@@ -100,6 +100,7 @@ class PipelineSettingsTest {
         "cka.vault.path,                      sk-ant-made-up",
         "cka.workitem.github.repository,      github_pat_madeup",
         "cka.workitem.github.repository,      ghp_madeup",
+        "cka.workitem.jira.project,           ATATT-made-up",
         "cka.capture.google-drive.client-id,  GOCSPX-made-up",
         "cka.capture.google-drive.folder-id,  1//made-up"
     })
@@ -120,6 +121,11 @@ class PipelineSettingsTest {
         installation.setProperty("cka.vault.path", "sk-notes");
 
         assertThat(settings().values()).containsEntry("cka.vault.path", "sk-notes");
+
+        installation.setProperty("cka.workitem.jira.email", "someone@example.com");
+        installation.setProperty("cka.vault.path", "/CloudStorage/GoogleDrive-someone@example.com/v");
+
+        assertThat(settings().values()).containsKey("cka.vault.path");
     }
 
     @Test
@@ -159,7 +165,7 @@ class PipelineSettingsTest {
         assertThat(settings().values())
                 .allSatisfy((name, kept) -> assertThat(kept.equals(name))
                         .as(name + " is kept by name")
-                        .isEqualTo(name.matches(".*(key|secret|token|password|credential)")));
+                        .isEqualTo(name.matches(".*(key|secret|token|password|credential|email)")));
     }
 
     @Test

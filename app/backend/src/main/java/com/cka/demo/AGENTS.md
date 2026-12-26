@@ -30,4 +30,4 @@ exists only with `CKA_DEMO_MODE=true`.
 - **The repository's name must be `cka-demo`, or `cka-demo-` and more.** No other check protects a repository that holds
   code and no issues.
 - **`IllegalStateException` needs a person: a refusal, a wrong number, or a change GitHub did not make.**
-  After a `GitHubException`, pressing again carries on, once any problem with the token is fixed.
+  After a `TrackerException`, pressing again carries on, once any problem with the token is fixed.

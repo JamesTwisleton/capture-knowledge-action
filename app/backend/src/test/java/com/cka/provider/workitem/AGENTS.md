@@ -16,6 +16,8 @@ trip back to the tracker's shape changes nothing. It runs against `TicketMapper`
 | `GitHubCommentTest` | what a comment says, whose meeting it is about, and that hostile text stays inside code |
 | `WorkItemWiringTest` | GitHub's address and the excerpt setting in the real `application.yaml`, and two GitHubs at once |
 | `AcceptOnGitHubTest` | the whole application: an accepted proposal or a linked mention reaches `FakeGitHub` once, and a stop is recovered at startup |
+| `JiraWorkItemProviderTest` | the same contract, and what only Jira does, against `FakeJira` |
+| `JiraLiveTest` | a real Jira; skipped unless its variables are set, and not yet run by anybody |
 | `GitHubLiveTest` | a real repository; skipped unless its variables are set. Never `cka-demo`, whose numbers are reserved |
 
 - **A new mapper gets its own test.** Treat `WorkItemMapperTest` as the worked example to follow,
