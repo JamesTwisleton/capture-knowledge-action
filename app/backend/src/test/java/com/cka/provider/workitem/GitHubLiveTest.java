@@ -33,7 +33,7 @@ class GitHubLiveTest {
     void listsCommentsOnceAndCloses() {
         var provider = new GitHubWorkItemProvider(API, repository, token);
         var meeting = "GitHubLiveTest " + UUID.randomUUID();
-        var comment = GitHubCommentTest.comment(meeting, "@octocat `synthetic` -->");
+        var comment = WorkItemContract.comment(meeting, "@octocat `synthetic` -->");
 
         assertThat(provider.checkHealth().up()).isTrue();
         assertThat(provider.candidatePool()).extracting(WorkItem::id).contains(issue);

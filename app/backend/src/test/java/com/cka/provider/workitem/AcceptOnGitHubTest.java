@@ -208,11 +208,11 @@ class AcceptOnGitHubTest {
         var arrived = propose(ActionType.CLOSE);
         var reopened = propose(ActionType.CLOSE);
         triage.accept(List.of(arrived), "Sam");
+        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));
         triage.accept(List.of(reopened), "Sam");
         github.loseAnswers = false;
         github.requests.clear();
 
-        github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "closed"));
         assertThat(triage.retry(arrived, "Sam").state()).isEqualTo(ActionState.APPLIED);
 
         github.issues.set(0, Map.of("number", 1, "title", "Flaky test", "state", "open"));

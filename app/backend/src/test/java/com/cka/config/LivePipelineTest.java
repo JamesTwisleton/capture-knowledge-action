@@ -24,6 +24,7 @@ import com.cka.provider.llm.LangChain4jLlmProvider;
 import com.cka.provider.llm.LlmProvider;
 import com.cka.provider.prompt.PromptStore;
 import com.cka.provider.workitem.GitHubWorkItemProvider;
+import com.cka.provider.workitem.JiraWorkItemProvider;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -68,7 +69,11 @@ class LivePipelineTest {
         "GOOGLE_DRIVE_FOLDER_ID=a-folder",
         "GOOGLE_CLIENT_ID=a-client",
         "GOOGLE_CLIENT_SECRET=" + SECRET,
-        "GOOGLE_REFRESH_TOKEN=" + SECRET
+        "GOOGLE_REFRESH_TOKEN=" + SECRET,
+        "JIRA_CLOUD_ID=11111111-2222-3333-4444-555555555555",
+        "JIRA_PROJECT=CKA",
+        "JIRA_EMAIL=cka@example.com",
+        "JIRA_TOKEN=" + SECRET
     };
 
     /** Every factory in the application, so a new provider is in these tests by existing. */
@@ -150,6 +155,22 @@ class LivePipelineTest {
                 });
     }
 
+    @Test
+    @DisplayName(
+            "Jira is chosen by its own settings, reached at Atlassian's address, and closes to Done unless told otherwise")
+    void jira() {
+        context.withPropertyValues(EVERYTHING)
+                .withPropertyValues("cka.provider.workitem=jira")
+                .run(app -> {
+                    assertThat(providers(app).workItems()).isInstanceOf(JiraWorkItemProvider.class);
+                    // A wrong address here would send the token to somebody else.
+                    assertThat(providers(app).settings().values())
+                            .containsEntry("cka.workitem.jira.api-url", "https://api.atlassian.com")
+                            .containsEntry("cka.workitem.jira.close-status", "Done")
+                            .containsEntry("cka.workitem.jira.email", "cka.workitem.jira.email");
+                });
+    }
+
     @ParameterizedTest
     @DisplayName("A name CKA does not have stops nothing, and using it says what can be chosen")
     @CsvSource({
@@ -157,7 +178,7 @@ class LivePipelineTest {
         "llm,       'none, or one of: langchain4j'",
         "knowledge, 'none, or one of: markdown-vault'",
         "decision,  'none, or one of: jev, langchain4j'",
-        "workitem,  'none, or one of: github'"
+        "workitem,  'none, or one of: github, jira'"
     })
     void anUnknownName(String capability, String choices, CapturedOutput output) {
         // Somebody pasted the key one line too high.
@@ -182,13 +203,14 @@ class LivePipelineTest {
     @CsvSource({
         "cka.llm.api-key=,                  No LLM API key",
         "cka.workitem.github.token=,        GITHUB_ISSUES_TOKEN",
+        "cka.provider.workitem=jira;cka.workitem.jira.token=, JIRA_TOKEN",
         "cka.provider.llm=none,             set CKA_PROVIDER_LLM=langchain4j too",
         "cka.llm.api-key=a key,             has a character in it that no key has",
         "cka.llm.vendor=nobody,             LLM_VENDOR names a vendor CKA cannot reach"
     })
     void aMissingCredential(String setting, String says) {
         context.withPropertyValues(EVERYTHING)
-                .withPropertyValues(setting)
+                .withPropertyValues(setting.split(";"))
                 .run(app -> assertThat(app).getFailure().hasStackTraceContaining(says));
         verify(versions, never()).add(any(), any(), any(), any()); // Nothing ever ran with these settings.
     }

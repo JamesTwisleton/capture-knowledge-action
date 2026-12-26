@@ -139,6 +139,7 @@ test('“Saved” goes once somebody else has saved a newer one', async ({ page 
   await field(page).fill('Mine');
   await button(page, 'Save').click();
   await expect(card(page).getByRole('status')).toContainText('Saved as version 3.');
+  await expect(card(page)).toContainText('Version 3 is in use'); // Read since, so the next look is 3 seconds away.
   save({ contentType: 'Stand-up', version: 0, instructions: 'Theirs' });
   await later(page);
   await expect(card(page)).toContainText('Version 4 is in use');
@@ -150,6 +151,7 @@ test('“Saved” goes once somebody else has saved a newer one', async ({ page 
   await page.clock.runFor(600);
   await button(page, 'Save').click();
   await expect(another(page).getByRole('status')).toContainText('Saved.');
+  await expect(card(page, 'Retro')).toContainText('Version 1 is in use');
   save({ contentType: 'Retro', version: 0, instructions: 'Theirs' });
   await later(page);
   await expect(card(page, 'Retro')).toContainText('Version 2 is in use');
@@ -232,7 +234,9 @@ test('what is being written stays when the list is read again, and somebody else
   const { save } = await backEnd(page);
   await edit(page);
   await field(page).fill('Mine');
+  save({ contentType: 'Planning', version: 0, instructions: 'Theirs too' });
   await later(page);
+  await expect(card(page, 'Planning')).toBeVisible(); // So the list has been read, and the next look is 3 seconds away.
   await expect(field(page)).toHaveValue('Mine');
   await expect(card(page).getByRole('alert')).toHaveCount(0);
 
