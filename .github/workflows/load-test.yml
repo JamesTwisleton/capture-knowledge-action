@@ -30,9 +30,9 @@ jobs:
       # Compiled first, so that the compiler is not measured.
       - run: mvn -B test-compile
         working-directory: app/backend
-      - run: lscpu | grep 'Model name'; free -h; mvn -B test -Dtest=LoadTest
+      - run: lscpu; free -h; mvn -B test -Dtest=LoadTest
         working-directory: app/backend
         env:
           CKA_LOAD: full
-      - if: ${{ !cancelled() }}
+      - if: always()
         run: (echo '```'; cat app/backend/target/load.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"

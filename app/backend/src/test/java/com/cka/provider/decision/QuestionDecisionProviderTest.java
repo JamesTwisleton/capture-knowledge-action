@@ -103,6 +103,11 @@ class QuestionDecisionProviderTest {
                 .startsWith(1, 3, 5)
                 .endsWith(196, 198, 200);
         assertThat(scores.notListed()).isEqualTo(0.02);
+
+        model.answers = _ -> 0.98;
+        assertThat(decision.scoreMentions("Priya: ticket 999.", tickets).notListed())
+                .as("a ticket in none of the lists")
+                .isEqualTo(0.98);
     }
 
     @Test

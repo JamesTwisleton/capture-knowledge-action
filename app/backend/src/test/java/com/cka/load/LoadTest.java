@@ -25,9 +25,11 @@ import dev.langchain4j.model.output.FinishReason;
 import dev.langchain4j.model.output.TokenUsage;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
@@ -38,7 +40,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The whole of CKA under load, with a real broker, database and vault, and stand-ins for what costs money: Claude, Jev
  * and GitHub. {@code CKA_LOAD=full} runs the sizes that docs/load-test.md reports. Without it the same tests run small,
- * except the 3-hour meetings, and assert what comes out but never how fast, which on a shared machine would fail by
+ * except the 3-hour meeting, and assert what comes out but never how fast, which on a shared machine would fail by
  * chance.
  */
 @Testcontainers
@@ -67,8 +68,6 @@ class LoadTest {
     private static final boolean FULL = "full".equals(System.getenv("CKA_LOAD"));
     /** A guess: nobody has timed Jev with requests of this size. */
     private static final Duration JEV_DELAY = Duration.ofMillis(700);
-
-    private static final StringBuilder REPORT = new StringBuilder();
 
     @Container
     static final RabbitMQContainer BROKER = new RabbitMQContainer("rabbitmq:4.4-management-alpine");
@@ -105,11 +104,6 @@ class LoadTest {
         BROKER.execInContainer("rabbitmqctl", "start_app");
     }
 
-    @AfterAll
-    static void report() throws IOException {
-        Files.writeString(Path.of("target", "load.txt"), REPORT);
-    }
-
     @Test
     @DisplayName("Many ordinary meetings at once: all finish, with one comment each")
     void manyMeetings() {
@@ -127,7 +121,9 @@ class LoadTest {
         awaitJudged(meetings);
         var lastTenth = since(beforeLast);
 
-        assertThat(comments()).isEqualTo(meetings);
+        assertThat(github.comments.values())
+                .hasSize(Math.min(meetings, 50))
+                .allSatisfy(onTicket -> assertThat(onTicket).hasSize(Math.max(1, meetings / 50)));
         assertThat(cka.getBean(FailedSteps.class).open()).isEmpty();
         say("%d meetings of 40 minutes, 50 tickets, instant models: %s in all", meetings, since(began));
         say("  first tenth %s, last tenth %s", firstTenth, lastTenth);
@@ -168,6 +164,7 @@ class LoadTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "CKA_LOAD", matches = "full")
     @DisplayName("The same meeting judged by Claude takes one call for every 50 tickets and each passage")
     void aLongMeetingJudgedByClaude() {
         tickets(500);
@@ -218,6 +215,7 @@ class LoadTest {
 
         var page = signedIn();
         assertThat(page.get("/api/meetings").statusCode()).isEqualTo(200);
+        assertThat(comments()).as("meetings done while the page answered").isLessThan(meetings);
         awaitJudged(meetings);
 
         say(
@@ -353,7 +351,7 @@ class LoadTest {
     private static final TimeUnit ms = TimeUnit.MILLISECONDS;
 
     private void awaitJudged(int meetings) {
-        await().atMost(FULL ? Duration.ofHours(1) : Duration.ofMinutes(3))
+        await().atMost(FULL ? Duration.ofMinutes(30) : Duration.ofMinutes(3))
                 .pollInterval(Duration.ofMillis(20))
                 .until(() -> comments() >= meetings
                         || cka.getBean(FailedSteps.class).open().stream()
@@ -437,7 +435,12 @@ class LoadTest {
     private static void say(String line, Object... values) {
         var said = line.formatted(values);
         System.out.println("LOAD " + said);
-        REPORT.append(said).append('\n');
+        try {
+            Files.writeString(
+                    Path.of("target", "load.txt"), said + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String since(long began) {

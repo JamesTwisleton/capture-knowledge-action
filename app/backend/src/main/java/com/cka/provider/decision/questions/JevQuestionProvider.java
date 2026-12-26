@@ -74,10 +74,10 @@ class JevQuestionProvider implements QuestionProvider {
         this.firstWait = firstWait;
     }
 
-    /** Jev takes 32,000 tokens for one. This is right for 2 bytes a token, and lets two share a request. */
+    /** Jev takes 32,000 tokens for one and the text together. This is right for 2 bytes a token and 10,000 of text. */
     @Override
     public int longestQuestion() {
-        return 55_000;
+        return 50_000;
     }
 
     @Override
@@ -86,15 +86,16 @@ class JevQuestionProvider implements QuestionProvider {
             throw new IllegalArgumentException("at least one question is needed");
         }
         Answers answers = null;
+        var text = JSON.writeValueAsBytes(state).length;
         var ids = new ArrayList<String>();
-        var bytes = 0;
+        var bytes = text;
         for (var question : questions.entrySet()) {
             // 50 for what goes around it.
             var size = JSON.writeValueAsBytes(question.getValue()).length + 50;
             if (!ids.isEmpty() && bytes + size > MOST_BYTES) {
                 answers = both(answers, ask(state, ids, questions));
                 ids.clear();
-                bytes = 0;
+                bytes = text;
             }
             ids.add(question.getKey());
             bytes += size;

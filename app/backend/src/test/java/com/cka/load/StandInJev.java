@@ -48,11 +48,17 @@ class StandInJev implements AutoCloseable {
         server.start();
     }
 
-    /** Jev's own limits: 64,000 tokens for a request and 32,000 for a question, at 4 characters each, as in English. */
+    /**
+     * Jev's limits: 64,000 tokens for a request, and 32,000 for the text with any one question. At 2 bytes a token,
+     * which is what CKA allows for; English takes about 4.
+     */
     private static boolean tooLong(byte[] body) {
-        return body.length / 4 > 64_000
-                || JSON.readTree(body).get("questions").properties().stream()
-                        .anyMatch(question -> question.getValue().toString().length() / 4 > 32_000);
+        var asked = JSON.readTree(body);
+        var text = asked.get("state").toString().length();
+        return body.length / 2 > 64_000
+                || asked.get("questions").properties().stream()
+                        .anyMatch(question ->
+                                (text + question.getValue().toString().length()) / 2 > 32_000);
     }
 
     private static String answer(byte[] body) {

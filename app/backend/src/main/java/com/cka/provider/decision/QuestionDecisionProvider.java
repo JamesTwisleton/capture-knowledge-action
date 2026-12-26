@@ -102,8 +102,10 @@ public class QuestionDecisionProvider implements DecisionProvider {
 
     /**
      * Every ticket's number and title, as one list, or as several if the provider cannot take it whole. Open
-     * tickets come first then, so that they share a list. Somebody who speaks of two tickets from different
-     * lists in one passage is taken to mean one that does not exist, and a person has to dismiss that.
+     * tickets come first then, so that they share a list, up to about 600 of them. Somebody who speaks of two
+     * tickets from different lists in one passage is taken to mean one that does not exist, and a person has to
+     * dismiss that. And the lowest of several scores is lower than one alone, so a mention of a ticket that does
+     * not exist is missed a little more often.
      */
     private List<String> lists(List<WorkItem> tickets) {
         var most = questions.longestQuestion() - 1000; // Room for the question's own words.
