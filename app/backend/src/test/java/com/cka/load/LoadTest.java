@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +65,9 @@ import tools.jackson.databind.json.JsonMapper;
 class LoadTest {
 
     private static final boolean FULL = "full".equals(System.getenv("CKA_LOAD"));
+    /** A guess: nobody has timed Jev with requests of this size. */
+    private static final Duration JEV_DELAY = Duration.ofMillis(700);
+
     private static final StringBuilder REPORT = new StringBuilder();
 
     @Container
@@ -81,7 +85,9 @@ class LoadTest {
     @BeforeEach
     void standIns() throws IOException {
         say(
-                "Load average of this machine: %.1f",
+                "This machine: %s, %d processors, load average %.1f",
+                System.getProperty("os.arch"),
+                Runtime.getRuntime().availableProcessors(),
                 ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage());
         jev = new StandInJev();
         github = new FakeGitHub(100);
@@ -143,7 +149,7 @@ class LoadTest {
         IntStream.rangeClosed(501, 3500)
                 .forEach(number -> github.addIssue(
                         number, "Something about subject " + number + " that was dealt with", "", true));
-        jev.delay = FULL ? Duration.ofMillis(700) : Duration.ZERO;
+        jev.delay = FULL ? JEV_DELAY : Duration.ZERO;
         cka = start("jev");
         var began = System.nanoTime();
 
@@ -200,12 +206,13 @@ class LoadTest {
     }
 
     @Test
-    @DisplayName("While Claude is slow, new meetings wait their turn and the page still answers")
+    @DisplayName("While the models take their time, new meetings wait their turn and the page still answers")
     void aSlowModel() {
         var meetings = FULL ? 20 : 3;
         tickets(50);
         cka = start("jev");
         claude.delay = Duration.ofSeconds(FULL ? 10 : 1);
+        jev.delay = FULL ? JEV_DELAY : Duration.ZERO;
         var began = System.nanoTime();
         IntStream.range(0, meetings).forEach(n -> capture.accept(meeting("Meeting " + n, 40, n % 50 + 1)));
 
@@ -213,7 +220,9 @@ class LoadTest {
         assertThat(page.get("/api/meetings").statusCode()).isEqualTo(200);
         awaitJudged(meetings);
 
-        say("Claude at %s an answer: %d meetings in %s", claude.delay, meetings, since(began));
+        say(
+                "Claude at %s an answer and Jev at %s: %d meetings of 40 minutes, 50 tickets, in %s, %d requests to Jev",
+                claude.delay, jev.delay, meetings, since(began), jev.requests.get());
     }
 
     @Test
@@ -253,26 +262,28 @@ class LoadTest {
             var day = n;
             var id = "'%08x' || substr(chain_id, 9)".formatted(day);
             var ago = day * 86_400_000L * 7 / 5;
-            for (var table : new String[] {"audit_entry", "meeting", "action", "unmatched_mention", "captured_item"}) {
+            for (var table : new String[] {"audit_entry", "meeting", "action", "unmatched_mention"}) {
                 var columns = db.queryForList("SELECT name FROM pragma_table_info(?)", String.class, table).stream()
                         .filter(column -> !column.equals("id"))
                         .toList();
                 var values = columns.stream()
                         .map(column -> switch (column) {
                             case "chain_id" -> id;
-                            case "title" -> "title || ' day " + day + "'";
-                            case "page_id" -> "replace(page_id, '.md', ' day " + day + ".md')";
-                            case "recorded_at", "created_at", "decided_at", "captured_at", "stored_at", "found_at" ->
-                                column + " - " + ago;
+                            case "title", "source_id" -> column + " || ' day " + day + "'";
+                            case "page_id" -> "'%08x' || substr(page_id, 9)".formatted(day);
+                            case "recorded_at", "created_at", "decided_at", "found_at" -> column + " - " + ago;
                             default -> column;
                         })
                         .collect(Collectors.joining(", "));
-                var original = table.equals("captured_item") ? "title NOT LIKE '% day %'" : "chain_id NOT LIKE '0000%'";
-                db.update("INSERT INTO %s (%s) SELECT %s FROM %s WHERE %s"
-                        .formatted(table, String.join(", ", columns), values, table, original));
+
+                db.update("INSERT INTO %s (%s) SELECT %s FROM %s WHERE chain_id NOT LIKE '0000%%'"
+                        .formatted(table, String.join(", ", columns), values, table));
             }
             for (var note : notes) {
-                Files.copy(note, Path.of(note.toString().replace(".md", " day " + day + ".md")));
+                Files.writeString(
+                        Path.of(note.toString().replace(".md", " day " + day + ".md")),
+                        Files.readString(note)
+                                .replaceFirst("(?m)^(cka-id: \"?)[0-9a-f]{8}", "$1" + "%08x".formatted(day)));
             }
         }
     }
@@ -298,8 +309,19 @@ class LoadTest {
                         assertThat(answer.statusCode()).as(path).isEqualTo(200);
                     }));
         }
+        var db = cka.getBean(JdbcTemplate.class);
+        var newest = db.queryForObject("SELECT chain_id FROM meeting ORDER BY chain_id DESC LIMIT 1", String.class);
+        say(
+                "  opening a note: %s",
+                typical(() -> assertThat(
+                                page.get("/api/meetings/" + newest + "/note").statusCode())
+                        .isEqualTo(200)));
         var knowledge = cka.getBean(PipelineProviders.class).current("default").knowledge();
-        say("  reading every note's title: %s", typical(() -> knowledge.storedTitles("default")));
+        var pages = Set.copyOf(db.queryForList("SELECT page_id FROM meeting", String.class));
+        say(
+                "  looking for all %d notes, in case one was deleted: %s",
+                pages.size(),
+                typical(() -> assertThat(knowledge.deleted("default", pages)).isEmpty()));
     }
 
     /** The middle one of 11, after a few to warm up. */

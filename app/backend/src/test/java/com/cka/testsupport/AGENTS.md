@@ -1,6 +1,6 @@
 # `com.cka.testsupport` — shared test fixtures
 
-Eight classes, and only eight. Everything else a test needs from a provider is a Mockito mock
+Nine classes, and only nine. Everything else a test needs from a provider is a Mockito mock
 declared in the test itself.
 
 | Class | Why it is a class and not a mock |
