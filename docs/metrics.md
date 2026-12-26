@@ -78,10 +78,4 @@ Micrometer adds the usual ones for Java's memory, the database connection, web r
   counts the call once. Each request to Jev is counted. An answer that CKA cannot use has the error
   `none`, because the request worked, and the meeting is among the failed.
 - **The model's name is not a label.** A person types it, and could paste a key there. The audit trail has it.
-- **The backup time is 0 until `backup.sh` marks each good backup.** That script is in
-  [PR 68](https://github.com/JamesTwisleton/capture-knowledge-action/pull/68), which needs this line after its last
-  `mv`. Until then, leave that alert out. The end of it is for a backup made while the back end is stopped:
-
-  ```bash
-  docker exec "$backend" touch /data/db/cka.db.backed-up || echo "The backup is good, but CKA does not know of it" >&2
-  ```
+- **The backup time does not change when you back up while the back end is stopped.** The backup is still good.

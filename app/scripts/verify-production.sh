@@ -21,31 +21,10 @@ HOST=cka.localhost
 HTTPS_PORT="${CKA_CHECK_HTTPS_PORT:-18443}"
 HTTP_PORT="${CKA_CHECK_HTTP_PORT:-18080}"
 
-# The identity provider is made up, because production refuses to start without one. Naming each address
-# stops Spring looking it up. Its client ID is missing here: a file among the keys holds it, as on a server.
-cat >"$WORK/env" <<ENV
-CKA_ENV_FILE=$WORK/env
-CKA_HOSTNAME=$HOST
-CKA_HTTP_PORT=127.0.0.1:$HTTP_PORT
-CKA_HTTPS_PORT=127.0.0.1:$HTTPS_PORT
-CKA_DATA_FOLDER=$WORK/data
-CKA_KEYS_FOLDER=$WORK/keys
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_CLIENT_SECRET=made-up-for-this-check
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_SCOPE=openid,email
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_AUTHORIZATION_GRANT_TYPE=authorization_code
-SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_COMPANY_REDIRECT_URI={baseUrl}/login/oauth2/code/{registrationId}
-SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_COMPANY_AUTHORIZATION_URI=https://identity.invalid/authorize
-SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_COMPANY_TOKEN_URI=https://identity.invalid/token
-SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_COMPANY_JWK_SET_URI=https://identity.invalid/keys
-SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_COMPANY_USER_NAME_ATTRIBUTE=email
-ENV
+source scripts/tests/production-env.sh
 
 # grep -q stops reading at the first match, which pipefail can report as the writer failing.
 has() { grep "$@" >/dev/null; }
-# Exported as well, because Compose prefers an exported value: without this, a CKA_DATA_FOLDER set in
-# your shell would send this check's data into your real folder.
-set -a; source "$WORK/env"; set +a
-
 compose() { docker compose --env-file "$WORK/env" -p cka-production-check -f docker-compose.production.yml "$@"; }
 inside() { compose exec -T "$@"; }
 # As root in a container, because the folders belong to the containers' account and not to yours.
@@ -77,10 +56,8 @@ for missing in db vault caddy; do
 done
 compose rm -f >/dev/null 2>&1
 
-# As the documentation says, and private, as setup.sh makes the keys.
-as_root 'mkdir -p /work/data/db /work/data/vault /work/data/caddy /work/keys &&
-  printf id-from-a-file >/work/keys/spring.security.oauth2.client.registration.company.client-id &&
-  chmod -R go= /work/keys && chown -R 1000:1000 /work/data /work/keys'
+# The two commands the documentation gives.
+as_root 'mkdir -p /work/data/db /work/data/vault /work/data/caddy && chown -R 1000:1000 /work/data'
 echo "Starting them…"
 start
 
@@ -183,9 +160,9 @@ compose logs backend | has 'profile is active: "production"' \
   && pass "the back end uses the production profile" \
   || fail "the production profile is off, and with it T26's refusal of the local account"
 given=$(inside frontend env)
-! has made-up-for-this-check <<<"$given" \
-  && pass "the front end is given no credentials" \
-  || fail "the front end was given a credential from the environment file"
+! has -E '^(CKA|SPRING)_' <<<"$given" \
+  && pass "the front end is given none of CKA's settings" \
+  || fail "the front end was given a setting from the environment file"
 
 # --- the data outlives the containers ---------------------------------------------------
 

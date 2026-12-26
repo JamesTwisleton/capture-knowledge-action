@@ -124,7 +124,7 @@ jobs:
           COMPOSE_FILE: docker-compose.yml:../.github/compose.maven-cache.yml
 
   production:
-    name: Production images (T27)
+    name: Production images, backup and restore (T27)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -135,3 +135,4 @@ jobs:
           key: maven-repository-${{ hashFiles('app/backend/pom.xml') }}
       - run: mkdir -p ~/.m2/repository && docker build -f .github/maven-cache.Dockerfile ~/.m2/repository
       - run: ./app/scripts/verify-production.sh
+      - run: ./app/scripts/verify-backup.sh
