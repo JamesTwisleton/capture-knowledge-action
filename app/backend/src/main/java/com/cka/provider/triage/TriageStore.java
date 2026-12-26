@@ -240,6 +240,33 @@ public class TriageStore {
                 > 0;
     }
 
+    /**
+     * Whether somebody rejected this action on this meeting, or gave it up after it failed. A meeting captured
+     * again has a new chain. Its source ID is new too if it has no date and somebody moved its files, so one with the same
+     * title counts as well: better to ask about another meeting than to post what somebody refused. An
+     * approval in this chain is the later answer, also if carrying it out failed.
+     */
+    public boolean turnedDown(String pipelineId, UUID chainId, CapturedContent meeting, Action action) {
+        return jdbc.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM action a LEFT JOIN meeting m ON m.chain_id = a.chain_id
+                    WHERE a.pipeline_id = ? AND a.work_item_id = ? AND a.type = ?
+                        AND a.state IN ('REJECTED', 'DISMISSED')
+                        AND (a.chain_id = ? OR m.source_id = ? OR m.title = ?)
+                        AND NOT EXISTS (SELECT 1 FROM action own
+                            WHERE own.chain_id = ? AND own.work_item_id = a.work_item_id AND own.type = a.type
+                                AND (own.state IN ('ACCEPTED', 'APPLIED')
+                                    OR (own.state = 'FAILED' AND own.decided_by IS NOT NULL))))""",
+                Boolean.class,
+                pipelineId,
+                action.workItemId(),
+                action.type().name(),
+                chainId.toString(),
+                meeting.sourceId(),
+                meeting.title(),
+                chainId.toString());
+    }
+
     /** What a comment says about a meeting besides its title: which one it was, and where its notes are. */
     public record Noted(String sourceId, String pageLocation) {}
 

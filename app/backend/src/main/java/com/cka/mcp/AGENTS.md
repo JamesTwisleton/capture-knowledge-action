@@ -3,19 +3,12 @@
 The tools offered at `/mcp` (T18). Spring AI serves the protocol; `AssistantTools` reads, `ActingTools` acts, and
 [`security`](../security/AGENTS.md) checks the key.
 
-| Tool | Calls | The web API's equal |
-|---|---|---|
-| `list_items_to_review`, `list_items_about_ticket`, `get_review_item` | `TriageService` | `GET /api/actions` |
-| `list_unmatched_mentions` | `TriageStore` | `GET /api/unmatched-mentions` |
-| `get_decision_history`, `read_meeting_note` | `Meetings` | `GET /api/meetings/{chainId}/chain` and `/note` |
-| `search_meeting_notes` | `TriageStore`, the note store | none |
-| `list_failures` | `FailedSteps`, `TriageService`, `Meetings` | `GET /api/failed-steps`, `/api/actions`, `/api/captures/unstored` |
-| `get_status` | `ProviderChecks.latest()`, `FolderWatcher` | `GET /api/status` |
-| `approve_comment`, `reject_proposal` | `TriageService` | `POST /api/actions/accept` and `/reject` |
-| `resolve_unmatched_mention` | `TriageService` | `POST /api/unmatched-mentions/{id}/link` and `/dismiss` |
-| `retry_failure` | `TriageService`, `FailedSteps` | `POST /api/actions/{id}/retry` and `/api/failed-steps/{id}/retry` |
-| `dismiss_failure` | `TriageService` | `POST /api/actions/{id}/dismiss` |
+[`docs/mcp-spec.md`](../../../../../../../../docs/mcp-spec.md) is the published specification: every tool, its schemas
+and the web API's equal. This package implements its first half. Nothing implements the second, the providers.
 
+- **After changing a tool, write the specification again** and read what changed:
+  `./mvnw test -Dtest=McpSpecTest -Dcka.spec.write=true`. The build fails until you do. A new request in the web API needs a
+  row in its table by hand, with the tool, or why there is none.
 - **A tool calls the method a controller calls**, where there is one. If the logic is in the controller, move
   it to a service first, as `Meetings` was. Note search has no controller, so the filter that hides people's
   own notes is in `AssistantTools`. Move it if REST gets a search.

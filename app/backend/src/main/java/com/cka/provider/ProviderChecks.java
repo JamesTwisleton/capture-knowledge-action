@@ -7,6 +7,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,6 +60,7 @@ public class ProviderChecks {
     private final ScheduledExecutorService timer;
     private final Executor worker;
     private final Map<String, Status> latest = new LinkedHashMap<>();
+    private final Map<String, Instant> lastSuccess = new HashMap<>();
     private final Set<String> running = new HashSet<>();
 
     @Autowired
@@ -123,6 +125,15 @@ public class ProviderChecks {
         return List.copyOf(latest.values());
     }
 
+    public synchronized boolean isUp(String capability) {
+        return latest.get(capability).state() == State.UP;
+    }
+
+    /** @return {@link Instant#EPOCH} if no check has succeeded since CKA started */
+    public synchronized Instant lastSuccess(String capability) {
+        return lastSuccess.getOrDefault(capability, Instant.EPOCH);
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     void start() {
         timer.scheduleWithFixedDelay(this::checkDue, 0, INTERVAL.toSeconds(), TimeUnit.SECONDS);
@@ -177,6 +188,9 @@ public class ProviderChecks {
     }
 
     private void remember(String capability, ProviderHealth health) {
+        if (health.up()) {
+            lastSuccess.put(capability, clock.instant());
+        }
         latest.put(
                 capability,
                 new Status(capability, health.up() ? State.UP : State.DOWN, health.detail(), clock.instant()));

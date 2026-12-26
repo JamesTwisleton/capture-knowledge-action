@@ -115,6 +115,7 @@ class IdentityProviderSignInTest {
             entry("POST /api/captures/unstored/retry", Role.APPROVER),
             entry("POST /api/failed-steps/{id}/retry", Role.APPROVER),
             entry("GET /actuator/flyway", Role.ADMINISTRATOR),
+            entry("GET /actuator/prometheus", Role.ADMINISTRATOR),
             entry("GET /api/configuration", Role.ADMINISTRATOR),
             entry("GET /api/configuration/proposals", Role.ADMINISTRATOR),
             entry("GET /api/configuration/proposals/{id}", Role.ADMINISTRATOR),
