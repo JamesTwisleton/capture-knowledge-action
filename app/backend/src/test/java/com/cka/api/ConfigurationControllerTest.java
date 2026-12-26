@@ -194,6 +194,8 @@ class ConfigurationControllerTest {
             cka.workitem.github.token           | another-token        | a setting that cannot be proposed
             cka.workitem.github.api-url         | https://evil.example | a setting that cannot be proposed
             cka.jev.url                         | https://evil.example | a setting that cannot be proposed
+            cka.workitem.jira.api-url           | https://evil.example | a setting that cannot be proposed
+            cka.workitem.jira.cloud-id          | another-site         | a setting that cannot be proposed
             cka.vault.path                      | /tmp/elsewhere       | a setting that cannot be proposed
             cka.provider.knowledge              | none                 | a setting that cannot be proposed
             cka.provider.capture                | google-drive         | cka.capture.google-drive.client-id
