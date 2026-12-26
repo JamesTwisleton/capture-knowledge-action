@@ -12,6 +12,8 @@
 
 **▶ [See the product site](https://jamestwisleton.github.io/capture-knowledge-action/)** — the value proposition in plain language, linking through to a click-through demo of journeys J1, J4, J5 and J7 with fabricated data. No install required.
 
+**▶ [Set CKA up](docs/setup.md)** — from nothing to your first meeting, on your own computer.
+
 ---
 
 ## How to review this document
